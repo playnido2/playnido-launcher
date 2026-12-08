@@ -9,6 +9,7 @@ const call = (c, a) => window.qc.call(c, a);
 
 let ctx = { games: [], ce: false, from: 'other', friends: null };
 let cards = [], cur = 0, inPanel = false, open = false;
+let where = null, scFlow = null, mix = null;
 let scr = null, quick = null, appsList = null, bt = null, btOn = false, wifiSt = null, wifiNets = null, wifiBusy = '', confirmClose = null, vol = null;
 
 // ---------- reloj ----------
@@ -25,7 +26,8 @@ function buildCards() {
   cards.push({ id: 'music', kind: 'music', label: 'Música', html: BR('spotify') || I('music') });
   cards.push({ id: 'discord', kind: 'discord', label: 'Discord', html: BR('discord') || I('chat') });
   // (con más de una pantalla: pasar Playnido, las apps o el juego a la otra)
-  if (ctx.displays > 1) cards.push({ id: 'screens', kind: 'screens', label: 'Pantallas', html: I('monitor') });
+  // (y las apps abiertas: ir a ellas, minimizarlas o cerrarlas)
+  if (ctx.displays > 1 || ctx.openApps > 0) cards.push({ id: 'screens', kind: 'screens', label: 'Ventanas', html: I('monitor') });
   cards.push({ id: 'friends', kind: 'friends', label: 'Amigos', html: I('users') });
   cards.push({ id: 'apps', kind: 'apps', label: 'Apps', html: I('layout-grid') });
   cards.push({ id: 'bt', kind: 'bt', label: 'Bluetooth', html: I('bluetooth') });
@@ -45,6 +47,7 @@ function focusDock() {
   for (const x of $('dock').children) x.classList.toggle('sel', false);
   $('label').textContent = cards[cur] ? cards[cur].label : '';
 }
+function enterFirst() { const f = $('panel').querySelector('.f'); if (f) { inPanel = true; f.focus(); } }
 function enterPanel() {
   const f = [...$('panel').querySelectorAll('.f')];
   if (!f.length) { const c = cards[cur]; if (c && c.kind === 'home') call('home'); return; }
@@ -96,13 +99,37 @@ function showPanel(keepFocus) {
         `${f.avatar ? `<img src="${esc(f.avatar)}" alt="">` : `<span class="av">${esc((f.name || '?')[0].toUpperCase())}</span>`}<span class="t"><span class="n">${esc(f.name)}</span>` +
         `<span class="s">${f.state === 'playing' ? 'Jugando a ' + esc(f.game || 'un juego') : f.state === 'offline' ? 'Desconectado' : 'Conectado'}</span></span><span class="r">${esc(PLN[f.plat] || f.plat || '')}${f.state === 'playing' && f.device ? ' · ' + esc(f.device) : ''}</span></button>`).join('')}</div></div></div>`;
   } else if (c.kind === 'screens') {
-    const l = (scr && scr.list) || [];
-    h = `<h2>Pantallas</h2><div class="sub">${!scr ? 'Mirando…' : `${scr.displays} pantallas. Pasa cada cosa a la siguiente: Discord en una y YouTube en otra, por ejemplo.`}</div>` +
-      `<div class="body"><div class="scroll"><div class="list">${l.map(x => `<button class="it f" data-a="move|${esc(x.ref)}"><span class="av">${I('monitor')}</span><span class="t"><span class="n">${esc(x.n)}</span><span class="s">Pasar a la otra pantalla</span></span></button>`).join('') || (scr ? '<span class="muted">Abre una app (Discord, YouTube…) y aquí podrás pasarla a otra pantalla.</span>' : '')}</div></div></div>`;
+    const l = (scr && scr.list) || [], many = scr && scr.displays > 1;
+    // (el usuario: «desde los ajustes rápidos se pueda minimizar y así») cada ventana: ir a ella (el mando pasa a manejarla, también en
+    // otra pantalla), minimizarla, pasarla a la otra pantalla o cerrarla
+    const row = x => `<div class="wrow"><span class="av">${I(x.game ? 'gamepad-2' : x.self ? 'house' : 'app-window')}</span><span class="t"><span class="n">${esc(x.n)}</span>` +
+      `<span class="s">${x.min ? 'Minimizada' : x.self ? 'Aquí' : 'Abierta'}</span></span><span class="wb">` +
+      (x.self ? '' : btn('Ir', 'winFront|' + x.ref, 'p', 'play')) +
+      (x.app && !x.min ? btn('Minimizar', 'winMin|' + x.ref, '', 'eye-off') : '') +
+      (many ? btn('Otra pantalla', 'move|' + x.ref, '', 'monitor') : '') +
+      (x.app ? btn('Cerrar', 'closeWin|' + x.id, '', 'x') : '') + '</span></div>';
+    h = `<h2>Ventanas</h2><div class="sub">${!scr ? 'Mirando…' : scr.err ? esc(scr.err) : many ? `${scr.displays} pantallas. Pasa cada cosa a otra: Discord en una y YouTube en otra, por ejemplo.` : 'Las apps abiertas. «Ir» les pasa el mando.'}</div>` +
+      `<div class="body"><div class="scroll"><div class="list">${l.map(row).join('') || (scr ? '<span class="muted">Abre una app (Discord, YouTube…) y aquí podrás pasarla a otra pantalla.</span>' : '')}</div></div></div>`;
+  }
+  // (al abrir una app con varias pantallas: en cuál. Encima de la tarjeta en la que se esté)
+  if (where) {
+    h = `<h2>¿En qué pantalla?</h2><div class="sub">${esc(where.n)} · Playnido se queda en la suya</div><div class="row">` +
+      where.displays.map(d => btn(`Pantalla ${d.i + 1} · ${d.w}×${d.h}${d.here ? ' (la de Playnido)' : ''}`, 'appOn|' + where.id + '|' + d.i, d.here ? '' : 'p', 'monitor')).join('') + '</div>';
+  } else if (scFlow) {
+    // (el usuario: «que el acceso directo salga para crearlo en el menú rápido») añadir un acceso directo: la página de Chrome que hay
+    // delante (o la que se escriba) y si se abre en modo mejorado
+    const s = scFlow;
+    h = `<h2>${I('link')} Añadir acceso directo</h2>` + (s.step === 'pick'
+      ? `<div class="sub">${s.cur ? `Página de delante: <b>${esc(s.cur.title || s.cur.url)}</b>` : 'Escribe la dirección de la web (twitch.tv, por ejemplo).'}</div><div class="row">` +
+        (s.cur ? btn('Esta página', 'scPage', 'p', 'check') : '') + btn('Escribir la dirección', 'scType', s.cur ? '' : 'p', 'keyboard') + btn('Cancelar', 'scCancel', '', 'x') + '</div>'
+      : `<div class="sub"><b>${esc(s.n)}</b> · ${esc(s.url)}</div><p class="muted">¿Lo abro siempre en modo mejorado (la generación de fotogramas y el escalado de la consola)?</p><div class="row">` +
+        btn('Sí, en modo mejorado', 'scSave|1', 'p', 'sparkles') + btn('No, normal', 'scSave|0', '', 'app-window') + btn('Cancelar', 'scCancel', '', 'x') + '</div>');
   } else if (c.kind === 'apps') {
+    const tile = a => `<button class="app f" data-a="app|${esc(a.id)}" style="background:${esc(a.g)}">${BR(a.id === 'prime' ? '' : a.id) || I(a.id === 'prime' || a.id === 'disney' ? 'film' : a.sc ? 'link' : 'app-window')}${esc(a.n)}<small>${esc(a.sub)}</small></button>`;
+    const l = appsList || [], main = l.filter(a => !a.sc), scs = l.filter(a => a.sc);
     h = `<h2>Apps</h2><div class="sub">Se abren a pantalla completa y se manejan con el mando. Las que no uses se cierran solas.</div><div class="body"><div class="scroll"><div class="apps">` +
-      (appsList || []).map(a => `<button class="app f" data-a="app|${esc(a.id)}" style="background:${esc(a.g)}">${BR(a.id === 'prime' ? '' : a.id) || I(a.id === 'prime' || a.id === 'disney' ? 'film' : 'app-window')}${esc(a.n)}<small>${esc(a.sub)}</small></button>`).join('') +
-      `</div></div></div>`;
+      main.map(tile).join('') + `</div><div class="sub" style="margin-top:1.6vh">Accesos directos</div><div class="apps">` + scs.map(tile).join('') +
+      `<button class="app f" data-a="scNew" style="background:linear-gradient(135deg,#1b1f2a,#3a4256)">${I('plus')}Añadir acceso directo<small>Una web como app</small></button></div></div></div>`;
   } else if (c.kind === 'bt') {
     h = `<h2>Bluetooth</h2>` + btBody();
   } else if (c.kind === 'wifi') {
@@ -110,10 +137,15 @@ function showPanel(keepFocus) {
   } else if (c.kind === 'sound') {
     const outs = bt && bt.salidas || [];
     const v = vol && vol.vol >= 0 ? vol : null;
+    // (el usuario: «el volumen de las apps, estilo el mezclador de volumen de Windows») cada programa con sonido, con su volumen
+    const mx = (mix || []).map(x => `<div class="wrow"><span class="av">${I(x.on ? 'volume-2' : 'volume-1')}</span><span class="t"><span class="n">${esc(x.title)}</span>` +
+      `<span class="s"><span class="vbar mini"><span style="width:${x.mute ? 0 : x.vol}%"></span></span>${x.mute ? 'En silencio' : x.vol + ' %'}</span></span><span class="wb">` +
+      btn('', 'mix|step|' + x.n + '|-10', 'round', 'volume-1') + btn('', 'mix|step|' + x.n + '|10', 'round', 'volume-2') + btn('', 'mix|mute|' + x.n + '|t', 'round', x.mute ? 'volume-2' : 'volume-x') + '</span></div>').join('');
     h = `<h2>Sonido</h2><div class="sub">Volumen${v ? ` · <b>${v.mute ? 'en silencio' : v.vol + ' %'}</b>` : ''}</div>` +
       `<div class="vbar"><span style="width:${v && !v.mute ? v.vol : 0}%"></span></div>` +
       `<div class="row">${btn('', 'vol|step -5', 'round', 'volume-1')}${btn('', 'vol|step 5', 'round', 'volume-2')}${btn(v && v.mute ? 'Quitar silencio' : 'Silencio', 'vol|mute t', '', v && v.mute ? 'volume-2' : 'volume-x')}</div>` +
-      (outs.length ? `<div class="sub" style="margin-top:2vh">Salida de sonido</div><div class="row">${outs.map(o => btn(esc(o.nombre.replace(/\s*\(.*\)\s*$/, '') || o.nombre), 'btOut|' + o.id, o.serie ? 'p' : '', o.serie ? 'check' : 'headphones')).join('')}</div>` : '');
+      (outs.length ? `<div class="sub" style="margin-top:2vh">Salida de sonido</div><div class="row">${outs.map(o => btn(esc(o.nombre.replace(/\s*\(.*\)\s*$/, '') || o.nombre), 'btOut|' + o.id, o.serie ? 'p' : '', o.serie ? 'check' : 'headphones')).join('')}</div>` : '') +
+      `<div class="sub" style="margin-top:2vh">Volumen de cada app</div><div class="body"><div class="scroll"><div class="list">${mx || `<span class="muted">${mix ? 'Ninguna app tiene el sonido abierto ahora' : 'Mirando…'}</span>`}</div></div></div>`;
   } else if (c.kind === 'home') {
     h = `<h2>Playnido</h2><div class="sub">Tu biblioteca, la tienda, los ajustes… (también manteniendo pulsado el botón central)</div><div class="row">${btn('Ir a Playnido', 'home', 'p', 'house')}</div>`;
   }
@@ -138,6 +170,7 @@ function needFor(c) {
   // (Bluetooth: al abrirlo ya busca, como el wifi carga sus redes)
   if (c.kind === 'bt') once('btScan', () => setTimeout(() => { if (open && bt && bt.radio && !bt.buscando) call('bt', 'busca 1'); }, 900));
   if (c.kind === 'sound') once('vol', async () => { const r = await call('vol'); if (r) { vol = r; redraw('sound'); } });
+  if (c.kind === 'sound') once('mix', async () => { mix = await call('mixer') || []; redraw('sound'); });
   if (c.kind === 'wifi') once('wifi', loadWifi);
 }
 function redraw(kind) {
@@ -232,8 +265,29 @@ async function act(a, el) {
   else if (k === 'webVfg') call('webVfg');
   else if (k === 'key') call('key', v);
   else if (k === 'vol') { const r = await call('vol', v); if (r) { vol = r; redraw('sound'); } }
-  else if (k === 'app') call('app', v);
-  else if (k === 'move') { const r = await call('move', v); if (r && r.error) { scr = Object.assign({}, scr, { err: r.error }); } }
+  else if (k === 'app') {
+    // (con varias pantallas, primero en cuál)
+    const wh = await call('appWhere', v);
+    if (wh && wh.ask) { const a = (appsList || []).find(x => x.id === v); where = { id: v, n: a ? a.n : v, displays: wh.displays }; showPanel(); enterFirst(); return; }
+    call('app', v);
+  }
+  else if (k === 'appOn') { where = null; call('app', v + '|' + w); }
+  else if (k === 'move') { const r = await call('move', v); if (r && r.error) { scr = Object.assign({}, scr, { err: r.error }); redraw('screens'); } }
+  else if (k === 'winFront') { const r = await call('winFront', v); if (r && r.error) { scr = Object.assign({}, scr, { err: r.error }); redraw('screens'); } }
+  else if (k === 'winMin') { const r = await call('winMin', v); if (r) { scr = r; redraw('screens'); } }
+  else if (k === 'closeWin') { await call('closeApp', v); scr = await call('screens'); redraw('screens'); }
+  else if (k === 'mix') { const r = await call('mixer', v + ' ' + a.split('|')[3] + ' ' + w); if (r) { mix = r; redraw('sound'); } }
+  // accesos directos (tarjeta Apps)
+  else if (k === 'scNew') { scFlow = { step: 'pick', cur: await call('scCurrent') }; showPanel(); enterFirst(); }
+  else if (k === 'scCancel') { scFlow = null; showPanel(); enterFirst(); }
+  else if (k === 'scPage') { const c = scFlow && scFlow.cur; if (!c) return; scFlow = { step: 'vfg', url: c.url, n: c.title || c.url }; showPanel(); enterFirst(); }
+  else if (k === 'scType') keyboard('Dirección de la web (twitch.tv, por ejemplo)', false, q => {
+    q = String(q || '').trim(); if (!q) return;
+    const url = /^https?:\/\//i.test(q) ? q : 'https://' + q;
+    let n = q; try { n = new URL(url).hostname.replace(/^www\./, ''); } catch {}
+    scFlow = { step: 'vfg', url, n }; showPanel(); enterFirst();
+  });
+  else if (k === 'scSave') { const s = scFlow; scFlow = null; if (!s) return; await call('scAdd', { n: s.n, url: s.url, vfg: v === '1' }); appsList = await call('apps'); showPanel(); enterFirst(); }
   else if (k === 'closeApp') { await call('closeApp', v); quick = await call('quick'); redraw(); }
   else if (k === 'bt') call('bt', v);
   else if (k === 'btDo') call('bt', v === 'emparejar' ? 'empareja ' + w : v === 'conectar' ? `conecta ${w} 1` : `conecta ${w} 0`);
@@ -303,6 +357,7 @@ function move(dir) {
 function back() {
   if (osk) { oskClose(); return; }
   if (confirmClose) { confirmClose = null; showPanel(true); return; }
+  if (where || scFlow) { where = null; scFlow = null; showPanel(); enterFirst(); return; }
   if (inPanel) { focusDock(); return; }
   call('close');
 }
@@ -351,7 +406,7 @@ addEventListener('mousedown', e => { if (!e.target.closest('#wrap') && !e.target
 // ---------- abrir y cerrar ----------
 window.qc.on('qc:show', c => {
   ctx = c || ctx;
-  open = true; inPanel = false; confirmClose = null; asked.clear(); quick = null; wifiBusy = ''; vol = null; osk = null; $('osk').classList.remove('on');
+  open = true; inPanel = false; confirmClose = null; where = null; scFlow = null; mix = null; scr = null; asked.clear(); quick = null; wifiBusy = ''; vol = null; osk = null; $('osk').classList.remove('on');
   $('hb').textContent = ctx.from === 'playnido' ? 'Volver a Playnido' : 'Volver';
   buildCards();
   // (empieza en el juego si lo hay; si no, en la música)

@@ -15,7 +15,35 @@ const SECS = [['populares', 'Populares'], ['ofertas', 'Ofertas'], ['novedades', 
   ['shooter', 'Disparos'], ['deportes', 'Deportes'], ['carreras', 'Carreras'], ['estrategia', 'Estrategia'], ['simulacion', 'Simulación'], ['terror', 'Terror'], ['indie', 'Indie'], ['claves', 'Claves'], ['saldo', 'Saldo'], ['buscar', 'Buscar']];
 // Dónde se canjea cada clave (la clave ya escrita donde se puede; si no, copiada: Ctrl+V)
 const REDEEM = [['steam', 'Steam', 'steam'], ['epic', 'Epic Games', 'epic'], ['gog', 'GOG', 'gog'], ['xbox', 'Xbox', 'xbox'], ['ms', 'Microsoft Store', null], ['psn', 'PlayStation', 'playstation'], ['nintendo', 'Nintendo', 'switch'], ['ea', 'EA', 'ea'], ['ubisoft', 'Ubisoft', 'ubisoft']];
-let appsList = null, redeemCode = null, affOn = false;
+// Ajustes › Pantalla (dispInfo: las pantallas; dispSel: la elegida) y el RTX HDR de la capturadora
+let dispInfo = null, dispSel = 0, dispBusy = false, rtxInfo = null;
+const dispCur = () => Array.isArray(dispInfo) ? dispInfo[Math.min(dispSel, dispInfo.length - 1)] : null;
+function dispSub() { const d = dispCur(); return d ? `${d.cur[0]}×${d.cur[1]} · ${d.cur[2]} Hz${d.hdr.on ? ' · HDR' : ''}` : 'Resolución, hercios y HDR'; }
+function dispLoad(force) {
+  if (dispBusy || (dispInfo && !force)) return;
+  dispBusy = true;
+  api.displayList().then(l => { dispInfo = l; dispBusy = false; if (tab === 'ajustes') { const a = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.act; hero('display'); const b = a && $('hero').querySelector(`[data-act="${a}"]`); if (b) b.focus(); const tl = $('rail').querySelector('[data-k="display"] .sub'); if (tl) tl.textContent = dispSub(); } }).catch(() => { dispBusy = false; });
+}
+function dispHtml() {
+  const head = '<div class="kicker">Ajustes · Pantalla</div><h1 class="sm">Pantalla</h1>';
+  if (!dispInfo) { dispLoad(); return head + '<p class="info">Mirando la pantalla…</p>'; }
+  if (!Array.isArray(dispInfo)) return head + `<p class="info">${esc(dispInfo.error || 'No se ha podido leer la pantalla')}</p>`;
+  const d = dispCur(); if (!d) return head + '<p class="info">No hay pantallas</p>';
+  const res = [], seen = new Set();
+  for (const [w, h] of d.modes.slice().sort((a, b) => b[0] * b[1] - a[0] * a[1] || b[0] - a[0])) { const k = w + 'x' + h; if (!seen.has(k)) { seen.add(k); res.push([w, h]); } }
+  const hz = [...new Set(d.modes.filter(m => m[0] === d.cur[0] && m[1] === d.cur[1]).map(m => m[2]))].sort((a, b) => b - a);
+  return head + `<p class="info"><b>${d.cur[0]}×${d.cur[1]} · ${d.cur[2]} Hz${d.hdr.on ? ' · HDR' : ''}</b></p><p class="info muted">Lo da la tarjeta gráfica de este PC. Si con un cambio la pantalla no se ve bien, vuelve sola a lo de antes en 15 segundos.</p>` +
+    (dispInfo.length > 1 ? `<div class="actions wrap" data-noi18n>${dispInfo.map((x, i) => btn(esc(x.name || 'Pantalla ' + (i + 1)), 'dispPick|' + i, i === dispSel, i === dispSel ? 'check' : 'monitor')).join('')}</div>` : '') +
+    `<p class="info">Resolución</p><div class="actions wrap regionList" data-noi18n>${res.slice(0, 24).map(([w, h]) => btn(w + '×' + h, `dispRes|${w}|${h}`, w === d.cur[0] && h === d.cur[1], w === d.cur[0] && h === d.cur[1] ? 'check' : '')).join('')}</div>` +
+    `<p class="info">Hercios (imágenes por segundo de la pantalla)</p><div class="actions wrap" data-noi18n>${hz.map(v => btn(v + ' Hz', 'dispHz|' + v, v === d.cur[2], v === d.cur[2] ? 'check' : '')).join('')}</div>` +
+    (d.hdr.sup ? `<p class="info">HDR (más brillo y color en juegos y vídeos que lo tienen)</p><div class="actions wrap">${btn('Activado', 'dispHdr|1', d.hdr.on, d.hdr.on ? 'check' : 'sparkles')}${btn('Desactivado', 'dispHdr|0', !d.hdr.on, !d.hdr.on ? 'check' : '')}</div>` : '<p class="info muted">Esta pantalla no tiene HDR.</p>');
+}
+function rtxHtml() {
+  if (!rtxInfo) { api.ceRtx().then(r => { rtxInfo = r || {}; if (tab === 'ajustes' && rtxInfo.nvidia) { const a = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.act; hero('capture'); const b = a && $('hero').querySelector(`[data-act="${a}"]`); if (b) b.focus(); } }).catch(() => {}); return ''; }
+  if (!rtxInfo.nvidia || !rtxInfo.ce) return '';
+  return `<p class="info">RTX HDR: pasa la imagen de la consola a HDR con la gráfica NVIDIA.</p><div class="actions wrap">${btn('Activado', 'rtxSet|1', rtxInfo.on, rtxInfo.on ? 'check' : 'sparkles')}${btn('Desactivado', 'rtxSet|0', !rtxInfo.on, !rtxInfo.on ? 'check' : '')}</div>`;
+}
+let appsList = null, redeemCode = null, affOn = false, appsView = 'main', scPending = null;
 // Los idiomas de toda la app (Ajustes › Idioma): la interfaz, los tráilers y la consola (ConsoleEnhancer). Los nombres, cada uno en el suyo
 const LANGS = [['es', 'Español', 'Toda la app en español'], ['en', 'English', 'The whole app in English'], ['fr', 'Français', "Toute l'appli en français"], ['de', 'Deutsch', 'Die ganze App auf Deutsch'],
   ['it', 'Italiano', "Tutta l'app in italiano"], ['pt', 'Português', 'Todo o app em português'],
@@ -625,10 +653,10 @@ function modeSetup() {
 function bootSetup() {
   const cur = startInfo.mode, shellOk = !desk();
   overlay(`<div class="kicker" data-setup>${I('power')} Primeros pasos${stepLabel('inicio')}</div><h2>¿Y al encender el PC?</h2>
-    <div class="actions col">
-      ${shellOk ? btn('Directo a Playnido <small>(sin escritorio, como una consola)</small>', 'setupBoot|consola', cur === 'consola', 'gamepad-2') : ''}
-      ${btn('Abrir Playnido al iniciar sesión', 'setupBoot|sesion', cur === 'sesion', 'power')}
-      ${btn('Nada, ya lo abro yo', 'setupBoot|no', cur === 'no' || !cur, 'power-off')}
+    <div class="modePick">
+      ${shellOk ? `<button class="modeCard f ${cur === 'consola' ? 'on' : ''}" data-act="setupBoot|consola">${I('gamepad-2')}<b>Modo consola</b><em class="rec">Recomendado</em><span>El PC arranca directamente en Playnido, como una consola: sin escritorio ni barra de tareas.</span></button>` : ''}
+      <button class="modeCard f ${cur === 'sesion' ? 'on' : ''}" data-act="setupBoot|sesion">${I('monitor')}<b>Con el escritorio</b><span>Se enciende Windows normal y Playnido se abre encima (el escritorio se ve un momento).</span></button>
+      <button class="modeCard f ${cur === 'no' || !cur ? 'on' : ''}" data-act="setupBoot|no">${I('power-off')}<b>Nada</b><span>Playnido no se abre solo: lo abres tú.</span></button>
     </div>
     <p class="muted">${shellOk ? 'Sin escritorio, el PC arranca directamente en Playnido. Si necesitas Windows, está en <b>Ajustes → Ir al escritorio</b>. ' : ''}Se cambia cuando quieras en <b>Ajustes</b>.</p>`);
 }
@@ -762,7 +790,7 @@ let trTimer = null, trWant = null, usdRate = 0.92;
 const TR_VOLS = [0.25, 0.5, 0.75, 1];
 const trVol = () => 0.15;   // volumen de los tráilers con sonido (vienen masterizados muy altos)
 let startInfo = { mode: null, shell: false };
-const START_N = { no: 'No', sesion: 'Al iniciar sesión', consola: 'Modo consola' };
+const START_N = { no: 'No', sesion: 'Con el escritorio', consola: 'Modo consola' };
 const gameOpen = () => !!launchingNow || running.size > 0 || !!(ceInfo && ceInfo.running);
 function trKill() {   // (para y quita cualquier tráiler: el pequeño, el completo y el de YouTube)
   clearTimeout(trTimer); trWant = null; stopFull(); ytStop();
@@ -1313,18 +1341,29 @@ const R = {
   apps: {
     rail() {
       if (!appsList) { api.apps().then(l => { appsList = l || []; if (tab === 'apps') render(); }); return loadingTile('Buscando tus apps…'); }
-      return appsList.map(a => tile('app:' + a.id, 'openApp|' + a.id, { wide: 1, title: a.n, sub: a.sub, icon: B(a.id) || I(a.id === 'prime' || a.id === 'disney' ? 'film' : 'app-window'), grad: a.g })).join('');
+      const t = a => tile('app:' + a.id, 'openApp|' + a.id, { wide: 1, title: a.n, sub: a.sub, icon: B(a.id) || I(a.id === 'prime' || a.id === 'disney' ? 'film' : a.sc ? 'link' : a.id === 'chrome' ? 'globe' : 'app-window'), grad: a.g });
+      // (el usuario: «debajo de Chrome, una pestañita de accesos directos») la pestaña de accesos directos: las webs guardadas como apps
+      if (appsView === 'sc') return tile('scBack', 'appsView|main', { wide: 1, title: 'Volver a las apps', icon: I('arrow-back'), grad: 'linear-gradient(135deg,#141822,#2a3142)' }) +
+        appsList.filter(a => a.sc).map(t).join('') +
+        tile('scNew', 'scNew', { wide: 1, title: 'Añadir acceso directo', sub: 'Una web como app', icon: I('plus'), grad: 'linear-gradient(135deg,#1b1f2a,#3a4256)' });
+      const main = appsList.filter(a => !a.sc), n = appsList.length - main.length, i = main.findIndex(a => a.id === 'chrome');
+      const scTile = tile('scTab', 'appsView|sc', { wide: 1, title: 'Accesos directos', sub: n ? `${n} guardados` : 'Webs como apps', icon: I('link'), grad: 'linear-gradient(135deg,#141822,#3a4256)' });
+      return main.map((a, j) => t(a) + (j === i ? scTile : '')).join('') + (i < 0 ? scTile : '');
     },
     hero(k) {
-      const a = (appsList || []).find(x => 'app:' + x.id === k);
       setBg(null, 'apps');
+      if (k === 'scTab' || k === 'scBack') return `<div class="kicker">${I('link')} Apps</div><h1>Accesos directos</h1><p class="info">Webs guardadas como apps: se abren a pantalla completa en Chrome y se manejan con el mando. Al crear uno eliges si se abre siempre en modo mejorado.</p>`;
+      if (k === 'scNew') return `<div class="kicker">${I('link')} Accesos directos</div><h1>Añadir acceso directo</h1><p class="info">Escribe la dirección de la web (twitch.tv, por ejemplo). También se puede crear desde el menú rápido (botón central › Apps) con la página que tengas abierta en Chrome.</p><div class="actions">${btn('Añadir', 'scNew', 1, 'plus')}</div>`;
+      const a = (appsList || []).find(x => 'app:' + x.id === k);
       if (!a) return `<div class="kicker">Apps</div><h1>Apps</h1>`;
-      const how = a.how === 'tv' ? 'Se abre dentro de Playnido, con la versión de YouTube para teles: se maneja con la cruceta, como en una consola. <b>View</b> vuelve a Playnido.'
+      const how = a.sc ? `Se abre ${esc(a.sub.split(' · ')[0])} a pantalla completa, en Chrome${a.vfg ? ', con el modo mejorado (la generación de fotogramas y el escalado de la consola)' : ''}.`
+        : a.id === 'chrome' ? 'El navegador entero, con sus pestañas y su barra de direcciones. Con el mando haces de ratón; desde el menú rápido puedes guardar la página que tengas abierta como acceso directo.'
+        : a.how === 'tv' ? 'Se abre dentro de Playnido, con la versión de YouTube para teles: se maneja con la cruceta, como en una consola. <b>View</b> vuelve a Playnido.'
         : a.how === 'web' ? 'Se abre dentro de Playnido, como las tiendas.'
         : a.how === 'app' ? 'Se abre su app de Windows (la tienes instalada), a pantalla completa.'
         : 'Se abre su web oficial a pantalla completa (en Chrome o Edge, que tienen lo necesario para ver series y películas). Si instalas su app, se usará la app.';
-      return `<div class="kicker">Apps${a.installed ? ' · Instalada' : ''}</div><h1>${esc(a.n)}</h1><p class="info">${how}</p>
-        <div class="actions">${btn('Abrir', 'openApp|' + a.id, 1, 'play')}</div>
+      return `<div class="kicker">${a.sc ? 'Acceso directo' : 'Apps' + (a.installed ? ' · Instalada' : '')}</div><h1>${esc(a.n)}</h1><p class="info">${how}</p>
+        <div class="actions">${btn('Abrir', 'openApp|' + a.id, 1, 'play')}${a.sc ? btn('Quitar acceso directo', 'scDel|' + a.id, 0, 'trash-2') : ''}</div>
         <p class="info muted">Con el mando: stick izquierdo = ratón · <b>A</b> clic · <b>B</b> atrás · <b>Y</b> teclado · stick derecho = desplazar. <b>Botón central</b>: menú rápido (desde ahí, volver a Playnido o cerrarla).${prefs.appsIdle !== false ? ' Si no la usas en 10 minutos (ni suena), se cierra sola para no gastar memoria.' : ''}</p>`;
     },
   },
@@ -1339,6 +1378,8 @@ const R = {
         tile('bt', 'focusHero', { wide: 1, title: 'Bluetooth', sub: btSub(), icon: I('bluetooth'), grad: 'linear-gradient(135deg,#0a1a3a,#1f5fd0)' }) +
         // (el usuario: "añade Wi‑Fi, sonido… a los ajustes del launcher") se abren en el menú de Playnido, sin ventanas de Windows
         tile('wifi', 'qcPanel|wifi', { wide: 1, title: 'Wi‑Fi', sub: 'Redes y conexión', icon: I('wifi'), grad: 'linear-gradient(135deg,#0b1a33,#2a7ad7)' }) +
+        // (el usuario: «resoluciones, hercios, HDR… de la propia app, en un apartado de pantalla»)
+        tile('display', 'focusHero', { wide: 1, title: 'Pantalla', sub: dispSub(), icon: I('monitor'), grad: 'linear-gradient(135deg,#0d1a2e,#2f5fa8)' }) +
         tile('sound', 'qcPanel|sound', { wide: 1, title: 'Sonido', sub: 'Volumen y salida de audio', icon: I('volume-2'), grad: 'linear-gradient(135deg,#1a1030,#5a3fd0)' }) +
         tile('hidden', 'focusHero', { wide: 1, title: 'Juegos que no tengo', sub: `${Object.values(marks()).filter(m => m.s === 'hidden').length} juegos quitados`, icon: I('eye-off'), grad: 'linear-gradient(135deg,#2a1a10,#b0703a)' }) +
         (ui.forced ? '' : tile('uimode', 'uiToggle', { wide: 1, title: 'Modo de Playnido', sub: desk() ? 'Escritorio' : 'Consola', icon: I(desk() ? 'monitor' : 'gamepad-2'), grad: 'linear-gradient(135deg,#1a2238,#5a6fd9)' })) +
@@ -1370,9 +1411,10 @@ const R = {
             : 'Cómo llegan la imagen y el sonido. FPS, HDR y generación de fotogramas se ajustan con la consola abierta.')
           : 'Sin capturadora, la consola solo se juega por Remote Play (si lo usas). Tus juegos de consola, horas y logros se siguen viendo.'}</p>
           <div class="actions wrap">${btn('Tengo capturadora', 'capSet|1', capOn(), capOn() ? 'check' : 'tv')}${btn('No tengo capturadora', 'capSet|0', !capOn(), !capOn() ? 'check' : 'power-off')}${capOn() && ceInfo && !ceInfo.path && (!capInst || capInst.error) ? btn(capInst ? 'Reintentar' : 'Instalar', 'capInst', 1, 'download') : ''}</div>
-          ${cfg}${cfg ? nrHtml() : ''}${cfg && ceInfo.running ? '<p class="info muted">Cierra la consola para cambiar esto.</p>' : ''}`;
+          ${cfg}${cfg ? rtxHtml() + nrHtml() : ''}${cfg && ceInfo.running ? '<p class="info muted">Cierra la consola para cambiar esto.</p>' : ''}`;
       }
       if (k === 'remote') return rpHtml();
+      if (k === 'display') return dispHtml();
       if (k === 'bt') return btHtml();
       if (k === 'wifi') return '<div class="kicker">Ajustes</div><h1>Wi‑Fi</h1><p class="info">Pulsa <b>A</b>: se abren las redes en el menú de Playnido, sin ventanas de Windows. Elige una y escribe la contraseña con el teclado en pantalla.</p><div class="actions">' + btn('Ver redes', 'qcPanel|wifi', 1, 'wifi') + '</div>';
       if (k === 'sound') return '<div class="kicker">Ajustes</div><h1>Sonido</h1><p class="info">Pulsa <b>A</b>: volumen del PC, silenciar y salida de audio (auriculares Bluetooth incluidos), en el menú de Playnido.</p><div class="actions">' + btn('Abrir sonido', 'qcPanel|sound', 1, 'volume-2') + '</div>';
@@ -1398,8 +1440,8 @@ const R = {
         sound: ['Sonido', 'Los sonidos al moverte por Playnido.'],
         startup: ['Iniciar con Windows', `Ahora: <b>${START_N[startInfo.mode] || '…'}</b>.<br><br>` +
           '<b>No</b>: lo abres tú.<br>' +
-          '<b>Al iniciar sesión</b>: se abre solo al encender, aunque el escritorio se ve un instante.<br>' +
-          '<b>Modo consola</b>: el PC arranca directamente en Playnido, sin escritorio ni barra de tareas. ' +
+          '<b>Con el escritorio</b>: Windows arranca normal y Playnido se abre encima (el escritorio se ve un instante).<br>' +
+          '<b>Modo consola</b> (recomendado): el PC arranca directamente en Playnido, como una consola, sin escritorio ni barra de tareas. ' +
           'Para que no pida contraseña, activa el inicio de sesión automático de Windows.'],
         uimode: ['Modo de Playnido', `Ahora: <b>${desk() ? 'Modo escritorio' : 'Modo consola'}</b>.<br><br><b>Modo consola</b>: pantalla completa y mando.<br><b>Modo escritorio</b>: una ventana para ratón y teclado, con la biblioteca en cuadrícula o lista. Doble clic para jugar y clic derecho para más.`],
         desktop: ['Ir al escritorio', 'Abre Windows con su barra de tareas. Playnido se queda esperando, minimizado.'],
@@ -2233,10 +2275,56 @@ async function act(a) {
     if (tab === 'ajustes') { hero('lang'); const b = $('hero').querySelector(`[data-act="langSet|${v}"]`); b && b.focus(); }
     toast(langName(v));
   }
+  // Ajustes › Pantalla
+  else if (k === 'dispPick') { dispSel = +v; hero('display'); const b = $('hero').querySelector(`[data-act="dispPick|${v}"]`); b && b.focus(); }
+  else if (k === 'dispRes' || k === 'dispHz' || k === 'dispHdr') {
+    const d = dispCur(); if (!d) return;
+    let r;
+    if (k === 'dispHdr') r = await api.displayHdr(d.dev, v === '1');
+    else {
+      const w0 = k === 'dispRes' ? +v : d.cur[0], h0 = k === 'dispRes' ? +w : d.cur[1];
+      const hzs = d.modes.filter(m => m[0] === w0 && m[1] === h0).map(m => m[2]);
+      const hz = k === 'dispHz' ? +v : hzs.includes(d.cur[2]) ? d.cur[2] : Math.max(...hzs);
+      if (w0 === d.cur[0] && h0 === d.cur[1] && hz === d.cur[2]) return;
+      r = await api.displaySet(d.dev, w0, h0, hz);
+      if (r && r.ok) overlay(`<div class="kicker">${I('monitor')} Pantalla</div><h2>¿Se ve bien?</h2><p>Si no eliges nada, en 15 segundos vuelve a lo de antes.</p>
+        <div class="actions wrap pick">${btn('Sí, mantener', 'dispKeep|1', 1, 'check')}${btn('Volver a lo de antes', 'dispKeep|0', 0, 'rotate-ccw')}</div>`);
+    }
+    if (r && r.error) { sound('error'); toast(r.error); } else sound('toggle');
+    dispLoad(true);
+  }
+  else if (k === 'dispKeep') { closeOv(); await api.displayKeep(v === '1'); dispLoad(true); }
+  else if (k === 'rtxSet') { const r = await api.ceRtx(v === '1'); if (r) rtxInfo = r; if (r && r.error) { sound('error'); toast(r.error); } else sound('toggle'); hero('capture'); const b = $('hero').querySelector(`[data-act="rtxSet|${v}"]`); b && b.focus(); }
+  else if (k === 'appsView') { appsView = v === 'sc' ? 'sc' : 'main'; render(); const f = $('rail').querySelector('.tile'); f && f.focus(); }
+  // (accesos directos: la dirección con el teclado en pantalla y, antes de guardarlo, si se abre siempre en modo mejorado)
+  else if (k === 'scNew') keyboard('Añadir acceso directo', 'Escribe la dirección de la web (twitch.tv, por ejemplo).', q => {
+    q = String(q || '').trim(); if (!q) return;
+    const url = /^https?:\/\//i.test(q) ? q : 'https://' + q;
+    let n = q; try { n = new URL(url).hostname.replace(/^www\./, ''); } catch { sound('error'); toast('Esa dirección no vale'); return; }
+    scPending = { url, n };
+    overlay(`<div class="kicker">${I('link')} ${esc(n)}</div><h2>¿Lo abro siempre en modo mejorado?</h2><p>El modo mejorado le pone la generación de fotogramas y el escalado de la consola (vídeo más fluido y nítido). Se aplica cada vez que abras este acceso directo.</p>
+      <div class="actions wrap pick">${btn('Sí, en modo mejorado', 'scSave|1', 1, 'sparkles')}${btn('No, normal', 'scSave|0', 0, 'app-window')}${btn('Cancelar', 'ovCancel', 0, 'x')}</div>`);
+  });
+  else if (k === 'scSave') {
+    closeOv(); const s = scPending; scPending = null; if (!s) return;
+    const r = await api.scAdd({ url: s.url, n: s.n, vfg: v === '1' });
+    if (r && r.error) { sound('error'); toast(r.error); return; }
+    sound('toggle'); toast(`Acceso directo añadido: ${s.n}`);
+    appsList = await api.apps(); appsView = 'sc'; render();
+  }
+  else if (k === 'scDel') { await api.scDel(v); appsList = await api.apps(); sound('toggle'); toast('Acceso directo quitado'); render(); }
   else if (k === 'openApp') {
     const a = (appsList || []).find(x => x.id === v);
+    // (el usuario: «al abrir Discord o así, que pregunte en qué monitor») con más de una pantalla, se elige dónde (Playnido se queda en la suya)
+    const wh = w == null ? await api.appWhere(v).catch(() => null) : null;
+    if (wh && wh.ask) {
+      overlay(`<div class="kicker">${I('monitor')} ${esc(a ? a.n : 'App')}</div><h2>¿En qué pantalla?</h2><p>Playnido se queda en la suya. Luego se puede pasar de una a otra desde el menú rápido (Ventanas).</p>
+        <div class="actions wrap pick">${wh.displays.map(d => btn(`Pantalla ${d.i + 1} · ${d.w}×${d.h}${d.here ? ' (la de Playnido)' : ''}`, 'openApp|' + v + '|' + d.i, !d.here, 'monitor')).join('')}${btn('Cancelar', 'close', 0, 'x')}</div>`);
+      return;
+    }
+    if (w != null) closeOv();
     toast(`Abriendo ${a ? a.n : 'la app'}…`);
-    const r = await api.openApp(v);
+    const r = await api.openApp(v, w == null ? null : +w);
     if (r && r.error) { sound('error'); toast(r.error); }
   }
   else if (k === 'redeemFor') { const x = REDEEM.find(z => z[0] === v); if (x) keyboard('Canjear en ' + x[1], 'Escribe la clave tal cual (con o sin guiones).', async q => { q = q.trim().toUpperCase(); if (!q) return; toast(`Abriendo la página para canjear de ${x[1]}… (la clave también está copiada)`); await api.redeemKey(v, q); }); }
@@ -2743,6 +2831,37 @@ api.on('running', list => {
   }
 });
 api.on('ceRunning', on => { if (ceInfo && ceInfo.running !== on) { ceInfo.running = on; if (!on) ceInfo.mode = null; ceButton(); if (tab === 'consola') render(); } });
+api.on('displayReverted', () => { closeOv(); toast('La pantalla ha vuelto a lo de antes'); dispLoad(true); });
+// El juego se dio por abierto pero no ha salido su ventana: cerrarlo (estaba colgado) o seguir esperando
+api.on('launchStuck', d => {
+  if (!d || !d.key) return;
+  launchDone(); starting = null;
+  const n = gameName(d.key);
+  if (d.gone) { running.delete(d.key); sound('error'); toast(`${n} no se ha llegado a abrir`); refreshHero(); return; }
+  sound('error');
+  overlay(`<div class="kicker">${I('triangle-alert')} ${esc(n)}</div><h2>No se ha abierto</h2><p>El juego está en marcha, pero no sale su ventana (se ha quedado colgado o sigue cargando).</p>
+    <div class="actions wrap pick">${btn('Cerrarlo', 'closeG|' + d.key, 1, 'x')}${btn('Seguir esperando', 'ovCancel', 0, 'clock')}</div>`);
+});
+// Steam está actualizando el juego antes de abrirlo: cuánto va, en la pantalla de «Abriendo…»; al acabar, sonido y aviso
+const steamUpdPct = {};
+api.on('steamUpd', d => {
+  if (!d || !d.key) return;
+  const n = gameName(d.key), box = launchingNow === d.key && $('launch').querySelector('.lbox');
+  if (d.done) {
+    delete steamUpdPct[d.key]; sound('start'); toast(`${n}: actualización terminada`);
+    if (box) { const p = box.querySelector('.upd'); if (p) p.remove(); const h = box.querySelector('h1'); if (h) h.textContent = `Abriendo ${n}…`; }
+    return;
+  }
+  if (steamUpdPct[d.key] == null) toast(`Steam está actualizando ${n}`);
+  steamUpdPct[d.key] = d.pct;
+  if (box) {
+    const h = box.querySelector('h1'); if (h) h.textContent = `Actualizando ${n}…`;
+    let p = box.querySelector('.upd');
+    if (!p) { p = document.createElement('div'); p.className = 'upd'; p.innerHTML = '<div class="vbar"><span></span></div><p class="info"></p>'; box.querySelector('h1').after(p); }
+    p.querySelector('span').style.width = d.pct + '%';
+    p.querySelector('.info').textContent = `${d.pct} %${d.size ? ' · ' + (d.size / 1073741824 >= 1 ? (d.size / 1073741824).toFixed(1) + ' GB' : Math.max(1, Math.round(d.size / 1048576)) + ' MB') : ''} · se abrirá al terminar`;
+  }
+});
 api.on('launched', d => {
   if (!launchingNow || (d && d.key !== launchingNow)) return;
   launchDone();

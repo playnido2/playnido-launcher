@@ -130,6 +130,15 @@ static class PadMain {
     }) { IsBackground = true }.Start();
   }
 
+  // Una app en otra pantalla: delante (el mando pasa a manejarla, como ratón) y el puntero en medio de ella, en esa pantalla
+  [StructLayout(LayoutKind.Sequential)] struct WRC { public int L, T, R, B; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out WRC r);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  static void CenterOn(IntPtr h) {
+    FrontSure(h, "app de otra pantalla delante");
+    new Thread(() => { Thread.Sleep(250); WRC r; if (GetWindowRect(h, out r)) SetCursorPos((r.L + r.R) / 2, (r.T + r.B) / 2); }) { IsBackground = true }.Start();
+  }
+
   // ---------- vuelta a Playnido (mantener) ----------
   // «home» al momento (Playnido se prepara) y «ready» cuando de verdad está delante y Windows ya ha sacado al juego de la pantalla
   // completa exclusiva: entonces Playnido lanza la animación
@@ -246,6 +255,7 @@ static class PadMain {
           else if (l.StartsWith("fronth ") && long.TryParse(l.Substring(7), out n)) FrontSure(new IntPtr(n), "menú rápido delante");
           else if (l.StartsWith("key ")) { int vk; if (int.TryParse(l.Substring(4), out vk) && vk > 0 && vk < 256) { keybd_event((byte)vk, 0, 0, Inj.Mark); keybd_event((byte)vk, 0, 2, Inj.Mark); } }
           else if (l.StartsWith("appmode ")) AppMode.Enabled = l.EndsWith("1");
+          else if (l.StartsWith("noshrink ")) NoJoy.NoShrink = l.EndsWith("1");
           else if (l.StartsWith("appnames")) AppMode.SetNames(l.Length > 9 ? l.Substring(9) : "");
           else if (l.StartsWith("apphwnd ")) AppMode.Hwnd(l.Substring(8).Trim());
           else if (l.StartsWith("apptv ")) AppMode.Tv(l.Substring(6).Trim());
@@ -254,6 +264,9 @@ static class PadMain {
           else if (l.StartsWith("mute ")) { string a = l.Substring(5); new Thread(() => Audio.Mute(a)) { IsBackground = true }.Start(); }
           else if (l == "unmute") new Thread(Audio.Unmute) { IsBackground = true }.Start();
           else if (l == "vol" || l.StartsWith("vol ")) { string a = l.Length > 4 ? l.Substring(4) : ""; new Thread(() => Say(Audio.Volume(a))) { IsBackground = true }.Start(); }
+          else if (l.StartsWith("url ") && long.TryParse(l.Substring(4), out n)) { IntPtr uh = new IntPtr(n); new Thread(() => Say("url " + Playnido.PageUrl.Get(uh))) { IsBackground = true }.Start(); }
+          else if (l == "mixer" || l.StartsWith("mixer ")) { string a = l.Length > 6 ? l.Substring(6) : ""; new Thread(() => Say(Audio.Mixer(a))) { IsBackground = true }.Start(); }
+          else if (l.StartsWith("center ") && long.TryParse(l.Substring(7), out n)) CenterOn(new IntPtr(n));
           else if (l.StartsWith("freeze ")) Freeze.On(l.Substring(7));
           else if (l == "thaw") Freeze.Off();
           else if (l.StartsWith("trim")) { string a = l.Length > 5 ? l.Substring(5) : ""; new Thread(() => Trim(a)) { IsBackground = true, Priority = ThreadPriority.BelowNormal }.Start(); }

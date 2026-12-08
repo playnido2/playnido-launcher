@@ -55,7 +55,7 @@ contextBridge.exposeInMainWorld('nexo', {
   bt: c => inv('bt', c),
   resumeGame: () => inv('resumeGame'), closeGame: k => inv('closeGame', k), closeCe: () => inv('closeCe'),
   gameCats: items => inv('gameCats', items),
-  apps: () => inv('apps'), openApp: id => inv('openApp', id),
+  apps: () => inv('apps'), openApp: (id, d) => inv('openApp', id, d), appWhere: id => inv('appWhere', id), scAdd: s => inv('scAdd', s), scDel: id => inv('scDel', id), displayList: () => inv('displayList'), displaySet: (d, w, h, hz) => inv('displaySet', d, w, h, hz), displayKeep: k => inv('displayKeep', k), displayHdr: (d, on) => inv('displayHdr', d, on), ceRtx: s => inv('ceRtx', s),
   openSite: url => inv('openSite', url), redeemKey: (plat, key) => inv('redeemKey', plat, key), affiliateInfo: () => inv('affiliateInfo'), region: () => inv('region'), giftCards: () => inv('giftCards'), setRegion: cc => inv('setRegion', cc),
-  on: (ch, fn) => { if (['running', 'returned', 'browser-closed', 'account', 'ceRunning', 'capInstall', 'updateAvailable', 'updProgress', 'launched', 'install', 'bt', 'home', 'homeAnim', 'dormant', 'trimmed', 'sleep', 'wake', 'catsReady', 'prefsChanged', 'ceOff', 'reboot', 'appCover'].includes(ch)) ipcRenderer.on(ch, (e, d) => fn(d)); },
+  on: (ch, fn) => { if (['running', 'returned', 'browser-closed', 'account', 'ceRunning', 'capInstall', 'updateAvailable', 'updProgress', 'displayReverted', 'steamUpd', 'launchStuck', 'launched', 'install', 'bt', 'home', 'homeAnim', 'dormant', 'trimmed', 'sleep', 'wake', 'catsReady', 'prefsChanged', 'ceOff', 'reboot', 'appCover'].includes(ch)) ipcRenderer.on(ch, (e, d) => fn(d)); },
 });

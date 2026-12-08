@@ -426,3 +426,24 @@ sealed class Osk : Form {
   }
 }
 }
+
+namespace Playnido {
+// La dirección de la página que se ve en una ventana de Chrome / Edge (su barra de direcciones, con UI Automation): para crear un
+// acceso directo desde el menú rápido. «url <hwnd>» → «url <dirección>» (vacío si no hay)
+static class PageUrl {
+  public static string Get(System.IntPtr h) {
+    string r = "";
+    var th = new System.Threading.Thread(() => {
+      try {
+        var root = System.Windows.Automation.AutomationElement.FromHandle(h);
+        var cond = new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.ControlTypeProperty, System.Windows.Automation.ControlType.Edit);
+        var e = root.FindFirst(System.Windows.Automation.TreeScope.Descendants, cond);
+        object p;
+        if (e != null && e.TryGetCurrentPattern(System.Windows.Automation.ValuePattern.Pattern, out p)) r = ((System.Windows.Automation.ValuePattern)p).Current.Value ?? "";
+      } catch { }
+    }) { IsBackground = true };
+    th.SetApartmentState(System.Threading.ApartmentState.MTA); th.Start(); th.Join(4000);
+    return r.Replace("\r", "").Replace("\n", "");
+  }
+}
+}

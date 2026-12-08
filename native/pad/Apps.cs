@@ -54,7 +54,29 @@ static class NoJoy {
     swallowed++;
     if ((DateTime.UtcNow - lastLog).TotalSeconds > 30) { lastLog = DateTime.UtcNow; Log("app delante: teclas o clics de otro programa (Joyxoff) bloqueados (" + swallowed + ")"); swallowed = 0; }
   }
+  // (el usuario: «bloquea la tecla F11 y en general poder hacer pequeñas las ventanas con el teclado») en modo consola, las teclas
+  // que sacan una ventana de pantalla completa o la encogen no hacen nada: F11, Win+↓ / ← / → / M / D / Inicio y Alt+Espacio.
+  // Las que pone Playnido (con su marca: pantalla completa de las apps) sí pasan.
+  public static volatile bool NoShrink;
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  static bool Down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
+  static bool Shrink(KB k, int msg) {
+    if (msg != 0x100 && msg != 0x104 && msg != 0x101 && msg != 0x105) return false;   // (pulsar y soltar)
+    if (k.extra == Inj.Mark) return false;
+    uint vk = k.vk;
+    if (vk == 0x7A) return true;   // F11
+    bool win = Down(0x5B) || Down(0x5C);
+    if (win && (vk == 0x28 || vk == 0x25 || vk == 0x27 || vk == 0x4D || vk == 0x44 || vk == 0x24)) {
+      // (una tecla «tonta» para que al soltar Win no se abra el menú Inicio)
+      if (msg == 0x100 || msg == 0x104) keybd_event(0xE8, 0, 0, Inj.Mark); keybd_event(0xE8, 0, 2, Inj.Mark);
+      return true;
+    }
+    if (vk == 0x20 && ((k.flags & 0x20) != 0 || Down(0x12))) return true;   // Alt+Espacio (el menú de la ventana: Minimizar, Tamaño…)
+    return false;
+  }
   static IntPtr Kb(int code, IntPtr w, IntPtr l) {
+    if (code >= 0 && NoShrink && Shrink((KB)Marshal.PtrToStructure(l, typeof(KB)), w.ToInt32())) return new IntPtr(1);
     if (code >= 0 && On) {
       var k = (KB)Marshal.PtrToStructure(l, typeof(KB));
       if ((k.flags & 0x10) != 0 && k.extra != Inj.Mark) { Count(); return new IntPtr(1); }   // LLKHF_INJECTED y sin la marca
@@ -489,6 +511,38 @@ static class Audio {
     Guid g = Guid.Empty;
     Sessions((pid, sv) => { bool ours; lock (muted) ours = muted.Contains(pid); if (ours) sv.SetMute(false, ref g); });
     lock (muted) muted.Clear();
+  }
+
+  // ---------- el mezclador de volumen (menú rápido › Sonido), como el de Windows: el volumen de cada programa ----------
+  // «mixer» lo dice; «mixer set 0-100 <nombre>», «mixer step ±n <nombre>», «mixer mute t <nombre>»: lo cambia (todas las sesiones de
+  // ese programa, en todas las salidas) y lo dice. Responde «mixer nombre/título/0-100/0-1/sonando|…» (el nombre es el del programa)
+  static string Title(uint pid, string n) {
+    try { var p = System.Diagnostics.Process.GetProcessById((int)pid); string d = p.MainModule.FileVersionInfo.FileDescription; if (!string.IsNullOrEmpty(d)) return d.Trim(); } catch { }
+    return n;
+  }
+  public static string Mixer(string arg) {
+    string[] a = (arg ?? "").Trim().Split(new[] { ' ' }, 3);
+    string op = a.Length >= 1 ? a[0] : "", val = a.Length >= 2 ? a[1] : "", target = a.Length >= 3 ? a[2] : "";
+    var rows = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+    var order = new List<string>();
+    Guid g = Guid.Empty;
+    Sessions((pid, sv) => {
+      string n = NameOfPid(pid); if (n.Length == 0) return;
+      if (op.Length > 0 && n.Equals(target, StringComparison.OrdinalIgnoreCase)) {
+        float v0; sv.GetMasterVolume(out v0); bool m0; sv.GetMute(out m0); int k;
+        if (op == "set" && int.TryParse(val, out k)) { sv.SetMasterVolume(Math.Max(0, Math.Min(100, k)) / 100f, ref g); if (m0 && k > 0) sv.SetMute(false, ref g); }
+        else if (op == "step" && int.TryParse(val, out k)) { sv.SetMasterVolume(Math.Max(0, Math.Min(100, (int)Math.Round(v0 * 100) + k)) / 100f, ref g); if (m0 && k > 0) sv.SetMute(false, ref g); }
+        else if (op == "mute") { bool want = val == "t" ? !m0 : val == "1"; sv.SetMute(want, ref g); lock (muted) muted.Remove(pid); }
+      }
+      float v; sv.GetMasterVolume(out v); bool m; sv.GetMute(out m);
+      var c2 = sv as IAudioSessionControl2; int st = 0; if (c2 != null) c2.GetState(out st);
+      string[] r;
+      if (!rows.TryGetValue(n, out r)) { r = new[] { n, Title(pid, n).Replace("/", " ").Replace("|", " "), ((int)Math.Round(v * 100)).ToString(), m ? "1" : "0", st == 1 ? "1" : "0" }; rows[n] = r; order.Add(n); }
+      else if (st == 1) r[4] = "1";
+    });
+    var sb = new StringBuilder("mixer ");
+    for (int i = 0; i < order.Count; i++) { if (i > 0) sb.Append('|'); sb.Append(string.Join("/", rows[order[i]])); }
+    return sb.ToString();
   }
 
   // ---------- el volumen de Windows (menú rápido y Ajustes › Sonido de Playnido) ----------
