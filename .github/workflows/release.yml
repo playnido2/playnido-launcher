@@ -1,0 +1,40 @@
+# Compila Playnido en GitHub (Windows) y publica el .zip listo para usar en Releases, cada vez que se sube algo a main.
+# La versión sale de package.json: la 1.0.0 se publica como «Playnido 1.0» (si se vuelve a subir la misma, se actualiza).
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run pack
+      - name: Comprimir
+        shell: pwsh
+        run: Compress-Archive -Path release/Playnido-win32-x64/* -DestinationPath Playnido-win32-x64.zip
+      - name: Versión
+        id: v
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          echo "tag=v$v" >> $env:GITHUB_OUTPUT
+          echo "name=Playnido $($v -replace '\.0$','')" >> $env:GITHUB_OUTPUT
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.v.outputs.tag }}
+          name: ${{ steps.v.outputs.name }}
+          make_latest: true
+          overwrite_files: true
+          body: |
+            Descomprime el .zip y abre **Playnido.exe**. No necesita instalarse.
+
+            Si Windows avisa con «Windows protegió tu PC», pulsa **Más información › Ejecutar de todas formas** (Playnido no está firmado).
+          files: Playnido-win32-x64.zip

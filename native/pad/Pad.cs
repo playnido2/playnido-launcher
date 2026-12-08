@@ -1,0 +1,299 @@
+// pad.exe: el botón central de cualquier mando (Xbox / PS / HOME), como en PS5:
+//   - un toque: el menú rápido de Playnido (amigos, música, Discord, Bluetooth, wifi…) encima del juego o de la app. Escribe «tap».
+//     Con la consola (ConsoleEnhancer) delante, el toque es el de su menú: Playnido no hace nada.
+//   - mantenerlo (0,6 s): de vuelta a Playnido, donde lo dejaste, también desde la consola. Escribe «home».
+//     (Windows abre su vista de tareas al mantener el botón Xbox a los ~0,75 s: Playnido salta antes y, si sale, se cierra al momento)
+// Lee los mandos con PadHub (el lector de ConsoleEnhancer: XInput, Raw Input HID y lo demás). Lo arranca Playnido y se cierra solo
+// cuando Playnido se cierra (su entrada estándar se acaba).
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+using ConsoleEnhancer;
+
+namespace Playnido {
+static class PadMain {
+  [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+
+  // Windows (la Game Bar nueva) abre la vista de tareas al mantener el botón Xbox: si sale mientras se mantiene el botón central
+  // (o justo al soltarlo), se cierra con Esc al instante, para que solo pase lo de Playnido.
+  static void NoTaskView() {
+    var c = new System.Text.StringBuilder(64);
+    GetClassName(GetForegroundWindow(), c, 64);
+    string k = c.ToString();
+    if (k == "XamlExplorerHostIslandWindow" || k == "MultitaskingViewFrame") { Log("vista de tareas de Windows abierta: se cierra"); keybd_event(0x1B, 0, 0, Inj.Mark); keybd_event(0x1B, 0, 2, Inj.Mark); Thread.Sleep(80); }
+  }
+
+  // ---------- qué hay delante ----------
+  // (la consola son varios programas: ConsoleEnhancer.exe, ConsoleEnhancerEngine.exe —la imagen de la consola—,
+  // «ConsoleEnhancer Settings.exe» —sus ajustes— y CePuente*.exe: cualquiera de ellos delante cuenta; y la Xbox por Remote Play, que la
+  // consola abre en xbox.com/play en una ventana de Edge)
+  static readonly System.Collections.Generic.Dictionary<uint, string> pidName = new System.Collections.Generic.Dictionary<uint, string>();
+  static string NameOf(IntPtr h, out uint pid) {
+    GetWindowThreadProcessId(h, out pid);
+    string n;
+    lock (pidName) if (pidName.TryGetValue(pid, out n)) return n;
+    try { n = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { n = "?"; }
+    lock (pidName) { if (pidName.Count > 400) pidName.Clear(); pidName[pid] = n; }
+    return n;
+  }
+  static bool IsCe(IntPtr h, string name) {
+    if (name.StartsWith("ConsoleEnhancer", StringComparison.OrdinalIgnoreCase) || name.StartsWith("CePuente", StringComparison.OrdinalIgnoreCase)) return true;
+    if (name.Equals("msedge", StringComparison.OrdinalIgnoreCase)) {
+      var t = new System.Text.StringBuilder(256); GetWindowText(h, t, 256);
+      if (t.ToString().IndexOf("xbox", StringComparison.OrdinalIgnoreCase) >= 0 && t.ToString().IndexOf("play", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+    }
+    return false;
+  }
+  static bool IsSteam(string name) { return name.Equals("steamwebhelper", StringComparison.OrdinalIgnoreCase) || name.Equals("steam", StringComparison.OrdinalIgnoreCase); }
+  static bool IsShell(string name) {
+    switch (name.ToLowerInvariant()) { case "explorer": case "shellexperiencehost": case "startmenuexperiencehost": case "searchhost": case "textinputhost": case "lockapp": return true; }
+    return false;
+  }
+  static IntPtr win = IntPtr.Zero;     // la ventana de Playnido (nos la dice al arrancar: «hwnd <número>»)
+  static IntPtr qcWin = IntPtr.Zero;   // la del menú rápido («qchwnd <n>»)
+  // Lo último de verdad que había delante (ni Playnido, ni su menú rápido, ni Steam, ni Windows) y si era la consola
+  static IntPtr realFg = IntPtr.Zero, ceFg = IntPtr.Zero; static DateTime ceSeen = DateTime.MinValue;
+  static string fgName = "";
+  static readonly uint myPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+  static void Sample() {
+    IntPtr fg = GetForegroundWindow();
+    if (fg == IntPtr.Zero || fg == win || fg == qcWin) return;
+    uint pid; string n = NameOf(fg, out pid);
+    if (IsSteam(n) || IsShell(n) || pid == myPid) return;
+    realFg = fg;
+    if (IsCe(fg, n)) { ceFg = fg; ceSeen = DateTime.UtcNow; }
+  }
+  // ¿Es la consola lo que hay delante? (también si Steam se acaba de poner delante con el mismo botón: lo de antes era la consola)
+  static bool CeDelante() {
+    try {
+      IntPtr fg = GetForegroundWindow(); uint pid;
+      fgName = NameOf(fg, out pid);
+      if (IsCe(fg, fgName)) return true;
+      if (IsSteam(fgName) && (DateTime.UtcNow - ceSeen).TotalMilliseconds < 1500) { fgName += " (Steam encima de la consola)"; return true; }
+      return false;
+    } catch { fgName = "?"; return false; }
+  }
+
+  // ---------- Steam se pone delante con el botón central ----------
+  // Steam abre su menú (Big Picture) con el mismo botón aunque se le quite en sus ajustes. Si hasta 2,5 s después de pulsarlo una ventana
+  // de Steam se pone delante del juego o de la consola, se minimiza y vuelve lo que había, al momento (antes se veía Steam un instante)
+  static DateTime steamGuardUntil = DateTime.MinValue; static IntPtr steamGuardBack = IntPtr.Zero;
+  static void SteamGuard() {
+    if (DateTime.UtcNow > steamGuardUntil) return;
+    IntPtr fg = GetForegroundWindow();
+    if (fg == IntPtr.Zero || fg == win || fg == qcWin) return;
+    uint pid; string n = NameOf(fg, out pid);
+    if (!IsSteam(n)) return;
+    IntPtr back = steamGuardBack;
+    if (back == IntPtr.Zero || !IsWindow(back)) return;
+    IntPtr root = GetAncestor(fg, 2);
+    ShowWindow(root != IntPtr.Zero ? root : fg, 6);   // SW_MINIMIZE
+    ToFront(back);
+    Log("Steam se había puesto delante con el botón central: minimizado, vuelve " + (back == ceFg ? "la consola" : "lo de antes"));
+    steamGuardUntil = DateTime.MinValue;
+  }
+
+  // ---------- poner ventanas delante ----------
+  // Windows no deja que un programa de fondo se ponga delante: se pide normal y, si no deja, con una pulsación de Alt antes
+  [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int s);
+  // 3 = hay un juego a pantalla completa exclusiva (Direct3D); Windows tarda en sacarlo de ese modo al cambiar de ventana
+  static int Quns() { int q; try { return SHQueryUserNotificationState(out q) == 0 ? q : 0; } catch { return 0; } }
+  static void ToFront(IntPtr h) {
+    if (h == IntPtr.Zero) return;
+    if (IsIconic(h)) ShowWindow(h, 9);   // SW_RESTORE
+    if (GetForegroundWindow() == h) return;
+    BringWindowToTop(h);
+    if (SetForegroundWindow(h) && GetForegroundWindow() == h) return;
+    keybd_event(0x12, 0, 0, Inj.Mark); keybd_event(0xE8, 0, 0, Inj.Mark); keybd_event(0xE8, 0, 2, Inj.Mark); keybd_event(0x12, 0, 2, Inj.Mark);   // (Alt con una tecla muda en medio: así la app de delante no abre su barra de menú)
+    SetForegroundWindow(h);
+  }
+  // Delante y que se quede (reintenta 3 s)
+  static void FrontSure(IntPtr h, string why) {
+    if (h == IntPtr.Zero) return;
+    AllowSetForegroundWindow(-1);
+    new Thread(() => {
+      var sw = System.Diagnostics.Stopwatch.StartNew(); long next = 0;
+      while (GetForegroundWindow() != h && sw.ElapsedMilliseconds < 3000) { if (sw.ElapsedMilliseconds >= next) { ToFront(h); next += 300; } Thread.Sleep(15); }
+      Log(why + ": " + (GetForegroundWindow() == h ? "delante a los " + sw.ElapsedMilliseconds + " ms" : "Windows no la ha dejado delante"));
+    }) { IsBackground = true }.Start();
+  }
+
+  // ---------- vuelta a Playnido (mantener) ----------
+  // «home» al momento (Playnido se prepara) y «ready» cuando de verdad está delante y Windows ya ha sacado al juego de la pantalla
+  // completa exclusiva: entonces Playnido lanza la animación
+  static int homeBusy;
+  static IntPtr lastFg = IntPtr.Zero;   // lo que había delante al pulsar (el juego o la consola): «back» lo vuelve a poner
+  static void Remember() {
+    IntPtr f0 = GetForegroundWindow();
+    uint pid; string n = f0 != IntPtr.Zero ? NameOf(f0, out pid) : "";
+    if (f0 != IntPtr.Zero && f0 != win && f0 != qcWin && !IsSteam(n) && !IsShell(n)) lastFg = f0;
+    else if (realFg != IntPtr.Zero && IsWindow(realFg) && f0 != win) lastFg = realFg;
+    steamGuardBack = lastFg; steamGuardUntil = DateTime.UtcNow.AddMilliseconds(2500);
+  }
+  static void Home() {
+    if (Interlocked.Exchange(ref homeBusy, 1) == 1) return;
+    if (GetForegroundWindow() != qcWin) Remember();
+    int q0 = Quns();
+    AllowSetForegroundWindow(-1); Say("home");
+    steamGuardUntil = DateTime.MinValue;   // (vuelve Playnido: lo de Steam ya no importa)
+    new Thread(() => {
+      var sw = System.Diagnostics.Stopwatch.StartNew();
+      try {
+        Thread.Sleep(30); ToFront(win);
+        long next = 300;
+        while (GetForegroundWindow() != win && sw.ElapsedMilliseconds < 3000) { Thread.Sleep(15); if (sw.ElapsedMilliseconds > next) { ToFront(win); next += 300; } }
+        long tFront = sw.ElapsedMilliseconds;
+        if (q0 == 3) { while (Quns() == 3 && sw.ElapsedMilliseconds < 3500) Thread.Sleep(20); Thread.Sleep(250); }
+        Say("ready");
+        Log("mantenido: vuelve a Playnido (ventana " + win + (win == IntPtr.Zero ? ", ¡sin ventana!" : "") + "; delante a los " + tFront + " ms" +
+            (q0 == 3 ? ", el juego estaba a pantalla completa exclusiva" : "") + "; animación a los " + sw.ElapsedMilliseconds + " ms; delante: " + (GetForegroundWindow() == win ? "Playnido" : "otra") + ")");
+      } finally { Interlocked.Exchange(ref homeBusy, 0); }
+    }) { IsBackground = true }.Start();
+  }
+  // Un toque: el menú rápido (lo enseña Playnido y nos pide ponerlo delante con «fronth»)
+  static void Tap() {
+    IntPtr f0 = GetForegroundWindow();
+    if (f0 != qcWin && f0 != win) Remember();
+    AllowSetForegroundWindow(-1);
+    Say("tap");
+    Log("toque: menú rápido (delante: " + fgName + ")");
+  }
+  // «back»: vuelve al juego (o a la consola o la app) que había delante al pulsar el botón central
+  static void Back() {
+    IntPtr h = lastFg;
+    if (h == IntPtr.Zero || !IsWindow(h)) h = realFg;
+    if (h == IntPtr.Zero || !IsWindow(h) || !IsWindowVisible(h)) { Say("back no"); return; }
+    ToFront(h);
+    Say(GetForegroundWindow() == h ? "back ok" : "back no");
+    Log("vuelta (ventana " + h + "): " + (GetForegroundWindow() == h ? "delante" : "Windows no la ha dejado delante"));
+  }
+  // «trim <pid,pid…>»: libera memoria (vacía la memoria de trabajo de los demás programas; lo que necesiten vuelve solo, de la
+  // RAM en espera) para que el juego tenga la máxima RAM libre. No se tocan los procesos de la lista (el juego), ni los del sistema,
+  // ni los de la consola, la tarjeta gráfica o el sonido (vaciarlos daba tirones al rato de empezar)
+  [DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr h);
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint a, bool inh, int pid);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  static readonly string[] NoTrim = { "System", "Idle", "Registry", "smss", "csrss", "wininit", "winlogon", "services", "lsass", "dwm", "audiodg", "MemCompression", "fontdrvhost", "Secure System",
+                                      "NVDisplay.Container", "nvcontainer", "nvsphelper64", "NVIDIA Overlay", "RadeonSoftware", "atiesrxx", "atieclxx", "AMDRSServ", "igfxEM", "IntelGraphicsSoftware",
+                                      "audiodg", "AudioSrv", "RtkAudUService64", "AVerMedia", "AVerQuick", "StreamingCenter" };
+  static bool Protected(string n) {
+    if (Array.IndexOf(NoTrim, n) >= 0) return true;
+    return n.StartsWith("ConsoleEnhancer", StringComparison.OrdinalIgnoreCase) || n.StartsWith("CePuente", StringComparison.OrdinalIgnoreCase) || n.StartsWith("AVer", StringComparison.OrdinalIgnoreCase) || n.StartsWith("mpv", StringComparison.OrdinalIgnoreCase);
+  }
+  static void Trim(string arg) {
+    var skip = new System.Collections.Generic.HashSet<int>();
+    foreach (string t in (arg ?? "").Split(',')) { int n; if (int.TryParse(t.Trim(), out n)) skip.Add(n); }
+    long antes = 0, despues = 0; int n2 = 0;
+    foreach (var p in System.Diagnostics.Process.GetProcesses()) {
+      try {
+        if (skip.Contains(p.Id) || p.Id <= 4 || Protected(p.ProcessName)) continue;
+        long w = p.WorkingSet64;
+        IntPtr h = OpenProcess(0x0100 | 0x0400, false, p.Id);   // PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION
+        if (h == IntPtr.Zero) continue;
+        try { if (EmptyWorkingSet(h)) { n2++; antes += w; p.Refresh(); despues += p.WorkingSet64; } } finally { CloseHandle(h); }
+      } catch { } finally { p.Dispose(); }
+    }
+    long mb = Math.Max(0, (antes - despues) / (1024 * 1024));
+    Say("trim " + mb);
+    Log("memoria liberada: " + mb + " MB de " + n2 + " programas");
+  }
+  static readonly object outLock = new object();
+  static void Say(string s) { lock (outLock) { try { Console.Out.WriteLine(s); Console.Out.Flush(); } catch { } } }
+  // Registro (pad.log en la carpeta de datos de Playnido): qué mandos ve y cada pulsación del botón central, para saber qué falla
+  static string logFile;
+  static void Log(string s) {
+    try {
+      if (logFile == null) return;
+      var fi = new System.IO.FileInfo(logFile);
+      if (fi.Exists && fi.Length > 200000) System.IO.File.Delete(logFile);
+      System.IO.File.AppendAllText(logFile, DateTime.Now.ToString("dd/MM HH:mm:ss.fff") + "  " + s + Environment.NewLine);
+    } catch { }
+  }
+  // Mantener el botón: a los 0,6 s (Windows abre su vista de tareas a los ~0,75 s y desde ahí el botón se lee como suelto)
+  const int LONG_MS = 600;
+
+  static void Main(string[] args) {
+    if (args.Length > 0 && args[0] == "--notv") { NoTaskView(); return; }   // (prueba: cierra la vista de tareas si está delante)
+    if (args.Length > 0 && args[0] == "--lista") {   // (diagnóstico: los mandos que ve)
+      PadHub.Shared.Start(); Thread.Sleep(1500); PadSnapshot q; PadHub.Shared.Poll(out q);
+      Console.WriteLine(PadHub.Shared.Inventory()); return;
+    }
+    if (args.Length > 0 && args[0] == "--audio") { Console.WriteLine(Audio.ActivePids()); return; }   // (diagnóstico: quién suena)
+    // Lo que manda Playnido por la entrada (una orden por línea). Cuando se cierra la entrada (Playnido se ha cerrado), este programa también.
+    new Thread(() => {
+      try {
+        string l;
+        while ((l = Console.In.ReadLine()) != null) {
+          l = l.Trim(); long n;
+          if (l.StartsWith("hwnd ") && long.TryParse(l.Substring(5), out n)) win = new IntPtr(n);
+          else if (l.StartsWith("qchwnd ") && long.TryParse(l.Substring(7), out n)) qcWin = new IntPtr(n);
+          else if (l == "home") Home();
+          else if (l == "tap") Tap();
+          else if (l == "back") Back();
+          else if (l == "front") FrontSure(win, "Playnido delante (al cerrar la consola)");
+          else if (l.StartsWith("fronth ") && long.TryParse(l.Substring(7), out n)) FrontSure(new IntPtr(n), "menú rápido delante");
+          else if (l.StartsWith("key ")) { int vk; if (int.TryParse(l.Substring(4), out vk) && vk > 0 && vk < 256) { keybd_event((byte)vk, 0, 0, Inj.Mark); keybd_event((byte)vk, 0, 2, Inj.Mark); } }
+          else if (l.StartsWith("appmode ")) AppMode.Enabled = l.EndsWith("1");
+          else if (l.StartsWith("appnames")) AppMode.SetNames(l.Length > 9 ? l.Substring(9) : "");
+          else if (l.StartsWith("apphwnd ")) AppMode.Hwnd(l.Substring(8).Trim());
+          else if (l.StartsWith("apptv ")) AppMode.Tv(l.Substring(6).Trim());
+          else if (l.StartsWith("webtop ")) WebTop.Set(l.Substring(7));
+          else if (l == "audio") new Thread(() => Say("audio " + Audio.ActivePids())) { IsBackground = true }.Start();
+          else if (l.StartsWith("mute ")) { string a = l.Substring(5); new Thread(() => Audio.Mute(a)) { IsBackground = true }.Start(); }
+          else if (l == "unmute") new Thread(Audio.Unmute) { IsBackground = true }.Start();
+          else if (l == "vol" || l.StartsWith("vol ")) { string a = l.Length > 4 ? l.Substring(4) : ""; new Thread(() => Say(Audio.Volume(a))) { IsBackground = true }.Start(); }
+          else if (l.StartsWith("freeze ")) Freeze.On(l.Substring(7));
+          else if (l == "thaw") Freeze.Off();
+          else if (l.StartsWith("trim")) { string a = l.Length > 5 ? l.Substring(5) : ""; new Thread(() => Trim(a)) { IsBackground = true, Priority = ThreadPriority.BelowNormal }.Start(); }
+          else if (l == "autoplay stop") AutoPlay.Stop();
+          else if (l.StartsWith("autoplay ")) AutoPlay.Start(l.Substring(9));
+        }
+      } catch { }
+      try { Freeze.Off(); Audio.Unmute(); } catch { }   // (Playnido se ha cerrado: el juego, como estaba)
+      Environment.Exit(0);
+    }) { IsBackground = true }.Start();
+    string dir = Environment.GetEnvironmentVariable("PLAYNIDO_DATA");
+    if (!string.IsNullOrEmpty(dir)) logFile = System.IO.Path.Combine(dir, "pad.log");
+    if (!string.IsNullOrEmpty(dir)) { Freeze.File = System.IO.Path.Combine(dir, "frozen.txt"); Freeze.Recover(); }
+    Freeze.Log = Log;
+    AutoPlay.Say = Say; AutoPlay.Log = Log; AppMode.Log = Log; WebTop.Log = Log; NoJoy.Log = Log; NoJoy.Start();
+    PadHub hub = PadHub.Shared;
+    hub.Start();
+    Log("--- arranca pad.exe");
+    new Thread(() => { Thread.Sleep(2500); try { PadSnapshot q; hub.Poll(out q); Log("mandos: " + q.Count + Environment.NewLine + hub.Inventory()); } catch (Exception e) { Log("mandos: error " + e.Message); } }) { IsBackground = true }.Start();
+    bool prev = false, fired = false, ce = false; DateTime at = DateTime.MinValue, relAt = DateTime.MinValue, sampleAt = DateTime.MinValue;
+    while (true) {
+      PadSnapshot s; try { hub.Poll(out s); } catch { Thread.Sleep(200); continue; }
+      AutoPlay.Feed(s);   // (el teclado en pantalla, si está abierto)
+      bool g = (s.Buttons & PadBtn.Guide) != 0;
+      try { AppMode.Feed(s, g || prev); } catch { }
+      DateTime now = DateTime.UtcNow;
+      if ((now - sampleAt).TotalMilliseconds >= 50) { sampleAt = now; try { Sample(); SteamGuard(); } catch { } }
+      if (g && !prev) {
+        at = now; fired = false; ce = CeDelante();
+        Log("botón central: pulsado (delante: " + fgName + ")" + (ce ? " — la consola: un toque es su menú; mantenido, Playnido" : ""));
+        if (ce) { steamGuardBack = ceFg != IntPtr.Zero && IsWindow(ceFg) ? ceFg : realFg; steamGuardUntil = now.AddMilliseconds(2500); }
+      }
+      if (!g && prev) Log("botón central: suelto (" + (int)(now - at).TotalMilliseconds + " ms)");
+      if (g) relAt = now;
+      if ((now - relAt).TotalMilliseconds < 600) NoTaskView();
+      if (g && !fired && (now - at).TotalMilliseconds >= LONG_MS) { fired = true; Home(); }
+      if (!g && prev && !fired) { fired = true; if (!ce) Tap(); }
+      prev = g;
+      Thread.Sleep(10);
+    }
+  }
+}
+}

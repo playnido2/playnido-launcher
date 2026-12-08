@@ -1,0 +1,636 @@
+/* Letra: Saira (SIL Open Font License, ver fonts/LICENSE-saira.txt), de ancho variable: estrecha en los titulares */
+@font-face{font-family:"Saira";src:url(fonts/saira.woff2) format("woff2");font-weight:100 900;font-stretch:50% 125%;font-display:block}
+/* Cada tipo de texto con lo suyo (ver «Estilos de texto» al final):
+   --font  el texto (menú, filtros, botones, datos)      --fontD  los titulares (el nombre del juego, títulos, el logo)
+   --dS / --dW / --dLs / --dCase  ancho, grosor, espaciado y mayúsculas de los titulares
+   --uW  menú y filtros   --bW  botones y fichas   --mW  datos y ayudas de abajo   (el que está elegido va un punto más grueso) */
+:root{--fontWin:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  --font:"Saira",var(--fontWin);--fontD:"Saira",var(--fontWin);--dS:88%;--dW:650;--dLs:-.01em;--dCase:none;--uW:500;--bW:600;--mW:500}
+:root{--ink:#f3f6fb;--mute:rgba(235,240,250,.7);--line:rgba(255,255,255,.14);--acc:#7aa2ff;--good:#3ddc84;
+  --steam:#3d6fc4;--epic:#5d6470;--gog:#8a45c7;--xbox:#2fa84f;--ce:#e0563a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#05070b;color:var(--ink);font-family:var(--font);user-select:none;cursor:default}
+#bg{position:fixed;inset:0;transition:background .5s}
+#bgImg{position:fixed;inset:0;background-size:cover;background-position:center top;transition:opacity .5s;opacity:0}
+#bgImg.on{opacity:1}
+#bgImg::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,7,11,.95) 0%,rgba(5,7,11,.6) 45%,rgba(5,7,11,.15) 100%),linear-gradient(0deg,rgba(5,7,11,.97) 0%,rgba(5,7,11,0) 50%)}
+.app{position:relative;height:100%;display:grid;grid-template-rows:auto 1fr auto auto}
+.top{display:flex;align-items:center;gap:2vw;padding:2.6vh 4vw}
+.logo{font-weight:800;font-size:clamp(16px,1.6vw,28px)}.logo b{color:var(--acc)}
+.tabsWrap,.tabs{display:flex;gap:.4vw;align-items:center}.tabsWrap{flex:1;gap:.8vw}
+.lb{font-size:clamp(11px,.8vw,14px);font-weight:700;border:1px solid var(--line);border-radius:6px;padding:3px 7px;color:var(--mute)}
+.tab{background:none;border:0;color:var(--mute);font-family:inherit;font-weight:700;font-size:clamp(13px,1.1vw,20px);padding:1vh 1.2vw;border-radius:999px;cursor:pointer}
+.tab.on{color:#05070b;background:var(--ink)}
+.clock{display:flex;align-items:center;gap:1.4vw;font-weight:600;font-size:clamp(13px,1.1vw,20px);color:var(--mute)}
+.clock #time{color:var(--ink)}
+.hero{padding:2vh 4vw;align-self:end;max-width:min(64vw,1150px)}
+.kicker{color:var(--mute);font-weight:600;font-size:clamp(13px,1.1vw,20px);margin-bottom:1vh;display:flex;gap:.8vw;align-items:center;flex-wrap:wrap}
+.hero h1{font-size:clamp(34px,4.4vw,88px);line-height:1;margin:0 0 2vh;letter-spacing:-.02em;text-wrap:balance}
+.info{color:var(--mute);font-size:clamp(14px,1.2vw,22px);margin:0 0 2.6vh;line-height:1.45}
+.info b{color:var(--ink)}
+.big{font-size:2em;font-weight:800;color:var(--good)}
+.strike{text-decoration:line-through;opacity:.7}
+.actions{display:flex;gap:1vw;flex-wrap:wrap}
+.btn{border:0;border-radius:999px;font-family:inherit;font-weight:700;font-size:clamp(14px,1.15vw,21px);padding:1.5vh 2.2vw;cursor:pointer;background:rgba(255,255,255,.14);color:var(--ink);min-height:44px}
+.btn.pri{background:var(--ink);color:#05070b}
+.f{outline:none;transition:transform .15s,box-shadow .15s,opacity .15s}
+.btn.f:focus{box-shadow:0 0 0 4px var(--acc);transform:scale(1.06)}
+.tab.f:focus{box-shadow:0 0 0 3px var(--acc)}
+.bars{display:grid;gap:1.2vh;margin:0 0 2.6vh;max-width:42vw;min-width:300px}
+.brow{display:grid;grid-template-columns:11em 1fr 5em;gap:1vw;align-items:center;font-size:clamp(13px,1vw,18px);font-weight:600}
+.brow .t{height:12px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden}.brow .t span{display:block;height:100%;border-radius:6px}
+.brow .v{text-align:right;white-space:nowrap}
+.brow.off{opacity:.45}
+.dot{display:inline-block;width:.7em;height:.7em;border-radius:50%;margin-right:.4em}
+.rail{display:flex;gap:1.4vw;padding:3.2vh 4vw;overflow-x:auto;scroll-behavior:smooth;scrollbar-width:none;align-items:flex-end}
+.rail::-webkit-scrollbar{display:none}
+.tile{flex:none;position:relative;width:clamp(120px,10vw,210px);aspect-ratio:2/3;border-radius:14px;border:0;padding:0;cursor:pointer;color:#fff;font-family:inherit;font-weight:800;font-size:clamp(13px,1vw,19px);text-align:left;opacity:.72;box-shadow:0 10px 30px rgba(0,0,0,.45);background-size:cover;background-position:center;overflow:hidden}
+.tile.wide{aspect-ratio:16/10;width:clamp(180px,15vw,300px)}
+.tile .lab{position:absolute;left:0;right:0;bottom:0;padding:3vh .8vw 1vh;background:linear-gradient(0deg,rgba(0,0,0,.85),rgba(0,0,0,0));line-height:1.15}
+.tile.img .lab{opacity:0;transition:opacity .15s}
+.tile.img:focus .lab{opacity:1}
+.tile small{position:absolute;top:.8vh;left:.6vw;font-size:clamp(10px,.75vw,13px);font-weight:700;background:rgba(0,0,0,.55);padding:2px 7px;border-radius:6px}
+.tile .run{position:absolute;top:.8vh;right:.6vw;font-size:clamp(10px,.75vw,13px);font-weight:800;background:var(--good);color:#05070b;padding:2px 7px;border-radius:6px}
+.tile.f:focus{opacity:1;transform:scale(1.14) translateY(-6px);box-shadow:0 0 0 4px var(--ink),0 18px 50px rgba(0,0,0,.6)}
+.tile .icon{position:absolute;inset:0;display:grid;place-items:center;font-size:clamp(32px,3.4vw,64px)}
+.bottom{display:flex;justify-content:space-between;align-items:center;padding:1.4vh 4vw 2.4vh;font-size:clamp(12px,.95vw,17px);color:var(--mute);font-weight:600;gap:2vw;flex-wrap:wrap}
+.glyphs{display:flex;gap:2vw;flex-wrap:wrap}
+.g{display:inline-grid;place-items:center;width:1.7em;height:1.7em;border-radius:50%;font-weight:800;color:#05070b;margin-right:.4em;font-size:.9em}
+.ga{background:#3ddc84}.gb{background:#ff5a5a}
+#ov{position:fixed;inset:0;background:rgba(3,5,9,.85);backdrop-filter:blur(8px);display:none;place-items:center;z-index:9}
+#ov.show{display:grid}
+.panel{background:rgba(20,26,38,.96);border:1px solid var(--line);border-radius:24px;padding:4vh 3vw;width:min(820px,92vw)}
+.panel h2{margin:0 0 1vh;font-size:clamp(22px,2vw,38px)}
+.panel p{color:var(--mute);font-size:clamp(14px,1.1vw,20px)}
+.toast{position:fixed;left:50%;top:3vh;transform:translateX(-50%);background:var(--ink);color:#05070b;padding:1.2vh 2vw;border-radius:999px;font-weight:700;opacity:0;transition:opacity .25s;z-index:10;pointer-events:none}
+.toast.show{opacity:1}
+.spin{display:inline-block;animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important;animation:none!important}}
+
+/* ---- v0.2: iconos, ajustes, cuentas y teclado ---- */
+.ok{color:var(--good)}
+.ico{width:1.1em;height:1.1em;flex:none}
+.btn{display:inline-flex;align-items:center;gap:.6em}
+.btn .ico{width:1.05em;height:1.05em}
+#pad{display:inline-flex;align-items:center;gap:.5em}
+.tile .icon{color:#fff}
+.tile .icon .ico{width:clamp(34px,3vw,58px);height:clamp(34px,3vw,58px);stroke-width:1.6}
+.tile .icon .brand{width:clamp(40px,3.6vw,68px);height:clamp(40px,3.6vw,68px)}
+.tile .icon .word{font-weight:900;letter-spacing:.18em;font-size:clamp(22px,2vw,38px)}
+.tile .icon .word.nin{letter-spacing:0;font-weight:800;border:3px solid #fff;border-radius:999px;padding:.15em .6em;font-size:clamp(16px,1.4vw,28px)}
+.tile.wide .icon{place-items:center;padding-bottom:3.5vh}
+.tile .lab span{display:block;font-weight:600;font-size:.8em;color:rgba(255,255,255,.75);margin-top:2px}
+.tile.dim{filter:saturate(.4)}
+.spin .ico{animation:sp 1.2s linear infinite}
+.opts{display:flex;gap:.6vw;flex-wrap:wrap;margin:0 0 2vh}
+.opt{padding:.8vh 1.2vw;border-radius:999px;background:rgba(255,255,255,.1);font-weight:700;font-size:clamp(13px,1vw,18px);color:var(--mute)}
+.opt.on{background:var(--ink);color:#05070b}
+.actions.col{flex-direction:column;align-items:stretch}
+.kb{display:grid;grid-template-columns:repeat(10,1fr);gap:8px;margin:2vh 0 0}
+.key{background:rgba(255,255,255,.1);border:0;border-radius:10px;color:var(--ink);font-family:inherit;font-weight:700;font-size:clamp(14px,1.2vw,20px);padding:1.3vh 0;cursor:pointer;min-height:44px}
+.key.f:focus{background:var(--ink);color:#05070b;transform:scale(1.08)}
+.key.span3{grid-column:span 3}.key.span4{grid-column:span 4}
+.key.ok{background:var(--good);color:#05070b}
+.field{background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:12px;padding:1.6vh 1vw;font-size:clamp(16px,1.4vw,24px);font-weight:700;min-height:1.6em;overflow-wrap:anywhere;font-family:Consolas,monospace}
+
+/* ---- v0.3: panel fijo, categorías de tienda, logros ---- */
+.app{grid-template-rows:auto auto 1fr auto}
+.hero{align-self:stretch;overflow:hidden;padding-top:7vh;display:flex;flex-direction:column;justify-content:flex-start}
+.info.clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;max-width:52vw}
+.sub{display:flex;gap:.6vw;padding:0 4vw;flex-wrap:wrap;min-height:0}
+.sub:empty{display:none}
+.chip{border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--mute);font-family:inherit;font-weight:700;font-size:clamp(12px,.95vw,17px);padding:.8vh 1.1vw;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:.4em}
+.chip.on{background:var(--ink);color:#05070b;border-color:var(--ink)}
+.chip.f:focus{box-shadow:0 0 0 3px var(--acc);transform:scale(1.06)}
+.prog{display:flex;align-items:center;gap:1vw;margin:0 0 2vh;max-width:42vw;font-weight:700;font-size:clamp(13px,1vw,18px)}
+.pbar{flex:1;height:12px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden}
+.pbar span{display:block;height:100%;background:linear-gradient(90deg,#d9a72c,#f2d27a);border-radius:6px}
+.tro{display:flex;gap:1.6vw;flex-wrap:wrap;margin:0 0 2.4vh;font-size:clamp(13px,1vw,18px);color:var(--mute)}
+.tro i,.am i{display:inline-block;width:.8em;height:.8em;border-radius:50%;margin-right:.4em;vertical-align:-1px}
+.tro b{color:var(--ink)}
+.panel{max-height:88vh;display:flex;flex-direction:column}
+.alist{overflow-y:auto;display:grid;gap:8px;padding:4px;margin-top:1vh;scrollbar-width:thin}
+.ach{display:grid;grid-template-columns:56px 1fr auto;gap:14px;align-items:center;text-align:left;background:rgba(255,255,255,.05);border:0;border-radius:12px;padding:8px 12px;color:var(--mute);font-family:inherit;cursor:default;opacity:.6}
+.ach.got{opacity:1;color:var(--ink)}
+.ach img,.ach .noimg{width:56px;height:56px;border-radius:8px;object-fit:cover;background:rgba(255,255,255,.1)}
+.ach .at b{display:block;font-size:clamp(14px,1vw,18px)}.ach .at small{display:block;font-size:clamp(12px,.85vw,15px);color:var(--mute)}
+.ach .am{white-space:nowrap;font-size:13px;font-weight:700}
+.ach.f:focus{outline:3px solid var(--acc);opacity:1}
+.key.span2{grid-column:span 2}
+
+/* que nada se salga de la pantalla */
+.app{grid-template-columns:minmax(0,1fr)}
+.top{min-width:0}.tabsWrap{min-width:0;overflow:hidden}
+.clock{flex:none;white-space:nowrap}
+.tile.wideart{background-size:auto 100%,cover}
+/* La barra de categorías vacía sigue ocupando su fila (altura 0) para que la rejilla no se descoloque */
+.sub:empty{display:block;height:0;padding:0;overflow:hidden}
+.hero .prog{margin-top:1vh}
+
+.rail{scroll-behavior:auto;position:relative}
+
+/* Botón fijo "Jugar a la consola" en la barra superior */
+.ceBtn{margin-left:auto;display:inline-flex;align-items:center;gap:.55em;border:0;border-radius:999px;padding:.75vh 1.1vw .75vh .9vw;cursor:pointer;
+  background:linear-gradient(135deg,#e0563a,#b8321c);color:#fff;font-family:inherit;font-weight:700;font-size:clamp(12px,.95vw,17px);box-shadow:0 4px 18px rgba(224,86,58,.35);white-space:nowrap}
+.ceBtn .ico{width:1.25em;height:1.25em}
+.ceBtn .gy{display:inline-grid;place-items:center;width:1.45em;height:1.45em;border-radius:50%;background:#ffd23f;color:#05070b;font-size:.8em;font-weight:800}
+.ceBtn .live{width:.55em;height:.55em;border-radius:50%;background:#7dff9a;box-shadow:0 0 8px #7dff9a}
+.ceBtn.f:focus{outline:none;box-shadow:0 0 0 3px #fff,0 6px 24px rgba(224,86,58,.6);transform:scale(1.06)}
+.top .clock{margin-left:1.4vw}
+.actions.wrap{flex-wrap:wrap;max-width:1100px}
+.actions .muted{align-self:center;opacity:.6;font-size:.9em}
+.actions.buy{gap:.6vw;max-width:1500px}
+.actions.buy .btn{padding:.55vw 1.1vw;font-size:.82em}
+.actions.buy .buyhead{flex-basis:100%;font-size:.72em;letter-spacing:.04em;margin-top:.4vh}
+
+/* mini tráiler de fondo */
+#bgVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top;opacity:0;transition:opacity 1.2s}
+#bgVid.on{opacity:1}
+/* comparador: la más barata */
+.btn.cheap{box-shadow:0 0 0 2px #3ddc84 inset}
+.btn .tag{margin-left:.6em;background:#3ddc84;color:#04140a;border-radius:99px;padding:.1em .6em;font-size:.8em;font-weight:800}
+/* trofeos / logros */
+.panel.trophies{width:min(1400px,94vw);max-height:92vh}
+.thead{display:flex;gap:2vw;align-items:center;margin-bottom:1.5vh}
+.thead>img{width:clamp(120px,11vw,220px);aspect-ratio:1;object-fit:cover;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.thead>div{flex:1}
+.thead h2{margin:.2vh 0 1vh}
+.tbar{display:flex;align-items:center;gap:1vw;font-size:clamp(14px,1.1vw,20px);color:var(--mute)}
+.tbar .pbar{flex:1;max-width:520px;height:10px}
+.tbar b{color:var(--ink);font-size:1.3em}
+.tcounts{display:flex;gap:1.6vw;margin-top:1.4vh}
+.tc{display:flex;align-items:center;gap:.4em;font-size:clamp(14px,1.1vw,20px);color:var(--mute)}
+.tc svg{width:1.4em;height:1.4em;color:var(--c)}
+.tc b{color:var(--ink)}
+.tc small{margin-left:.3em;font-size:.8em}
+.trophies .alist{grid-template-columns:1fr}
+.trophies .ach{grid-template-columns:72px 1fr auto;padding:10px 16px;opacity:.55}
+.trophies .ach.got{opacity:1;background:rgba(255,255,255,.07)}
+.trophies .ach img,.trophies .ach .noimg{width:72px;height:72px;border-radius:10px}
+.trophies .ach:not(.got) img{filter:grayscale(1) brightness(.6)}
+.trophies .ach.platinum.got{background:linear-gradient(90deg,rgba(184,212,255,.16),rgba(255,255,255,.04))}
+.ach .meta{display:flex;gap:1.2em;margin-top:.4em;font-size:clamp(11px,.8vw,14px)}
+.ach .cup{display:inline-flex;align-items:center;gap:.3em;font-weight:700}
+.ach .cup svg{width:1.2em;height:1.2em}
+.ach .rar{color:var(--mute)}
+.ach .rar.hi{color:#f2c94c}
+.trophies .ach .am{display:flex;align-items:center;gap:.4em;color:var(--mute)}
+.trophies .ach.got .am{color:#3ddc84}
+.trophies .ach .am svg{width:1.2em;height:1.2em}
+.panel .hint{margin:1vh 0 0;font-size:13px}
+.ceBtn[hidden]{display:none!important}
+#bgVid.on~*{}
+#bgImg::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(5,7,11,.85) 0%,rgba(5,7,11,0) 22%)}
+#bgImg::after{z-index:1}
+
+/* ---- v0.4: pantalla de "Abriendo…", pestaña Consola, ventanas de elegir ---- */
+#launch{position:fixed;inset:0;z-index:8;display:none;place-items:center;background-color:#05070b;background-size:cover;background-position:center top}
+#launch.show{display:grid;animation:lfade .35s ease-out}
+#launch::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(5,7,11,.55) 0%,rgba(5,7,11,.92) 70%);backdrop-filter:blur(6px)}
+#launch .lbox{position:relative;text-align:center;display:flex;flex-direction:column;align-items:center;max-width:80vw}
+#launch .kicker{justify-content:center}
+#launch h1{font-size:clamp(30px,3.6vw,72px);line-height:1.05;margin:0 0 2vh;letter-spacing:-.02em;text-wrap:balance}
+#launch .lring{width:clamp(48px,4.4vw,84px);aspect-ratio:1;border-radius:50%;border:4px solid rgba(255,255,255,.15);border-top-color:var(--ink);animation:sp 1s linear infinite;margin-bottom:3vh}
+@keyframes lfade{from{opacity:0}to{opacity:1}}
+
+body[data-tab=consola] .hero{max-width:none;align-items:center;text-align:center;justify-content:center;padding-top:4vh}
+body[data-tab=consola] .hero .kicker{justify-content:center}
+body[data-tab=consola] .hero .info{max-width:900px}
+body[data-tab=consola] .rail{justify-content:center;padding-bottom:7vh}
+.ceBig{flex:none;position:relative;overflow:hidden;display:flex;align-items:center;gap:2.4vw;width:min(64vw,1150px);padding:3.2vh 3vw;border:0;border-radius:30px;cursor:pointer;color:#fff;font-family:inherit;text-align:left;
+  background:radial-gradient(120% 160% at 0% 0%,#ff8a5c 0%,#d2401f 35%,#5a1408 75%,#2a0904 100%);box-shadow:0 20px 60px rgba(224,86,58,.3);opacity:.85}
+.ceBig::before{content:"";position:absolute;inset:-60%;background:conic-gradient(from 0deg,transparent 0 70%,rgba(255,255,255,.16) 80%,transparent 90%);animation:sp 7s linear infinite;opacity:0;transition:opacity .3s}
+.ceBig.f:focus{opacity:1;transform:scale(1.04);box-shadow:0 0 0 4px #fff,0 24px 90px rgba(224,86,58,.55)}
+.ceBig.f:focus::before{opacity:1}
+.ceBig .screen{position:relative;flex:none;width:clamp(130px,12vw,240px);aspect-ratio:16/10;border-radius:16px;background:#0b0f16;display:grid;place-items:center;box-shadow:inset 0 0 0 3px rgba(255,255,255,.25),0 10px 30px rgba(0,0,0,.45);overflow:hidden}
+.ceBig .screen .ico{width:44%;height:44%;color:#ffb199;position:relative}
+.ceBig .scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.06) 0 2px,transparent 2px 6px);animation:scan 2.4s linear infinite}
+@keyframes scan{to{background-position:0 48px}}
+.ceBig .rec{position:absolute;top:10px;right:10px;width:12px;height:12px;border-radius:50%;background:#7dff9a;box-shadow:0 0 10px #7dff9a}
+.ceBig .ceText{position:relative;flex:1;display:flex;flex-direction:column;gap:1vh}
+.ceBig .ceText b{font-size:clamp(28px,3.2vw,62px);font-weight:800;letter-spacing:-.02em;line-height:1}
+.ceBig .ceText small{font-size:clamp(14px,1.15vw,21px);color:rgba(255,255,255,.82);font-weight:600}
+.ceBig .ceA{position:relative;flex:none;display:flex;align-items:center;font-weight:800;font-size:clamp(14px,1.1vw,20px);background:rgba(0,0,0,.32);padding:.9vh 1.3vw;border-radius:999px}
+.panel .kicker .ico,.hero .kicker .ico{width:1.1em;height:1.1em}
+.actions.pick{margin-top:2vh}
+/* comparador con muchas tiendas: que quepan todas las filas */
+.hero:has(.actions.buy) h1{font-size:clamp(28px,3.2vw,64px);margin-bottom:1.6vh}
+.actions.buy{row-gap:1vh}
+.actions.buy .btn{min-height:0;padding:.9vh 1vw;font-size:.76em}
+/* fondo del juego: capas que se funden entre sí */
+.bgl{position:absolute;inset:0;background-size:cover;background-position:center top;opacity:0;transition:opacity .8s ease}
+.bgl.in{opacity:1}
+.bgl.out{opacity:0}
+.bgl.sharp{animation:bgZoom 24s ease-out forwards}
+.bgl.soft{left:auto;width:min(58vw,105vh);background-size:contain;background-repeat:no-repeat;background-position:right center;-webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 45%);mask-image:linear-gradient(90deg,transparent 0%,#000 45%);opacity:0}
+.bgl.soft.in{opacity:.9}
+.bgl.soft.out{opacity:0}
+@keyframes bgZoom{from{transform:scale(1.06)}to{transform:scale(1)}}
+/* tarjetas: al seleccionarlas crecen con un pequeño rebote suave */
+.tile.f{transition:transform .32s cubic-bezier(.2,1.35,.4,1),box-shadow .3s ease,opacity .3s ease}
+/* tráiler de YouTube: cubre la pantalla como un vídeo normal (algo ampliado para que no se vean los rótulos de YouTube) */
+#bgYt{position:absolute;top:50%;left:50%;width:max(100vw,177.78vh);height:max(56.25vw,100vh);transform:translate(-50%,-50%) scale(1.18);border:0;pointer-events:none;opacity:0;transition:opacity 1.2s}
+#bgYt.on{opacity:1}
+
+/* ---------- portadas (cuadrícula) ---------- */
+.tile{border-radius:16px;opacity:.78;box-shadow:0 12px 28px rgba(0,0,0,.5)}
+.tile::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.09);background:linear-gradient(160deg,rgba(255,255,255,.14) 0%,rgba(255,255,255,0) 35%);opacity:0;transition:opacity .3s}
+.tile.f:focus{opacity:1;transform:scale(1.1) translateY(-6px);box-shadow:0 0 0 3px #05070b,0 0 0 6px var(--ink),0 22px 55px rgba(0,0,0,.65)}
+.tile.f:focus::after{opacity:1}
+/* (la portada ya lleva el nombre, y arriba sale en grande: sin rótulo encima) */
+.tile.img .lab,.tile.img:focus .lab{display:none}
+/* etiqueta de tienda / consola: pastilla pequeña en la esquina, que no tapa la portada */
+.tile small{top:auto;bottom:8px;left:8px;font-size:clamp(10px,.68vw,12px);font-weight:700;letter-spacing:.02em;padding:3px 8px;border-radius:999px;background:rgba(8,10,16,.78);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(6px);opacity:0;transform:translateY(4px);transition:opacity .25s,transform .25s}
+.tile:focus small,.tile:not(.img) small{opacity:1;transform:none}
+.tile.dim{filter:saturate(.35) brightness(.8)}
+.tile.dim:focus{filter:none}
+
+/* ---------- datos del juego en pastillas ---------- */
+.stats{display:flex;flex-wrap:wrap;gap:.6vw;margin:0 0 2.6vh}
+.st{display:inline-flex;align-items:center;gap:.5em;padding:.55em 1em;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);color:var(--mute);font-size:clamp(13px,1.05vw,19px);font-weight:600;backdrop-filter:blur(8px)}
+.st b{color:var(--ink);font-weight:800}
+.st .ico{width:1em;height:1em}
+.st .dot{width:.6em;height:.6em;border-radius:50%}
+
+/* ---------- pestaña Consola: tarjeta para abrirla + tus juegos de consola en la misma fila ---------- */
+body[data-tab=consola] .hero{max-width:min(64vw,1150px);align-items:flex-start;text-align:left;justify-content:flex-start;padding-top:7vh}
+body[data-tab=consola] .hero .kicker{justify-content:flex-start}
+body[data-tab=consola] .rail{justify-content:flex-start;padding-bottom:3.2vh}
+body[data-tab=consola] .ceBig{margin-right:1.2vw;width:clamp(300px,26vw,520px);height:calc(clamp(120px,10vw,210px) * 1.5);flex-direction:column;justify-content:center;align-items:flex-start;gap:2vh;padding:3vh 2vw;border-radius:18px;opacity:.85}
+body[data-tab=consola] .ceBig .screen{width:clamp(90px,7vw,140px)}
+body[data-tab=consola] .ceBig .ceText b{font-size:clamp(22px,2vw,40px)}
+body[data-tab=consola] .ceBig.f:focus{transform:scale(1.03) translateY(-6px);box-shadow:0 0 0 3px #05070b,0 0 0 6px #fff,0 24px 70px rgba(224,86,58,.5)}
+body[data-tab=consola] .hero .info{max-width:62ch}
+.chipSep{width:1px;align-self:stretch;margin:.4vh .5vw;background:var(--line)}
+/* Marco de plataformas: una franja encima de la carátula (sin taparla) con los iconos de dónde tienes el juego */
+.tile.haspl{--plh:calc(clamp(20px,1.45vw,28px) + 12px);aspect-ratio:auto;height:calc(clamp(120px,10vw,210px) * 1.5 + var(--plh));padding-top:var(--plh);background-origin:content-box;background-clip:content-box}
+.tile .pl{position:absolute;top:0;left:0;right:0;height:var(--plh);z-index:2;display:flex;align-items:center;gap:5px;padding:0 8px;box-sizing:border-box;
+  background:linear-gradient(180deg,#161b26,#0c1018);border-bottom:1px solid rgba(255,255,255,.12);border-radius:inherit;border-bottom-left-radius:0;border-bottom-right-radius:0}
+.tile .pl i{width:clamp(20px,1.45vw,28px);height:clamp(20px,1.45vw,28px);border-radius:50%;display:grid;place-items:center;color:#fff;box-shadow:0 0 0 1.5px rgba(255,255,255,.2)}
+.tile .pl i .brand{width:62%;height:62%}
+.tile.haspl .run{top:calc(var(--plh) + 6px)}
+/* Amigos: el nombre siempre visible en la tarjeta */
+.tile.img.friend .lab,.tile.img.friend:focus .lab{display:block;opacity:1;font-size:.9em}
+.tile.friend small{max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Ajustes de la capturadora: muchos botones, más compactos para que quepan */
+.actions.cfg{gap:.6vw;row-gap:1vh;max-width:1500px;margin-top:1.6vh}
+.actions.cfg .btn{min-height:0;padding:.9vh 1.1vw;font-size:.8em;font-weight:600}
+.actions.cfg .btn b{margin-left:.35em}
+.cfgGroup{margin-top:1.8vh}
+.cfgLab{display:flex;align-items:center;gap:.5em;font-weight:700;opacity:.75;font-size:clamp(13px,.95vw,18px);margin-bottom:.8vh}
+.cfgLab .ico{width:1.1em;height:1.1em}
+.actions.cfg{margin-top:0}
+.actions.cfg .btn small{font-weight:500;opacity:.7;margin-left:.35em}
+#hero h1.sm{font-size:clamp(34px,3.6vw,72px);margin-bottom:.4vh}
+#hero .cfgGroup{margin-top:1.2vh}
+/* Ajustes → Bluetooth */
+.btlist{max-height:34vh;grid-template-columns:1fr;margin-bottom:1vh}
+.btrow{display:flex;align-items:center;justify-content:space-between;gap:1.2vw;padding:1vh 1vw;border-radius:14px;background:rgba(255,255,255,.05)}
+.btrow.on{background:rgba(70,140,255,.16)}
+.btrow .actions{flex-wrap:nowrap}
+.btname{display:flex;align-items:center;gap:.8vw;font-weight:800;font-size:clamp(14px,1.1vw,20px)}
+.btname .ico{width:1.6em;height:1.6em;flex:none;opacity:.85}
+.btname small{display:block;font-weight:500;opacity:.65;font-size:.82em;margin-top:.2vh}
+.btsig{display:inline-flex;align-items:flex-end;gap:2px;height:.8em;vertical-align:baseline}
+.btsig i{width:3px;background:currentColor;opacity:.25;border-radius:1px}
+.btsig i:nth-child(1){height:30%}.btsig i:nth-child(2){height:55%}.btsig i:nth-child(3){height:80%}.btsig i:nth-child(4){height:100%}
+.btsig i.on{opacity:.9}
+.btmsg.bad{color:#ff8a7a}
+.btpin{font-size:1.6em;letter-spacing:.2em;font-variant-numeric:tabular-nums}
+.btn small{opacity:.6;font-weight:600;margin-left:.4em}
+.btlist{flex:0 0 auto;max-height:38vh;gap:6px}
+.btrow{padding:.5vh .8vw .5vh 1vw}
+.btrow .actions.sm .btn{padding:.7vh 1.1vw;font-size:clamp(12px,.85vw,16px);min-height:0}
+body[data-tab=ajustes] #hero .info{margin-bottom:1.4vh}
+/* Juegos: mientras navegas por la fila, solo la información del juego (sin botones). Al pulsar A se abre su ficha:
+   el tráiler casi a pantalla completa, sin la fila ni los filtros, y abajo el título con Jugar / Instalar. B vuelve a la fila. */
+body[data-tab=juegos]:not(.gdetail) #hero .actions{display:none}
+body.gdetail .sub,body.gdetail #rail{display:none}
+body.gdetail .app{grid-template-rows:auto 1fr auto}
+body.gdetail #hero{justify-content:flex-end;padding-bottom:1vh}
+body.gdetail #hero .stats,body.gdetail #hero .info{display:none}
+body.gdetail #bgImg::before{opacity:0}
+body.gdetail #bgImg .bgl.soft{left:0;width:auto;background-size:cover}
+/* Juegos: nombres de los juegos más pequeños */
+body[data-tab=juegos] #hero h1,body[data-tab=juegos] #hero h1.sm{font-size:clamp(26px,2.7vw,54px);margin-bottom:1.4vh}
+/* Ficha del juego: el tráiler limpio, sin pestañas ni botones de ayuda; solo una sombra suave abajo a la izquierda para leer el título */
+body.gdetail .top{opacity:0;pointer-events:none;transition:opacity .4s}
+body.gdetail .bottom{visibility:hidden}
+body.gdetail #hero .kicker{font-size:clamp(11px,.8vw,15px);opacity:.85}
+body.gdetail #hero h1,body.gdetail #hero h1.sm{font-size:clamp(22px,2.1vw,42px);margin-bottom:1.2vh;text-shadow:0 2px 14px rgba(0,0,0,.6)}
+body.gdetail #hero{padding-bottom:3vh}
+body.gdetail #bgImg::after{background:linear-gradient(20deg,rgba(5,7,11,.8) 0%,rgba(5,7,11,.35) 22%,rgba(5,7,11,0) 42%)}
+.panel .actions.pick .homeN{flex-basis:100%;font-size:clamp(13px,1vw,18px);color:var(--mute);margin-top:1vh}
+/* Vuelta a Playnido (botón central del mando o al volver de un juego), como en las consolas. Al quedarse detrás del juego ya se
+   deja preparado (homing: fondo oscurecido, sin interfaz, velo encima), así lo primero que se ve al volver ya es Playnido.
+   La entrada (homeGo, ~1,1 s): el logo aparece en el centro con un brillo azul y dos ondas de luz salen de él, un destello cruza la
+   pantalla, el logo se acerca y se desvanece (como atravesándolo) mientras la interfaz llega con un pequeño rebote, el fondo se
+   aclara acercándose y las carátulas suben una detrás de otra; la elegida acaba con un destello. Solo opacidad y transformaciones
+   (la gráfica lo hace fluido aunque haya un juego abierto). */
+#homeFx{position:fixed;inset:0;z-index:8;pointer-events:none;display:none;overflow:hidden}
+body.homing #homeFx,body.homeGo #homeFx{display:block}
+#homeFx .fxVeil{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(10,16,32,.55) 0%,rgba(3,5,10,.92) 70%)}
+#homeFx .fxLogo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.7);opacity:0;font-weight:800;letter-spacing:-.02em;
+  font-size:clamp(48px,6vw,120px);color:#fff;text-shadow:0 0 40px rgba(122,162,255,.55),0 0 90px rgba(122,162,255,.35);white-space:nowrap}
+#homeFx .fxLogo b{color:var(--acc)}
+#homeFx .fxRing{position:absolute;left:50%;top:50%;width:22vmin;height:22vmin;margin:-11vmin 0 0 -11vmin;border-radius:50%;opacity:0;
+  border:2px solid rgba(160,190,255,.9);box-shadow:0 0 40px rgba(122,162,255,.6),inset 0 0 40px rgba(122,162,255,.35)}
+#homeFx .fxSweep{position:absolute;top:-20%;bottom:-20%;left:0;width:28vw;opacity:0;transform:translateX(-40vw) skewX(-18deg);
+  background:linear-gradient(90deg,rgba(255,255,255,0),rgba(190,210,255,.16) 45%,rgba(255,255,255,.28) 50%,rgba(190,210,255,.16) 55%,rgba(255,255,255,0))}
+body.homing .app{opacity:0;transform:scale(.9);transition:none}
+body.homing #bg,body.homing #bgImg{opacity:.35;transition:none}
+body.homing #bgImg{transform:scale(1.1)}
+body.homing #rail .tile.hin{opacity:0;transform:translateY(8vh) scale(.9);transition:none}
+body.homeGo #homeFx .fxVeil{animation:hfVeil .75s ease-in .3s both}
+body.homeGo #homeFx .fxLogo{animation:hfLogo .85s cubic-bezier(.3,.7,.2,1) both}
+body.homeGo #homeFx .fxRing{animation:hfRing .9s cubic-bezier(.1,.7,.25,1) .08s both}
+body.homeGo #homeFx .fxRing.r2{animation-delay:.22s;animation-duration:1s}
+body.homeGo #homeFx .fxSweep{animation:hfSweep .7s cubic-bezier(.4,0,.2,1) .18s both}
+body.homeGo #bg{transition:opacity .5s ease-out .25s}
+body.homeGo #bgImg{transition:opacity .7s ease-out .25s,transform 1.4s cubic-bezier(.12,.8,.2,1) .2s}
+body.homeGo .app{transition:opacity .4s ease-out .42s,transform .75s cubic-bezier(.2,1.25,.35,1) .42s}
+body.homeGo #rail .tile.hin{transition:opacity .35s ease-out,transform .6s cubic-bezier(.2,1.35,.35,1)}
+body.homeGo #rail .tile.hin.f:focus{animation:hfPick .7s ease-out 1s both}
+@keyframes hfVeil{to{opacity:0}}
+@keyframes hfLogo{0%{opacity:0;transform:translate(-50%,-50%) scale(.7)}22%{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  48%{opacity:1;transform:translate(-50%,-50%) scale(1.04)}100%{opacity:0;transform:translate(-50%,-50%) scale(2.6)}}
+@keyframes hfRing{0%{opacity:0;transform:scale(.3)}15%{opacity:.9}100%{opacity:0;transform:scale(7)}}
+@keyframes hfSweep{0%{opacity:0;transform:translateX(-40vw) skewX(-18deg)}15%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translateX(130vw) skewX(-18deg)}}
+@keyframes hfPick{0%{box-shadow:0 0 0 3px #05070b,0 0 0 6px var(--ink),0 0 0 6px rgba(122,162,255,.8)}100%{box-shadow:0 0 0 3px #05070b,0 0 0 6px var(--ink),0 0 0 26px rgba(122,162,255,0)}}
+
+/* ---- modo escritorio (como Playnite): ventana con ratón y teclado ---- */
+#desk{display:none}
+body.desk #desk{display:block;position:fixed;inset:0;z-index:1;pointer-events:none}
+body.desk .dNav{pointer-events:auto}
+body.desk.dlib #desk{pointer-events:auto;background:#0b0e14}
+body.desk.dlib .app,body.desk.dlib #bg,body.desk.dlib #bgImg,body.desk:not(.dlib) .dLib{display:none}
+body.desk .app{margin-left:210px;width:calc(100% - 210px)}
+body.desk #bg,body.desk #bgImg{left:210px}
+body.desk .tabsWrap>*,body.desk .top .logo{visibility:hidden}
+body.desk .tile.f:hover{opacity:1}
+body.desk .btn:hover,body.desk .chip:hover{filter:brightness(1.15)}
+.dNav{position:absolute;left:0;top:0;bottom:0;width:210px;background:#080a0f;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 10px;gap:6px}
+.dNav .logo{font-size:22px;padding:0 10px 14px}
+.dNavL{display:flex;flex-direction:column;gap:2px;flex:1}
+.dNavF{display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--line);padding-top:8px}
+.dNavB{display:flex;align-items:center;gap:12px;background:none;border:0;color:var(--mute);font-family:inherit;font-weight:600;font-size:14px;padding:9px 12px;border-radius:8px;cursor:pointer;text-align:left}
+.dNavB .ico{width:18px;height:18px}
+.dNavB:hover{background:rgba(255,255,255,.06);color:var(--ink)}
+.dNavB.on{background:rgba(122,162,255,.16);color:var(--ink)}
+.dNavB.f:focus-visible{box-shadow:inset 0 0 0 2px var(--acc)}
+.dLib{position:absolute;left:210px;right:0;top:0;bottom:0;display:flex;flex-direction:column;min-width:0}
+.dBar{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.dSearch{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:8px;padding:0 10px;width:min(340px,100%)}
+.dSearch .ico{width:16px;height:16px;color:var(--mute)}
+.dSearch input{flex:1;background:none;border:0;outline:none;color:var(--ink);font-family:inherit;font-weight:500;font-size:14px;padding:9px 0;user-select:text}
+.dSearch:focus-within{border-color:var(--acc)}
+.dSorts{display:flex;gap:6px;flex-wrap:wrap}
+.dBar .chip{font-size:13px;padding:6px 12px}
+.dBar .chip.f:focus{transform:none}
+.dCount{margin-left:auto;color:var(--mute);font-size:13px;font-weight:600}
+.dViews{display:flex;gap:4px}
+.dIco{background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--mute);border-radius:8px;width:34px;height:32px;display:grid;place-items:center;cursor:pointer}
+.dIco .ico{width:16px;height:16px}
+.dIco.on{background:var(--ink);color:#05070b}
+.dIco.f:focus-visible{box-shadow:0 0 0 2px var(--acc)}
+.dBody{flex:1;display:grid;grid-template-columns:200px minmax(0,1fr) minmax(300px,30%);min-height:0}
+.dFilt{overflow-y:auto;padding:12px 8px;border-right:1px solid var(--line);scrollbar-width:thin}
+.dGrp{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);padding:12px 10px 4px;opacity:.7}
+.dFi{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;background:none;border:0;color:var(--mute);font-family:inherit;font-weight:600;font-size:13px;padding:7px 10px;border-radius:6px;cursor:pointer;text-align:left}
+.dFi small{opacity:.6;font-weight:700}
+.dFi:hover{background:rgba(255,255,255,.06);color:var(--ink)}
+.dFi.on{background:rgba(122,162,255,.16);color:var(--ink)}
+.dFi.f:focus-visible{box-shadow:inset 0 0 0 2px var(--acc)}
+.dGrid{overflow-y:auto;padding:16px 18px;scrollbar-width:thin;align-content:start}
+.dGrid.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--dcw,140px),1fr));gap:14px}
+.dGrid.list{display:flex;flex-direction:column;gap:2px}
+.dMsg{color:var(--mute);padding:30px;font-size:14px;display:flex;gap:8px;align-items:center;grid-column:1/-1}
+.dCard{position:relative;width:100%;height:0;padding:0 0 150%;align-self:start;border:0;border-radius:8px;background-size:cover;background-position:center;cursor:pointer;color:#fff;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.4);transition:transform .12s,box-shadow .12s}
+.dCard .lab{position:absolute;left:0;right:0;bottom:0;padding:22px 8px 7px;background:linear-gradient(0deg,rgba(0,0,0,.88),rgba(0,0,0,0));font-family:inherit;font-weight:700;font-size:12px;text-align:left;line-height:1.2;opacity:0;transition:opacity .12s}
+.dCard:not([style*="url("]) .lab,.dCard:hover .lab,.dCard.on .lab,.dCard:focus .lab{opacity:1}
+.dCard:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(0,0,0,.55)}
+.dCard.on{box-shadow:0 0 0 3px var(--acc),0 10px 24px rgba(0,0,0,.55)}
+.dCard.f:focus-visible{box-shadow:0 0 0 3px var(--ink),0 10px 24px rgba(0,0,0,.55)}
+.dCard.dim,.dRow.dim .dThumb{filter:saturate(.35) brightness(.8)}
+.dCard .pl{position:absolute;top:6px;left:6px;display:flex;gap:3px}
+.dCard .pl i,.dRow .pl i{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:#fff;box-shadow:0 0 0 1.5px rgba(255,255,255,.2)}
+.dCard .pl i .brand,.dRow .pl i .brand{width:62%;height:62%}
+.dCard .run{position:absolute;top:6px;right:6px;font-size:10px;font-weight:800;background:var(--good);color:#05070b;padding:2px 6px;border-radius:5px}
+.dRow{display:grid;grid-template-columns:44px minmax(140px,1fr) minmax(0,150px) 70px 90px;gap:14px;align-items:center;background:none;border:0;border-radius:6px;padding:4px 10px;color:var(--ink);font-family:inherit;font-weight:500;font-size:13px;text-align:left;cursor:pointer}
+.dRow:hover{background:rgba(255,255,255,.05)}
+.dRow.on{background:rgba(122,162,255,.16)}
+.dRow.f:focus-visible{box-shadow:inset 0 0 0 2px var(--acc)}
+.dThumb{width:44px;height:44px;border-radius:5px;background-size:cover;background-position:center}
+.dT{display:flex;align-items:center;gap:8px;min-width:0}.dT b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.dT .run{font-size:10px;font-weight:800;background:var(--good);color:#05070b;padding:1px 6px;border-radius:5px}
+.dSrc{display:flex;align-items:center;gap:6px;color:var(--mute)}.dSrc .pl{display:flex;gap:3px}
+.dM{color:var(--mute);text-align:right;white-space:nowrap}
+.dDet{border-left:1px solid var(--line);overflow-y:auto;display:flex;flex-direction:column;scrollbar-width:thin;background:#0d1118}
+.dHero{aspect-ratio:16/9;flex:none;background-size:cover;background-position:center;position:relative}
+.dHero::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#0d1118 0%,rgba(13,17,24,0) 60%)}
+.dInfo{padding:0 20px 20px;margin-top:-24px;position:relative}
+.dInfo h2{margin:0 0 14px;font-size:24px;line-height:1.15}
+.dInfo .btn{font-size:14px;padding:9px 18px;min-height:0}
+.dInfo .btn.f:focus{transform:none}
+.dInfo .actions{gap:8px}
+.dInfo .actions.sm .btn{font-size:12px;padding:6px 12px;background:rgba(255,255,255,.08)}
+.dFacts{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:20px 0;font-size:13px}
+.dFacts dt{color:var(--mute);font-weight:600}.dFacts dd{margin:0;font-weight:600}
+/* primera configuración: elegir modo */
+.modePick{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:2vh 0}
+.modeCard{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;background:rgba(255,255,255,.06);border:2px solid var(--line);border-radius:16px;padding:22px;color:var(--ink);font-family:inherit;cursor:pointer}
+.modeCard .ico{width:34px;height:34px;color:var(--acc)}
+.modeCard b{font-size:clamp(17px,1.3vw,22px)}
+.modeCard span{color:var(--mute);font-size:clamp(13px,.95vw,16px);line-height:1.4}
+.modeCard:hover{background:rgba(255,255,255,.1)}
+.modeCard.on{border-color:rgba(122,162,255,.5)}
+.modeCard.f:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc);transform:scale(1.02)}
+@media (max-width:1100px){.dBody{grid-template-columns:170px minmax(0,1fr) 280px}}
+.dGrid.list{container-type:inline-size}
+@container (max-width:560px){.dRow{grid-template-columns:44px minmax(0,1fr) 64px}.dRow .dSrc,.dRow .dM:last-child{display:none}}
+/* Reposo (pestaña Apagar): todo en negro y sin cursor */
+body.resting{cursor:none}
+body.resting::after{content:'';position:fixed;inset:0;background:#000;z-index:1000;cursor:none}
+/* Modo consola: sin cursor mientras no se mueva el ratón (en modo escritorio, siempre se ve) */
+body.nocur:not(.desk),body.nocur:not(.desk) *{cursor:none!important}
+
+/* ---------- Consola: un icono por cada forma de jugar (capturadora, Remote Play PS5 y Xbox) ---------- */
+.ceBig .ceText em{font-style:normal;font-size:clamp(12px,.9vw,16px);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.75)}
+.ceBig .screen .brand{width:46%;height:46%;position:relative;color:#fff}
+.ceBig.src-ps5{background:radial-gradient(120% 160% at 0% 0%,#5aa0ff 0%,#1f5fd8 35%,#0a2a6b 75%,#06163a 100%);box-shadow:0 20px 60px rgba(47,125,255,.3)}
+.ceBig.src-xbox{background:radial-gradient(120% 160% at 0% 0%,#6fe28f 0%,#22a64c 35%,#0b4a1f 75%,#062a12 100%);box-shadow:0 20px 60px rgba(47,168,79,.3)}
+body[data-tab=consola] .ceBig.src-ps5.f:focus{box-shadow:0 0 0 3px #05070b,0 0 0 6px #fff,0 24px 70px rgba(47,125,255,.55)}
+body[data-tab=consola] .ceBig.src-xbox.f:focus{box-shadow:0 0 0 3px #05070b,0 0 0 6px #fff,0 24px 70px rgba(47,168,79,.55)}
+.cfgLab .brand{width:1.1em;height:1.1em;vertical-align:-.15em;margin-right:.3em}
+#launch .kicker .brand{width:1.1em;height:1.1em}
+
+/* ---------- menú rápido del botón central (como el centro de control de una consola) ---------- */
+#ov:has(.ccPanel){align-items:end;background:linear-gradient(0deg,rgba(3,5,9,.94) 0%,rgba(3,5,9,.6) 55%,rgba(3,5,9,.35) 100%)}
+.panel.ccPanel{width:min(1240px,94vw);padding:0;overflow:hidden;margin-bottom:5vh;border-radius:28px;background:rgba(14,18,26,.94);box-shadow:0 30px 120px rgba(0,0,0,.6);animation:ccIn .32s cubic-bezier(.2,.9,.25,1)}
+@keyframes ccIn{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.homeCC{display:flex;min-height:34vh}
+.homeCC .ccArt{position:relative;flex:0 0 38%;background:#0b0f16 center/cover no-repeat}
+.homeCC .ccArt::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(14,18,26,0) 40%,rgba(14,18,26,.94) 100%)}
+.homeCC .ccBadge{position:absolute;left:24px;top:24px;z-index:1;width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:rgba(5,7,11,.55);backdrop-filter:blur(6px);box-shadow:inset 0 0 0 1px var(--line)}
+.homeCC .ccBadge .ico{width:28px;height:28px}
+.homeCC .ccBody{flex:1;padding:4vh 3vw;display:flex;flex-direction:column;gap:1.2vh;justify-content:center}
+.homeCC h2{font-size:clamp(26px,2.6vw,50px);letter-spacing:-.02em;line-height:1.05;margin:0}
+.homeCC .ccRow{display:flex;flex-direction:column;gap:1vh}
+.homeCC .ccTime{display:inline-flex;align-items:center;gap:.5em;color:var(--mute);font-weight:600;font-size:clamp(13px,1vw,18px)}
+.homeCC .ccTime .ico{width:1.1em;height:1.1em}
+.homeCC .hint{margin-top:.4vh}
+
+/* ---------- jugando: Playnido quieto detrás (sin animaciones ni vídeo, sin gastar gráfica) ---------- */
+body.dormant *,body.dormant *::before,body.dormant *::after{animation-play-state:paused!important}
+body.dormant video,body.dormant iframe{display:none!important}
+/* (con varias formas de jugar a la consola, las tarjetas más estrechas: caben y los juegos se ven) */
+.ceBig.duo{width:min(38vw,680px);gap:1.6vw;padding:3vh 2vw}
+.ceBig.duo .screen{width:clamp(96px,8.5vw,170px)}
+.ceBig.duo .ceText b{font-size:clamp(24px,2.5vw,48px)}
+/* el menú rápido sin imagen del juego (la consola): el color de cada forma de jugar y su logo grande */
+.homeCC .ccArt.noimg{display:grid;place-items:center}
+.homeCC .ccArt.src-cap{background:radial-gradient(120% 140% at 0% 0%,#ff8a5c 0%,#d2412a 40%,#4a0f08 100%)}
+.homeCC .ccArt.src-ps5{background:radial-gradient(120% 140% at 0% 0%,#5aa0ff 0%,#1f5fd8 40%,#06163a 100%)}
+.homeCC .ccArt.src-xbox{background:radial-gradient(120% 140% at 0% 0%,#6fe28f 0%,#22a64c 40%,#062a12 100%)}
+.homeCC .ccArt.src-pc{background:radial-gradient(120% 140% at 0% 0%,#7aa2ff 0%,#2a3f80 45%,#0b0f16 100%)}
+.homeCC .ccBig{position:relative;z-index:1;width:30%;aspect-ratio:1;color:#fff;opacity:.92;filter:drop-shadow(0 10px 30px rgba(0,0,0,.35))}
+.homeCC .ccBig .ico,.homeCC .ccBig .brand{width:100%;height:100%}
+/* (los logos de marca, por defecto del tamaño del texto: sin esto, en un aviso salían a todo el ancho) */
+svg.brand{width:1.1em;height:1.1em;flex:none}
+.panel .kicker .brand,.hero .kicker .brand{width:1.1em;height:1.1em}
+/* (cientos de juegos en la fila: el navegador se salta las tarjetas que no se ven; tienen ancho y proporción fijos, así que la fila no cambia) */
+.rail > .tile{content-visibility:auto;contain-intrinsic-size:auto 210px 315px}
+.rail > .tile:focus,.rail > .tile.f:focus-within{content-visibility:visible}
+
+/* ---------- encendido (al arrancar y al volver del reposo), ~1,1 s ----------
+   Negro; una línea de luz se abre en el centro, como una pantalla al encenderse; el logo sale de ella con un brillo azul y se aleja
+   desenfocándose mientras el fondo se aclara y la interfaz llega acercándose un poco. Solo opacidad y transformaciones. */
+#bootFx{position:fixed;inset:0;z-index:20;pointer-events:none;display:none;background:#05070b;overflow:hidden}
+body.booting #bootFx,body.bootGo #bootFx{display:block}
+body.booting .app{opacity:0}
+#bootFx .bfGlow{position:absolute;left:50%;top:50%;width:80vmin;height:80vmin;margin:-40vmin 0 0 -40vmin;border-radius:50%;opacity:0;
+  background:radial-gradient(circle,rgba(122,162,255,.30) 0%,rgba(122,162,255,.10) 35%,rgba(122,162,255,0) 65%)}
+#bootFx .bfLine{position:absolute;left:50%;top:50%;width:70vw;height:2px;margin:-1px 0 0 -35vw;opacity:0;transform:scaleX(0);
+  background:linear-gradient(90deg,rgba(170,195,255,0),rgba(200,215,255,.95) 50%,rgba(170,195,255,0));box-shadow:0 0 24px rgba(122,162,255,.8)}
+#bootFx .bfLogo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);opacity:0;font-weight:800;letter-spacing:-.02em;
+  font-size:clamp(48px,5.5vw,110px);color:#fff;white-space:nowrap;text-shadow:0 0 40px rgba(122,162,255,.5),0 0 90px rgba(122,162,255,.3)}
+#bootFx .bfLogo b{color:var(--acc)}
+body.bootGo #bootFx{animation:bfBg .5s ease-in .6s both}
+body.bootGo #bootFx .bfLine{animation:bfLine .55s cubic-bezier(.2,.8,.2,1) both}
+body.bootGo #bootFx .bfGlow{animation:bfGlow 1.05s ease-out .12s both}
+body.bootGo #bootFx .bfLogo{animation:bfLogo 1.05s cubic-bezier(.3,.7,.2,1) .14s both}
+body.bootGo .app{animation:bfApp .65s cubic-bezier(.2,1,.3,1) .55s both}
+@keyframes bfBg{to{background-color:rgba(5,7,11,0)}}
+@keyframes bfLine{0%{opacity:0;transform:scaleX(0)}35%{opacity:1;transform:scaleX(1)}100%{opacity:0;transform:scaleX(1.15) scaleY(.5)}}
+@keyframes bfGlow{0%{opacity:0;transform:scale(.35)}40%{opacity:1}100%{opacity:0;transform:scale(1.7)}}
+@keyframes bfLogo{0%{opacity:0;transform:translate(-50%,-50%) scale(.94);filter:blur(10px)}30%{opacity:1;transform:translate(-50%,-50%) scale(1);filter:blur(0)}
+  58%{opacity:1;transform:translate(-50%,-50%) scale(1.03);filter:blur(0)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.45);filter:blur(8px)}}
+@keyframes bfApp{from{opacity:0;transform:scale(1.035)}to{opacity:1;transform:none}}
+body.desk #bootFx{display:none!important}
+body.desk.booting .app{opacity:1}
+
+/* ---------- Estilos de texto (las variables, arriba) ----------
+   Cada tipo de texto con lo suyo: titulares con la letra de titulares; etiquetas pequeñas en mayúsculas y espaciadas; menú y
+   filtros más ligeros que los botones; números con cifras del mismo ancho (la hora y las horas jugadas no bailan) */
+h1,h2,h3,.hero h1,#launch h1,.panel h2,.thead h2,.homeCC h2,.dInfo h2,.ceBig .ceText b,.big,.modeCard b,.tbar b{font-family:var(--fontD);font-stretch:var(--dS);font-weight:var(--dW);letter-spacing:var(--dLs);text-transform:var(--dCase)}
+.logo,#homeFx .fxLogo,#bootFx .bfLogo{font-family:var(--fontD);font-stretch:var(--dS);letter-spacing:var(--dLs)}
+.kicker{font-family:var(--fontD);font-weight:600;font-size:clamp(11px,.85vw,16px);letter-spacing:.14em;text-transform:uppercase}
+.kicker svg{width:1.25em;height:1.25em}
+.cfgLab{letter-spacing:.1em;text-transform:uppercase;font-size:clamp(11px,.8vw,15px)}
+.tab,.chip,.ceBtn,.dNavB,.dFi{font-weight:var(--uW)}
+.tab.on,.chip.on{font-weight:calc(var(--uW) + 100)}
+.btn,.key,.opt,.toast,.prog,.ceBig .ceA,.btname{font-weight:var(--bW)}
+.tile,.dCard .lab{font-weight:calc(var(--bW) + 50)}
+.bottom,.brow,.st,.clock,.homeCC .ccTime,.ceBig .ceText small{font-weight:var(--mW)}
+.clock,.brow,.st,.tc,.tbar,.prog,.dCount,.ach .meta,.ach .am,.homeCC .ccTime,.btpin,.big{font-variant-numeric:tabular-nums}
+
+/* ---------- Fichas con icono (Ajustes, Cuentas, avisos…) ----------
+   Nada de degradados de colores con un icono en medio: superficie oscura, el icono en una pastilla de su color (--ac, app.js
+   accentOf) arriba a la izquierda y el nombre abajo. La elegida se pone blanca, como la pestaña de arriba. */
+.tile.ic{background:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.025)),#0e131b;border:1px solid rgba(255,255,255,.08);opacity:.88;box-shadow:0 10px 26px rgba(0,0,0,.45)}
+.tile.ic .icon{inset:auto;left:clamp(12px,1vw,20px);top:clamp(12px,1.7vh,22px);width:clamp(38px,3vw,58px);height:clamp(38px,3vw,58px);padding:0;border-radius:30%;display:grid;place-items:center;
+  background:color-mix(in srgb,var(--ac) 22%,transparent);color:color-mix(in srgb,var(--ac) 40%,#fff);transition:background .25s,color .25s}
+.tile.ic .icon .ico{width:54%;height:54%}
+.tile.ic .lab{background:none;padding:0 clamp(12px,1vw,20px) clamp(10px,1.5vh,18px)}
+.tile.ic .lab span{color:rgba(235,240,250,.62);font-weight:var(--mW)}
+.tile.ic::after{display:none}
+.tile.ic.f:focus{background:#f3f6fb;color:#0a0d12;border-color:transparent;opacity:1}
+.tile.ic.f:focus .icon{background:var(--ac);color:#fff}
+.tile.ic.f:focus .lab span{color:rgba(10,13,18,.6)}
+
+/* La etiqueta pequeña (PC, Consola…) en las fichas sin imagen: arriba a la derecha (abajo se montaba encima del nombre) */
+.tile:not(.img) small{top:clamp(10px,1.4vh,18px);bottom:auto;left:auto;right:clamp(10px,.8vw,16px)}
+/* Remote Play: añadir una consola (lo que hace falta, con su marca de hecho o pendiente) */
+.rpChk{display:flex;gap:.7em;align-items:flex-start;margin:.55em 0;font-size:clamp(14px,1.05vw,19px);line-height:1.4;color:var(--ink)}
+.rpChk .ico{width:1.25em;height:1.25em;flex:none;margin-top:.08em}
+.rpChk.ok .ico{color:var(--good)}
+.rpChk.no .ico{color:#f5b14a}
+.rpChk.wait{color:var(--mute)}
+.rpSteps{margin:.6em 0 1.1em;padding-left:1.4em;line-height:1.5;font-size:clamp(14px,1.05vw,19px)}
+.rpSteps li{margin:.4em 0}
+/* la ficha de «cargando»: el icono que gira, centrado en su cuadro (el envoltorio .spin ocupa todo el cuadro; gira solo el icono) */
+.tile.ic .icon>.spin{display:grid;place-items:center;width:100%;height:100%;animation:none}
+/* Juegos: orden y filtros en grupos; los filtros que no caben bajan debajo de los filtros */
+.sub .chipGrp{display:flex;gap:.6vw;flex:none}
+.sub .chipGrp.fl{flex:1 1 0;min-width:0;flex-wrap:wrap;row-gap:1vh}
+
+/* Comparador: tiendas oficiales y webs de claves, cada una en su tarjeta */
+.actions.buy .bgrid{flex-basis:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:1.4vh 1.2vw;align-items:start}
+.bgrp{--g:61,220,132;border-radius:20px;padding:1.4vh 1vw 1.2vh;background:linear-gradient(180deg,rgba(var(--g),.15),rgba(255,255,255,.035) 60%);border:1px solid rgba(var(--g),.32);backdrop-filter:blur(6px)}
+.bgrp.keys{--g:245,183,64}
+.bh{display:flex;align-items:center;gap:.75em;margin:0 .2vw 1vh}
+.bhi{flex:none;width:2.2em;height:2.2em;border-radius:12px;display:grid;place-items:center;background:rgba(var(--g),.2);color:rgb(var(--g))}
+.bhi .ico{width:1.2em;height:1.2em}
+.bh b{display:block;font-size:.9em;letter-spacing:.01em}
+.bh small{display:block;color:var(--mute);font-size:.68em;font-weight:500;margin-top:.15em}
+.offers{display:flex;flex-direction:column;gap:.6vh}
+.actions.buy .btn.offer{width:100%;justify-content:flex-start;gap:.7em;border-radius:14px;padding:1vh .9vw;background:rgba(255,255,255,.07);font-size:.74em;min-height:0}
+.btn.offer .ob{flex:none;width:1.5em;height:1.5em;display:grid;place-items:center;opacity:.92}
+.btn.offer .ob svg{width:1.25em;height:1.25em}
+.btn.offer .on{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.btn.offer .op{flex:none;font-weight:800;font-variant-numeric:tabular-nums;font-size:1.08em}
+.btn.offer .od{flex:none;background:rgba(var(--g),.2);color:rgb(var(--g));border-radius:99px;padding:.1em .55em;font-size:.82em;font-weight:800}
+.btn.offer .tag{margin:0;background:rgb(var(--g));color:#0a0d12}
+.btn.offer.cheap{background:rgba(var(--g),.16);box-shadow:0 0 0 2px rgba(var(--g),.85) inset}
+.btn.offer.f:focus{transform:scale(1.025);box-shadow:0 0 0 3px var(--acc);background:rgba(255,255,255,.16)}
+/* (las dos tarjetas lado a lado, con la ficha más ancha para que quepan; con una sola, a todo lo ancho) */
+.hero:has(.bgrid){max-width:min(88vw,1900px)}
+.actions.buy .bgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.actions.buy .bgrid:has(> .bgrp:only-child){grid-template-columns:minmax(0,1fr);max-width:900px}
+.actions.buy .btn.offer{padding:.75vh .8vw}
+.offers{gap:.5vh}
+
+/* Claves: de qué plataforma es cada una, y el filtro */
+.btn.offer .kp{flex:none;display:inline-flex;align-items:center;gap:.35em;padding:.15em .6em;border-radius:8px;font-size:.78em;font-weight:700;background:rgba(255,255,255,.1);color:var(--ink)}
+.btn.offer .kp svg,.btn.offer .kp .ico{width:1.05em;height:1.05em}
+.kp.k-steam{background:rgba(102,192,244,.18);color:#9fd6ff}
+.kp.k-ps{background:rgba(0,112,209,.28);color:#9cc9ff}
+.kp.k-xbox,.kp.k-mspc{background:rgba(16,124,16,.3);color:#8fe08f}
+.kp.k-switch{background:rgba(230,0,18,.26);color:#ff9aa2}
+.kp.k-epic,.kp.k-gog,.kp.k-ea,.kp.k-ubisoft,.kp.k-rockstar,.kp.k-battlenet{background:rgba(255,255,255,.12)}
+.kchips{display:flex;flex-wrap:wrap;gap:.45vw;margin:0 .1vw 1vh}
+.kchip{display:inline-flex;align-items:center;gap:.4em;border:1px solid rgba(var(--g),.3);background:rgba(255,255,255,.05);color:var(--ink);font:inherit;font-size:.66em;font-weight:700;border-radius:99px;padding:.35em .9em;cursor:pointer}
+.kchip svg,.kchip .ico{width:1.1em;height:1.1em}
+.kchip.on{background:rgb(var(--g));color:#14100a;border-color:transparent}
+.kchip.f:focus{outline:none;box-shadow:0 0 0 3px var(--acc);transform:scale(1.06)}
+.kchip.kadd{border-style:dashed;font-weight:600;color:var(--mute)}
+.kchips.set{--g:245,183,64;font-size:1.25em;margin:.4vh 0 1.4vh}
+
+/* Paneles de «Comparar tiendas» y «Claves» */
+.panel .bgrp.ovl{margin:1.2vh 0;padding:1vh .8vw;min-height:0;display:flex;flex-direction:column}
+.panel .bgrp.ovl .offers{margin:0;overflow-y:auto;max-height:52vh;display:flex;flex-direction:column;gap:.7vh;padding:4px}
+.panel .btn.offer{width:100%;justify-content:flex-start;gap:.7em;border-radius:14px;padding:1.2vh 1vw;background:rgba(255,255,255,.07);font-size:.9em;min-height:0}
+.panel .btn.offer.cheap{background:rgba(var(--g),.16);box-shadow:0 0 0 2px rgba(var(--g),.85) inset}
+.panel .btn.offer.f:focus{transform:scale(1.02);box-shadow:0 0 0 3px var(--acc);background:rgba(255,255,255,.16)}
+.panel .bgrp.ovl .offers{overflow-x:hidden;padding:6px 8px}
+.panel .btn.offer{flex:none}
+.panel .bgrp.ovl{flex:none}
+
+/* Barra de la Tienda: una línea, por grupos */
+body:is([data-tab=tienda],[data-tab=juegos]) .sub{flex-wrap:nowrap;align-items:center;gap:.5vw}
+body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipGrp{gap:.45vw}
+body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipGrp.end{margin-left:auto}
+body:is([data-tab=tienda],[data-tab=juegos]) .sub .chip{gap:.5em;padding:.75vh 1vw}
+body:is([data-tab=tienda],[data-tab=juegos]) .sub .chip svg,body:is([data-tab=tienda],[data-tab=juegos]) .sub .chip .ico{width:1.05em;height:1.05em;flex:none}
+body:is([data-tab=tienda],[data-tab=juegos]) .sub .chip .caret{opacity:.6;font-size:.8em;margin-left:.1em}
+body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipSep{align-self:center;height:1.6em;margin:0 .4vw}

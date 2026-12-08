@@ -1,0 +1,364 @@
+// Menú rápido de Playnido (un toque al botón central del mando): como el centro de control de PS5.
+// Abajo, una fila de tarjetas (el juego, música, Discord, amigos, apps, Bluetooth, wifi, sonido, Playnido); encima, lo de la elegida.
+// Cruceta / stick: moverse · A: elegir · B: atrás (o cerrar) · el botón central lo cierra (pad.exe) y mantenido va a Playnido.
+const $ = id => document.getElementById(id);
+const I = n => (window.ICONS && ICONS[n]) || '';
+const BR = n => (window.BRANDS && BRANDS[n]) || '';
+const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const call = (c, a) => window.qc.call(c, a);
+
+let ctx = { games: [], ce: false, from: 'other', friends: null };
+let cards = [], cur = 0, inPanel = false, open = false;
+let quick = null, appsList = null, bt = null, btOn = false, wifiSt = null, wifiNets = null, wifiBusy = '', confirmClose = null, vol = null;
+
+// ---------- reloj ----------
+const tick = () => { $('clock').textContent = new Date().toLocaleTimeString(i18n.loc(), { hour: '2-digit', minute: '2-digit' }); };
+setInterval(tick, 10000); tick();
+
+// ---------- las tarjetas ----------
+function buildCards() {
+  cards = [];
+  for (const g of ctx.games || []) cards.push({ id: 'game:' + g.key, kind: 'game', g, label: g.title, html: g.tile ? '' : I('gamepad-2'), bg: g.tile || g.hero });
+  // (la mejora de imagen de las apps de vídeo: la tarjeta «Imagen», para activarla o quitarla; sin decir cómo se hace)
+  if (ctx.ce && ctx.ceMode !== 'web') cards.push({ id: 'ce', kind: 'ce', label: 'Consola', html: I('tv') });
+  else if (ctx.vfg && ((ctx.ce && ctx.ceMode === 'web') || ctx.vfg.app)) cards.push({ id: 'webvfg', kind: 'webvfg', label: 'Imagen', html: I('sparkles') });
+  cards.push({ id: 'music', kind: 'music', label: 'Música', html: BR('spotify') || I('music') });
+  cards.push({ id: 'discord', kind: 'discord', label: 'Discord', html: BR('discord') || I('chat') });
+  cards.push({ id: 'friends', kind: 'friends', label: 'Amigos', html: I('users') });
+  cards.push({ id: 'apps', kind: 'apps', label: 'Apps', html: I('layout-grid') });
+  cards.push({ id: 'bt', kind: 'bt', label: 'Bluetooth', html: I('bluetooth') });
+  cards.push({ id: 'wifi', kind: 'wifi', label: 'Wi‑Fi', html: I('wifi') });
+  cards.push({ id: 'sound', kind: 'sound', label: 'Sonido', html: I('volume-2') });
+  cards.push({ id: 'home', kind: 'home', label: 'Ir a Playnido', html: I('house') });
+}
+function drawDock() {
+  $('dock').innerHTML = cards.map((c, i) => `<button class="card ${c.kind === 'game' ? 'game' : ''}" data-i="${i}" style="${c.bg ? `background-image:linear-gradient(to top,rgba(0,0,0,.35),transparent),url('${esc(c.bg)}')` : ''}">${c.html}${badge(c) ? '<span class="bdg"></span>' : ''}</button>`).join('');
+  for (const b of $('dock').children) { b.onclick = () => { cur = +b.dataset.i; focusDock(); enterPanel(); }; b.onfocus = () => { if (+b.dataset.i !== cur) { cur = +b.dataset.i; showPanel(); } }; }
+}
+const badge = c => (c.kind === 'music' && quick && quick.spotify.song) || (c.kind === 'discord' && quick && quick.discord.running) ||
+  (c.kind === 'friends' && (ctx.friends || []).some(f => f.state === 'playing'));
+function focusDock() {
+  inPanel = false;
+  const b = $('dock').children[cur]; if (b) b.focus();
+  for (const x of $('dock').children) x.classList.toggle('sel', false);
+  $('label').textContent = cards[cur] ? cards[cur].label : '';
+}
+function enterPanel() {
+  const f = [...$('panel').querySelectorAll('.f')];
+  if (!f.length) { const c = cards[cur]; if (c && c.kind === 'home') call('home'); return; }
+  inPanel = true;
+  $('dock').children[cur].classList.add('sel');
+  f[0].focus();
+}
+
+// ---------- lo de cada tarjeta ----------
+const btn = (txt, act, cls, ico) => `<button class="b f ${cls || ''}" data-a="${esc(act)}">${ico ? I(ico) : ''}${txt}</button>`;
+function showPanel(keepFocus) {
+  const c = cards[cur]; if (!c) return;
+  $('label').textContent = c.label;
+  let h = '';
+  const prevA = keepFocus && document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.a : null;
+  if (c.kind === 'game') {
+    h = `<h2>${esc(c.g.title)}</h2><div class="sub">Jugando ahora</div><div class="row">${btn('Volver al juego', 'resume|' + c.g.key, 'p', 'play')}` +
+      (confirmClose === c.g.key ? btn('Pulsa otra vez para cerrarlo', 'closeGame|' + c.g.key, 'bad', 'x') : btn('Cerrar el juego', 'askClose|' + c.g.key, '', 'x')) + '</div>';
+  } else if (c.kind === 'ce' && ctx.ceMode === 'web') {
+    h = `<h2>Imagen mejorada</h2><div class="sub">La consola le pone a la app su generación de fotogramas (VFG) y su escalado</div><div class="row">${btn('Volver a la app', 'close', 'p', 'play')}${btn('Quitar la mejora', 'closeCe', '', 'x')}</div>` +
+      `<p class="muted">Los modos de VFG y el escalado se cambian en el menú de la consola (toque corto del botón central).</p>`;
+  } else if (c.kind === 'webvfg') {
+    const on = !!ctx.ce && ctx.ceMode === 'web', app = ctx.vfg && ctx.vfg.app;
+    h = `<h2>Imagen mejorada</h2><div class="sub">${app ? esc(app.n) + ' · ' : ''}${on ? 'Activada' : 'Desactivada'}</div><div class="row">` +
+      (on ? btn('Volver a la app', 'close', 'p', 'play') + btn('Desactivar', 'vfgOff', '', 'x') : btn('Activar', 'vfgOn', 'p', 'sparkles') + btn('Volver a la app', 'close', '', 'play')) + '</div>' +
+      `<p class="muted">Vídeo más fluido y nítido. Al activarla o quitarla, la app se vuelve a abrir.</p>`;
+  } else if (c.kind === 'ce') {
+    h = `<h2>Consola</h2><div class="sub">${ctx.ceMode === 'ps5' ? 'PS5 Remote Play' : ctx.ceMode === 'xbox' ? 'Xbox Remote Play' : 'Capturadora'}</div><div class="row">${btn('Volver a la consola', 'close', 'p', 'play')}` +
+      (confirmClose === 'ce' ? btn('Pulsa otra vez para cerrarla', 'closeCe', 'bad', 'x') : btn('Cerrar la consola', 'askClose|ce', '', 'x')) + '</div>';
+  } else if (c.kind === 'music') {
+    const sp = quick && quick.spotify;
+    h = `<h2>${BR('spotify')} Música</h2><div class="sub">${!quick ? 'Mirando…' : sp.song ? `Suena: <b>${esc(sp.song)}</b>` : sp.running ? 'Spotify está abierto' : 'Spotify no está abierto'}</div>` +
+      `<div class="row">${btn('', 'key|prev', 'round', 'skip-back')}${btn('', 'key|play', 'round p', 'play-pause')}${btn('', 'key|next', 'round', 'skip-forward')}` +
+      `${btn(sp && sp.running ? 'Ir a Spotify' : 'Abrir Spotify', 'app|spotify', '', 'music')}${sp && sp.running ? btn('Cerrar Spotify', 'closeApp|spotify', '', 'x') : ''}</div>` +
+      `<p class="muted">Los botones de música también van con YouTube, el navegador y otras apps que estén sonando.</p>`;
+  } else if (c.kind === 'discord') {
+    const on = quick && quick.discord.running;
+    h = `<h2>${BR('discord')} Discord</h2><div class="sub">${!quick ? 'Mirando…' : on ? 'Abierto' : 'Cerrado (se abre en un momento)'}</div><div class="row">` +
+      `${btn(on ? 'Ir a Discord' : 'Abrir Discord', 'app|discord', 'p', 'chat')}${on ? btn('Cerrar Discord', 'closeApp|discord', '', 'x') : ''}</div>` +
+      `<p class="muted">Con el mando, en Discord: stick izquierdo = ratón · Ⓐ clic · Ⓨ teclado · Ⓑ atrás. Botón central: vuelve aquí.</p>`;
+  } else if (c.kind === 'friends') {
+    // (el usuario: "que salgan todos, a qué están jugando y dónde, primero los que están en línea") todos: jugando, conectados y desconectados
+    const rank = f => f.state === 'playing' ? 0 : f.state === 'offline' ? 2 : 1;
+    const l = (ctx.friends || []).slice().sort((a, b) => rank(a) - rank(b) || String(a.name).localeCompare(String(b.name)));
+    const on = l.filter(f => f.state !== 'offline');
+    const PLN = { psn: 'PlayStation', xbox: 'Xbox', steam: 'Steam', nintendo: 'Nintendo' };
+    h = `<h2>Amigos</h2><div class="sub">${ctx.friends == null ? (ctx.hasFriends ? 'Cargando…' : 'Conecta PlayStation, Xbox o Steam en Playnido (Cuentas) para ver a tus amigos.') : l.length ? `${on.filter(f => f.state === 'playing').length} jugando · ${on.length} conectados · ${l.length} en total` : 'Aún no tienes amigos en tus cuentas'}</div>` +
+      `<div class="body"><div class="scroll"><div class="list">${l.slice(0, 120).map(f => `<button class="it f ${f.state === 'playing' ? 'on' : f.state === 'offline' ? 'off' : ''}" data-a="none">` +
+        `${f.avatar ? `<img src="${esc(f.avatar)}" alt="">` : `<span class="av">${esc((f.name || '?')[0].toUpperCase())}</span>`}<span class="t"><span class="n">${esc(f.name)}</span>` +
+        `<span class="s">${f.state === 'playing' ? 'Jugando a ' + esc(f.game || 'un juego') : f.state === 'offline' ? 'Desconectado' : 'Conectado'}</span></span><span class="r">${esc(PLN[f.plat] || f.plat || '')}${f.state === 'playing' && f.device ? ' · ' + esc(f.device) : ''}</span></button>`).join('')}</div></div></div>`;
+  } else if (c.kind === 'apps') {
+    h = `<h2>Apps</h2><div class="sub">Se abren a pantalla completa y se manejan con el mando. Las que no uses se cierran solas.</div><div class="body"><div class="scroll"><div class="apps">` +
+      (appsList || []).map(a => `<button class="app f" data-a="app|${esc(a.id)}" style="background:${esc(a.g)}">${BR(a.id === 'prime' ? '' : a.id) || I(a.id === 'prime' || a.id === 'disney' ? 'film' : 'app-window')}${esc(a.n)}<small>${esc(a.sub)}</small></button>`).join('') +
+      `</div></div></div>`;
+  } else if (c.kind === 'bt') {
+    h = `<h2>Bluetooth</h2>` + btBody();
+  } else if (c.kind === 'wifi') {
+    h = `<h2>Wi‑Fi</h2>` + wifiBody();
+  } else if (c.kind === 'sound') {
+    const outs = bt && bt.salidas || [];
+    const v = vol && vol.vol >= 0 ? vol : null;
+    h = `<h2>Sonido</h2><div class="sub">Volumen${v ? ` · <b>${v.mute ? 'en silencio' : v.vol + ' %'}</b>` : ''}</div>` +
+      `<div class="vbar"><span style="width:${v && !v.mute ? v.vol : 0}%"></span></div>` +
+      `<div class="row">${btn('', 'vol|step -5', 'round', 'volume-1')}${btn('', 'vol|step 5', 'round', 'volume-2')}${btn(v && v.mute ? 'Quitar silencio' : 'Silencio', 'vol|mute t', '', v && v.mute ? 'volume-2' : 'volume-x')}</div>` +
+      (outs.length ? `<div class="sub" style="margin-top:2vh">Salida de sonido</div><div class="row">${outs.map(o => btn(esc(o.nombre.replace(/\s*\(.*\)\s*$/, '') || o.nombre), 'btOut|' + o.id, o.serie ? 'p' : '', o.serie ? 'check' : 'headphones')).join('')}</div>` : '');
+  } else if (c.kind === 'home') {
+    h = `<h2>Playnido</h2><div class="sub">Tu biblioteca, la tienda, los ajustes… (también manteniendo pulsado el botón central)</div><div class="row">${btn('Ir a Playnido', 'home', 'p', 'house')}</div>`;
+  }
+  $('panel').innerHTML = h;
+  for (const b of $('panel').querySelectorAll('.f')) b.onclick = () => act(b.dataset.a, b);
+  if (inPanel) {
+    const f = [...$('panel').querySelectorAll('.f')];
+    const again = prevA && f.find(x => x.dataset.a === prevA);
+    if (again) again.focus(); else if (f.length) f[0].focus(); else focusDock();
+  }
+  needFor(c);
+}
+// Lo que hace falta pedir para cada tarjeta (una vez por apertura, o al día)
+const asked = new Set();
+function needFor(c) {
+  const once = (k, fn) => { if (asked.has(k)) return; asked.add(k); fn(); };
+  if (c.kind === 'music' || c.kind === 'discord') once('quick', async () => { quick = await call('quick'); redraw(); });
+  if (c.kind === 'apps') once('apps', async () => { appsList = await call('apps'); redraw('apps'); });
+  if (c.kind === 'friends') once('friends', async () => { const l = await call('friends'); if (l) { ctx.friends = l; redraw('friends'); } });
+  if ((c.kind === 'bt' || c.kind === 'sound') && !btOn) { btOn = true; call('bt', 'start').then(() => call('bt', 'lee')); }
+  // (Bluetooth: al abrirlo ya busca, como el wifi carga sus redes)
+  if (c.kind === 'bt') once('btScan', () => setTimeout(() => { if (open && bt && bt.radio && !bt.buscando) call('bt', 'busca 1'); }, 900));
+  if (c.kind === 'sound') once('vol', async () => { const r = await call('vol'); if (r) { vol = r; redraw('sound'); } });
+  if (c.kind === 'wifi') once('wifi', loadWifi);
+}
+function redraw(kind) {
+  if (!open) return;
+  const c = cards[cur];
+  drawBadges();
+  if (!kind || (c && c.kind === kind) || (kind === 'bt' && c && c.kind === 'sound')) showPanel(true);
+}
+function drawBadges() { [...$('dock').children].forEach((b, i) => { const has = badge(cards[i]), el = b.querySelector('.bdg'); if (has && !el) b.insertAdjacentHTML('beforeend', '<span class="bdg"></span>'); else if (!has && el) el.remove(); }); }
+
+// ---------- Bluetooth (el mismo gestor que Ajustes → Bluetooth) ----------
+const BT_ICO = { auriculares: 'headphones', mando: 'gamepad-2', teclado: 'keyboard', raton: 'mouse', movil: 'smartphone', ordenador: 'laptop', reloj: 'watch' };
+const BT_ACT = { emparejar: ['Emparejar', 'link'], conectar: ['Conectar', 'bluetooth-connected'], desconectar: ['Desconectar', 'unlink'] };
+function btBody() {
+  const s = bt;
+  if (!s) return '<div class="sub">Mirando el Bluetooth…</div>';
+  if (s.error) return `<div class="sub">${esc(s.error)}</div>`;
+  if (!s.radio) return '<div class="sub">Este PC no tiene Bluetooth, o está apagado.</div>';
+  let h = `<div class="sub">${s.msg ? esc(s.msg) : 'Mandos, auriculares, teclados…'}${s.pin && s.pin.clase === 'Enseñar' ? ` · Escribe <b>${esc(s.pin.codigo)}</b> en ${esc(s.pin.disp)}` : ''}</div>`;
+  h += `<div class="row" style="margin-bottom:1.4vh">${s.buscando ? btn(`Parar de buscar · ${s.segundos} s`, 'bt|busca 0', '', 'bluetooth-searching') : btn('Buscar dispositivos', 'bt|busca 1', 'p', 'bluetooth-searching')}</div>`;
+  const devs = s.devs || [];
+  h += `<div class="body"><div class="scroll"><div class="list">${devs.map(d => {
+    const a = (d.acciones || []).find(x => BT_ACT[x]);
+    return `<button class="it f ${d.conectado ? 'on' : ''}" data-a="${a ? `btDo|${a}|${esc(d.id)}` : 'none'}"><span class="av">${I(BT_ICO[d.tipo] || 'bluetooth')}</span><span class="t"><span class="n">${esc(d.nombre)}</span><span class="s">${esc(d.estado)}</span></span>` +
+      `<span class="r">${a ? esc(BT_ACT[a][0]) : ''}</span></button>`;
+  }).join('') || `<span class="muted">${s.buscando ? 'Buscando…' : 'Nada emparejado'}</span>`}</div></div></div>`;
+  return h;
+}
+let btPinSeen = '';
+window.qc.on('qc:bt', st => {
+  bt = st;
+  const pin = st && st.pin;
+  if (pin && pin.clase !== 'Enseñar' && btPinSeen !== pin.disp + pin.clase + pin.codigo) {
+    btPinSeen = pin.disp + pin.clase + pin.codigo;
+    if (pin.clase === 'Escribir') keyboard(`Código para ${pin.disp} (muchos usan 0000)`, false, c => call('bt', 'pin 1 ' + c));
+    else if (pin.clase === 'Confirmar') confirmPin(pin);
+  }
+  redraw('bt');
+});
+function confirmPin(pin) {
+  $('panel').innerHTML = `<h2>Bluetooth</h2><div class="sub">¿Sale <b>${esc(pin.codigo)}</b> en ${esc(pin.disp)}?</div><div class="row">${btn('Sí, emparejar', 'bt|pin 1', 'p', 'check')}${btn('No', 'bt|pin 0', '', 'x')}</div>`;
+  for (const b of $('panel').querySelectorAll('.f')) b.onclick = () => act(b.dataset.a, b);
+  inPanel = true; $('panel').querySelector('.f').focus();
+}
+
+// ---------- Wi‑Fi ----------
+async function loadWifi() {
+  wifiSt = await call('wifi', 'status'); redraw('wifi');
+  if (wifiSt && wifiSt.on) { const r = await call('wifi', 'list'); wifiNets = r; redraw('wifi'); }
+}
+function wifiBody() {
+  const s = wifiSt;
+  if (!s) return '<div class="sub">Mirando el wifi…</div>';
+  // (el usuario: "que al abrirlo carguen ahí las redes y que no abra nada de Windows": todo desde aquí)
+  if (s.none) return `<div class="sub">${s.wired && s.wired.connected ? `Conectado por cable · <b>${esc(s.wired.name)}</b>` : 'Este PC no tiene wifi ni cable conectado'}</div>` +
+    `<div class="body"><div class="list"><button class="it f ${s.wired && s.wired.connected ? 'on' : ''}" data-a="wifiScan"><span class="av">${I('network')}</span><span class="t"><span class="n">${esc(s.wired && s.wired.name || 'Cable')}</span><span class="s">${s.wired && s.wired.connected ? 'Conectado' : 'Sin conectar'}</span></span><span class="r">${I('refresh-cw')}</span></button></div></div>`;
+  if (s.perm) return `<div class="sub">Windows no deja ver las redes wifi sin el permiso de ubicación (Windows › Privacidad › Ubicación). Con él dado, salen aquí.</div><div class="row">${btn('Mirar otra vez', 'wifiScan', 'p', 'refresh-cw')}</div>`;
+  let h = `<div class="sub">${wifiBusy ? esc(wifiBusy) : s.connected ? `Conectado a <b>${esc(s.ssid)}</b> · ${s.signal}%` : 'Sin conectar'}</div>`;
+  h += `<div class="row" style="margin-bottom:1.4vh">${btn('Buscar otra vez', 'wifiScan', '', 'refresh-cw')}${s.connected ? btn('Desconectar', 'wifi|off', '', 'wifi-off') : ''}</div>`;
+  const nets = wifiNets && wifiNets.list || [];
+  if (wifiNets && wifiNets.perm) return h + '<div class="sub">Windows no deja ver las redes sin el permiso de ubicación (Windows › Privacidad › Ubicación).</div>';
+  h += `<div class="body"><div class="scroll"><div class="list">${nets.map(n => `<button class="it f ${s.connected && s.ssid === n.ssid ? 'on' : ''}" data-a="wifiNet|${esc(n.ssid)}">` +
+    `<span class="av">${I(n.open ? 'wifi' : 'lock')}</span><span class="t"><span class="n">${esc(n.ssid)}</span><span class="s">${s.connected && s.ssid === n.ssid ? 'Conectado' : n.saved ? 'Guardada' : n.open ? 'Abierta' : 'Con contraseña'}</span></span><span class="r">${n.signal}%</span></button>`).join('') ||
+    `<span class="muted">${wifiNets ? 'No se ven redes' : 'Buscando redes…'}</span>`}</div></div></div>`;
+  return h;
+}
+async function wifiConnect(ssid) {
+  const n = (wifiNets && wifiNets.list || []).find(x => x.ssid === ssid) || {};
+  const go = async pass => {
+    wifiBusy = 'Conectando a ' + ssid + '…'; redraw('wifi');
+    const r = await call('wifi', { ssid, pass });
+    wifiBusy = r && r.ok ? '' : (r && r.error) || 'No se ha podido conectar';
+    wifiSt = await call('wifi', 'status'); redraw('wifi');
+    setTimeout(() => { wifiBusy = ''; redraw('wifi'); }, 6000);
+  };
+  if (n.saved || n.open) go(n.open && !n.saved ? '' : null);
+  else keyboard('Contraseña de «' + ssid + '»', true, go);
+}
+
+// ---------- acciones ----------
+async function act(a, el) {
+  if (!a || a === 'none') return;
+  const [k, v, w] = a.split('|');
+  if (k === 'resume') call('resume', v);
+  else if (k === 'close') call('close');
+  else if (k === 'home') call('home');
+  else if (k === 'askClose') { confirmClose = v; showPanel(true); const b = $('panel').querySelector('.b.bad'); if (b) b.focus(); setTimeout(() => { if (confirmClose === v) { confirmClose = null; if (open) showPanel(true); } }, 5000); }
+  else if (k === 'closeGame') { confirmClose = null; call('closeGame', v); }
+  else if (k === 'closeCe') { confirmClose = null; call('closeCe'); }
+  else if (k === 'vfgOn') call('vfgSet', 1);
+  else if (k === 'vfgOff') call('vfgSet', 0);
+  else if (k === 'webVfg') call('webVfg');
+  else if (k === 'key') call('key', v);
+  else if (k === 'vol') { const r = await call('vol', v); if (r) { vol = r; redraw('sound'); } }
+  else if (k === 'app') call('app', v);
+  else if (k === 'closeApp') { await call('closeApp', v); quick = await call('quick'); redraw(); }
+  else if (k === 'bt') call('bt', v);
+  else if (k === 'btDo') call('bt', v === 'emparejar' ? 'empareja ' + w : v === 'conectar' ? `conecta ${w} 1` : `conecta ${w} 0`);
+  else if (k === 'btOut') call('bt', 'salida ' + a.slice(6));
+  else if (k === 'wifi') { const r = await call('wifi', v); if (v === 'off' && r) { wifiSt = r; redraw('wifi'); } }
+  else if (k === 'wifiScan') { wifiNets = null; redraw('wifi'); loadWifi(); }
+  else if (k === 'wifiNet') wifiConnect(a.slice(8));
+}
+
+// ---------- teclado en pantalla (contraseña del wifi, PIN de Bluetooth) ----------
+const KEYS = [['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'], ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'], ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'ñ'], ['z', 'x', 'c', 'v', 'b', 'n', 'm', '-', '_', '.'],
+  ['!', '@', '#', '$', '%', '&', '*', '?', '+', '/']];
+let osk = null;   // { val, secret, cb, upper }
+function keyboard(q, secret, cb) {
+  osk = { val: '', secret, cb, upper: false, show: false };
+  $('oskQ').textContent = q; drawOsk(); $('osk').classList.add('on');
+  $('oskK').querySelector('.k').focus();
+}
+function drawOsk() {
+  const o = osk;
+  $('oskV').textContent = o.secret && !o.show ? '•'.repeat(o.val.length) : o.val;
+  $('oskK').innerHTML = KEYS.map(r => r.map(c => `<button class="k" data-c="${esc(c)}">${esc(o.upper ? c.toUpperCase() : c)}</button>`).join('')).join('') +
+    `<button class="k w2" data-c="⇧">⇧</button><button class="k w3" data-c=" ">espacio</button><button class="k w2" data-c="⌫">⌫</button>` +
+    (o.secret ? `<button class="k" data-c="👁">${o.show ? 'ocultar' : 'ver'}</button>` : '<button class="k" data-c="">·</button>') + `<button class="k w2 p" data-c="⏎">Aceptar</button>`;
+  for (const b of $('oskK').children) b.onclick = () => oskKey(b.dataset.c);
+}
+function oskKey(c) {
+  const o = osk; if (!o) return;
+  const i = [...$('oskK').children].indexOf(document.activeElement);
+  if (c === '⏎') { const cb = o.cb, v = o.val; oskClose(); cb(v); return; }
+  if (c === '⌫') o.val = o.val.slice(0, -1);
+  else if (c === '⇧') o.upper = !o.upper;
+  else if (c === '👁') o.show = !o.show;
+  else if (c) o.val = (o.val + (o.upper ? c.toUpperCase() : c)).slice(0, 63);
+  drawOsk();
+  const k = $('oskK').children[i]; if (k) k.focus();
+}
+function oskClose() { osk = null; $('osk').classList.remove('on'); if (inPanel) { const f = $('panel').querySelector('.f'); if (f) f.focus(); else focusDock(); } else focusDock(); }
+
+// ---------- moverse ----------
+function spatial(list, from, dir) {
+  const r0 = from.getBoundingClientRect(), a = { x: r0.left + r0.width / 2, y: r0.top + r0.height / 2 };
+  let best = null, bd = Infinity;
+  for (const e of list) {
+    if (e === from) continue;
+    const r = e.getBoundingClientRect(), b = { x: r.left + r.width / 2, y: r.top + r.height / 2 }, dx = b.x - a.x, dy = b.y - a.y;
+    if (!{ l: dx < -6, r: dx > 6, u: dy < -6, d: dy > 6 }[dir]) continue;
+    const h = dir === 'l' || dir === 'r';
+    const d = (h ? Math.abs(dx) : Math.abs(dy)) + (h ? Math.abs(dy) * 3 : Math.abs(dx) * 0.6);
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
+function move(dir) {
+  if (osk) { const n = spatial([...$('oskK').children], document.activeElement, dir); if (n) n.focus(); return; }
+  if (!inPanel) {
+    if (dir === 'l' && cur > 0) { cur--; focusDock(); showPanel(); }
+    else if (dir === 'r' && cur < cards.length - 1) { cur++; focusDock(); showPanel(); }
+    else if (dir === 'u') enterPanel();
+    return;
+  }
+  const f = [...$('panel').querySelectorAll('.f')], a = document.activeElement;
+  const n = spatial(f, a, dir);
+  if (n) { n.focus(); n.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  else if (dir === 'd') focusDock();
+}
+function back() {
+  if (osk) { oskClose(); return; }
+  if (confirmClose) { confirmClose = null; showPanel(true); return; }
+  if (inPanel) { focusDock(); return; }
+  call('close');
+}
+function press() {
+  const a = document.activeElement;
+  if (osk) { if (a && a.dataset.c != null) oskKey(a.dataset.c); return; }
+  if (!inPanel) { enterPanel(); return; }
+  if (a && a.dataset.a) act(a.dataset.a, a);
+}
+
+// Mando (la ventana tiene el foco: pad.exe la pone delante)
+let prev = [], held = null, next = 0;
+function loop(t) {
+  if (!open) return;
+  const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
+  if (gp && document.hasFocus()) {
+    const p = i => gp.buttons[i] && gp.buttons[i].pressed, ed = i => p(i) && !prev[i];
+    if (ed(0)) press();
+    if (ed(1)) back();
+    // Teclado, como en las consolas: Ⓧ borrar (mantener: sigue borrando) · Ⓨ espacio · LT mayúsculas · Start aceptar · Ⓑ cancelar
+    if (osk) {
+      if (ed(2)) { oskKey('⌫'); loop.bs = t + 420; } else if (p(2) && t > (loop.bs || 0)) { oskKey('⌫'); loop.bs = t + 70; }
+      if (ed(3)) oskKey(' '); if (ed(6)) oskKey('⇧'); if (ed(9)) oskKey('⏎');
+    }
+    if (!osk && ed(4) && !inPanel && cur > 0) { cur = 0; focusDock(); showPanel(); }
+    if (!osk && ed(5) && !inPanel) { cur = cards.length - 1; focusDock(); showPanel(); }
+    const lx = gp.axes[0] || 0, ly = gp.axes[1] || 0;
+    const d = p(14) || lx < -0.55 ? 'l' : p(15) || lx > 0.55 ? 'r' : p(12) || ly < -0.55 ? 'u' : p(13) || ly > 0.55 ? 'd' : null;
+    if (d) { if (held !== d || t > next) { move(d); next = t + (held === d ? 120 : 360); held = d; } } else held = null;
+    // stick derecho: desplazar la lista
+    const ry = gp.axes[3] || 0;
+    if (Math.abs(ry) > 0.25) { const s = $('panel').querySelector('.scroll'); if (s) s.scrollTop += ry * 22; }
+    prev = gp.buttons.map(b => b.pressed);
+  } else if (gp) prev = gp.buttons.map(b => b.pressed);
+  requestAnimationFrame(loop);
+}
+// Teclado y ratón también
+addEventListener('keydown', e => {
+  const k = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd' }[e.key];
+  if (k) { e.preventDefault(); move(k); }
+  else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(); }
+  else if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); back(); }
+});
+addEventListener('mousedown', e => { if (!e.target.closest('#wrap') && !e.target.closest('#osk')) call('close'); });
+
+// ---------- abrir y cerrar ----------
+window.qc.on('qc:show', c => {
+  ctx = c || ctx;
+  open = true; inPanel = false; confirmClose = null; asked.clear(); quick = null; wifiBusy = ''; vol = null; osk = null; $('osk').classList.remove('on');
+  $('hb').textContent = ctx.from === 'playnido' ? 'Volver a Playnido' : 'Volver';
+  buildCards();
+  // (empieza en el juego si lo hay; si no, en la música)
+  cur = 0;
+  if (ctx.card) { const i = cards.findIndex(c => c.id === ctx.card); if (i >= 0) cur = i; }
+  drawDock(); focusDock(); showPanel();
+  document.body.classList.add('show');
+  prev = (([...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean) || { buttons: [] }).buttons).map(b => b.pressed);
+  requestAnimationFrame(loop);
+  tick();
+});
+window.qc.on('qc:lang', r => { if (r) i18n.set(r.lang, r.dict); });
+qc.on('qc:hide', () => {
+  open = false;
+  document.body.classList.remove('show');
+  if (btOn) { btOn = false; call('bt', 'stop'); }
+});
+window.qc.on('qc:friends', l => { if (l) { ctx.friends = l; redraw('friends'); } });

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: http: file: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
+<title>Playnido</title>
+<style>
+@font-face{font-family:"Saira";src:url(fonts/saira.woff2) format("woff2");font-weight:100 900;font-stretch:50% 125%;font-display:block}
+:root{--ink:#f3f6fb;--mute:rgba(235,240,250,.68);--line:rgba(255,255,255,.14);--acc:#7aa2ff;--good:#3ddc84;--bad:#ff6b6b;--font:"Saira","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:transparent;color:var(--ink);font-family:var(--font);user-select:none;cursor:default}
+.ico,.brand{width:1em;height:1em;display:inline-block;vertical-align:-.14em;flex:none}
+#veil{position:fixed;inset:0;background:linear-gradient(to top,rgba(3,5,10,.94) 0%,rgba(3,5,10,.78) 38%,rgba(3,5,10,.25) 70%,rgba(3,5,10,.12) 100%);opacity:0;transition:opacity .18s ease}
+body.show #veil{opacity:1}
+#top{position:fixed;top:3.2vh;right:3vw;display:flex;gap:1.4vw;align-items:center;font-size:clamp(15px,1.3vw,24px);font-weight:600;opacity:0;transition:opacity .2s}
+#top .logo{font-weight:800}#top .logo b{color:var(--acc)}
+body.show #top{opacity:1}
+#wrap{position:fixed;left:0;right:0;bottom:0;padding:0 4vw 3.4vh;transform:translateY(5vh);opacity:0;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .16s}
+body.show #wrap{transform:none;opacity:1}
+/* tarjeta de lo elegido */
+#panel{min-height:30vh;max-height:52vh;margin-bottom:2.4vh;border-radius:22px;background:rgba(20,26,40,.86);border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.55);padding:2.6vh 2.2vw;overflow:hidden;display:flex;flex-direction:column;backdrop-filter:blur(18px)}
+#panel h2{margin:0 0 .4vh;font-size:clamp(20px,1.9vw,36px);font-weight:700;letter-spacing:-.01em}
+#panel .sub{color:var(--mute);font-size:clamp(13px,1.05vw,19px);margin-bottom:1.6vh}
+#panel .vbar{height:.9vh;min-height:6px;border-radius:99px;background:rgba(255,255,255,.12);margin:0 0 2vh;overflow:hidden;max-width:34vw}
+#panel .vbar span{display:block;height:100%;background:#f3f6fb;border-radius:99px;transition:width .15s}
+#panel .it.off{opacity:.55}
+#panel .body{flex:1;overflow:hidden;position:relative}
+#panel .scroll{max-height:100%;overflow-y:auto;scrollbar-width:none;padding:6px}
+#panel .scroll::-webkit-scrollbar{display:none}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.b{border:0;border-radius:999px;font-family:inherit;font-weight:700;font-size:clamp(14px,1.1vw,20px);padding:1.2vh 1.6vw;background:rgba(255,255,255,.13);color:var(--ink);display:inline-flex;gap:.6em;align-items:center;cursor:pointer;transition:transform .12s,box-shadow .12s,background .12s;outline:none}
+.b.p{background:var(--ink);color:#0a0d14}
+.b.round{padding:1.3vh;width:auto}
+.b:focus,.it:focus,.card:focus,.k:focus{box-shadow:0 0 0 3px var(--acc);transform:scale(1.05)}
+.b.bad{background:rgba(255,107,107,.2)}
+.muted{color:var(--mute)}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,22vw),1fr));gap:10px}
+.it{display:flex;gap:12px;align-items:center;padding:1vh 1vw;border-radius:14px;background:rgba(255,255,255,.06);border:0;color:var(--ink);font-family:inherit;text-align:left;outline:none;transition:transform .12s,box-shadow .12s;cursor:pointer;min-width:0}
+.it img,.it .av{width:clamp(34px,2.6vw,50px);height:clamp(34px,2.6vw,50px);border-radius:50%;object-fit:cover;flex:none;background:#283048;display:grid;place-items:center;font-weight:800}
+.it .t{min-width:0;display:flex;flex-direction:column}
+.it .n{font-weight:700;font-size:clamp(14px,1.05vw,19px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .s{font-size:clamp(12px,.9vw,16px);color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it.on .s{color:var(--good)}
+.it .r{margin-left:auto;font-size:clamp(12px,.9vw,16px);color:var(--mute);white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--good);flex:none}
+.apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,13vw),1fr));gap:12px}
+.app{height:12vh;border-radius:16px;border:0;color:#fff;font-family:inherit;font-weight:700;font-size:clamp(15px,1.15vw,21px);display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:.2em;padding:1.4vh 1.1vw;position:relative;overflow:hidden;outline:none;cursor:pointer;transition:transform .12s,box-shadow .12s}
+.app .brand,.app .ico{position:absolute;right:1vw;top:1.4vh;width:3.4vh;height:3.4vh;opacity:.95}
+.app small{font-weight:500;font-size:.72em;opacity:.8}
+.app:focus{box-shadow:0 0 0 3px #fff;transform:scale(1.05)}
+/* la fila de tarjetas */
+#dock{display:flex;gap:1.1vw;align-items:flex-end}
+.card{width:clamp(64px,5.6vw,108px);height:clamp(64px,5.6vw,108px);border-radius:22px;border:0;background:rgba(255,255,255,.1);color:var(--ink);font-size:clamp(24px,2.1vw,40px);display:grid;place-items:center;position:relative;outline:none;transition:transform .14s,box-shadow .14s,background .14s;cursor:pointer;overflow:hidden;flex:none}
+.card .brand,.card .ico{width:1em;height:1em}
+.card.game{width:clamp(110px,9.6vw,184px);background-size:cover;background-position:center}
+.card .bdg{position:absolute;right:8px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--good);box-shadow:0 0 0 2px rgba(0,0,0,.4)}
+.card:focus,.card.sel{background-color:rgba(255,255,255,.22)}
+.card.sel{box-shadow:0 0 0 3px rgba(122,162,255,.7)}
+#label{margin:1.2vh 0 0;font-size:clamp(14px,1.1vw,20px);font-weight:700;height:1.4em}
+#hints{display:flex;gap:2vw;margin-top:.6vh;color:var(--mute);font-size:clamp(12px,.95vw,17px)}
+#hints b{color:var(--ink)}
+/* teclado en pantalla */
+#osk{position:fixed;inset:0;background:rgba(3,5,10,.82);display:none;align-items:center;justify-content:center;flex-direction:column;gap:2vh}
+#osk.on{display:flex}
+#osk .q{font-size:clamp(16px,1.3vw,24px);font-weight:700}
+#osk .v{min-width:40vw;padding:1.4vh 1.4vw;border-radius:12px;background:rgba(255,255,255,.1);font-size:clamp(18px,1.5vw,28px);min-height:1.6em;letter-spacing:.04em}
+#osk .keys{display:grid;grid-template-columns:repeat(10,clamp(44px,3.8vw,72px));gap:8px}
+.k{height:clamp(44px,3.8vw,72px);border-radius:12px;border:0;background:rgba(255,255,255,.12);color:#fff;font-family:inherit;font-weight:700;font-size:clamp(16px,1.3vw,24px);outline:none;transition:transform .1s,box-shadow .1s}
+.k.w2{grid-column:span 2}.k.w3{grid-column:span 3}.k.w4{grid-column:span 4}
+.k.p{background:var(--ink);color:#0a0d14}
+#osk .hint{color:var(--mute);font-size:clamp(12px,.95vw,17px)}
+</style>
+<script src="i18n-core.js"></script>
+<script src="i18n.js"></script>
+</head>
+<body>
+<div id="veil"></div>
+<div id="top"><span class="logo">Play<b>nido</b></span><span id="clock"></span></div>
+<div id="wrap">
+  <div id="panel"></div>
+  <div id="dock"></div>
+  <div id="label"></div>
+  <div id="hints"><span><b>Ⓐ</b> Elegir</span><span><b>Ⓑ</b> <span id="hb">Volver</span></span><span><b>Botón central</b>: cerrar · <b>mantener</b>: ir a Playnido</span></div>
+</div>
+<div id="osk"><div class="q" id="oskQ"></div><div class="v" id="oskV"></div><div class="keys" id="oskK"></div><div class="hint">Ⓐ escribir · Ⓧ borrar · Ⓨ espacio · LT mayúsculas · Start aceptar · Ⓑ cancelar</div></div>
+<script src="icons.js"></script>
+<script src="qc.js"></script>
+</body>
+</html>

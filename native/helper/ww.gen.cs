@@ -1,0 +1,61 @@
+// Generado por native/helper/gen.js: no tocar (el código está en lib/winwatch.js)
+
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class NxW {
+  delegate bool EP(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EP f, IntPtr l);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte sc, uint fl, UIntPtr ex);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RC r);
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint a, bool i, uint pid);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int f, StringBuilder s, ref int n);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  public struct RC { public int L, T, R, B; }
+  static Dictionary<uint, string> paths = new Dictionary<uint, string>();
+  static string PathOf(uint pid) {
+    string p; if (paths.TryGetValue(pid, out p)) return p;
+    p = ""; IntPtr h = OpenProcess(0x1000, false, pid);
+    if (h != IntPtr.Zero) { var sb = new StringBuilder(1024); int n = 1024; if (QueryFullProcessImageName(h, 0, sb, ref n)) p = sb.ToString(); CloseHandle(h); }
+    if (paths.Count > 500) paths.Clear();
+    paths[pid] = p; return p;
+  }
+  static string Info(IntPtr h) {
+    if (h == IntPtr.Zero) return "";
+    uint pid; GetWindowThreadProcessId(h, out pid);
+    var sb = new StringBuilder(512); GetWindowText(h, sb, 512); RC r; GetWindowRect(h, out r);
+    return h.ToInt64() + "\t" + pid + "\t" + PathOf(pid) + "\t" + (r.R - r.L) + "\t" + (r.B - r.T) + "\t" + (IsIconic(h) ? 1 : 0) + "\t" + sb.ToString().Replace("\t", " ").Replace("\n", " ").Replace("\r", " ");
+  }
+  public static string Fg() { return Info(GetForegroundWindow()); }
+  public static string List() {
+    var o = new List<string>();
+    EnumWindows((h, l) => {
+      if (IsWindowVisible(h) && (GetWindowLong(h, -20) & 0x80) == 0 && GetWindowTextLengthOk(h)) o.Add(Info(h));
+      return true;
+    }, IntPtr.Zero);
+    return string.Join("\u001e", o);
+  }
+  static bool GetWindowTextLengthOk(IntPtr h) { var sb = new StringBuilder(2); return GetWindowText(h, sb, 2) > 0; }
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static void Min(long h) { ShowWindow(new IntPtr(h), 6); }
+  public static void Max(long h) { ShowWindow(new IntPtr(h), 3); }
+  public static void Close(long h) { PostMessage(new IntPtr(h), 0x10, IntPtr.Zero, IntPtr.Zero); }
+  public static void Front(long v) {
+    IntPtr h = new IntPtr(v);
+    if (IsIconic(h)) ShowWindow(h, 9);
+    keybd_event(0x12, 0, 0, (UIntPtr)0x504E4431u); keybd_event(0xE8, 0, 0, (UIntPtr)0x504E4431u); keybd_event(0xE8, 0, 2, (UIntPtr)0x504E4431u); keybd_event(0x12, 0, 2, (UIntPtr)0x504E4431u);   // (Alt: Windows deja cambiar la ventana de delante)
+    BringWindowToTop(h); SetForegroundWindow(h);
+  }
+  public static void Key(int vk, bool shift) {
+    if (shift) keybd_event(0x10, 0, 0, (UIntPtr)0x504E4431u);
+    keybd_event((byte)vk, 0, 0, (UIntPtr)0x504E4431u); keybd_event((byte)vk, 0, 2, (UIntPtr)0x504E4431u);
+    if (shift) keybd_event(0x10, 0, 2, (UIntPtr)0x504E4431u);
+  }
+}
