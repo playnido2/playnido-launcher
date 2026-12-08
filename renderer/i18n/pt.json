@@ -993,5 +993,7 @@
   "Nada": "Nada",
   "Playnido no se abre solo: lo abres tú.": "O Playnido não abre sozinho: abres tu.",
   ": Windows arranca normal y Playnido se abre encima (el escritorio se ve un instante).": ": o Windows arranca normalmente e o Playnido abre por cima (o ambiente de trabalho vê-se um instante).",
-  " (recomendado): el PC arranca directamente en Playnido, como una consola, sin escritorio ni barra de tareas. Para que no pida contraseña, activa el inicio de sesión automático de Windows.": " (recomendado): o PC arranca diretamente no Playnido, como uma consola, sem ambiente de trabalho nem barra de tarefas. Para não pedir palavra-passe, ativa o início de sessão automático do Windows."
+  " (recomendado): el PC arranca directamente en Playnido, como una consola, sin escritorio ni barra de tareas. Para que no pida contraseña, activa el inicio de sesión automático de Windows.": " (recomendado): o PC arranca diretamente no Playnido, como uma consola, sem ambiente de trabalho nem barra de tarefas. Para não pedir palavra-passe, ativa o início de sessão automático do Windows.",
+  "{0} · {1} conectados": "{0} · {1} ligados",
+  "Ver": "Ver"
 }

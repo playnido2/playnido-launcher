@@ -993,5 +993,7 @@
   "Nada": "Ничего",
   "Playnido no se abre solo: lo abres tú.": "Playnido не открывается сам: ты открываешь его сам.",
   ": Windows arranca normal y Playnido se abre encima (el escritorio se ve un instante).": ": Windows запускается как обычно, а Playnido открывается поверх (рабочий стол виден на мгновение).",
-  " (recomendado): el PC arranca directamente en Playnido, como una consola, sin escritorio ni barra de tareas. Para que no pida contraseña, activa el inicio de sesión automático de Windows.": " (рекомендуется): ПК загружается сразу в Playnido, как консоль, без рабочего стола и панели задач. Чтобы не спрашивался пароль, включи автоматический вход в Windows."
+  " (recomendado): el PC arranca directamente en Playnido, como una consola, sin escritorio ni barra de tareas. Para que no pida contraseña, activa el inicio de sesión automático de Windows.": " (рекомендуется): ПК загружается сразу в Playnido, как консоль, без рабочего стола и панели задач. Чтобы не спрашивался пароль, включи автоматический вход в Windows.",
+  "{0} · {1} conectados": "{0} · в сети: {1}",
+  "Ver": "Смотреть"
 }

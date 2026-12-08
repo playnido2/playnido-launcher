@@ -1117,9 +1117,16 @@ const R = {
       if (!accounts.psn && !accounts.steam && !accounts.xbox) return tile('_noacc', 'tab|cuentas', { wide: 1, title: 'Conecta una cuenta', sub: 'PlayStation o Steam', icon: I('user-round-plus'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' });
       if (!friends) return loadingTile('Buscando a tus amigos…');
       if (!friends.length) return tile('_none', 'noop', { wide: 1, title: 'No hay amigos', sub: 'Agrégalos en PlayStation o Steam', icon: I('user-round-plus'), grad: '#151a24' });
-      return frSorted().map(f => tile(frKey(f), 'focusHero', { img: f.avatar && f.avatar.replace(/^http:/, 'https:'), noArt: 1, cls: 'friend', title: f.name, plats: [f.plat === 'psn' ? 'ps' : f.plat], badge: f.state === 'playing' ? f.game : f.state === 'online' ? 'Conectado' : '', dim: f.state === 'offline', grad: '#151a24' })).join('');
+      // (el usuario: «en amigos, separa Steam de Nintendo, PlayStation, Epic, Xbox…») una pestaña por plataforma, delante de la lista
+      const ps = FR_PLATS.filter(p => friends.some(x => x.plat === p));
+      if (frPlat !== 'all' && !ps.includes(frPlat)) frPlat = 'all';
+      const tabs = ps.length > 1 ? [['all', 'Todos', friends.length]].concat(ps.map(p => [p, FR_PN[p] || p, friends.filter(x => x.plat === p).length]))
+        .map(([p, n, c]) => tile('frp:' + p, 'frPlat|' + p, { wide: 1, title: n, sub: `${c} · ${friends.filter(x => (p === 'all' || x.plat === p) && x.state !== 'offline').length} conectados`, icon: p === 'all' ? I('users') : B(FR_BR[p] || p) || I('users'), grad: frPlat === p ? 'linear-gradient(135deg,#1d3f7a,#4a7ce0)' : 'linear-gradient(135deg,#141822,#2a3142)', cls: frPlat === p ? 'on' : '' })).join('') : '';
+      return tabs + frSorted().filter(f => frPlat === 'all' || f.plat === frPlat).map(f => tile(frKey(f), 'focusHero', { img: f.avatar && f.avatar.replace(/^http:/, 'https:'), noArt: 1, cls: 'friend', title: f.name, plats: [f.plat === 'psn' ? 'ps' : f.plat], badge: f.state === 'playing' ? f.game : f.state === 'online' ? 'Conectado' : '', dim: f.state === 'offline', grad: '#151a24' })).join('');
     },
     hero(k) {
+      if (k.startsWith('frp:')) { setBg(null, 'amigos'); const p = k.slice(4), l = (friends || []).filter(x => p === 'all' || x.plat === p);
+        return `<div class="kicker">Amigos</div><h1>${p === 'all' ? 'Todos' : esc(FR_PN[p] || p)}</h1><p class="info">${l.filter(x => x.state === 'playing').length} jugando · ${l.filter(x => x.state !== 'offline').length} conectados · ${l.length} en total</p><div class="actions">${btn('Ver', 'frPlat|' + p, 1, 'users')}</div>`; }
       if (k === '_noacc' || k === '_none' || k === '_load') { setBg(null, 'amigos'); return `<div class="kicker">Amigos</div><h1>¿Quién está jugando?</h1><p class="info">Tus amigos de <b>PlayStation</b> y <b>Steam</b>: quién está en línea, a qué juega y cómo va. Si alguien se pone a jugar, te avisamos.<br>${k === '_noacc' ? 'Conecta PlayStation o Steam en <b>Cuentas</b> para verlos.' : k === '_load' ? 'Cargando…' : 'Los que agregues en PlayStation o Steam aparecerán aquí.'}</p>`; }
       const f = (friends || []).find(x => frKey(x) === k); if (!f) return '';
       const pn = f.plat === 'psn' ? 'PlayStation' : f.plat === 'xbox' ? 'Xbox' : 'Steam';
@@ -2295,6 +2302,7 @@ async function act(a) {
   }
   else if (k === 'dispKeep') { closeOv(); await api.displayKeep(v === '1'); dispLoad(true); }
   else if (k === 'rtxSet') { const r = await api.ceRtx(v === '1'); if (r) rtxInfo = r; if (r && r.error) { sound('error'); toast(r.error); } else sound('toggle'); hero('capture'); const b = $('hero').querySelector(`[data-act="rtxSet|${v}"]`); b && b.focus(); }
+  else if (k === 'frPlat') { frPlat = v; render(); const b = $('rail').querySelector(`[data-k="frp:${v}"]`); b && b.focus(); }
   else if (k === 'appsView') { appsView = v === 'sc' ? 'sc' : 'main'; render(); const f = $('rail').querySelector('.tile'); f && f.focus(); }
   // (accesos directos: la dirección con el teclado en pantalla y, antes de guardarlo, si se abre siempre en modo mejorado)
   else if (k === 'scNew') keyboard('Añadir acceso directo', 'Escribe la dirección de la web (twitch.tv, por ejemplo).', q => {
@@ -2632,6 +2640,11 @@ const frNotified = (() => { try { return JSON.parse(localStorage.getItem('frNoti
 const frKey = f => 'fr:' + f.plat + ':' + f.id;
 const frMuted = k => (prefs.frMute || []).includes(k);   // (amigos de los que no quieres avisos)
 const FR_ORDER = { playing: 0, online: 1, offline: 2 };
+// Amigos por plataforma (la pestaña elegida: 'all' o una de FR_PLATS)
+let frPlat = 'all';
+const FR_PLATS = ['psn', 'steam', 'xbox', 'switch', 'nintendo', 'epic'];
+const FR_PN = { psn: 'PlayStation', steam: 'Steam', xbox: 'Xbox', switch: 'Nintendo', nintendo: 'Nintendo', epic: 'Epic Games' };
+const FR_BR = { psn: 'playstation', steam: 'steam', xbox: 'xbox', switch: 'switch', nintendo: 'switch', epic: 'epic' };
 const frSorted = () => (friends || []).slice().sort((a, b) => FR_ORDER[a.state] - FR_ORDER[b.state] || (b.last || 0) - (a.last || 0) || a.name.localeCompare(b.name));
 async function loadFriends() {
   clearTimeout(frTimer);

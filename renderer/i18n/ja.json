@@ -993,5 +993,7 @@
   "Nada": "なし",
   "Playnido no se abre solo: lo abres tú.": "Playnidoは自動では開きません：自分で開きます。",
   ": Windows arranca normal y Playnido se abre encima (el escritorio se ve un instante).": "：Windowsが普段どおり起動し、その上にPlaynidoが開きます（デスクトップが一瞬見えます）。",
-  " (recomendado): el PC arranca directamente en Playnido, como una consola, sin escritorio ni barra de tareas. Para que no pida contraseña, activa el inicio de sesión automático de Windows.": "（おすすめ）：PCがゲーム機のように直接Playnidoで起動し、デスクトップもタスクバーもありません。パスワードを求められないように、Windowsの自動サインインをオンにしてください。"
+  " (recomendado): el PC arranca directamente en Playnido, como una consola, sin escritorio ni barra de tareas. Para que no pida contraseña, activa el inicio de sesión automático de Windows.": "（おすすめ）：PCがゲーム機のように直接Playnidoで起動し、デスクトップもタスクバーもありません。パスワードを求められないように、Windowsの自動サインインをオンにしてください。",
+  "{0} · {1} conectados": "{0} · {1} オンライン",
+  "Ver": "見る"
 }

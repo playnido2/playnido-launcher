@@ -993,5 +993,7 @@
   "Nada": "없음",
   "Playnido no se abre solo: lo abres tú.": "Playnido는 자동으로 열리지 않습니다: 직접 여세요.",
   ": Windows arranca normal y Playnido se abre encima (el escritorio se ve un instante).": ": Windows가 평소처럼 시작되고 그 위에 Playnido가 열립니다(바탕화면이 잠깐 보입니다).",
-  " (recomendado): el PC arranca directamente en Playnido, como una consola, sin escritorio ni barra de tareas. Para que no pida contraseña, activa el inicio de sesión automático de Windows.": " (추천): PC가 콘솔처럼 바로 Playnido로 부팅되며 바탕화면과 작업 표시줄이 없습니다. 비밀번호를 묻지 않도록 Windows 자동 로그인을 켜세요."
+  " (recomendado): el PC arranca directamente en Playnido, como una consola, sin escritorio ni barra de tareas. Para que no pida contraseña, activa el inicio de sesión automático de Windows.": " (추천): PC가 콘솔처럼 바로 Playnido로 부팅되며 바탕화면과 작업 표시줄이 없습니다. 비밀번호를 묻지 않도록 Windows 자동 로그인을 켜세요.",
+  "{0} · {1} conectados": "{0} · {1} 온라인",
+  "Ver": "보기"
 }

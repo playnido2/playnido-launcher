@@ -993,5 +993,7 @@
   "Nada": "不自动打开",
   "Playnido no se abre solo: lo abres tú.": "Playnido 不会自动打开，由你自己打开。",
   ": Windows arranca normal y Playnido se abre encima (el escritorio se ve un instante).": "：Windows 正常启动，Playnido 在上面打开（桌面会闪现一下）。",
-  " (recomendado): el PC arranca directamente en Playnido, como una consola, sin escritorio ni barra de tareas. Para que no pida contraseña, activa el inicio de sesión automático de Windows.": "（推荐）：电脑开机直接进入 Playnido，就像游戏机，没有桌面和任务栏。为了不要求输入密码，请开启 Windows 自动登录。"
+  " (recomendado): el PC arranca directamente en Playnido, como una consola, sin escritorio ni barra de tareas. Para que no pida contraseña, activa el inicio de sesión automático de Windows.": "（推荐）：电脑开机直接进入 Playnido，就像游戏机，没有桌面和任务栏。为了不要求输入密码，请开启 Windows 自动登录。",
+  "{0} · {1} conectados": "{0} · {1} 在线",
+  "Ver": "查看"
 }

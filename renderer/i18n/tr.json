@@ -993,5 +993,7 @@
   "Nada": "Hiçbiri",
   "Playnido no se abre solo: lo abres tú.": "Playnido kendiliğinden açılmaz: sen açarsın.",
   ": Windows arranca normal y Playnido se abre encima (el escritorio se ve un instante).": ": Windows normal açılır ve Playnido üstünde açılır (masaüstü bir an görünür).",
-  " (recomendado): el PC arranca directamente en Playnido, como una consola, sin escritorio ni barra de tareas. Para que no pida contraseña, activa el inicio de sesión automático de Windows.": " (önerilen): bilgisayar bir konsol gibi doğrudan Playnido ile açılır, masaüstü ve görev çubuğu olmadan. Parola sormaması için Windows otomatik oturum açmayı etkinleştir."
+  " (recomendado): el PC arranca directamente en Playnido, como una consola, sin escritorio ni barra de tareas. Para que no pida contraseña, activa el inicio de sesión automático de Windows.": " (önerilen): bilgisayar bir konsol gibi doğrudan Playnido ile açılır, masaüstü ve görev çubuğu olmadan. Parola sormaması için Windows otomatik oturum açmayı etkinleştir.",
+  "{0} · {1} conectados": "{0} · {1} çevrimiçi",
+  "Ver": "Gör"
 }
