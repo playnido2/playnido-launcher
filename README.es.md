@@ -1,0 +1,48 @@
+<div align="center">
+
+# 🎮 Playnido
+
+### Todos tus juegos. Un solo sitio. Hecho para el sofá.
+
+Playnido convierte tu PC con Windows en una consola: todas tus bibliotecas de PC y tus consolas en un launcher a pantalla completa que manejas con el mando.
+
+### **[⬇️ Descargar Playnido 1.0](../../releases/latest)**
+
+[English](README.md) · Español
+
+</div>
+
+---
+
+## ✨ Lo que hace
+
+- 🕹️ **Una biblioteca para todo:** Steam, Epic Games, GOG, Xbox (PC), EA app, Ubisoft Connect, Battle.net, Riot Games y Rockstar Games, juntos. Los instalados se abren al momento; los que tienes sin instalar, a un clic.
+- 🎮 **Pensado para el mando:** mandos de Xbox, PlayStation y Switch, con teclado en pantalla. Con el botón central vuelves a Playnido desde cualquier juego.
+- 📺 **Tus consolas en el PC:** con una capturadora, tu PlayStation, Switch o Xbox se juega aquí mismo, con la imagen mejorada por la gráfica del PC (generación de fotogramas, escalado y HDR). Sin capturadora, la PS5 y la Xbox Series llegan por Remote Play.
+- 🏆 **Todo tu progreso junto:** horas de Steam, Xbox, PlayStation y Nintendo, y logros y trofeos de Steam, Xbox y PlayStation.
+- 👥 **Amigos:** quién está conectado y a qué juega, en Steam, Xbox y PlayStation.
+- 💸 **Nunca pagues de más:** comparador de precios entre tiendas oficiales y webs de claves de confianza, solo con claves que valen en tu país. Y tarjetas de saldo de PlayStation, Nintendo eShop y Xbox más baratas que su valor.
+- 🎬 **Tráilers oficiales** de fondo mientras eliges, como en la tienda de una consola.
+- 📱 **Tus apps:** Spotify, Discord, YouTube, Netflix, Twitch… con el mando.
+- 🌍 **Tu idioma y tu región:** español, inglés, francés, alemán, italiano y portugués.
+- ⚡ **Ligero:** sin instalador, sin cuenta y sin anuncios.
+
+## 🚀 Cómo empezar
+
+1. Descarga **[Playnido 1.0](../../releases/latest)** (`Playnido-win32-x64.zip`).
+2. Descomprímelo y abre **`Playnido.exe`**.
+3. La primera vez te pregunta idioma, país y consolas. En un minuto está listo.
+
+> **¿«Windows protegió tu PC»?** Playnido aún no está firmado. Pulsa **Más información › Ejecutar de todas formas**.
+
+## ❓ Preguntas
+
+- **¿Cuesta algo?** No. Algunos enlaces del comparador son de afiliado: si compras, la tienda da una pequeña comisión a Playnido, sin coste para ti. Se desactivan en **Ajustes › Enlaces de afiliado**.
+- **¿Y mis datos?** Se quedan en tu PC. Playnido no tiene servidores ni recoge nada. [Política de privacidad](https://playnido2.github.io/playnido/privacy.html).
+- **¿Tengo que conectar mis cuentas?** No. Los juegos instalados salen solos; conectar las cuentas añade el resto de tu biblioteca, horas, logros y amigos.
+
+## Notas
+
+- **Conexiones no oficiales:** Sony y Nintendo no ofrecen una forma oficial de que otras apps lean tu biblioteca. Esas conexiones son opcionales, solo leen, usan tu propia cuenta y lo explican antes de conectar.
+- **Capturadora:** funciona con ConsoleEnhancer, un programa aparte que no se incluye. La mejora opcional *Neural Rendering* necesita un archivo que Playnido no incluye ni descarga; solo se usa si añades el tuyo.
+- **Marcas:** Playnido es un proyecto independiente, sin relación con Sony, Microsoft, Nintendo, Valve, Epic Games, NVIDIA ni ninguna otra empresa mencionada. Las marcas pertenecen a sus dueños.
