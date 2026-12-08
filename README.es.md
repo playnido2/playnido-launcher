@@ -24,7 +24,7 @@ Playnido convierte tu PC con Windows en una consola: todas tus bibliotecas de PC
 - 💸 **Nunca pagues de más:** comparador de precios entre tiendas oficiales y webs de claves de confianza, solo con claves que valen en tu país. Y tarjetas de saldo de PlayStation, Nintendo eShop y Xbox más baratas que su valor.
 - 🎬 **Tráilers oficiales** de fondo mientras eliges, como en la tienda de una consola.
 - 📱 **Tus apps:** Spotify, Discord, YouTube, Netflix, Twitch… con el mando.
-- 🌍 **Tu idioma y tu región:** español, inglés, francés, alemán, italiano y portugués.
+- 🌍 **Tu idioma y tu región:** español, inglés, francés, alemán, italiano, portugués, chino, japonés, coreano, turco y ruso.
 - ⚡ **Ligero:** sin instalador, sin cuenta y sin anuncios.
 
 ## 🚀 Cómo empezar
@@ -40,7 +40,8 @@ Playnido convierte tu PC con Windows en una consola: todas tus bibliotecas de PC
 - **¿Cuesta algo?** No. Algunos enlaces del comparador son de afiliado: si compras, la tienda da una pequeña comisión a Playnido, sin coste para ti. Se desactivan en **Ajustes › Enlaces de afiliado**.
 - **¿Y mis datos?** Se quedan en tu PC. Playnido no tiene servidores ni recoge nada. [Política de privacidad](https://playnido2.github.io/playnido/privacy.html).
 - **¿Tengo que conectar mis cuentas?** No. Los juegos instalados salen solos; conectar las cuentas añade el resto de tu biblioteca, horas, logros y amigos.
-- **¿Qué necesito para la capturadora?** Solo la capturadora: Playnido instala solo su motor de captura, **Playnido Capture** (unos 400 MB, una vez).
+- **¿Qué necesito para la capturadora?** Solo la capturadora: el motor de captura, **Playnido Capture**, viene de serie.
+- **¿Cómo se actualiza?** Sola: cuando hay versión nueva, Playnido te avisa y se instala en un minuto. También en **Ajustes › Actualizaciones**.
 
 ## Notas
 

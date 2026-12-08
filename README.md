@@ -52,7 +52,7 @@ Official trailers play quietly in the background as you browse, just like a cons
 Spotify, Discord, YouTube, Netflix, Twitch and more open from Playnido and work with your controller. Apps you're not using close themselves after a while, so your game gets more memory.
 
 ### 🌍 Your language, your region
-Available in English, Español, Français, Deutsch, Italiano and Português, with store prices from your own country.
+Available in English, Español, Français, Deutsch, Italiano, Português, 中文, 日本語, 한국어, Türkçe and Русский, with store prices from your own country.
 
 ### ⚡ Light and simple
 No installer, no account, no ads. Unzip, open, play. It can even start with Windows and replace the desktop for a true console feel.
@@ -88,7 +88,19 @@ No. Installed games show up on their own. Connecting accounts is optional and ad
 <details>
 <summary><b>What do I need for the console features?</b></summary>
 
-For capture-card play, just a capture card: Playnido installs its capture engine, **Playnido Capture**, by itself the first time you say you have one (about 400 MB, once). For Remote Play, a PS5 or Xbox Series on the same network.
+For capture-card play, just a capture card: its capture engine, **Playnido Capture**, comes built in. For Remote Play, a PS5 or Xbox Series on the same network.
+</details>
+
+<details>
+<summary><b>How does it update?</b></summary>
+
+By itself: when there's a new version, Playnido lets you know and installs it in about a minute, keeping your accounts and settings. You can also check in **Settings › Updates**.
+</details>
+
+<details>
+<summary><b>Does it work in my country?</b></summary>
+
+Yes. Pick any country in the world in **Settings › Region**: store prices are shown in your currency, and only keys you can redeem there appear. Exchange rates by [ExchangeRate-API](https://www.exchangerate-api.com).
 </details>
 
 ## 🛠️ Build from source

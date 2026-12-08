@@ -9,7 +9,7 @@ const call = (c, a) => window.qc.call(c, a);
 
 let ctx = { games: [], ce: false, from: 'other', friends: null };
 let cards = [], cur = 0, inPanel = false, open = false;
-let quick = null, appsList = null, bt = null, btOn = false, wifiSt = null, wifiNets = null, wifiBusy = '', confirmClose = null, vol = null;
+let scr = null, quick = null, appsList = null, bt = null, btOn = false, wifiSt = null, wifiNets = null, wifiBusy = '', confirmClose = null, vol = null;
 
 // ---------- reloj ----------
 const tick = () => { $('clock').textContent = new Date().toLocaleTimeString(i18n.loc(), { hour: '2-digit', minute: '2-digit' }); };
@@ -24,6 +24,8 @@ function buildCards() {
   else if (ctx.vfg && ((ctx.ce && ctx.ceMode === 'web') || ctx.vfg.app)) cards.push({ id: 'webvfg', kind: 'webvfg', label: 'Imagen', html: I('sparkles') });
   cards.push({ id: 'music', kind: 'music', label: 'Música', html: BR('spotify') || I('music') });
   cards.push({ id: 'discord', kind: 'discord', label: 'Discord', html: BR('discord') || I('chat') });
+  // (con más de una pantalla: pasar Playnido, las apps o el juego a la otra)
+  if (ctx.displays > 1) cards.push({ id: 'screens', kind: 'screens', label: 'Pantallas', html: I('monitor') });
   cards.push({ id: 'friends', kind: 'friends', label: 'Amigos', html: I('users') });
   cards.push({ id: 'apps', kind: 'apps', label: 'Apps', html: I('layout-grid') });
   cards.push({ id: 'bt', kind: 'bt', label: 'Bluetooth', html: I('bluetooth') });
@@ -93,6 +95,10 @@ function showPanel(keepFocus) {
       `<div class="body"><div class="scroll"><div class="list">${l.slice(0, 120).map(f => `<button class="it f ${f.state === 'playing' ? 'on' : f.state === 'offline' ? 'off' : ''}" data-a="none">` +
         `${f.avatar ? `<img src="${esc(f.avatar)}" alt="">` : `<span class="av">${esc((f.name || '?')[0].toUpperCase())}</span>`}<span class="t"><span class="n">${esc(f.name)}</span>` +
         `<span class="s">${f.state === 'playing' ? 'Jugando a ' + esc(f.game || 'un juego') : f.state === 'offline' ? 'Desconectado' : 'Conectado'}</span></span><span class="r">${esc(PLN[f.plat] || f.plat || '')}${f.state === 'playing' && f.device ? ' · ' + esc(f.device) : ''}</span></button>`).join('')}</div></div></div>`;
+  } else if (c.kind === 'screens') {
+    const l = (scr && scr.list) || [];
+    h = `<h2>Pantallas</h2><div class="sub">${!scr ? 'Mirando…' : `${scr.displays} pantallas. Pasa cada cosa a la siguiente: Discord en una y YouTube en otra, por ejemplo.`}</div>` +
+      `<div class="body"><div class="scroll"><div class="list">${l.map(x => `<button class="it f" data-a="move|${esc(x.ref)}"><span class="av">${I('monitor')}</span><span class="t"><span class="n">${esc(x.n)}</span><span class="s">Pasar a la otra pantalla</span></span></button>`).join('') || (scr ? '<span class="muted">Abre una app (Discord, YouTube…) y aquí podrás pasarla a otra pantalla.</span>' : '')}</div></div></div>`;
   } else if (c.kind === 'apps') {
     h = `<h2>Apps</h2><div class="sub">Se abren a pantalla completa y se manejan con el mando. Las que no uses se cierran solas.</div><div class="body"><div class="scroll"><div class="apps">` +
       (appsList || []).map(a => `<button class="app f" data-a="app|${esc(a.id)}" style="background:${esc(a.g)}">${BR(a.id === 'prime' ? '' : a.id) || I(a.id === 'prime' || a.id === 'disney' ? 'film' : 'app-window')}${esc(a.n)}<small>${esc(a.sub)}</small></button>`).join('') +
@@ -125,6 +131,7 @@ const asked = new Set();
 function needFor(c) {
   const once = (k, fn) => { if (asked.has(k)) return; asked.add(k); fn(); };
   if (c.kind === 'music' || c.kind === 'discord') once('quick', async () => { quick = await call('quick'); redraw(); });
+  if (c.kind === 'screens') once('screens', async () => { scr = await call('screens'); redraw('screens'); });
   if (c.kind === 'apps') once('apps', async () => { appsList = await call('apps'); redraw('apps'); });
   if (c.kind === 'friends') once('friends', async () => { const l = await call('friends'); if (l) { ctx.friends = l; redraw('friends'); } });
   if ((c.kind === 'bt' || c.kind === 'sound') && !btOn) { btOn = true; call('bt', 'start').then(() => call('bt', 'lee')); }
@@ -226,6 +233,7 @@ async function act(a, el) {
   else if (k === 'key') call('key', v);
   else if (k === 'vol') { const r = await call('vol', v); if (r) { vol = r; redraw('sound'); } }
   else if (k === 'app') call('app', v);
+  else if (k === 'move') { const r = await call('move', v); if (r && r.error) { scr = Object.assign({}, scr, { err: r.error }); } }
   else if (k === 'closeApp') { await call('closeApp', v); quick = await call('quick'); redraw(); }
   else if (k === 'bt') call('bt', v);
   else if (k === 'btDo') call('bt', v === 'emparejar' ? 'empareja ' + w : v === 'conectar' ? `conecta ${w} 1` : `conecta ${w} 0`);

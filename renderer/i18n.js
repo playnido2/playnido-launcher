@@ -74,7 +74,7 @@
     // un texto suelto (un aviso de Windows, el título de la ventana…)
     t: s => { if (!tr || s == null) return s; const r = tr.tKeep(String(s)); return r == null ? s : r; },
     // para fechas y horas
-    loc: () => ({ en: 'en-GB', fr: 'fr-FR', de: 'de-DE', it: 'it-IT', pt: 'pt-BR' })[lang] || 'es-ES',
+    loc: () => ({ en: 'en-GB', fr: 'fr-FR', de: 'de-DE', it: 'it-IT', pt: 'pt-BR', zh: 'zh-CN', ja: 'ja-JP', ko: 'ko-KR', tr: 'tr-TR', ru: 'ru-RU' })[lang] || 'es-ES',
   };
 
   // Lo elegido, ya al cargar (antes de pintar nada): se lo da el proceso principal

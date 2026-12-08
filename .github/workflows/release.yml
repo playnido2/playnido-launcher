@@ -1,5 +1,7 @@
-# Compila Playnido en GitHub (Windows) y publica el .zip listo para usar en Releases, cada vez que se sube algo a main.
-# La versión sale de package.json: la 1.0.0 se publica como «Playnido 1.0» (si se vuelve a subir la misma, se actualiza).
+# Compila Playnido en GitHub (Windows) y publica en Releases, cada vez que se sube algo a main:
+#  - Playnido-win32-x64.zip: Playnido completo, con Playnido Capture de serie (carpeta «capture»). El que se descarga la primera vez.
+#  - Playnido-update.zip: solo Playnido (sin «capture», que no cambia). El que baja el actualizador de dentro de la app.
+# La versión sale de package.json: la 1.0.0 se publica como «Playnido 1.0» (si se vuelve a subir la misma versión, se actualiza esa release).
 name: Release
 on:
   push:
@@ -18,9 +20,20 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run pack
-      - name: Comprimir
+      - name: Comprimir la actualización
         shell: pwsh
-        run: Compress-Archive -Path release/Playnido-win32-x64/* -DestinationPath Playnido-win32-x64.zip
+        run: 7z a -tzip -mx=5 Playnido-update.zip ./release/Playnido-win32-x64/*
+      - name: Añadir Playnido Capture
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/playnido2/playnido-launcher/releases/download/capture-engine/playnido-capture.zip -OutFile capture.zip
+          $h = (Get-FileHash capture.zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne '60c75607f5b3d1306b4f20e7182e8a1d69844a1efd170dd66b5aa76d2ed54a5d') { throw "capture.zip no coincide: $h" }
+          7z x capture.zip -orelease/Playnido-win32-x64/capture -y
+          New-Item -ItemType Directory -Force release/Playnido-win32-x64/capture/extras | Out-Null
+      - name: Comprimir el completo
+        shell: pwsh
+        run: 7z a -tzip -mx=5 Playnido-win32-x64.zip ./release/Playnido-win32-x64/*
       - name: Versión
         id: v
         shell: pwsh
@@ -35,7 +48,11 @@ jobs:
           make_latest: true
           overwrite_files: true
           body: |
-            Descomprime el .zip y abre **Playnido.exe**. No necesita instalarse.
+            Download **Playnido-win32-x64.zip**, unzip it and open **Playnido.exe**. No installation needed. Playnido updates itself from then on (Settings › Updates).
 
-            Si Windows avisa con «Windows protegió tu PC», pulsa **Más información › Ejecutar de todas formas** (Playnido no está firmado).
-          files: Playnido-win32-x64.zip
+            If Windows shows "Windows protected your PC", click **More info › Run anyway** (Playnido isn't signed yet).
+
+            *Playnido-update.zip is used by the built-in updater; you don't need to download it.*
+          files: |
+            Playnido-win32-x64.zip
+            Playnido-update.zip

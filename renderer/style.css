@@ -213,6 +213,10 @@ body[data-tab=consola] .rail{justify-content:center;padding-bottom:7vh}
 .ceBig .ceA{position:relative;flex:none;display:flex;align-items:center;font-weight:800;font-size:clamp(14px,1.1vw,20px);background:rgba(0,0,0,.32);padding:.9vh 1.3vw;border-radius:999px}
 .panel .kicker .ico,.hero .kicker .ico{width:1.1em;height:1.1em}
 .actions.pick{margin-top:2vh}
+/* (Región: todos los países del mundo, en una lista que se desplaza con el mando) */
+.actions.regionList{max-height:46vh;overflow-y:auto;overflow-x:hidden;padding:.4vw;gap:.5vw;scroll-padding:2vh;align-content:flex-start}
+.actions.regionList .btn{padding:.45vw .9vw;font-size:.8em}
+.actions.regionList::-webkit-scrollbar{width:0;height:0}
 /* comparador con muchas tiendas: que quepan todas las filas */
 .hero:has(.actions.buy) h1{font-size:clamp(28px,3.2vw,64px);margin-bottom:1.6vh}
 .actions.buy{row-gap:1vh}

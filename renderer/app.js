@@ -18,7 +18,8 @@ const REDEEM = [['steam', 'Steam', 'steam'], ['epic', 'Epic Games', 'epic'], ['g
 let appsList = null, redeemCode = null, affOn = false;
 // Los idiomas de toda la app (Ajustes › Idioma): la interfaz, los tráilers y la consola (ConsoleEnhancer). Los nombres, cada uno en el suyo
 const LANGS = [['es', 'Español', 'Toda la app en español'], ['en', 'English', 'The whole app in English'], ['fr', 'Français', "Toute l'appli en français"], ['de', 'Deutsch', 'Die ganze App auf Deutsch'],
-  ['it', 'Italiano', "Tutta l'app in italiano"], ['pt', 'Português', 'Todo o app em português']];
+  ['it', 'Italiano', "Tutta l'app in italiano"], ['pt', 'Português', 'Todo o app em português'],
+  ['zh', '中文', '整个应用使用中文'], ['ja', '日本語', 'アプリ全体を日本語で'], ['ko', '한국어', '앱 전체를 한국어로'], ['tr', 'Türkçe', 'Uygulamanın tamamı Türkçe'], ['ru', 'Русский', 'Всё приложение на русском']];
 const langName = l => (LANGS.find(x => x[0] === l) || LANGS[0])[1];
 // Cambiar de idioma: la tabla nueva y todo lo de pantalla otra vez (i18n.js)
 async function setLang(l, trailers) {
@@ -58,13 +59,15 @@ const hue = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCod
 const grad = s => `linear-gradient(160deg,hsl(${hue(s)} 45% 16%),hsl(${(hue(s) + 30) % 360} 60% 40%))`;
 const fmtH = m => m < 60 ? `${m} min` : `${(m / 60).toFixed(m < 600 ? 1 : 0).replace('.', i18n.lang() === 'es' ? ',' : '.')} h`;
 const fmtDate = s => s ? new Date(s * 1000).toLocaleDateString(i18n.loc(), { day: 'numeric', month: 'long', year: 'numeric' }) : null;
-const eur = v => v == null ? '' : (+v === 0 ? 'Gratis' : `${(+v).toFixed(2).replace('.', ',')} €`);
+// Precios en la moneda de tu región (Ajustes › Región), con su formato: «29,99 €», «$29.99», «¥7,980», «R$ 59,90»…
+const moneyFmt = (v, dec) => { const c = regionInfo.currency || 'EUR'; try { return new Intl.NumberFormat(`${i18n.lang()}-${regionInfo.cur || 'ES'}`, { style: 'currency', currency: c, ...(dec === 0 ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}) }).format(+v); } catch { return `${(+v).toFixed(dec === 0 ? 0 : 2)} ${c}`; } };
+const eur = v => v == null ? '' : (+v === 0 ? 'Gratis' : moneyFmt(v));
 // Tiendas del comparador de precios (las de PC son las de CheapShark, en dólares; las de consola, en euros)
 // (el usuario: "el comparador separado en tiendas y tiendas de CLAVES, no cuentas"; "Instant Gaming opcional") 3.er campo 'k' = web de
 // claves: te venden una clave que luego canjeas en Steam, Epic…; las demás son las tiendas oficiales (el juego va directo a tu cuenta)
 const SHOPS = [['1', 'Steam'], ['25', 'Epic Games'], ['7', 'GOG'], ['13', 'Ubisoft'], ['8', 'EA'],
   ['ps', 'PlayStation Store'], ['xbox', 'Xbox / Microsoft Store'], ['nintendo', 'Nintendo eShop'],
-  ['11', 'Humble', 'k'], ['15', 'Fanatical', 'k'], ['3', 'Green Man Gaming', 'k'], ['27', 'GamesPlanet', 'k'], ['30', 'IndieGala', 'k'],
+  ['15', 'Fanatical', 'k'], ['3', 'Green Man Gaming', 'k'], ['27', 'GamesPlanet', 'k'], ['30', 'IndieGala', 'k'],
   ['2', 'GamersGate', 'k'], ['21', 'WinGameStore', 'k'], ['23', 'GameBillet', 'k'], ['32', 'AllYouPlay', 'k'], ['35', 'DreamGame', 'k'], ['ig', 'Instant Gaming', 'k']];
 const CONSOLE_SHOPS = ['ps', 'xbox', 'nintendo'];
 // (el usuario: «pone siempre 18/19 tiendas aunque tengamos todas seleccionadas») Instant Gaming sale siempre y no se puede quitar:
@@ -72,7 +75,7 @@ const CONSOLE_SHOPS = ['ps', 'xbox', 'nintendo'];
 const shopCount = () => { const L = SHOPS.filter(s => s[0] !== 'ig'); return `${L.filter(s => shopOn(s[0])).length} de ${L.length} tiendas`; };
 const OPT_SHOPS = ['ig'];   // (las que hay que elegir: apagadas mientras no las enciendas)
 // ---------- comparador: los paneles de «Comparar tiendas» y «Claves» ----------
-const SHOP_BRAND = { 1: 'steam', 25: 'epic', 7: 'gog', 13: 'ubisoft', 8: 'ea', ps: 'playstation', xbox: 'xbox', nintendo: 'switch', 11: 'humble' };
+const SHOP_BRAND = { 1: 'steam', 25: 'epic', 7: 'gog', 13: 'ubisoft', 8: 'ea', ps: 'playstation', xbox: 'xbox', nintendo: 'switch' };
 const offerPrice = o => o.eur == null ? '' : o.eur === 0 ? 'Gratis' : `${o.approx ? '≈ ' : ''}${eur(o.eur)}${o.adj ? ' *' : ''}`;
 // Las filas de una lista de precios (la más barata, marcada, si hay alguna más cara) y su tarjeta
 function offerRows(list) {
@@ -101,7 +104,7 @@ const payPrice = (id, v) => { if (v == null || !+v) return v; const a = affAdj[S
 const shopName = id => (SHOPS.find(s => s[0] === String(id)) || [])[1] || stores[id] || 'Otra tienda';
 const keyP = {};   // precios de las webs de claves (Instant Gaming y Eneba) por juego (id de Steam)
 // La región (Ajustes › Región): de qué país son las tiendas y qué claves salen (las que se pueden canjear allí)
-let regionInfo = { cur: 'ES', asked: true, list: [] };
+let regionInfo = { cur: 'ES', currency: 'EUR', asked: true, list: [] };
 // Tienda › Saldo: tarjetas de saldo de las consolas (PlayStation, Nintendo, Xbox) de las webs de claves, de tu región
 // (el usuario: "códigos de Play, Switch y Xbox para comprar, haz una sección en la tienda")
 let gifts = null, giftsBusy = false;
@@ -117,12 +120,14 @@ function giftRail() {
   if (!gifts) { loadGifts(); return loadingTile('Buscando tarjetas de saldo…'); }
   const t = [];
   for (const k of Object.keys(GIFT)) for (const g of (gifts[k] || []))
-    t.push(tile(`g:${k}:${g.value}`, 'focusHero', { wide: 1, title: `${GIFT[k][0]} · ${g.value} €`, sub: `Desde ${eur(g.offers[0].eur)}`, icon: B(GIFT[k][1]) || I('wallet'), grad: GIFT[k][3] }));
+    t.push(tile(`g:${k}:${g.value}`, 'focusHero', { wide: 1, title: `${GIFT[k][0]} · ${moneyFmt(g.value, 0)}`, sub: `Desde ${eur(g.offers[0].eur)}`, icon: B(GIFT[k][1]) || I('wallet'), grad: GIFT[k][3] }));
   return t.length ? t.join('') : tile('_gerr', 'giftReload', { wide: 1, title: 'Sin tarjetas ahora mismo', sub: 'Pulsa A para buscar otra vez', icon: I('wifi-off'), grad: '#151a24' });
 }
-const regionName = cc => ((regionInfo.list || []).find(r => r.cc === cc) || {}).n || cc;
+// (el nombre de cada país, en el idioma de Playnido; la lista, por orden alfabético con el tuyo primero)
+const regionName = cc => { try { return new Intl.DisplayNames([i18n.lang()], { type: 'region' }).of(cc) || cc; } catch { return cc; } };
+const regionList = () => { const cur = regionInfo.cur, L = (regionInfo.list || []).map(r => ({ cc: r.cc, n: regionName(r.cc) })).sort((a, b) => a.n.localeCompare(b.n, i18n.lang())); return [...L.filter(r => r.cc === cur), ...L.filter(r => r.cc !== cur)]; };
 const consP = {};   // precios de consola por juego (id de Steam)
-const usd = v => (+v === 0 ? 'Gratis' : `${(+v).toFixed(2).replace('.', ',')} $`);
+const usd = v => (+v === 0 ? 'Gratis' : `${(+v).toFixed(2)} US$`);
 const btn = (label, act, pri, icon) => `<button class="btn f ${pri ? 'pri' : ''}" data-act="${esc(act)}">${icon ? I(icon) : ''}${label}</button>`;
 const steamCap = (id, k) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/${k || 'library_600x900'}.jpg`;
 // Mismo juego en distintas versiones (Switch 2 Edition, Enhanced, Premium, Remastered...) = una sola entrada.
@@ -562,12 +567,39 @@ function langSetup() {
     <p class="muted" data-noi18n>Se cambia cuando quieras en Ajustes · You can change it anytime in Settings</p>`);
   const b = document.querySelector(`#ov [data-act="setupLang|${cur}"]`) || document.querySelector('[data-act="setupLang|' + cur + '"]'); b && b.focus();
 }
+// ---------- actualizaciones (lib/updater.js) ----------
+// (el usuario: «un actualizador automático: que si hay update te avise y en Ajustes haya un sitio para buscar actualizaciones»)
+const upd = { version: '', info: null, checking: false, prog: null, err: null };
+function updTxt() {
+  const p = upd.prog;
+  if (p) return p.stage === 'download' ? `Descargando… ${p.pct} %` : p.stage === 'restart' ? 'Listo: Playnido se reinicia…' : 'Instalando…';
+  if (upd.err) return `No se ha podido: ${upd.err}`;
+  if (upd.checking) return 'Buscando…';
+  const i = upd.info;
+  if (!i) return 'Pulsa «Buscar actualizaciones» para mirar si hay una versión nueva.';
+  return i.available ? `Hay una versión nueva: <b>Playnido ${esc(i.latest)}</b> (tienes la ${esc(i.current)}).` : `Tienes la última versión (Playnido ${esc(i.current)}).`;
+}
+function updHero() {
+  const i = upd.info, busyU = upd.checking || !!upd.prog;
+  return `<div class="kicker">Ajustes · Actualizaciones</div><h1>Actualizaciones</h1><p class="info">Tienes Playnido ${esc(upd.version)}. Playnido mira solo si hay versiones nuevas y te avisa; tus cuentas, ajustes y horas se quedan como están.</p>
+    <p class="info" id="updTxt">${updTxt()}</p>
+    <div class="actions">${i && i.available ? btn('Actualizar ahora', busyU ? 'noop' : 'updGo', 1, 'download') : ''}${btn('Buscar actualizaciones', busyU ? 'noop' : 'updCheck', !(i && i.available), 'refresh-cw')}</div>`;
+}
+const updRefresh = () => { const e = $('updTxt'); if (e) e.innerHTML = updTxt(); else if (tab === 'ajustes' && lastKey.ajustes === 'update') hero('update'); };
+function updOv() {
+  const i = upd.info; if (!i) return;
+  overlay(`<div class="kicker">${I('sparkles')} Actualización</div><h2>Ya está aquí Playnido ${esc(i.latest)}</h2>
+    <p>Tienes la ${esc(i.current)}. Se descarga, se instala y Playnido se vuelve a abrir solo, en un minuto. Tus cuentas, ajustes y horas se quedan como están.</p>
+    <p class="muted" id="updOvTxt"></p>
+    <div class="actions wrap pick">${btn('Actualizar ahora', 'updGo|ov', 1, 'download')}${btn('Más tarde', 'updLater', 0, 'clock')}</div>
+    <p class="muted">También en <b>Ajustes › Actualizaciones</b>.</p>`);
+}
 // Primeros pasos, después del idioma: la región (de qué país son las tiendas y qué claves salen)
 function regionSetup() {
   const cur = regionInfo.cur;
   overlay(`<div class="kicker" data-setup>${I('globe')} Primeros pasos${stepLabel('region')}</div><h2>¿Desde qué país juegas?</h2>
     <p>Para ver los precios de las tiendas de tu país y solo las claves que puedes canjear allí.</p>
-    <div class="actions wrap pick" data-noi18n>${(regionInfo.list || []).map(r => btn(esc(r.n), 'setupRegion|' + r.cc, cur === r.cc, cur === r.cc ? 'check' : 'globe')).join('')}</div>
+    <div class="actions wrap pick regionList" data-noi18n>${regionList().map(r => btn(esc(r.n), 'setupRegion|' + r.cc, cur === r.cc, cur === r.cc ? 'check' : 'globe')).join('')}</div>
     <p class="muted">Se cambia cuando quieras en <b>Ajustes › Región</b>.</p>`);
   const b = document.querySelector(`#ov [data-act="setupRegion|${cur}"]`); b && b.focus();
 }
@@ -609,6 +641,13 @@ function accSetup() {
       return btn(esc(a.n) + (busy[k] ? ' <small>conectando…</small>' : s ? ` <small>${esc(s.user || 'conectada')}</small>` : ''), s || busy[k] ? 'noop' : 'connect|' + k, !!s, s ? 'check' : 'log-in'); }).join('')}</div>
     <div class="actions pick">${btn('Listo', 'accDone', 0, 'chevron-right')}</div>
     <p class="muted">No hace falta hacerlo todo ahora: lo tienes siempre en la pestaña <b>Cuentas</b>. Xbox va allí, porque pide una clave.</p>`);
+}
+// (el usuario: «al iniciar sesión en una cuenta al abrir por primera vez la app se salta el resto de cuentas») al conectar una se
+// cerraba el paso y se seguía: ahora, al volver del inicio de sesión (o de cancelarlo), se vuelve a la lista de cuentas
+let accInSetup = false;
+function accSetupBack() {
+  if (!accInSetup || prefs.accAsked || $('ov').classList.contains('show')) return;
+  accSetup();
 }
 // (al conectar una cuenta con el paso abierto, se repinta sin perder el botón elegido)
 function accSetupRefresh() {
@@ -1146,8 +1185,8 @@ const R = {
         const [, gk, gv] = k.split(':'), G = GIFT[gk], g = ((gifts || {})[gk] || []).find(z => String(z.value) === gv); if (!G || !g) return '';
         setBg(null, 'saldo');
         const rows = g.offers.map((o, i) => ({ id: o.store, name: shopName(o.store), eur: o.eur, disc: Math.round((1 - o.eur / g.value) * 100), act: `gift|${gk}|${gv}|${i}`, icon: 'store' }));
-        return `<div class="kicker">Tienda · Saldo</div><h1>${esc(G[0])} · ${g.value} € de saldo</h1>
-          <p class="info">Un código que se canjea en tu cuenta de ${esc(G[0])} y le suma ${g.value} €, para comprar juegos o lo que quieras en su tienda. Pagas menos de lo que te dan. Solo tarjetas que valen en tu región (<b>Ajustes › Región</b>): una de otro país no se puede canjear en tu cuenta.</p>
+        return `<div class="kicker">Tienda · Saldo</div><h1>${esc(G[0])} · ${moneyFmt(g.value, 0)} de saldo</h1>
+          <p class="info">Un código que se canjea en tu cuenta de ${esc(G[0])} y le suma ${moneyFmt(g.value, 0)}, para comprar juegos o lo que quieras en su tienda. Pagas menos de lo que te dan. Solo tarjetas que valen en tu región (<b>Ajustes › Región</b>): una de otro país no se puede canjear en tu cuenta.</p>
           <div class="actions buy"><div class="bgrid">${offerCard(rows, 'keys', 'wallet', 'Dónde comprarla', 'Instant Gaming')}</div>${btn('Ya tengo un código: canjearlo', 'redeemFor|' + G[2], 0, 'key')}</div>`;
       }
       if (k.startsWith('k:')) {
@@ -1206,7 +1245,7 @@ const R = {
             offerCard(keys, 'keys', 'key', 'Claves', 'Se canjean en Steam, PlayStation, Xbox…: todas las webs de claves, de más barata a más cara');
           if (g) { buy.push(`<div class="bgrid">${g}</div>`); buy.many = true; }
           if (offers.some(o => o.adj)) buy.push(`<div class="buyhead muted">* Con el descuento del código de afiliado y los gastos de la tienda</div>`);
-          if (d.partial && !d.console) buy.push(`<div class="buyhead muted">${I('clock')} Las demás tiendas y webs de claves (Humble, Fanatical, Green Man Gaming…) no responden ahora mismo: se vuelve a mirar en unos minutos</div>`);
+          if (d.partial && !d.console) buy.push(`<div class="buyhead muted">${I('clock')} Las demás tiendas y webs de claves (Fanatical, Green Man Gaming, GamesPlanet…) no responden ahora mismo: se vuelve a mirar en unos minutos</div>`);
           buy.push(btn('Elegir tiendas', 'shopPick', 0, 'sliders-horizontal'));
         }
         if (pricesPending) buy.push(`<span class="muted"><span class="spin">${I('refresh-cw')}</span> Buscando precios en todas las tiendas…</span>`);
@@ -1309,6 +1348,7 @@ const R = {
         tile('lang', 'focusHero', { wide: 1, title: 'Idioma', sub: langName(i18n.lang()), icon: I('languages'), grad: 'linear-gradient(135deg,#1a1030,#8a3fd0)' }) +
         tile('region', 'focusHero', { wide: 1, title: 'Región', sub: regionName(regionInfo.cur), icon: I('globe'), grad: 'linear-gradient(135deg,#0f2433,#2a8ad0)' }) +
         tile('appsCfg', 'focusHero', { wide: 1, title: 'Apps', sub: prefs.appsIdle !== false ? 'Se cierran las que no usas' : 'No se cierran solas', icon: I('app-window'), grad: 'linear-gradient(135deg,#0f2a1c,#1db954)' }) +
+        tile('update', 'focusHero', { wide: 1, title: 'Actualizaciones', sub: upd.info && upd.info.available ? `Nueva: Playnido ${upd.info.latest}` : `Playnido ${upd.version || ''}`, icon: I(upd.info && upd.info.available ? 'download' : 'refresh-cw'), grad: 'linear-gradient(135deg,#0f2a1c,#2ab07a)' }) +
         tile('affil', 'focusHero', { wide: 1, title: 'Enlaces de afiliado', sub: prefs.affiliate !== false ? 'Activados' : 'Desactivados', icon: I('ticket'), grad: 'linear-gradient(135deg,#2a1a10,#d0903a)' });
     },
     hero(k) {
@@ -1338,9 +1378,10 @@ const R = {
       if (k === 'sound') return '<div class="kicker">Ajustes</div><h1>Sonido</h1><p class="info">Pulsa <b>A</b>: volumen del PC, silenciar y salida de audio (auriculares Bluetooth incluidos), en el menú de Playnido.</p><div class="actions">' + btn('Abrir sonido', 'qcPanel|sound', 1, 'volume-2') + '</div>';
       if (k === 'lang') return `<div class="kicker">Ajustes · Idioma</div><h1>Idioma</h1><p class="info">Toda Playnido en este idioma: los menús, los avisos, los tráilers (doblados o subtitulados, si los hay) y la consola.</p>
         <div class="actions wrap" data-noi18n>${LANGS.map(([v, n]) => btn(n, 'langSet|' + v, i18n.lang() === v, i18n.lang() === v ? 'check' : 'languages')).join('')}</div>`;
-      if (k === 'region') return `<div class="kicker">Ajustes · Región</div><h1>Región</h1><p class="info">El país de las tiendas: los precios de Steam, PlayStation, Xbox, Nintendo, Epic y GOG son los de allí, y en <b>Claves</b> solo salen las que se pueden canjear allí (una clave «Europa» vale en todos estos países; una de otro país, no).</p>
-        <div class="actions wrap" data-noi18n>${(regionInfo.list || []).map(r => btn(esc(r.n), 'regionSet|' + r.cc, regionInfo.cur === r.cc, regionInfo.cur === r.cc ? 'check' : 'globe')).join('')}</div>
-        <p class="info muted">Por ahora, países con euro. El idioma de Playnido va aparte, en <b>Idioma</b>.</p>`;
+      if (k === 'update') return updHero();
+      if (k === 'region') return `<div class="kicker">Ajustes · Región</div><h1>Región</h1><p class="info">El país de las tiendas: los precios de Steam, PlayStation, Xbox, Nintendo, Epic y GOG son los de allí, y en <b>Claves</b> solo salen las que se pueden canjear allí.</p>
+        <div class="actions wrap regionList" data-noi18n>${regionList().map(r => btn(esc(r.n), 'regionSet|' + r.cc, regionInfo.cur === r.cc, regionInfo.cur === r.cc ? 'check' : 'globe')).join('')}</div>
+        <p class="info muted">Los precios salen en la moneda de ese país. El idioma de Playnido va aparte, en <b>Idioma</b>.</p>`;
       if (k === 'appsCfg') return `<div class="kicker">Ajustes · Apps</div><h1>Apps</h1><p class="info">Spotify, Discord, Netflix… gastan memoria aunque no las uses. Si no están delante ni suenan en 10 minutos (Discord en una llamada sí suena), se cierran solas. Lo mismo mientras juegas: más memoria para el juego.</p>
         <div class="actions wrap">${btn('Cerrar las que no uso', 'prefSet|appsIdle|1', prefs.appsIdle !== false, prefs.appsIdle !== false ? 'check' : '')}${btn('No cerrarlas', 'prefSet|appsIdle|0', prefs.appsIdle === false, prefs.appsIdle === false ? 'check' : '')}</div>
         <p class="info">Mando como ratón y teclado en las apps (Spotify, Discord, Netflix en el navegador…):</p>
@@ -2132,7 +2173,7 @@ async function act(a) {
   }
   else if (k === 'nrNo') { prefs = await api.prefs({ nrAsked: true }); closeOv(); render(); if (!firstSetup() && !prefs.accAsked) accSetup(); }
   else if (k === 'nrDel') { await api.nrRemove(); await loadNr(); sound('toggle'); toast('Archivo de Neural Rendering quitado'); render(); }
-  else if (k === 'accDone') { prefs = await api.prefs({ accAsked: true }); closeOv(); render(); toast('Todo listo. ¡A jugar!'); if (rebootLater) rebootHint(); }
+  else if (k === 'accDone') { accInSetup = false; prefs = await api.prefs({ accAsked: true }); closeOv(); render(); toast('Todo listo. ¡A jugar!'); if (rebootLater) rebootHint(); }
   else if (k === 'capFind') {
     toast('Buscando el programa de captura…'); await loadCe();
     toast(ceInfo && ceInfo.path ? 'Capturadora lista' : 'Falta instalar Playnido Capture');
@@ -2150,10 +2191,25 @@ async function act(a) {
     const g = ((gifts || {})[v] || []).find(z => String(z.value) === w), o = g && g.offers[+(a.split('|')[3] || 0)];
     if (o) { closeOv(); toast(`Abriendo ${shopName(o.store)}…`); await api.openSite(o.url); }
   }
+  else if (k === 'updCheck') {
+    upd.checking = true; upd.err = null; updRefresh();
+    const r = await api.updCheck(); upd.checking = false;
+    if (r && r.error) upd.err = r.error; else upd.info = r;
+    hero('update'); render();
+    if (upd.info && !upd.info.available) toast('Tienes la última versión');
+  }
+  else if (k === 'updGo') {
+    upd.err = null; upd.prog = { stage: 'download', pct: 0 }; updRefresh();
+    const r = await api.updInstall();
+    if (r && r.error) { upd.prog = null; upd.err = r.error; sound('error'); toast(`No se ha podido actualizar: ${r.error}`); }
+    updRefresh(); const o = $('updOvTxt'); if (o) o.textContent = updTxt();
+  }
+  else if (k === 'updLater') { if (upd.info) api.updLater(upd.info.latest); closeOv(); }
   else if (k === 'regionSet' || k === 'setupRegion') {
     // (otra región: los precios y claves ya buscados eran de la de antes; se vuelven a pedir)
     if (v !== regionInfo.cur) {
-      const r = await api.setRegion(v); regionInfo.cur = (r && r.cur) || v;
+      const r = await api.setRegion(v); regionInfo.cur = (r && r.cur) || v; regionInfo.currency = (r && r.currency) || regionInfo.currency;
+      api.usdEur().then(x => { if (x > 0) usdRate = x; });
       for (const o of [keyP, consP, details]) for (const id in o) delete o[id];
       gifts = null;
       for (const s in shop) delete shop[s];
@@ -2329,6 +2385,7 @@ async function act(a) {
     if (tab === 'ajustes') { hero('capture'); const again = $('hero').querySelector(`[data-act="ceCycle|${v}"]`); again && again.focus(); } else render();
   }
   else if (k === 'connect') {
+    if ($('panel').querySelector('[data-acc]')) accInSetup = true;   // (desde los primeros pasos: al acabar se vuelve a ellos, para seguir con otras cuentas)
     // (el usuario: «hazlo lo más legal posible») PlayStation y Nintendo no tienen una forma oficial de que otra app vea tu biblioteca:
     // antes de conectar se avisa de qué es, y solo se conecta si lo confirmas
     if (UNOFFICIAL[v] && w !== 'ok') {
@@ -2340,8 +2397,9 @@ async function act(a) {
       return;
     }
     closeOv(); await api.connect(v);
+    accSetupBack();
   }
-  else if (k === 'ovCancel') closeOv();
+  else if (k === 'ovCancel') { closeOv(); accSetupBack(); }
   else if (k === 'xblSite') { await api.openXblSite(); }
   else if (k === 'xblKey') keyboard('Clave de OpenXBL', 'Escribe la clave que te da xbl.io en tu perfil (o pégala).', async key => {
     if (!key) return;
@@ -2444,8 +2502,13 @@ function move(dir) {
   if (!els.includes(cur)) { (els.find(e => e.closest('#rail')) || els[0])?.focus(); return; }
   const r = cur.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
   let best = null, bd = Infinity;
+  // (el usuario: «estaba en el selector de región y no me dejaba salirme e ir hacia la izquierda») en una lista que se desplaza, los botones
+  // que han quedado fuera de la vista no cuentan, salvo para subir o bajar dentro de la misma lista (entonces se desplaza a ellos)
+  const curBox = cur.closest('.regionList');
+  const hidden = e => { const b = e.closest('.regionList'); if (!b) return false; const a = b.getBoundingClientRect(), q = e.getBoundingClientRect(); return q.bottom < a.top + 2 || q.top > a.bottom - 2; };
   for (const e of els) {
     if (e === cur) continue;
+    if (hidden(e) && !(curBox && curBox === e.closest('.regionList') && (dir === 'u' || dir === 'd'))) continue;
     const q = e.getBoundingClientRect(), dx = q.left + q.width / 2 - cx, dy = q.top + q.height / 2 - cy;
     if (!{ l: dx < -4, r: dx > 4, u: dy < -4, d: dy > 4 }[dir]) continue;
     const h = dir === 'l' || dir === 'r';
@@ -2457,11 +2520,19 @@ function move(dir) {
   sound('move');
   if (best.closest('#rail') && !cur.closest('#rail')) { backToRail(); return; }
   best.focus({ preventScroll: !best.closest('#rail') && !best.closest('.alist') });
+  // (el usuario: «lo de región has hecho el desplazamiento para ratón en vez de mando») la lista de países se desplaza sola al bajar
+  const rl = best.closest('.regionList');
+  if (rl) boxReveal(rl, best);
   if (best.closest('#dGrid') || best.closest('#dFilt')) best.scrollIntoView({ block: 'nearest' });
   else if (best.closest('#hero')) heroReveal(best);
 }
 // (el usuario: "en lo de comparar precios no arrastra al bajar en el filtro de tiendas") el panel de la derecha no tiene barra: si lo
 // que se elige queda fuera, se desplaza él solo (solo el panel, no la página)
+function boxReveal(box, el) {
+  const a = box.getBoundingClientRect(), b = el.getBoundingClientRect(), m = 12;
+  if (b.bottom > a.bottom - m) box.scrollTop += b.bottom - a.bottom + m;
+  else if (b.top < a.top + m) box.scrollTop -= a.top + m - b.top;
+}
 function heroReveal(el) {
   const h = $('hero'), a = h.getBoundingClientRect(), b = el.getBoundingClientRect(), m = 28;
   if (b.bottom > a.bottom - m) h.scrollTop += b.bottom - a.bottom + m;
@@ -2784,9 +2855,16 @@ api.on('account', d => {
   if (d.stage === 'syncing') { busy[d.kind] = true; toast(`Dentro de ${ACC_INFO[d.kind].n}. Trayendo tus juegos…`); }
   if (d.stage === 'ok') { busy[d.kind] = false; accounts = d.status; sound('launch'); toast(`${ACC_INFO[d.kind].n} conectada`); }
   if (d.stage === 'error') { busy[d.kind] = false; sound('error'); toast(`${ACC_INFO[d.kind].n}: ${d.error}`); }
-  render(); accSetupRefresh();
+  render(); accSetupRefresh(); if (d.stage !== 'syncing') accSetupBack();
 });
 window.addEventListener('focus', async () => { pt = (await api.playtime()) || pt; });
+// (hay versión nueva: se avisa, salvo jugando o con otra ventana abierta encima; entonces, al volver)
+api.on('updateAvailable', i => {
+  upd.info = i; render();
+  const show = () => { if (document.body.classList.contains('dormant') || $('ov').classList.contains('show')) return setTimeout(show, 20000); updOv(); };
+  show();
+});
+api.on('updProgress', p => { upd.prog = p; updRefresh(); const o = $('updOvTxt'); if (o) o.textContent = updTxt(); });
 
 function clock() { $('time').textContent = new Date().toLocaleTimeString(i18n.loc(), { hour: '2-digit', minute: '2-digit' }); }
 clock(); setInterval(clock, 15000);
@@ -2808,6 +2886,7 @@ $('pad').innerHTML = `${I('gamepad-2')} Sin mando`;
   try { const gf = localStorage.getItem('gFilt'); if (!prefs.gFilt && gf) prefs = await api.prefs({ gFilt: gf }); } catch {}
   api.usdEur().then(r => { if (r > 0) usdRate = r; });
   try { regionInfo = (await api.region()) || regionInfo; } catch {}
+  api.updInfo().then(r => { if (r) { upd.version = r.version; if (r.last) upd.info = r.last; } }).catch(() => {});
   const st0 = api.startup().then(r => { startInfo = r || startInfo; if (tab === 'ajustes') render(); });
   api.bootMark('script');
   await loadGames(true);

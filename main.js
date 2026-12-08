@@ -25,6 +25,7 @@ const apps = require('./lib/apps');
 const wifi = require('./lib/wifi');
 const affiliate = require('./lib/affiliate');
 const region = require('./lib/region');
+const money = require('./lib/money');
 const gamecats = require('./lib/gamecats');
 
 // Escritura segura: a un archivo aparte y luego se cambia por el bueno (si el PC se apaga o se reinicia a mitad, no se queda a medias),
@@ -387,7 +388,17 @@ const bootMark = what => {
 ipcMain.on('bootMark', (e, what) => bootMark(String(what)));
 app.whenReady().then(() => {
   bootMark('electron');
+  // (tráilers de YouTube: su reproductor para webs pide saber qué web lo usa; Playnido se presenta con su propia web)
+  try { require('electron').session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://www.youtube-nocookie.com/embed/*'] }, (d, cb) => { d.requestHeaders.Referer = 'https://playnido2.github.io/'; cb({ requestHeaders: d.requestHeaders }); }); } catch {}
   fs.mkdirSync(app.getPath('userData'), { recursive: true });
+  // (bajado de Internet y descomprimido con Windows, cada archivo lleva la marca «de Internet»: con ella, Windows puede pedir permiso o
+  // frenar los ayudantes de Playnido —mando, barra de tareas, capturadora— en otros PC. Son de Playnido: se les quita)
+  try {
+    const un = path.join(__dirname.replace(/app\.asar$/, 'app.asar.unpacked'), 'native'), cap = path.join(path.dirname(process.execPath), 'capture');
+    const files = [path.join(un, 'pad', 'bin', 'pad.exe'), path.join(un, 'helper', 'bin', 'nxhelper.exe'), path.join(un, 'bt', 'bin', 'bt.exe'), process.execPath];
+    try { for (const f of fs.readdirSync(cap)) if (/\.(exe|dll)$/i.test(f)) files.push(path.join(cap, f)); } catch {}
+    for (const f of files) try { fs.unlinkSync(f + ':Zone.Identifier'); } catch {}
+  } catch {}
   consoles.init(app.getPath('userData'));
   consoles.setSteamSession(browser.session());
   cePath = ce.find();
@@ -416,6 +427,12 @@ app.whenReady().then(() => {
   // después, si se estaba jugando, si Steam tardó en cerrarse o si alguien lo vuelve a activar en Steam. Si ya está, no hace nada.
   setInterval(() => steamGuideOff().catch(() => {}), 5 * 60e3);
   setTimeout(gameBarGuideOff, 9000);   // (ni la Xbox Game Bar)
+  // (¿hay una versión nueva de Playnido? se mira al rato de abrir y cada 6 horas; si la hay, se avisa una vez por versión)
+  const updAuto = async () => { try { const u = await require('./lib/updater').check(); if (u.available && readJ('config.json', {}).updSeen !== u.latest) send('updateAvailable', u); } catch {} };
+  setTimeout(updAuto, 40000); setInterval(updAuto, 6 * 3600e3);
+  // (el usuario: «en otros PC no hace lo de que no se abra Steam al darle al botón del centro, y se ve la barra de tareas») un parte de
+  // cómo está todo, en error.log, al minuto de abrir: si en otro PC algo no va, ahí se ve qué
+  setTimeout(diag, 60000);
   // Reposo: al dormirse, Playnido se queda en negro (lo último que se pinta); al despertar, la animación de encendido. Si Windows
   // pide la contraseña al volver, la animación espera a que se desbloquee (si no, se vería detrás de la pantalla de bloqueo)
   let locked = false, asleep = false;
@@ -582,8 +599,8 @@ ipcMain.handle('friendDetail', async (e, plat, id) => { try { return await conso
 ipcMain.handle('coverArt', async (e, t) => { try { return await require('./lib/trailers').cover(t); } catch { return null; } });
 ipcMain.handle('bgArt', async (e, t) => { try { return await require('./lib/trailers').art(t); } catch { return []; } });
 ipcMain.handle('trailerSeg', (e, u) => require('./lib/trailers').seg(u));
-let usdEur = null;
-ipcMain.handle('usdEur', async () => { if (!usdEur) try { usdEur = (await (await fetch('https://api.frankfurter.app/latest?from=USD&to=EUR', { signal: AbortSignal.timeout(8000) })).json()).rates.EUR; } catch { return 0.92; } return usdEur; });
+// (dólares → la moneda de tu región: las tiendas de claves de CheapShark vienen en dólares)
+ipcMain.handle('usdEur', async () => { await money.load(); return money.conv(1, 'USD') || 0; });
 // Precios de PlayStation Store, Xbox y Nintendo eShop para el comparador
 ipcMain.handle('consolePrices', async (e, title, list, year) => { try { return await require('./lib/consoleprices').prices(title, list || [], browser.session(), year); } catch { return []; } });
 let storeNames = null;
@@ -601,13 +618,12 @@ async function storeUrl(d) {
     case '1': return d.steamAppID ? `https://store.steampowered.com/app/${d.steamAppID}/?l=spanish` : `https://store.steampowered.com/search/?term=${t}&l=spanish`;
     case '7':
       try {
-        const r = await fetch(`https://catalog.gog.com/v1/catalog?limit=1&query=like%3A${t}&order=desc%3Ascore&productType=in%3Agame%2Cpack&countryCode=${region.cc()}&locale=${region.loc()}&currencyCode=EUR`, { signal: AbortSignal.timeout(6000) });
+        const r = await fetch(`https://catalog.gog.com/v1/catalog?limit=1&query=like%3A${t}&order=desc%3Ascore&productType=in%3Agame%2Cpack&countryCode=${region.cc()}&locale=${region.loc()}&currencyCode=${region.currency()}`, { signal: AbortSignal.timeout(6000) });
         const p = (await r.json()).products?.[0];
         if (p && p.storeLink) return p.storeLink.replace('/en/', `/${region.gog()}/`);
       } catch {}
       return `https://www.gog.com/${region.gog()}/games?query=${t}`;
     case '25': return `https://store.epicgames.com/${region.epic()}/browse?q=${t}&sortBy=relevancy&sortDir=DESC&count=40`;
-    case '11': return `https://www.humblebundle.com/store/search?search=${t}`;
     case '15': return `https://www.fanatical.com/${region.lang()}/search?search=${t}`;
     case '3': return `https://www.greenmangaming.com/${region.lang() === 'en' ? '' : region.lang() + '/'}search?query=${t}`;
     default: return d.dealID ? `https://www.cheapshark.com/redirect?dealID=${encodeURIComponent(d.dealID)}` : `https://store.steampowered.com/search/?term=${t}&l=spanish`;
@@ -655,17 +671,18 @@ ipcMain.handle('openApp', (e, id) => apps.open(String(id)));
 ipcMain.handle('affiliateInfo', () => ({ on: readJ('config.json', {}).affiliate !== false, stores: affiliate.stores(), adj: affiliate.adjust() }));
 ipcMain.handle('openQc', (e, card) => { if (e.sender !== (win && win.webContents)) return false; qcShow(['wifi', 'sound', 'bt'].includes(card) ? card : null).catch(logErr); return true; });
 // Precios de las webs de claves (Instant Gaming y Eneba): solo las claves que se pueden canjear en tu región
-ipcMain.handle('keyPrices', async (e, title) => { try { return await require('./lib/keyprices').keysAll(String(title || '').slice(0, 120)); } catch { return []; } });
+// (Instant Gaming da los precios en euros: a la moneda de tu región)
+ipcMain.handle('keyPrices', async (e, title) => { try { await money.load(); return (await require('./lib/keyprices').keysAll(String(title || '').slice(0, 120))).map(o => ({ ...o, eur: money.conv(o.eur, 'EUR') })).filter(o => o.eur != null); } catch { return []; } });
 // Tienda › Saldo: tarjetas de saldo de PlayStation, Nintendo y Xbox de las webs de claves (las de tu región, más baratas que su valor)
 ipcMain.handle('giftCards', async () => { try { return await require('./lib/giftcards').all(); } catch { return null; } });
 // ---------- la región (Ajustes › Región; la primera vez, en los primeros pasos): de qué país son las tiendas y las claves ----------
 // (guardada en config.json; sin elegir todavía: la de Windows si está en la lista, y si no España)
-function regionInit() { const c = readJ('config.json', {}); region.set(c.region || region.guess(app.getLocale())); }
-ipcMain.handle('region', () => ({ cur: region.cc(), asked: !!readJ('config.json', {}).region, list: region.list() }));
+function regionInit() { const c = readJ('config.json', {}); region.set(c.region || region.guess(app.getLocale())); money.load().catch(() => {}); }
+ipcMain.handle('region', () => ({ cur: region.cc(), currency: region.currency(), asked: !!readJ('config.json', {}).region, list: region.list() }));
 ipcMain.handle('setRegion', (e, cc) => {
   const c = readJ('config.json', {}); c.region = region.set(cc); writeJ('config.json', c);
   try { require('./lib/storeapi').clearCache(); } catch {}
-  return { cur: region.cc() };
+  return { cur: region.cc(), currency: region.currency() };
 });
 
 // ---------- cuentas ----------
@@ -989,6 +1006,18 @@ ipcMain.handle('ceWarm', () => {
   return true;
 });
 // Playnido Capture: se descarga e instala solo al decir que tienes capturadora (lib/capinstall.js); el progreso va por 'capInstall'
+// ---------- actualizaciones (lib/updater.js) ----------
+ipcMain.handle('updInfo', () => ({ version: require('./lib/updater').version(), last: require('./lib/updater').last() }));
+ipcMain.handle('updCheck', async () => { try { return await require('./lib/updater').check(); } catch (err) { return { error: err.message }; } });
+ipcMain.handle('updLater', (e, v) => { const c = readJ('config.json', {}); c.updSeen = String(v || ''); writeJ('config.json', c); return true; });
+ipcMain.handle('updInstall', async () => {
+  try {
+    const r = await require('./lib/updater').install(p => send('updProgress', p));
+    send('updProgress', { stage: 'restart', pct: 100 });
+    setTimeout(() => { try { tracker && tracker.stop(); taskbar.stop(); ww.stop(); } catch {} r.run(); app.exit(0); }, 1200);
+    return { ok: true, version: r.version };
+  } catch (err) { logErr('[actualizar] ' + (err && err.stack || err)); return { error: err.message }; }
+});
 ipcMain.handle('capInstall', async () => {
   try { await require('./lib/capinstall').install(p => send('capInstall', p)); cePath = ce.find(); return { ok: true }; }
   catch (err) { logErr('[capture] ' + (err && err.stack || err)); return { error: err.message }; }
@@ -1050,6 +1079,22 @@ function dormantOff() {
   send('dormant', false);
   ww.warm();
   preLater(10000);
+}
+async function diag() {
+  try {
+    const st = [];
+    st.push('modo ' + uiMode() + (startup.isShell() ? ' (interfaz de Windows)' : ''));
+    st.push(win ? 'ventana ' + (win.isFullScreen() ? 'a pantalla completa' : 'SIN pantalla completa') + (win.isFocused() ? ', delante' : ', detrás') : 'sin ventana');
+    st.push('barra: ' + (require('./lib/nxhelper').exe() ? 'nxhelper' : 'PowerShell'));
+    st.push('mando: pad.exe ' + (padProc ? 'en marcha' : 'NO está en marcha'));
+    const exe = steamExe();
+    if (!exe) st.push('Steam: no instalado');
+    else { let t = ''; try { t = fs.readFileSync(path.join(path.dirname(exe), 'config', 'config.vdf'), 'utf8'); } catch {}
+      st.push('Steam: ' + ['Controller_CheckGuideButton', 'SteamController_XBoxSupport'].map(k => k + '=' + ((t.match(new RegExp('"' + k + '"\\s+"(\\d)"')) || [])[1] || 'falta')).join(' ') + (await procRunning('steam.exe') ? ' (abierto)' : ' (cerrado)')); }
+    const gb = await new Promise(r => execFile('reg', ['query', 'HKCU\\Software\\Microsoft\\GameBar', '/v', 'UseNexusForGameBarEnabled'], { windowsHide: true }, (e, out) => r(e ? 'falta' : (String(out).match(/0x(\d+)/) || [])[1])));
+    st.push('Game Bar con el botón Xbox: ' + (gb === '0' ? 'quitada' : gb === 'falta' ? 'sin ajuste (se pone ahora)' : 'PUESTA'));
+    logErr('[diagnóstico] Playnido ' + app.getVersion() + ' · ' + st.join(' · '));
+  } catch (err) { logErr(err); }
 }
 // Que el botón Xbox del mando no abra la Xbox Game Bar encima del juego (el botón central es el de Playnido)
 function gameBarGuideOff() {
@@ -1222,7 +1267,7 @@ ipcMain.handle('prefs', (e, p) => {
 // La interfaz está escrita en español; en otro idioma, cada texto se cambia por el suyo (renderer/i18n-core.js con
 // renderer/i18n/<idioma>.json). Los tráilers se buscan en ese idioma y ConsoleEnhancer (la capturadora) se abre en él.
 // De serie: quien ya usaba Playnido, español; la primera vez, el de Windows (y se pregunta en los primeros pasos)
-const LANGS_UI = ['es', 'en', 'fr', 'de', 'it', 'pt'];
+const LANGS_UI = ['es', 'en', 'fr', 'de', 'it', 'pt', 'zh', 'ja', 'ko', 'tr', 'ru'];
 const i18nCore = require('./renderer/i18n-core.js');
 const dictCache = {};
 let mainTr = null, mainTrLang = null;
@@ -1366,7 +1411,7 @@ async function qcContext() {
   const gl = running.map(k => { const g = (games || []).find(x => x.key === k) || {}; return { key: k, title: g.title || 'Juego', tile: g.tile || null, hero: g.hero || null }; });
   const ceOn = await ceRunning();
   const c = readJ('config.json', {});
-  return { card: qcCard, games: gl, ce: ceOn, ceMode, from: qcFrom, friends: friendsCache ? friendsCache.list : null, hasFriends: consoles.has('psn') || consoles.has('steam') || consoles.has('xbox'), lang: c.lang || null, webApp: ceOn ? null : await apps.vfgApp().catch(() => null), vfg: cePath ? { on: webVfgWanted(), app: await apps.browserApp().catch(() => null) } : null };
+  return { card: qcCard, displays: screen.getAllDisplays().length, games: gl, ce: ceOn, ceMode, from: qcFrom, friends: friendsCache ? friendsCache.list : null, hasFriends: consoles.has('psn') || consoles.has('steam') || consoles.has('xbox'), lang: c.lang || null, webApp: ceOn ? null : await apps.vfgApp().catch(() => null), vfg: cePath ? { on: webVfgWanted(), app: await apps.browserApp().catch(() => null) } : null };
 }
 let qcCard = null;   // (una tarjeta concreta: Ajustes → Wi‑Fi / Sonido)
 async function qcShow(card) {
@@ -1454,6 +1499,10 @@ ipcMain.handle('qc', async (e, cmd, a) => {
       return true;
     }
     case 'quick': return apps.quick();
+    // (el usuario: «si alguien tiene más de un monitor, que se puedan pasar las aplicaciones a las otras pantallas: tener abierto Discord y
+    // YouTube, por ejemplo») lo que se puede mover y a qué pantalla va cada cosa
+    case 'screens': return screensList();
+    case 'move': { const r = await moveToNext(String(a || '')); return r; }
     case 'bt': {
       if (a === 'stop') { if (!(win && win.isFocused())) btStop(); return true; }
       const p = btStart(); if (!p) return false;
@@ -1471,6 +1520,65 @@ ipcMain.handle('qc', async (e, cmd, a) => {
   }
   return null;
 });
+
+// ---------- varias pantallas: pasar una ventana a la siguiente pantalla ----------
+// Playnido (con YouTube dentro, si está puesto), las apps abiertas desde Playnido (Discord, Spotify, Netflix…) y los juegos.
+// Las de fuera se mueven con user32 (MonitorFromWindow / EnumDisplayMonitors): a la siguiente pantalla, de izquierda a derecha, maximizadas.
+async function screensList() {
+  const ds = screen.getAllDisplays();
+  if (ds.length < 2) return { displays: ds.length, list: [] };
+  const list = [{ ref: 'playnido', n: browser.isTv() ? 'YouTube (en Playnido)' : 'Playnido' }];
+  for (const x of await apps.openWins().catch(() => [])) if (!(x.id === 'youtube' && browser.isTv())) list.push({ ref: 'app:' + x.id, n: x.n });
+  for (const k of (tracker ? [...tracker.running] : [])) { const g = (games || []).find(y => y.key === k); list.push({ ref: 'game:' + k, n: (g && g.title) || 'Juego' }); }
+  return { displays: ds.length, list };
+}
+const PS_MOVE = `Add-Type -Name M -Namespace Playnido -MemberDefinition @"
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] public struct RC { public int L, T, R, B; }
+public delegate bool MP(IntPtr m, IntPtr dc, ref RC r, IntPtr d);
+[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+[DllImport("user32.dll")] public static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MP f, IntPtr d);
+[DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int hh, uint f);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+"@
+[Playnido.M]::SetProcessDPIAware() | Out-Null
+$h = [IntPtr][long]$env:PLAYNIDO_HWND
+$mons = New-Object System.Collections.ArrayList
+$cb = [Playnido.M+MP]{ param($m, $dc, [ref]$r, $d) [void]$mons.Add(@{ h = $m; l = $r.Value.L; t = $r.Value.T; r = $r.Value.R; b = $r.Value.B }); $true }
+[Playnido.M]::EnumDisplayMonitors([IntPtr]::Zero, [IntPtr]::Zero, $cb, [IntPtr]::Zero) | Out-Null
+$s = @($mons | Sort-Object { $_.l }, { $_.t })
+if ($s.Count -lt 2) { 'una'; exit }
+$cur = [Playnido.M]::MonitorFromWindow($h, 2)
+$i = 0; for ($k = 0; $k -lt $s.Count; $k++) { if ($s[$k].h -eq $cur) { $i = $k } }
+$n = $s[($i + 1) % $s.Count]
+[Playnido.M]::ShowWindow($h, 9) | Out-Null
+[Playnido.M]::SetWindowPos($h, [IntPtr]::Zero, $n.l + 40, $n.t + 40, [Math]::Min(1280, $n.r - $n.l - 80), [Math]::Min(800, $n.b - $n.t - 80), 0x0044) | Out-Null
+[Playnido.M]::ShowWindow($h, 3) | Out-Null
+'ok'`;
+async function moveToNext(ref) {
+  const ds = screen.getAllDisplays();
+  if (ds.length < 2) return { error: 'Solo hay una pantalla' };
+  if (ref === 'playnido') {
+    // (la de Playnido: con Electron; sigue a pantalla completa en la otra)
+    const sorted = ds.slice().sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y);
+    const cur = screen.getDisplayMatching(win.getBounds()), i = Math.max(0, sorted.findIndex(d => d.id === cur.id)), next = sorted[(i + 1) % sorted.length];
+    qcClose(false, true);
+    const fsOn = win.isFullScreen();
+    if (fsOn) { win.setFullScreen(false); await sleep(250); }
+    win.setBounds(next.workArea);
+    if (fsOn) { await sleep(150); win.setFullScreen(true); }
+    return { ok: true };
+  }
+  let hwnd = null;
+  if (ref.startsWith('app:')) { const x = (await apps.openWins().catch(() => [])).find(y => y.id === ref.slice(4)); hwnd = x && x.hwnd; }
+  else if (ref.startsWith('game:')) { const w = await gameWindow(ref.slice(5)); hwnd = w && w.hwnd; }
+  if (!hwnd) return { error: 'No encuentro su ventana' };
+  const out = await new Promise(r => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(PS_MOVE, 'utf16le').toString('base64')],
+    { windowsHide: true, env: { ...process.env, PLAYNIDO_HWND: String(hwnd) } }, (e, so) => r(String(so || '').trim())));
+  qcClose(true);
+  return /ok/.test(out) ? { ok: true } : { error: 'No se ha podido mover' };
+}
 
 // Solo pruebas (PLAYNIDO_DEBUG=1): lo de dentro, para probarlo con el inspector de Node
 if (process.env.PLAYNIDO_DEBUG) global.__dbg = { webVfgStart, ceQuit, selfHwnd, apps, browser, ce, padSend, ww, get win() { return win; }, get webVfg() { return webVfg; }, get ceMode() { return ceMode; } };

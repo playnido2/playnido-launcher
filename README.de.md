@@ -24,7 +24,7 @@ Playnido macht deinen Windows-PC zur Konsole: alle PC-Bibliotheken und deine Kon
 - 💸 **Nie zu viel zahlen:** Preisvergleich zwischen offiziellen Shops und vertrauenswürdigen Key-Shops, nur mit Keys, die in deinem Land gelten. Dazu PlayStation-, Nintendo-eShop- und Xbox-Guthabenkarten unter Nennwert.
 - 🎬 **Offizielle Trailer** im Hintergrund, wie im Konsolen-Store.
 - 📱 **Deine Apps:** Spotify, Discord, YouTube, Netflix, Twitch… mit dem Controller.
-- 🌍 **Deine Sprache und Region:** Spanisch, Englisch, Französisch, Deutsch, Italienisch und Portugiesisch.
+- 🌍 **Deine Sprache und Region:** Spanisch, Englisch, Französisch, Deutsch, Italienisch, Portugiesisch, Chinesisch, Japanisch, Koreanisch, Türkisch und Russisch.
 - ⚡ **Leicht:** keine Installation, kein Konto, keine Werbung.
 
 ## 🚀 Los geht’s
@@ -40,7 +40,8 @@ Playnido macht deinen Windows-PC zur Konsole: alle PC-Bibliotheken und deine Kon
 - **Kostet es etwas?** Nein. Manche Links im Preisvergleich sind Affiliate-Links: Wenn du kaufst, erhält Playnido eine kleine Provision, ohne Mehrkosten für dich. Abschaltbar unter **Einstellungen › Affiliate-Links**.
 - **Und meine Daten?** Sie bleiben auf deinem PC. Playnido hat keine Server und sammelt nichts. [Datenschutz](https://playnido2.github.io/playnido/privacy.html).
 - **Muss ich Konten verbinden?** Nein. Installierte Spiele erscheinen von selbst; verbundene Konten fügen den Rest deiner Bibliothek, Spielzeit, Erfolge und Freunde hinzu.
-- **Was brauche ich für die Capture-Karte?** Nur die Karte: Playnido installiert seine Capture-Engine, **Playnido Capture**, selbst (ca. 400 MB, einmalig).
+- **Was brauche ich für die Capture-Karte?** Nur die Karte: die Capture-Engine, **Playnido Capture**, ist schon dabei.
+- **Wie wird es aktualisiert?** Von selbst: Gibt es eine neue Version, sagt Playnido Bescheid und installiert sie in einer Minute. Auch unter **Einstellungen › Updates**.
 
 ## Hinweise
 

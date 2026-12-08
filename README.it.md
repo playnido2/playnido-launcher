@@ -24,7 +24,7 @@ Playnido trasforma il tuo PC Windows in una console: tutte le librerie PC e le t
 - 💸 **Mai pagare troppo:** confronto prezzi tra negozi ufficiali e siti di chiavi affidabili, solo con chiavi valide nel tuo paese. E carte regalo PlayStation, Nintendo eShop e Xbox sotto il loro valore.
 - 🎬 **Trailer ufficiali** sullo sfondo mentre scegli, come su una console.
 - 📱 **Le tue app:** Spotify, Discord, YouTube, Netflix, Twitch… con il controller.
-- 🌍 **La tua lingua e regione:** spagnolo, inglese, francese, tedesco, italiano e portoghese.
+- 🌍 **La tua lingua e regione:** spagnolo, inglese, francese, tedesco, italiano, portoghese, cinese, giapponese, coreano, turco e russo.
 - ⚡ **Leggero:** niente installazione, niente account, niente pubblicità.
 
 ## 🚀 Per iniziare
@@ -40,7 +40,8 @@ Playnido trasforma il tuo PC Windows in una console: tutte le librerie PC e le t
 - **Costa qualcosa?** No. Alcuni link del confronto prezzi sono affiliati: se compri, il negozio dà una piccola commissione a Playnido, senza costi per te. Si disattivano in **Impostazioni › Link di affiliazione**.
 - **E i miei dati?** Restano sul tuo PC. Playnido non ha server e non raccoglie nulla. [Privacy](https://playnido2.github.io/playnido/privacy.html).
 - **Devo collegare i miei account?** No. I giochi installati compaiono da soli; collegare gli account aggiunge il resto della libreria, ore, obiettivi e amici.
-- **Cosa serve per la scheda di acquisizione?** Solo la scheda: Playnido installa da solo il suo motore, **Playnido Capture** (circa 400 MB, una volta).
+- **Cosa serve per la scheda di acquisizione?** Solo la scheda: il motore, **Playnido Capture**, è già incluso.
+- **Come si aggiorna?** Da solo: quando esce una nuova versione Playnido ti avvisa e la installa in un minuto. Anche in **Impostazioni › Aggiornamenti**.
 
 ## Note
 
