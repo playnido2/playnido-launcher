@@ -134,7 +134,7 @@ const procRunning = name => new Promise(r => execFile('tasklist', ['/FI', `IMAGE
 // Steam reescribe ese archivo al cerrarse, así que se escribe con Steam cerrado: si está abierto (y no se está jugando) se cierra,
 // se pone el ajuste y se vuelve a abrir en segundo plano. Solo hace falta una vez; se vuelve a poner en Steam › Ajustes › Mando.
 async function steamGuideOff() {
-  const exe = steamExe(); if (!exe || !fs.existsSync(exe)) return;
+  const exe = steamExe(); if (!exe || !fs.existsSync(exe)) return;   // (sin Steam en este PC: nada que hacer; se mira otra vez más tarde)
   const cfg = path.join(path.dirname(exe), 'config', 'config.vdf');
   let txt; try { txt = fs.readFileSync(cfg, 'utf8'); } catch { return; }
   // Los dos ajustes de Steam que usan el botón central: «El botón Guía enfoca Steam» y Steam Input para mandos de Xbox (con él,
@@ -151,10 +151,10 @@ async function steamGuideOff() {
   const was = await procRunning('steam.exe');
   if (was) {
     // (jugando, aunque sea un juego de Steam abierto fuera de Playnido: su menú gameoverlayui está cargado): luego
-    if ((tracker && tracker.running.size) || await procRunning('gameoverlayui64.exe') || await procRunning('gameoverlayui.exe')) { setTimeout(steamGuideOff, 5 * 60e3); return; }
+    if ((tracker && tracker.running.size) || await procRunning('gameoverlayui64.exe') || await procRunning('gameoverlayui.exe')) { logErr('[steam] botón central: jugando, se pone luego'); return; }
     launchDetached(exe, ['-shutdown'], path.dirname(exe));
-    for (let i = 0; i < 60 && await procRunning('steam.exe'); i++) await sleep(1000);
-    if (await procRunning('steam.exe')) return;
+    for (let i = 0; i < 90 && await procRunning('steam.exe'); i++) await sleep(1000);
+    if (await procRunning('steam.exe')) { logErr('[steam] botón central: Steam no se ha cerrado, se pone luego'); return; }
     try { txt = fs.readFileSync(cfg, 'utf8'); } catch { return; }
   }
   const nl = txt.includes('\r\n') ? '\r\n' : '\n';
@@ -169,6 +169,7 @@ async function steamGuideOff() {
     try { const t = fs.readFileSync(f, 'utf8'), n = steamInputPatch(t, ids); if (n) { if (!fs.existsSync(f + '.antes-playnido')) fs.copyFileSync(f, f + '.antes-playnido'); fs.writeFileSync(f, n); } } catch (err) { logErr(err); }
   }
   if (was) launchDetached(exe, ['-silent'], path.dirname(exe));
+  try { logErr('[steam] botón central: ' + (done(fs.readFileSync(cfg, 'utf8')) ? 'quitado de Steam' : 'no se ha podido escribir config.vdf')); } catch {}
 }
 // localconfig.vdf con Steam Input quitado a esos juegos (null si ya lo está): en su bloque "apps" (Software › Valve › Steam › apps)
 function steamInputPatch(t, ids) {
@@ -411,6 +412,9 @@ app.whenReady().then(() => {
     preLater(20000);   // (la consola precargada, cuando el arranque ya ha pasado)
   }, 400));
   setTimeout(() => steamGuideOff().catch(() => {}), 8000);   // (el botón central del mando no abre Steam)
+  // (el usuario: «que no se abra Steam con el botón del medio en todos los PC») no solo al abrir Playnido: también si Steam se instala
+  // después, si se estaba jugando, si Steam tardó en cerrarse o si alguien lo vuelve a activar en Steam. Si ya está, no hace nada.
+  setInterval(() => steamGuideOff().catch(() => {}), 5 * 60e3);
   setTimeout(gameBarGuideOff, 9000);   // (ni la Xbox Game Bar)
   // Reposo: al dormirse, Playnido se queda en negro (lo último que se pinta); al despertar, la animación de encendido. Si Windows
   // pide la contraseña al volver, la animación espera a que se desbloquee (si no, se vería detrás de la pantalla de bloqueo)
@@ -984,6 +988,11 @@ ipcMain.handle('ceWarm', () => {
   })();
   return true;
 });
+// Playnido Capture: se descarga e instala solo al decir que tienes capturadora (lib/capinstall.js); el progreso va por 'capInstall'
+ipcMain.handle('capInstall', async () => {
+  try { await require('./lib/capinstall').install(p => send('capInstall', p)); cePath = ce.find(); return { ok: true }; }
+  catch (err) { logErr('[capture] ' + (err && err.stack || err)); return { error: err.message }; }
+});
 // Neural Rendering: el archivo lo pone el usuario (Playnido no lo trae ni lo descarga): elegirlo, ver si está y quitarlo
 ipcMain.handle('nrInfo', () => ({ ce: !!cePath, has: ce.nrHas() }));
 ipcMain.handle('nrAdd', async () => {
@@ -994,7 +1003,7 @@ ipcMain.handle('nrAdd', async () => {
 });
 ipcMain.handle('nrRemove', () => { try { ce.nrRemove(); return { ok: true }; } catch (err) { return { error: err.message }; } });
 ipcMain.handle('ceCycle', async (e, id) => {
-  if (await ceRunning()) return { error: 'Cierra ConsoleEnhancer para cambiar sus ajustes' };
+  if (await ceRunning()) return { error: 'Cierra la consola para cambiar estos ajustes' };
   try { const r = { settings: ce.cycle(id) }; preRenew(); return r; } catch (err) { return { error: err.message }; }
 });
 // (un ajuste de la consola cambiado con la precarga esperando: se vuelve a precargar con él)

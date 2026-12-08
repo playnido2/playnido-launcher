@@ -40,7 +40,7 @@ contextBridge.exposeInMainWorld('nexo', {
   ceWarm: () => inv('ceWarm'),
   rpInfo: () => inv('rpInfo'), rpFind: () => inv('rpFind'), rpSetHost: host => inv('rpSetHost', host), rpPair: (host, pin) => inv('rpPair', host, pin),
   ceCycle: id => inv('ceCycle', id),
-  nrInfo: () => inv('nrInfo'), nrAdd: () => inv('nrAdd'), nrRemove: () => inv('nrRemove'),
+  capInstall: () => inv('capInstall'), nrInfo: () => inv('nrInfo'), nrAdd: () => inv('nrAdd'), nrRemove: () => inv('nrRemove'),
   ceCapSet: (kind, v) => inv('ceCapSet', kind, v),
   toggleFs: () => inv('toggleFs'),
   uiMode: m => inv('uiMode', m),
@@ -56,5 +56,5 @@ contextBridge.exposeInMainWorld('nexo', {
   gameCats: items => inv('gameCats', items),
   apps: () => inv('apps'), openApp: id => inv('openApp', id),
   openSite: url => inv('openSite', url), redeemKey: (plat, key) => inv('redeemKey', plat, key), affiliateInfo: () => inv('affiliateInfo'), region: () => inv('region'), giftCards: () => inv('giftCards'), setRegion: cc => inv('setRegion', cc),
-  on: (ch, fn) => { if (['running', 'returned', 'browser-closed', 'account', 'ceRunning', 'launched', 'install', 'bt', 'home', 'homeAnim', 'dormant', 'trimmed', 'sleep', 'wake', 'catsReady', 'prefsChanged', 'ceOff', 'reboot', 'appCover'].includes(ch)) ipcRenderer.on(ch, (e, d) => fn(d)); },
+  on: (ch, fn) => { if (['running', 'returned', 'browser-closed', 'account', 'ceRunning', 'capInstall', 'launched', 'install', 'bt', 'home', 'homeAnim', 'dormant', 'trimmed', 'sleep', 'wake', 'catsReady', 'prefsChanged', 'ceOff', 'reboot', 'appCover'].includes(ch)) ipcRenderer.on(ch, (e, d) => fn(d)); },
 });

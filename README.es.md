@@ -8,7 +8,7 @@ Playnido convierte tu PC con Windows en una consola: todas tus bibliotecas de PC
 
 ### **[⬇️ Descargar Playnido 1.0](../../releases/latest)**
 
-[English](README.md) · Español
+[English](README.md) · **Español** · [Français](README.fr.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Português](README.pt.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Русский](README.ru.md)
 
 </div>
 
@@ -40,9 +40,10 @@ Playnido convierte tu PC con Windows en una consola: todas tus bibliotecas de PC
 - **¿Cuesta algo?** No. Algunos enlaces del comparador son de afiliado: si compras, la tienda da una pequeña comisión a Playnido, sin coste para ti. Se desactivan en **Ajustes › Enlaces de afiliado**.
 - **¿Y mis datos?** Se quedan en tu PC. Playnido no tiene servidores ni recoge nada. [Política de privacidad](https://playnido2.github.io/playnido/privacy.html).
 - **¿Tengo que conectar mis cuentas?** No. Los juegos instalados salen solos; conectar las cuentas añade el resto de tu biblioteca, horas, logros y amigos.
+- **¿Qué necesito para la capturadora?** Solo la capturadora: Playnido instala solo su motor de captura, **Playnido Capture** (unos 400 MB, una vez).
 
 ## Notas
 
 - **Conexiones no oficiales:** Sony y Nintendo no ofrecen una forma oficial de que otras apps lean tu biblioteca. Esas conexiones son opcionales, solo leen, usan tu propia cuenta y lo explican antes de conectar.
-- **Capturadora:** funciona con ConsoleEnhancer, un programa aparte que no se incluye. La mejora opcional *Neural Rendering* necesita un archivo que Playnido no incluye ni descarga; solo se usa si añades el tuyo.
+- **Neural Rendering:** esta mejora opcional de la capturadora necesita un archivo que Playnido no incluye ni descarga; solo se usa si añades el tuyo.
 - **Marcas:** Playnido es un proyecto independiente, sin relación con Sony, Microsoft, Nintendo, Valve, Epic Games, NVIDIA ni ninguna otra empresa mencionada. Las marcas pertenecen a sus dueños.

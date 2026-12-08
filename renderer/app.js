@@ -67,6 +67,9 @@ const SHOPS = [['1', 'Steam'], ['25', 'Epic Games'], ['7', 'GOG'], ['13', 'Ubiso
   ['11', 'Humble', 'k'], ['15', 'Fanatical', 'k'], ['3', 'Green Man Gaming', 'k'], ['27', 'GamesPlanet', 'k'], ['30', 'IndieGala', 'k'],
   ['2', 'GamersGate', 'k'], ['21', 'WinGameStore', 'k'], ['23', 'GameBillet', 'k'], ['32', 'AllYouPlay', 'k'], ['35', 'DreamGame', 'k'], ['ig', 'Instant Gaming', 'k']];
 const CONSOLE_SHOPS = ['ps', 'xbox', 'nintendo'];
+// (el usuario: «pone siempre 18/19 tiendas aunque tengamos todas seleccionadas») Instant Gaming sale siempre y no se puede quitar:
+// no cuenta en «X de Y tiendas», que son solo las que se pueden elegir
+const shopCount = () => { const L = SHOPS.filter(s => s[0] !== 'ig'); return `${L.filter(s => shopOn(s[0])).length} de ${L.length} tiendas`; };
 const OPT_SHOPS = ['ig'];   // (las que hay que elegir: apagadas mientras no las enciendas)
 // ---------- comparador: los paneles de «Comparar tiendas» y «Claves» ----------
 const SHOP_BRAND = { 1: 'steam', 25: 'epic', 7: 'gog', 13: 'ubisoft', 8: 'ea', ps: 'playstation', xbox: 'xbox', nintendo: 'switch', 11: 'humble' };
@@ -569,6 +572,16 @@ function regionSetup() {
   const b = document.querySelector(`#ov [data-act="setupRegion|${cur}"]`); b && b.focus();
 }
 // Primeros pasos: cómo quieres usar Playnido (consola o escritorio) y qué pasa al encender el PC
+// (el usuario: «si seleccionamos modo consola, que recomiende reiniciar el PC para que funcione todo bien») el modo consola cambia cómo
+// arranca Windows y quién se queda el mando: con un reinicio todo queda en su sitio. En los primeros pasos, al acabarlos.
+let rebootLater = false;
+function rebootHint() {
+  rebootLater = false;
+  overlay(`<div class="kicker">${I('gamepad-2')} Modo consola</div><h2>Te recomendamos reiniciar el PC</h2>
+    <p>Así el modo consola funciona bien desde el principio: Playnido se abre al encender y el mando responde en todo.</p>
+    <div class="actions pick">${btn('Reiniciar ahora', 'pwGo|reiniciar', 1, 'rotate-ccw')}${btn('Más tarde', 'close', 0, 'clock')}</div>
+    <p class="muted">Guarda antes lo que tengas abierto.</p>`);
+}
 function modeSetup() {
   overlay(`<div class="kicker" data-setup>${I('sparkles')} Primeros pasos${stepLabel('modo')}</div><h2>¿Dónde vas a jugar?</h2>
     <div class="modePick">
@@ -616,7 +629,7 @@ function capCfgHtml() {
 // Neural Rendering (Ajustes › Capturadora y primeros pasos): necesita un archivo del usuario, que ni Playnido ni ConsoleEnhancer
 // traen ni descargan (el usuario: «que pregunte si tengo el archivo del neural rendering para que sea totalmente legal»)
 let nrInfo = { ce: false, has: false };
-const NR_TXT = 'Puede afinar la imagen de la consola con <b>Neural Rendering</b>, pero necesita un archivo que <b>no viene con Playnido ni con ConsoleEnhancer</b> y que Playnido no descarga. Ponlo solo si lo tienes de forma legal.';
+const NR_TXT = 'Puede afinar la imagen de la consola con <b>Neural Rendering</b>, pero necesita un archivo que <b>no viene con Playnido</b> y que Playnido no descarga. Ponlo solo si lo tienes de forma legal.';
 function nrSetup() {
   overlay(`<div class="kicker" data-setup>${I('sparkles')} Primeros pasos${stepLabel('nr')}</div><h2>¿Tienes el archivo de Neural Rendering?</h2>
     <p>${NR_TXT}</p>
@@ -644,11 +657,30 @@ function capStep2() {
     ${capCfgHtml()}
     <div class="actions pick">${btn(prefs.accAsked ? 'Listo' : 'Siguiente', 'capDone', 1, prefs.accAsked ? 'play' : 'chevron-right')}</div>
     <p class="muted">FPS, HDR y generación de fotogramas se ajustan con la consola abierta, desde su menú.</p>`);
-  else overlay(`<div class="kicker" data-setup>${I('triangle-alert')} Configuración · Capturadora</div><h2>Falta el programa de captura</h2>
-    <p>Playnido pone la capturadora en pantalla con <b>ConsoleEnhancer</b>, y no aparece en este PC.</p>
-    <p>Instálalo y dale a <b>Buscar de nuevo</b>. Lo demás funciona igual sin él.</p>
-    <div class="actions pick">${btn('Buscar de nuevo', 'capFind', 1, 'refresh-cw')}${btn('Más tarde', 'capDone', 0, 'clock')}</div>`);
+  else capInstallRun(true);
 }
+// Playnido Capture (el programa de la capturadora): viene con Playnido, pero se descarga e instala solo al decir que tienes capturadora
+// (lib/capinstall.js; unos 400 MB, una vez). En los primeros pasos, en su ventana; en Ajustes, en la ficha de la capturadora.
+let capInst = null;
+const capInstTxt = () => !capInst ? '' : capInst.error ? `No se ha podido instalar: ${esc(capInst.error)}`
+  : capInst.stage === 'install' ? 'Instalando…' : `Descargando… ${capInst.pct || 0} %`;
+function capInstOv() {
+  overlay(`<div class="kicker" data-setup>${I('download')} Configuración · Capturadora</div><h2>Instalando Playnido Capture</h2>
+    <p>El programa que pone tu consola en pantalla. Se instala solo, una vez (unos 400 MB).</p>
+    <p class="info"><b id="capInstPct">${capInstTxt()}</b></p>
+    <div class="actions pick">${capInst && capInst.error ? btn('Reintentar', 'capInst|setup', 1, 'refresh-cw') : ''}${btn(capInst && capInst.error ? 'Más tarde' : 'Seguir mientras se instala', 'capDone', !(capInst && capInst.error), 'chevron-right')}</div>`);
+}
+async function capInstallRun(inSetup) {
+  if (capInst && !capInst.error) { if (inSetup) capInstOv(); return; }
+  capInst = { pct: 0, stage: 'download' };
+  if (inSetup) capInstOv(); else if (tab === 'ajustes') hero('capture');
+  const r = await api.capInstall();
+  if (r && r.error) { capInst.error = r.error; sound('error'); }
+  else { capInst = null; await loadCe(); toast('Capturadora lista'); }
+  const ovOpen = $('ov').classList.contains('show') && $('panel').querySelector('#capInstPct');
+  if (ovOpen) { ovStack.pop(); capStep2(); } else if (tab === 'ajustes') { render(); hero('capture'); }
+}
+api.on('capInstall', p => { if (!capInst) return; Object.assign(capInst, p); const e = document.getElementById('capInstPct'); if (e) e.textContent = capInstTxt(); });
 function consoleOf(g) {
   const n = norm(g.title), U = unified();
   const e = U.find(x => x.pcKey === g.key && mainCon(x)) || U.find(x => norm(x.title) === n && mainCon(x));
@@ -1260,7 +1292,7 @@ const R = {
   ajustes: {
     rail() {
       return tile('rescan', 'rescan', { wide: 1, title: 'Buscar juegos', icon: I('refresh-cw'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' }) +
-        tile('shops', 'focusHero', { wide: 1, title: 'Tiendas del comparador', sub: `${SHOPS.filter(s => shopOn(s[0])).length} de ${SHOPS.length} tiendas`, icon: I('store'), grad: 'linear-gradient(135deg,#0f2a1c,#2f9a5c)' }) +
+        tile('shops', 'focusHero', { wide: 1, title: 'Tiendas del comparador', sub: shopCount(), icon: I('store'), grad: 'linear-gradient(135deg,#0f2a1c,#2f9a5c)' }) +
         tile('cons', 'focusHero', { wide: 1, title: 'Mis consolas', sub: CON_GROUPS.filter(g => myGroups().includes(g[0])).map(g => g[1]).join(' · ') || 'Ninguna', icon: I('gamepad-2'), grad: 'linear-gradient(135deg,#0d1f3a,#2f6fd9)' }) +
         tile('cuentas', 'tab|cuentas', { wide: 1, title: 'Cuentas', sub: `${Object.keys(ACC_INFO).filter(k => accounts[k]).length} de ${Object.keys(ACC_INFO).length} conectadas`, icon: I('log-in'), grad: 'linear-gradient(135deg,#132036,#3a6ad9)' }) +
         tile('capture', 'focusHero', { wide: 1, title: 'Capturadora', sub: !capOn() ? 'No tengo' : ceInfo && !ceInfo.path ? 'Falta el programa de captura' : 'Tengo capturadora', icon: I('tv'), grad: 'linear-gradient(135deg,#1a1030,#6a3fd0)' }) +
@@ -1294,10 +1326,10 @@ const R = {
       if (k === 'capture') {
         const cfg = capOn() && ceInfo && ceInfo.path ? capCfgHtml() : '';
         return `<div class="kicker">Ajustes · Capturadora</div><h1 class="sm">Capturadora</h1><p class="info">${capOn()
-          ? (ceInfo && !ceInfo.path ? 'Falta <b>ConsoleEnhancer</b>, el programa que pone la capturadora en pantalla. Instálalo y dale a <b>Buscar de nuevo</b>.'
+          ? (ceInfo && !ceInfo.path ? (capInst ? `<b id="capInstPct">${capInstTxt()}</b>` : 'Falta instalar <b>Playnido Capture</b>, el programa que pone tu consola en pantalla. Se instala solo, una vez (unos 400 MB).')
             : 'Cómo llegan la imagen y el sonido. FPS, HDR y generación de fotogramas se ajustan con la consola abierta.')
           : 'Sin capturadora, la consola solo se juega por Remote Play (si lo usas). Tus juegos de consola, horas y logros se siguen viendo.'}</p>
-          <div class="actions wrap">${btn('Tengo capturadora', 'capSet|1', capOn(), capOn() ? 'check' : 'tv')}${btn('No tengo capturadora', 'capSet|0', !capOn(), !capOn() ? 'check' : 'power-off')}${capOn() && ceInfo && !ceInfo.path ? btn('Buscar de nuevo', 'capFind', 0, 'refresh-cw') : ''}</div>
+          <div class="actions wrap">${btn('Tengo capturadora', 'capSet|1', capOn(), capOn() ? 'check' : 'tv')}${btn('No tengo capturadora', 'capSet|0', !capOn(), !capOn() ? 'check' : 'power-off')}${capOn() && ceInfo && !ceInfo.path && (!capInst || capInst.error) ? btn(capInst ? 'Reintentar' : 'Instalar', 'capInst', 1, 'download') : ''}</div>
           ${cfg}${cfg ? nrHtml() : ''}${cfg && ceInfo.running ? '<p class="info muted">Cierra la consola para cambiar esto.</p>' : ''}`;
       }
       if (k === 'remote') return rpHtml();
@@ -1973,7 +2005,7 @@ async function act(a) {
     deskRender(); const c = document.querySelector(`#desk [data-act="${k}|${CSS.escape(v)}"]`); c && c.focus({ preventScroll: true }); return;
   }
   if (k === 'dMark') { optKey = v; await act('mark|' + w); return; }
-  if (k === 'uiSet') { await setUi(v); sound('toggle'); toast(v === 'escritorio' ? 'Modo escritorio' : 'Modo consola'); return; }
+  if (k === 'uiSet') { await setUi(v); sound('toggle'); toast(v === 'escritorio' ? 'Modo escritorio' : 'Modo consola'); if (v === 'consola') rebootHint(); return; }
   if (k === 'setupLang') {
     await setLang(v); sound('toggle');
     prefs = await api.prefs({ langAsked: true });
@@ -1982,7 +2014,10 @@ async function act(a) {
   if (k === 'setupUi') {
     await setUi(v); sound('toggle');
     prefs = await api.prefs({ uiAsked: true });
-    closeOv(); render(); firstSetup(); return;
+    closeOv(); render();
+    if (v === 'consola') rebootLater = true;
+    if (!firstSetup() && rebootLater) rebootHint();
+    return;
   }
   if (k === 'setupBoot') {
     const r = await api.startup(v); startInfo = r;
@@ -2086,6 +2121,7 @@ async function act(a) {
     if (inOv) { ovStack.pop(); capStep2(); } else { render(); if (tab === 'ajustes') hero('capture'); }
     const b = (inOv ? $('panel') : $('hero')).querySelector(`[data-act="capV|${v}|${w}"]`); b && b.focus();
   }
+  else if (k === 'capInst') capInstallRun(v === 'setup');
   else if (k === 'capDone') { closeOv(); await loadNr(); if (nrInfo.ce && !prefs.nrAsked) nrSetup(); else if (!prefs.accAsked) accSetup(); }
   else if (k === 'nrPick') {
     const r = await api.nrAdd(); await loadNr();
@@ -2096,10 +2132,10 @@ async function act(a) {
   }
   else if (k === 'nrNo') { prefs = await api.prefs({ nrAsked: true }); closeOv(); render(); if (!firstSetup() && !prefs.accAsked) accSetup(); }
   else if (k === 'nrDel') { await api.nrRemove(); await loadNr(); sound('toggle'); toast('Archivo de Neural Rendering quitado'); render(); }
-  else if (k === 'accDone') { prefs = await api.prefs({ accAsked: true }); closeOv(); render(); toast('Todo listo. ¡A jugar!'); }
+  else if (k === 'accDone') { prefs = await api.prefs({ accAsked: true }); closeOv(); render(); toast('Todo listo. ¡A jugar!'); if (rebootLater) rebootHint(); }
   else if (k === 'capFind') {
     toast('Buscando el programa de captura…'); await loadCe();
-    toast(ceInfo && ceInfo.path ? 'Capturadora lista' : 'ConsoleEnhancer sigue sin aparecer');
+    toast(ceInfo && ceInfo.path ? 'Capturadora lista' : 'Falta instalar Playnido Capture');
     if ($('panel').querySelector('[data-setup]') && $('ov').classList.contains('show')) { closeOv(); render(); capStep2(); return; }
     render(); if (tab === 'ajustes') { hero('capture'); const b = $('hero').querySelector('.btn'); b && b.focus(); }
   }
@@ -2328,10 +2364,10 @@ async function act(a) {
     for (const id in consP) delete consP[id];
     for (const id in keyP) delete keyP[id];
     sound('toggle');
-    const t = $('rail').querySelector('[data-k="shops"] .lab span'); if (t) t.textContent = `${prefs.shops.length} de ${SHOPS.length} tiendas`;
+    const t = $('rail').querySelector('[data-k="shops"] .lab span'); if (t) t.textContent = shopCount();
     hero('shops'); const b = $('hero').querySelector(`[data-act="shopTog|${v}"]`); if (b) { b.focus({ preventScroll: true }); heroReveal(b); }
   }
-  else if (k === 'uiToggle') { const m = desk() ? 'consola' : 'escritorio'; await setUi(m); sound('toggle'); toast(m === 'escritorio' ? 'Modo escritorio' : 'Modo consola'); }
+  else if (k === 'uiToggle') { const m = desk() ? 'consola' : 'escritorio'; await setUi(m); sound('toggle'); toast(m === 'escritorio' ? 'Modo escritorio' : 'Modo consola'); if (m === 'consola') rebootHint(); }
   else if (k === 'startup') {
     const next = { no: 'sesion', sesion: 'consola', consola: 'no' }[startInfo.mode] || 'sesion';
     const r = await api.startup(next);

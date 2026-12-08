@@ -13,7 +13,7 @@ Playnido turns your Windows PC into a game console: all your PC libraries and yo
 
 ### **[⬇️ Download Playnido 1.0](../../releases/latest)**
 
-English · [Español](README.es.md)
+**English** · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Português](README.pt.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Русский](README.ru.md)
 
 </div>
 
@@ -88,7 +88,7 @@ No. Installed games show up on their own. Connecting accounts is optional and ad
 <details>
 <summary><b>What do I need for the console features?</b></summary>
 
-For capture-card play, a capture card and [ConsoleEnhancer](#notes) (a separate program). For Remote Play, a PS5 or Xbox Series on the same network.
+For capture-card play, just a capture card: Playnido installs its capture engine, **Playnido Capture**, by itself the first time you say you have one (about 400 MB, once). For Remote Play, a PS5 or Xbox Series on the same network.
 </details>
 
 ## 🛠️ Build from source
@@ -104,9 +104,9 @@ The helpers in `native/*/bin` are built with each folder's `build.bat`, using th
 ## Notes
 
 - **Unofficial connections.** Sony and Nintendo don't offer an official way for other apps to read your library. Those connections are optional, read-only, use your own account and explain this before you connect.
-- **Capture card.** It runs through ConsoleEnhancer, a separate program that isn't included. The optional *Neural Rendering* enhancement needs a file that Playnido doesn't include or download; it's only used if you add your own.
+- **Neural Rendering.** This optional capture enhancement needs a file that Playnido doesn't include or download; it's only used if you add your own.
 - **Trademarks.** Playnido is an independent project, not affiliated with, endorsed or sponsored by Sony, Microsoft, Nintendo, Valve, Epic Games, NVIDIA or any other company mentioned. All trademarks belong to their owners and are used only to identify platforms and stores.
-- **Credits.** Brand logos from [Simple Icons](https://simpleicons.org) (CC0), icons from [Phosphor](https://phosphoricons.com) (MIT), [Saira](https://fonts.google.com/specimen/Saira) font (OFL). Price data from [CheapShark](https://www.cheapshark.com); genres from [Wikidata](https://www.wikidata.org).
+- **Credits.** Brand logos from [Simple Icons](https://simpleicons.org) (CC0), icons from [Phosphor](https://phosphoricons.com) (MIT), [Saira](https://fonts.google.com/specimen/Saira) font (OFL). Price data from [CheapShark](https://www.cheapshark.com); genres from [Wikidata](https://www.wikidata.org). Playnido Capture is built on [ConsoleEnhancer](https://github.com/IanRog29/ConsoleEnhancer) (GPL-3.0; licenses included in its download).
 
 ---
 
