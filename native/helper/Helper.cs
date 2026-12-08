@@ -42,6 +42,8 @@ static class NxHelper {
         switch (p.Length > 1 ? p[1] : "") {
           case "fg": r = NxW.Fg(); break;
           case "list": r = NxW.List(); break;
+          case "listx": r = NxW.ListX(); break;
+          case "hide": NxW.Hide(long.Parse(p[2])); break;
           case "min": NxW.Min(long.Parse(p[2])); break;
           case "close": NxW.Close(long.Parse(p[2])); break;
           case "max": NxW.Max(long.Parse(p[2])); break;

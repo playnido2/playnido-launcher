@@ -2,3 +2,4 @@ node_modules/
 release/
 *.log
 native/*/err.txt
+native/setup/bin/

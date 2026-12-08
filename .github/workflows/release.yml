@@ -1,5 +1,6 @@
 # Compila Playnido en GitHub (Windows) y publica en Releases, cada vez que se sube algo a main:
 #  - Playnido-win32-x64.zip: Playnido completo, con Playnido Capture de serie (carpeta «capture»). El que se descarga la primera vez.
+#  - PlaynidoSetup.exe: el instalador de la web (descarga el completo, lo instala y crea los accesos directos).
 #  - Playnido-update.zip: solo Playnido (sin «capture», que no cambia). El que baja el actualizador de dentro de la app.
 # La versión sale de package.json: la 1.0.0 se publica como «Playnido 1.0» (si se vuelve a subir la misma versión, se actualiza esa release).
 name: Release
@@ -34,6 +35,9 @@ jobs:
       - name: Comprimir el completo
         shell: pwsh
         run: 7z a -tzip -mx=5 Playnido-win32-x64.zip ./release/Playnido-win32-x64/*
+      - name: Compilar el instalador (PlaynidoSetup.exe)
+        shell: cmd
+        run: call native\setup\build.bat
       - name: Versión
         id: v
         shell: pwsh
@@ -48,7 +52,8 @@ jobs:
           make_latest: true
           overwrite_files: true
           body: |
-            Download **Playnido-win32-x64.zip**, unzip it and open **Playnido.exe**. No installation needed. Playnido updates itself from then on (Settings › Updates).
+            Download **PlaynidoSetup.exe** and open it: it installs Playnido (with Start menu and desktop shortcuts) and opens it.
+            Or download **Playnido-win32-x64.zip**, unzip it and open **Playnido.exe**, with no installation. Playnido updates itself from then on (Settings › Updates).
 
             If Windows shows "Windows protected your PC", click **More info › Run anyway** (Playnido isn't signed yet).
 
@@ -56,3 +61,4 @@ jobs:
           files: |
             Playnido-win32-x64.zip
             Playnido-update.zip
+            native/setup/bin/PlaynidoSetup.exe

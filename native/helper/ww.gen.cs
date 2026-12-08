@@ -42,6 +42,22 @@ public static class NxW {
     }, IntPtr.Zero);
     return string.Join("\u001e", o);
   }
+  // (modo consola, esconder lo que sale solo: también las ventanitas sin título o de herramientas -avisos de Fan Control y similares-;
+  // no las capas transparentes que no reciben clics, como los overlays de NVIDIA o de Steam, ni las ocultas por Windows)
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+  public static string ListX() {
+    var o = new List<string>();
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      int ex = GetWindowLong(h, -20); int ck; if (DwmGetWindowAttribute(h, 14, out ck, 4) == 0 && ck != 0) return true;
+      if ((ex & 0x20) != 0 || (ex & 0x8000000) != 0) return true;   // (WS_EX_TRANSPARENT, WS_EX_NOACTIVATE)
+      bool tool = (ex & 0x80) != 0 || !GetWindowTextLengthOk(h);
+      o.Add((tool ? "1" : "0") + "\t" + Info(h));
+      return true;
+    }, IntPtr.Zero);
+    return string.Join("\u001e", o);
+  }
+  public static void Hide(long h) { ShowWindow(new IntPtr(h), 0); }
   static bool GetWindowTextLengthOk(IntPtr h) { var sb = new StringBuilder(2); return GetWindowText(h, sb, 2) > 0; }
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   public static void Min(long h) { ShowWindow(new IntPtr(h), 6); }

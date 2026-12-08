@@ -215,6 +215,7 @@ body[data-tab=consola] .rail{justify-content:center;padding-bottom:7vh}
 .panel .kicker .ico,.hero .kicker .ico{width:1.1em;height:1.1em}
 .actions.pick{margin-top:2vh}
 /* (Región: todos los países del mundo, en una lista que se desplaza con el mando) */
+.actions.dispRow{flex-shrink:0;flex-wrap:nowrap;margin:.3vh 0 1vh;overflow-x:auto;overflow-y:hidden;padding:.4vw;gap:.5vw;max-width:62vw}.actions.dispRow::-webkit-scrollbar{height:0}.actions.dispRow .btn{flex:none;padding:.45vw .9vw;font-size:.8em}
 .actions.regionList{max-height:46vh;overflow-y:auto;overflow-x:hidden;padding:.4vw;gap:.5vw;scroll-padding:2vh;align-content:flex-start}
 .actions.regionList .btn{padding:.45vw .9vw;font-size:.8em}
 .actions.regionList::-webkit-scrollbar{width:0;height:0}

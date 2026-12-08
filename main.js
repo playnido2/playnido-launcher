@@ -498,6 +498,14 @@ app.whenReady().then(() => {
     setTimeout(extStart, 3000);   // (modo consola: las ventanas de otros programas que salgan solas, escondidas)
   }, 400));
   setTimeout(() => steamGuideOff().catch(() => {}), 8000);   // (el botón central del mando no abre Steam)
+  // (el usuario: «la app de la capturadora, que venga ya de serie») el .zip completo ya la trae; si falta (se actualizó desde una versión
+  // sin ella, o es una copia sin la carpeta «capture»), se instala sola en segundo plano, sin preguntar
+  setTimeout(async () => {
+    const ci = require('./lib/capinstall');
+    if (ci.installed()) return;
+    try { await ci.install(p => send('capInstall', p)); cePath = ce.find(); send('capInstall', { stage: 'done' }); logErr('[capture] instalada sola'); }
+    catch (err) { logErr('[capture] no se ha podido instalar sola: ' + (err && err.message || err)); }
+  }, 30000);
   // (el usuario: «que no se abra Steam con el botón del medio en todos los PC») no solo al abrir Playnido: también si Steam se instala
   // después, si se estaba jugando, si Steam tardó en cerrarse o si alguien lo vuelve a activar en Steam. Si ya está, no hace nada.
   setInterval(() => steamGuideOff().catch(() => {}), 5 * 60e3);
@@ -545,7 +553,7 @@ ipcMain.handle('scanQuick', () => {
 });
 ipcMain.handle('scan', async () => {
   const t = Date.now();
-  games = await library.scan(app.getPath('userData'));
+  games = (await library.scan(app.getPath('userData'))).concat(customGames());
   bootMark('scan(' + (Date.now() - t) + 'ms)');
   tracker.setTargets(games.map(g => ({ key: g.key, dir: g.dir })));
   writeJ('games-cache.json', games);
@@ -559,6 +567,7 @@ ipcMain.handle('launch', async (e, key) => {
   const l = g.launch;
   watchLaunch(key, g.dir); steamUpdWatch(g);
   if (l.uri && /^steam:/i.test(l.uri)) await steamUri(l.uri);
+  else if (l.uri && /^[a-z]:\\/i.test(l.uri)) await shell.openPath(l.uri);   // (un juego propio que es un .bat o un .url)
   else if (l.uri) await shell.openExternal(l.uri);
   else if (l.exe) launchDetached(l.exe, l.args, l.cwd);
   else if (l.shell) launchDetached('explorer.exe', [l.shell]);
@@ -1467,7 +1476,49 @@ function pageUrl(hwnd) {
   });
 }
 // ---------- accesos directos: una web como app (pestaña Apps, debajo de Chrome; y el menú rápido) ----------
+// (el usuario: «da opción de añadir juegos y aplicaciones no oficiales») un programa cualquiera de este PC: se elige su .exe (o un
+// acceso directo .lnk, .bat, .url). Los juegos van a la biblioteca (config.json customGames); las apps, a Apps › Accesos directos.
+async function pickProgram() {
+  const { dialog } = require('electron');
+  const r = await dialog.showOpenDialog(win, { title: tx('Elige el programa'), properties: ['openFile'], filters: [{ name: tx('Programas'), extensions: ['exe', 'lnk', 'bat', 'cmd', 'url'] }] });
+  if (r.canceled || !r.filePaths[0]) return { canceled: true };
+  let file = r.filePaths[0], args = '', cwd = '';
+  if (/\.lnk$/i.test(file)) { try { const l = shell.readShortcutLink(file); if (l.target) { args = l.args || ''; cwd = l.cwd || ''; file = l.target; } } catch {} }
+  const n = path.basename(r.filePaths[0]).replace(/\.(exe|lnk|bat|cmd|url)$/i, '').replace(/[_.-]+/g, ' ').trim();
+  return { file, args, cwd, n };
+}
+ipcMain.handle('pickProgram', () => pickProgram());
+// Noticias: de videojuegos y de actualidad (lib/news.js), y abrir una entera en el navegador de Playnido
+ipcMain.handle('news', (e, kind) => require('./lib/news').list(kind, uiLang()).catch(() => []));
+ipcMain.handle('openNews', (e, url) => { if (!/^https?:\/\//i.test(String(url))) return false; browser.open(win, String(url)); return true; });
+ipcMain.handle('customGameAdd', (e, g) => {
+  if (!g || !g.file || !fs.existsSync(g.file)) return { error: 'No encuentro ese programa' };
+  const c = readJ('config.json', {}), l = c.customGames || [];
+  const id = Date.now().toString(36);
+  l.push({ id, n: String(g.n || path.basename(g.file)).trim().slice(0, 80), file: g.file, args: String(g.args || ''), cwd: g.cwd || '' });
+  c.customGames = l; writeJ('config.json', c);
+  return { ok: true, key: 'custom:' + id };
+});
+ipcMain.handle('customGameDel', (e, key) => {
+  const c = readJ('config.json', {});
+  c.customGames = (c.customGames || []).filter(x => 'custom:' + x.id !== String(key));
+  writeJ('config.json', c); return true;
+});
+function customGames() {
+  return (readJ('config.json', {}).customGames || []).filter(g => g && g.file && fs.existsSync(g.file)).map(g => ({
+    key: 'custom:' + g.id, store: 'custom', id: g.id, title: g.n, installed: true, custom: true,
+    dir: /\.(exe)$/i.test(g.file) ? path.dirname(g.file) : '',
+    launch: /\.exe$/i.test(g.file) ? { exe: g.file, cwd: g.cwd || path.dirname(g.file), args: String(g.args || '').match(/"[^"]*"|\S+/g)?.map(a => a.replace(/^"|"$/g, '')) || [] } : { uri: g.file },
+  }));
+}
 function scAdd(s) {
+  if (s && s.file) {
+    if (!fs.existsSync(s.file)) return { error: 'No encuentro ese programa' };
+    const c = readJ('config.json', {}), l = c.shortcuts || [], id = Date.now().toString(36);
+    l.push({ id, n: String(s.n || path.basename(s.file)).trim().slice(0, 60), file: s.file, args: String(s.args || '') });
+    c.shortcuts = l; writeJ('config.json', c);
+    return { ok: true, id: 'sc:' + id };
+  }
   let url = String(s && s.url || '').trim();
   if (!url) return { error: 'Falta la dirección' };
   if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
@@ -1714,7 +1765,7 @@ async function refHwnd(ref) {
 }
 // Ir a una ventana: delante y el puntero en medio de ella (el mando hace de ratón en las apps: así se maneja también en otra pantalla)
 async function winGo(h) {
-  await ww.front(h).catch(() => {});
+  extKeep(h); await ww.front(h).catch(() => {});
   padSend('center ' + h);
 }
 const PS_PLACE = `Add-Type -Name M -Namespace Playnido -MemberDefinition @"
@@ -1776,33 +1827,40 @@ async function moveToNext(ref) {
 // delante en modo consola, cualquier ventana de otro programa que aparezca sola (lo que arranca con Windows, avisos de actualización…)
 // se minimiza. No se tocan: lo que se abre desde Playnido (juegos, apps, la consola, páginas para iniciar sesión, ajustes de Windows) en
 // el rato siguiente a abrirlo, las apps de Playnido, Steam (ya se aparta solo), Windows ni nada mientras se juega.
-let extAllowUntil = 0, extSeen = new Set(), extT = null, extBusy = false;
+let extAllowUntil = 0, extOk = new Set(), extHid = new Map(), extT = null, extBusy = false;
 const extAllow = (ms = 45000) => { extAllowUntil = Math.max(extAllowUntil, Date.now() + ms); };
-const EXT_SKIP_RX = /\\(Playnido|electron|pad|nxhelper|bt|ConsoleEnhancer[^\\]*|CePuente[^\\]*|consent|credentialuibroker|LogonUI|UserAccountControlSettings|osk|TabTip|ctfmon|dwm|csrss|winlogon|ApplicationFrameHost|SystemSettings|WindowsTerminal|SecurityHealthSystray|SecHealthUI)\.exe$/i;
+const extKeep = h => extOk.add(String(h));   // (una ventana que el usuario ha pedido ver: «Ir» en el menú rápido)
+const EXT_SKIP_RX = /\\(Playnido|electron|pad|nxhelper|bt|ConsoleEnhancer[^\\]*|CePuente[^\\]*|consent|credentialuibroker|LogonUI|UserAccountControlSettings|osk|TabTip|ctfmon|dwm|csrss|winlogon|ApplicationFrameHost|SystemSettings|WindowsTerminal|SecurityHealthSystray|SecHealthUI|ShellExperienceHost|StartMenuExperienceHost|SearchHost|TextInputHost|LockApp)\.exe$/i;
+// (el usuario: «después de reiniciar, en Playnido, ha aparecido una ventanita de Fan Control en medio») antes solo se miraba cada ventana
+// la primera vez que salía: una que arrancaba minimizada o escondida y luego se enseñaba, o una ventanita sin título o de herramientas,
+// se quedaba a la vista. Ahora se mira cada vez y se esconde en cuanto se ve, también las ventanitas; las que se abren desde Playnido
+// (en el rato siguiente a abrir algo) quedan permitidas.
 async function extTick() {
   if (extBusy || dormant || uiMode() !== 'consola' || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return;
   if ((tracker && tracker.running.size) || await ceRunning()) return;
   extBusy = true;
   try {
-    const all = await ww.list().catch(() => null);
-    if (!all) return;
-    const now = Date.now(), allow = now < extAllowUntil;
+    const all = await ww.listx().catch(() => null);
+    if (!all || !all.length) return;
+    const allow = Date.now() < extAllowUntil;
     const ow = await apps.openWins(true).catch(() => []);
     const mine = new Set(ow.map(x => String(x.hwnd))), mineExe = new Set(ow.map(x => String(x.exe || '').toLowerCase()).filter(Boolean));
     for (const w of all) {
       const h = String(w.hwnd);
-      if (extSeen.has(h)) continue;
-      extSeen.add(h);
-      if (allow || w.min || mine.has(h) || mineExe.has(String(w.path).toLowerCase()) || !w.path || isMine(w.path) || STEAM_RX.test(w.path) || SHELLISH_RX.test(w.path) || EXT_SKIP_RX.test(w.path)) continue;
-      if (cePath && w.path.toLowerCase().startsWith(path.dirname(cePath).toLowerCase())) continue;
+      if (w.min || extOk.has(h)) continue;
+      if (allow || mine.has(h) || mineExe.has(String(w.path).toLowerCase()) || !w.path || isMine(w.path) || STEAM_RX.test(w.path) || SHELLISH_RX.test(w.path) || EXT_SKIP_RX.test(w.path)
+        || (cePath && w.path.toLowerCase().startsWith(path.dirname(cePath).toLowerCase()))) { extOk.add(h); continue; }
       if (w.w < 120 || w.h < 80) continue;
-      await ww.minimize(w.hwnd).catch(() => {});
-      logErr(`[ventanas] escondida: ${path.basename(w.path)} «${String(w.title).slice(0, 60)}»`);
+      const n = (extHid.get(h) || 0) + 1; extHid.set(h, n);
+      // (las normales, minimizadas; las de herramientas no se pueden minimizar: escondidas, como si se cerraran)
+      await (w.tool ? ww.hide(w.hwnd) : ww.minimize(w.hwnd)).catch(() => {});
+      if (n === 1) logErr(`[ventanas] escondida: ${path.basename(w.path)} «${String(w.title).slice(0, 60)}»${w.tool ? ' (ventanita)' : ''}`);
     }
-    if (extSeen.size > 3000) extSeen = new Set(all.map(w => String(w.hwnd)));
+    if (extOk.size > 3000) extOk = new Set();
+    if (extHid.size > 3000) extHid = new Map();
   } finally { extBusy = false; }
 }
-function extStart() { if (!extT) extT = setInterval(() => extTick().catch(() => {}), 1500); }
+function extStart() { if (!extT) { extT = setInterval(() => extTick().catch(() => {}), 700); extTick().catch(() => {}); } }
 
 // ---------- Ajustes › Pantalla: resolución, hercios y HDR (lib/display.js) ----------
 // Un cambio de resolución o hercios se deshace a los 15 s si no se confirma (por si la pantalla se queda en negro)

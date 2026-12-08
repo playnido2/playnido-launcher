@@ -5,12 +5,12 @@ const I = n => (window.ICONS && ICONS[n]) || '';
 const B = n => (window.BRANDS && BRANDS[n]) || '';
 // Letra de toda la app (Ajustes → Letra; fuentes en fonts/). También en localStorage, para ponerla antes del primer pintado
 
-const STORE = { steam: 'Steam', epic: 'Epic Games', gog: 'GOG', xbox: 'Xbox (PC)', riot: 'Riot Games', rockstar: 'Rockstar Games', ea: 'EA app', ubisoft: 'Ubisoft Connect', battlenet: 'Battle.net' };
+const STORE = { custom: 'Añadido por ti', steam: 'Steam', epic: 'Epic Games', gog: 'GOG', xbox: 'Xbox (PC)', riot: 'Riot Games', rockstar: 'Rockstar Games', ea: 'EA app', ubisoft: 'Ubisoft Connect', battlenet: 'Battle.net' };
 const PLAT = {
   pc: { n: 'PC', c: '#5b8cff' }, ps5: { n: 'PS5', c: '#2f7dff' }, ps4: { n: 'PS4', c: '#7aa8ff' },
   ps3: { n: 'PS3', c: '#9db8ff' }, vita: { n: 'PS Vita', c: '#b7c7ff' }, xbox: { n: 'Xbox', c: '#2fbf55' }, xboxpc: { n: 'Xbox (PC)', c: '#7fd99a' }, switch: { n: 'Switch', c: '#ff4b3a' },
 };
-const TABS = [['juegos', 'Juegos'], ['consola', 'Consola'], ['amigos', 'Amigos'], ['horas', 'Progreso'], ['tienda', 'Tienda'], ['apps', 'Apps'], ['cuentas', 'Cuentas'], ['ajustes', 'Ajustes'], ['energia', 'Apagar']];
+const TABS = [['juegos', 'Juegos'], ['consola', 'Consola'], ['amigos', 'Amigos'], ['horas', 'Progreso'], ['tienda', 'Tienda'], ['noticias', 'Noticias'], ['apps', 'Apps'], ['cuentas', 'Cuentas'], ['ajustes', 'Ajustes'], ['energia', 'Apagar']];
 const SECS = [['populares', 'Populares'], ['ofertas', 'Ofertas'], ['novedades', 'Novedades'], ['nintendo', 'Nintendo'], ['playstation', 'PlayStation'], ['xbox', 'Xbox'], ['epic', 'Epic Games'], ['gog', 'GOG'], ['accion', 'Acción'], ['aventura', 'Aventura'], ['rpg', 'Rol'],
   ['shooter', 'Disparos'], ['deportes', 'Deportes'], ['carreras', 'Carreras'], ['estrategia', 'Estrategia'], ['simulacion', 'Simulación'], ['terror', 'Terror'], ['indie', 'Indie'], ['claves', 'Claves'], ['saldo', 'Saldo'], ['buscar', 'Buscar']];
 // Dónde se canjea cada clave (la clave ya escrita donde se puede; si no, copiada: Ctrl+V)
@@ -30,18 +30,29 @@ function dispHtml() {
   if (!Array.isArray(dispInfo)) return head + `<p class="info">${esc(dispInfo.error || 'No se ha podido leer la pantalla')}</p>`;
   const d = dispCur(); if (!d) return head + '<p class="info">No hay pantallas</p>';
   const res = [], seen = new Set();
-  for (const [w, h] of d.modes.slice().sort((a, b) => b[0] * b[1] - a[0] * a[1] || b[0] - a[0])) { const k = w + 'x' + h; if (!seen.has(k)) { seen.add(k); res.push([w, h]); } }
-  const hz = [...new Set(d.modes.filter(m => m[0] === d.cur[0] && m[1] === d.cur[1]).map(m => m[2]))].sort((a, b) => b - a);
-  return head + `<p class="info"><b>${d.cur[0]}×${d.cur[1]} · ${d.cur[2]} Hz${d.hdr.on ? ' · HDR' : ''}</b></p><p class="info muted">Lo da la tarjeta gráfica de este PC. Si con un cambio la pantalla no se ve bien, vuelve sola a lo de antes en 15 segundos.</p>` +
+  const ar = d.cur[0] / d.cur[1];
+  for (const [w, h] of d.modes.slice().sort((a, b) => b[0] * b[1] - a[0] * a[1] || b[0] - a[0])) { const k = w + 'x' + h; if (!seen.has(k) && Math.abs(w / h - ar) < 0.02 && w >= 1280) { seen.add(k); res.push([w, h]); } }
+  if (!seen.has(d.cur[0] + 'x' + d.cur[1])) res.unshift([d.cur[0], d.cur[1]]);
+  const hz = [...new Set(d.modes.filter(m => m[0] === d.cur[0] && m[1] === d.cur[1]).map(m => m[2]))].filter(v => v >= 50 || v === 24 || v === 30 || v === d.cur[2]).sort((a, b) => b - a);
+  return head + `<p class="info"><b>${d.cur[0]}×${d.cur[1]} · ${d.cur[2]} Hz${d.hdr.on ? ' · HDR' : ''}</b></p>` +
     (dispInfo.length > 1 ? `<div class="actions wrap" data-noi18n>${dispInfo.map((x, i) => btn(esc(x.name || 'Pantalla ' + (i + 1)), 'dispPick|' + i, i === dispSel, i === dispSel ? 'check' : 'monitor')).join('')}</div>` : '') +
-    `<p class="info">Resolución</p><div class="actions wrap regionList" data-noi18n>${res.slice(0, 24).map(([w, h]) => btn(w + '×' + h, `dispRes|${w}|${h}`, w === d.cur[0] && h === d.cur[1], w === d.cur[0] && h === d.cur[1] ? 'check' : '')).join('')}</div>` +
-    `<p class="info">Hercios (imágenes por segundo de la pantalla)</p><div class="actions wrap" data-noi18n>${hz.map(v => btn(v + ' Hz', 'dispHz|' + v, v === d.cur[2], v === d.cur[2] ? 'check' : '')).join('')}</div>` +
+    `<p class="info">Resolución</p><div class="actions dispRow" data-noi18n>${res.slice(0, 8).map(([w, h]) => btn(w + '×' + h, `dispRes|${w}|${h}`, w === d.cur[0] && h === d.cur[1], w === d.cur[0] && h === d.cur[1] ? 'check' : '')).join('')}</div>` +
+    `<p class="info">Hercios (imágenes por segundo de la pantalla)</p><div class="actions dispRow" data-noi18n>${hz.map(v => btn(v + ' Hz', 'dispHz|' + v, v === d.cur[2], v === d.cur[2] ? 'check' : '')).join('')}</div>` +
     (d.hdr.sup ? `<p class="info">HDR (más brillo y color en juegos y vídeos que lo tienen)</p><div class="actions wrap">${btn('Activado', 'dispHdr|1', d.hdr.on, d.hdr.on ? 'check' : 'sparkles')}${btn('Desactivado', 'dispHdr|0', !d.hdr.on, !d.hdr.on ? 'check' : '')}</div>` : '<p class="info muted">Esta pantalla no tiene HDR.</p>');
 }
 function rtxHtml() {
   if (!rtxInfo) { api.ceRtx().then(r => { rtxInfo = r || {}; if (tab === 'ajustes' && rtxInfo.nvidia) { const a = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.act; hero('capture'); const b = a && $('hero').querySelector(`[data-act="${a}"]`); if (b) b.focus(); } }).catch(() => {}); return ''; }
   if (!rtxInfo.nvidia || !rtxInfo.ce) return '';
   return `<p class="info">RTX HDR: pasa la imagen de la consola a HDR con la gráfica NVIDIA.</p><div class="actions wrap">${btn('Activado', 'rtxSet|1', rtxInfo.on, rtxInfo.on ? 'check' : 'sparkles')}${btn('Desactivado', 'rtxSet|0', !rtxInfo.on, !rtxInfo.on ? 'check' : '')}</div>`;
+}
+const ADD_GAME_TILE = () => tile('_addGame', 'focusHero', { title: 'Añadir un juego', sub: 'Uno de este PC', icon: I('plus'), grad: 'linear-gradient(135deg,#1b1f2a,#3a4256)' });
+// Noticias: la pestañita elegida y lo que ya se ha leído de cada una
+let newsView = 'games';
+const newsList = {}, newsBusy = {};
+function newsAgo(t) {
+  if (!t) return '';
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  return m < 1 ? 'Ahora' : m < 60 ? `Hace ${m} min` : m < 24 * 60 ? `Hace ${Math.round(m / 60)} h` : fmtDate(t / 1000);
 }
 let appsList = null, redeemCode = null, affOn = false, appsView = 'main', scPending = null;
 // Los idiomas de toda la app (Ajustes › Idioma): la interfaz, los tráilers y la consola (ConsoleEnhancer). Los nombres, cada uno en el suyo
@@ -747,7 +758,7 @@ async function capInstallRun(inSetup) {
   const ovOpen = $('ov').classList.contains('show') && $('panel').querySelector('#capInstPct');
   if (ovOpen) { ovStack.pop(); capStep2(); } else if (tab === 'ajustes') { render(); hero('capture'); }
 }
-api.on('capInstall', p => { if (!capInst) return; Object.assign(capInst, p); const e = document.getElementById('capInstPct'); if (e) e.textContent = capInstTxt(); });
+api.on('capInstall', p => { if (p && p.stage === 'done') { capInst = null; loadCe(); if (tab === 'ajustes') render(); return; } if (!capInst) capInst = {}; Object.assign(capInst, p); const e = document.getElementById('capInstPct'); if (e) e.textContent = capInstTxt(); });
 function consoleOf(g) {
   const n = norm(g.title), U = unified();
   const e = U.find(x => x.pcKey === g.key && mainCon(x)) || U.find(x => norm(x.title) === n && mainCon(x));
@@ -1088,20 +1099,21 @@ const R = {
     rail() {
       let items = gameItems();
       if (!items) return loadingTile('Buscando tus juegos…');
-      if (!items.length) return tile('_none', 'rescan', { title: 'No se encontraron juegos', sub: 'Conecta tus tiendas en Cuentas', icon: I('search'), grad: '#151a24' });
+      if (!items.length) return tile('_none', 'rescan', { title: 'No se encontraron juegos', sub: 'Conecta tus tiendas en Cuentas', icon: I('search'), grad: '#151a24' }) + ADD_GAME_TILE();
       // PC y consola juntos: primero los que puedes jugar ya (instalados y de consola), por la última vez que los jugaste
       const f = gFiltNow();
       items = byFilt(items, f);
       if (!items.length) return tile('_nofilt', 'noop', { title: f === 'm:playing' ? 'No estás jugando a nada' : f === 'm:done' ? 'Aún no hay juegos pasados' : 'Ningún juego con este filtro', icon: I('search'), grad: '#151a24' });
       return items.sort(gSort(f)).map(x => x.g
         ? tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, dim: !x.g.installed })
-        : tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, grad: '#151a24' })).join('');
+        : tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, grad: '#151a24' })).join('') + ADD_GAME_TILE();
     },
     hero(k) {
       if (k === '_load') { setBg(null, 'x'); return `<div class="kicker">Playnido</div><h1>Buscando tus juegos…</h1>`; }
       if (k.startsWith('cg:')) { const e = consoleGames().find(x => 'cg:' + x.key === k); return e ? consoleHero(e) : ''; }
       if (k === '_nofilt') { setBg(null, 'x'); return `<div class="kicker">Filtro</div><h1>No hay juegos aquí</h1><p class="info">${prefs.gFilt === 'm:playing' || prefs.gFilt === 'm:done' ? `Ponte en un juego (en <b>Todos</b>) y pulsa <b>Options</b> (o la tecla <b>O</b>) → <b>${prefs.gFilt === 'm:playing' ? 'Lo estoy jugando' : 'Ya me lo he pasado'}</b>.<br>` : ''}Prueba con otro filtro, o con <b>Todos</b>.</p>`; }
       if (k === '_none') { setBg(null, 'x'); return `<div class="kicker">Biblioteca</div><h1>Aún no hay nada por aquí</h1><p class="info">No hay juegos instalados de Steam, Epic, GOG ni Xbox. Conecta tus tiendas en <b>Cuentas</b> y saldrán también los que tienes sin instalar.</p>`; }
+      if (k === '_addGame') { setBg(null, 'x'); return `<div class="kicker">${I('plus')} Biblioteca</div><h1>Añadir un juego</h1><p class="info">Cualquier juego de este PC que no sea de una tienda (o de una que Playnido no lee): eliges su programa (.exe o un acceso directo) y sale en tu biblioteca, con su carátula, sus horas y el resto.</p><div class="actions">${btn('Elegir el programa', 'addGame', 1, 'plus')}</div><p class="info muted">Se abre la ventana de Windows para elegir el archivo: con el ratón, o con el mando moviendo el cursor.</p>`; }
       const g = lib().find(x => x.key === k); if (!g) return '';
       setBg(g.hero, g.title); trailer(g.store === 'steam' ? { id: g.id } : { title: g.title });
       // (las horas y los logros solo salen en Progreso)
@@ -1109,7 +1121,7 @@ const R = {
       const con = consoleOf(g);
       return `<div class="kicker">${esc(STORE[g.store])}${con ? ' · ' + PLAT[con.cp].n : ''} · ${g.installed ? 'Instalado' : 'No instalado'}${running.has(g.key) ? ' · <span class="ok">Jugando ahora</span>' : ''}</div><h1>${esc(g.title)}</h1>
         ${lp ? `<div class="stats"><span class="st">${I('clock')}Última vez: ${lp}</span></div>` : ''}
-        <div class="actions">${g.installed ? btn('Jugar', 'play|' + g.key, 1, 'play') : btn('Instalar', 'install|' + g.key, 1, 'download') + (con && canPlayCon(con.cp) ? btn(`Jugar en ${PLAT[con.cp].n}`, 'conAsk|pc:' + g.key, 0, 'tv') : '')}</div>${optHint(g.key)}`;
+        <div class="actions">${g.custom ? btn('Jugar', 'play|' + g.key, 1, 'play') + btn('Quitar de Playnido', 'customDel|' + g.key, 0, 'trash-2') : g.installed ? btn('Jugar', 'play|' + g.key, 1, 'play') : btn('Instalar', 'install|' + g.key, 1, 'download') + (con && canPlayCon(con.cp) ? btn(`Jugar en ${PLAT[con.cp].n}`, 'conAsk|pc:' + g.key, 0, 'tv') : '')}</div>${optHint(g.key)}`;
     },
   },
   amigos: {
@@ -1126,7 +1138,7 @@ const R = {
     },
     hero(k) {
       if (k.startsWith('frp:')) { setBg(null, 'amigos'); const p = k.slice(4), l = (friends || []).filter(x => p === 'all' || x.plat === p);
-        return `<div class="kicker">Amigos</div><h1>${p === 'all' ? 'Todos' : esc(FR_PN[p] || p)}</h1><p class="info">${l.filter(x => x.state === 'playing').length} jugando · ${l.filter(x => x.state !== 'offline').length} conectados · ${l.length} en total</p><div class="actions">${btn('Ver', 'frPlat|' + p, 1, 'users')}</div>`; }
+        return `<div class="kicker">Amigos</div><h1>${p === 'all' ? 'Todos' : esc(FR_PN[p] || p)}</h1><p class="info">${l.filter(x => x.state === 'playing').length} jugando · ${l.filter(x => x.state !== 'offline').length} conectados · ${l.length} en total</p><div class="actions">${btn('Ver', 'frPlat|' + p, 1, 'users')}</div>${p === 'all' ? '<p class="info muted">Epic Games no deja que otras apps vean tu lista de amigos, así que esos no pueden salir aquí. Los de Nintendo llegarán cuando su conexión esté lista.</p>' : ''}`; }
       if (k === '_noacc' || k === '_none' || k === '_load') { setBg(null, 'amigos'); return `<div class="kicker">Amigos</div><h1>¿Quién está jugando?</h1><p class="info">Tus amigos de <b>PlayStation</b> y <b>Steam</b>: quién está en línea, a qué juega y cómo va. Si alguien se pone a jugar, te avisamos.<br>${k === '_noacc' ? 'Conecta PlayStation o Steam en <b>Cuentas</b> para verlos.' : k === '_load' ? 'Cargando…' : 'Los que agregues en PlayStation o Steam aparecerán aquí.'}</p>`; }
       const f = (friends || []).find(x => frKey(x) === k); if (!f) return '';
       const pn = f.plat === 'psn' ? 'PlayStation' : f.plat === 'xbox' ? 'Xbox' : 'Steam';
@@ -1345,6 +1357,26 @@ const R = {
         <div class="actions">${id === 'nintendo' && s.source === 'control' ? btn('Mejorar horas', 'connect|nintendo', 1, 'log-in') : ''}${btn('Actualizar', 'sync', !(id === 'nintendo' && s.source === 'control'), 'refresh-cw')}${btn('Desconectar', 'disconnect|' + id, 0, 'log-out')}</div>`;
     },
   },
+  // (el usuario: «un apartado de noticias de videojuegos y otro de noticias en general, todo guapo») dos pestañitas delante y las
+  // noticias con su foto; la elegida, de fondo y con su resumen; A la abre entera en su web
+  noticias: {
+    rail() {
+      const sw = ['games', 'world'].map(v => tile('nv:' + v, 'newsView|' + v, { wide: 1, title: v === 'games' ? 'Videojuegos' : 'Actualidad', sub: v === 'games' ? 'Lanzamientos, análisis, rumores' : 'Lo que pasa en el mundo', icon: I(v === 'games' ? 'gamepad-2' : 'globe'), grad: newsView === v ? 'linear-gradient(135deg,#1d3f7a,#4a7ce0)' : 'linear-gradient(135deg,#141822,#2a3142)', cls: newsView === v ? 'on' : '' })).join('');
+      const l = newsList[newsView];
+      if (!l) { if (!newsBusy[newsView]) { newsBusy[newsView] = 1; api.news(newsView).then(x => { newsList[newsView] = x || []; newsBusy[newsView] = 0; if (tab === 'noticias') render(); }); } return sw + loadingTile('Buscando noticias…'); }
+      if (!l.length) return sw + tile('_nonews', 'newsReload', { wide: 1, title: 'No hay noticias ahora', sub: 'Pulsa para mirar otra vez', icon: I('refresh-cw'), grad: '#151a24' });
+      return sw + l.map((n, i) => tile('n:' + i, 'newsOpen|' + i, n.img ? { wide: 1, img: n.img, title: n.title, sub: n.src + ' · ' + newsAgo(n.when), cls: 'news' } : { wide: 1, title: n.title, sub: n.src + ' · ' + newsAgo(n.when), grad: 'linear-gradient(135deg,#1b2440,#3b4f8f)', cls: 'news' })).join('');
+    },
+    hero(k) {
+      if (k && k.startsWith('nv:')) { setBg(null, 'noticias'); const v = k.slice(3);
+        return `<div class="kicker">${I('list')} Noticias</div><h1>${v === 'games' ? 'Videojuegos' : 'Actualidad'}</h1><p class="info">${v === 'games' ? 'Lo último de los videojuegos, de medios de tu idioma.' : 'Las noticias del día, de medios de tu idioma.'}</p><p class="info muted">Pulsa una para leerla entera en su web.</p>`; }
+      const n = (newsList[newsView] || [])[+String(k).slice(2)];
+      if (!n) { setBg(null, 'noticias'); return '<div class="kicker">Noticias</div><h1>Noticias</h1>'; }
+      setBg(n.img, n.title);
+      return `<div class="kicker">${esc(n.src)} · ${newsAgo(n.when)}</div><h1 class="sm">${esc(n.title)}</h1>${n.sum ? `<p class="info">${esc(n.sum)}</p>` : ''}
+        <div class="actions">${btn('Leer la noticia', 'newsOpen|' + String(k).slice(2), 1, 'globe')}</div><p class="info muted" data-noi18n>${esc((n.link.match(/^https?:\/\/(?:www\.)?([^/]+)/) || [])[1] || '')}</p>`;
+    },
+  },
   apps: {
     rail() {
       if (!appsList) { api.apps().then(l => { appsList = l || []; if (tab === 'apps') render(); }); return loadingTile('Buscando tus apps…'); }
@@ -1352,7 +1384,8 @@ const R = {
       // (el usuario: «debajo de Chrome, una pestañita de accesos directos») la pestaña de accesos directos: las webs guardadas como apps
       if (appsView === 'sc') return tile('scBack', 'appsView|main', { wide: 1, title: 'Volver a las apps', icon: I('arrow-back'), grad: 'linear-gradient(135deg,#141822,#2a3142)' }) +
         appsList.filter(a => a.sc).map(t).join('') +
-        tile('scNew', 'scNew', { wide: 1, title: 'Añadir acceso directo', sub: 'Una web como app', icon: I('plus'), grad: 'linear-gradient(135deg,#1b1f2a,#3a4256)' });
+        tile('scNew', 'scNew', { wide: 1, title: 'Añadir acceso directo', sub: 'Una web como app', icon: I('plus'), grad: 'linear-gradient(135deg,#1b1f2a,#3a4256)' }) +
+        tile('scProg', 'scProg', { wide: 1, title: 'Añadir un programa', sub: 'Una app de este PC', icon: I('app-window'), grad: 'linear-gradient(135deg,#1b1f2a,#3a4256)' });
       const main = appsList.filter(a => !a.sc), n = appsList.length - main.length, i = main.findIndex(a => a.id === 'chrome');
       const scTile = tile('scTab', 'appsView|sc', { wide: 1, title: 'Accesos directos', sub: n ? `${n} guardados` : 'Webs como apps', icon: I('link'), grad: 'linear-gradient(135deg,#141822,#3a4256)' });
       return main.map((a, j) => t(a) + (j === i ? scTile : '')).join('') + (i < 0 ? scTile : '');
@@ -1360,6 +1393,7 @@ const R = {
     hero(k) {
       setBg(null, 'apps');
       if (k === 'scTab' || k === 'scBack') return `<div class="kicker">${I('link')} Apps</div><h1>Accesos directos</h1><p class="info">Webs guardadas como apps: se abren a pantalla completa en Chrome y se manejan con el mando. Al crear uno eliges si se abre siempre en modo mejorado.</p>`;
+      if (k === 'scProg') return `<div class="kicker">${I('app-window')} Accesos directos</div><h1>Añadir un programa</h1><p class="info">Cualquier app de este PC que no esté en la lista: eliges su programa (.exe o un acceso directo) y sale aquí, y se abre y se maneja con el mando como las demás.</p><div class="actions">${btn('Elegir el programa', 'scProg', 1, 'plus')}</div>`;
       if (k === 'scNew') return `<div class="kicker">${I('link')} Accesos directos</div><h1>Añadir acceso directo</h1><p class="info">Escribe la dirección de la web (twitch.tv, por ejemplo). También se puede crear desde el menú rápido (botón central › Apps) con la página que tengas abierta en Chrome.</p><div class="actions">${btn('Añadir', 'scNew', 1, 'plus')}</div>`;
       const a = (appsList || []).find(x => 'app:' + x.id === k);
       if (!a) return `<div class="kicker">Apps</div><h1>Apps</h1>`;
@@ -1896,7 +1930,7 @@ let ui = { mode: 'consola', forced: false };
 const desk = () => ui.mode === 'escritorio';
 const deskLib = () => desk() && tab === 'juegos';
 let dSel = null, dQuery = '', dMouse = false;
-const D_NAV = { juegos: ['library', 'Biblioteca'], consola: ['tv', 'Consola'], amigos: ['users', 'Amigos'], horas: ['trophy', 'Progreso'], tienda: ['store', 'Tienda'], cuentas: ['log-in', 'Cuentas'], ajustes: ['settings', 'Ajustes'] };
+const D_NAV = { juegos: ['library', 'Biblioteca'], consola: ['tv', 'Consola'], amigos: ['users', 'Amigos'], horas: ['trophy', 'Progreso'], tienda: ['store', 'Tienda'], noticias: ['list', 'Noticias'], cuentas: ['log-in', 'Cuentas'], ajustes: ['settings', 'Ajustes'] };
 const D_SORTS = [['recent', 'Recientes'], ['az', 'A-Z'], ['za', 'Z-A'], ['time', 'Tiempo jugado']];
 const D_GROUPS = [['Biblioteca', k => k === 'all' || k === 'inst' || k.startsWith('m:') || k === 'demo'], ['Categorías', k => k.startsWith('cat:')], ['Tiendas', k => k.startsWith('st:')], ['Consolas', k => k.startsWith('c:')]];
 const dLazy = new IntersectionObserver(es => {
@@ -2294,7 +2328,7 @@ async function act(a) {
       const hz = k === 'dispHz' ? +v : hzs.includes(d.cur[2]) ? d.cur[2] : Math.max(...hzs);
       if (w0 === d.cur[0] && h0 === d.cur[1] && hz === d.cur[2]) return;
       r = await api.displaySet(d.dev, w0, h0, hz);
-      if (r && r.ok) overlay(`<div class="kicker">${I('monitor')} Pantalla</div><h2>¿Se ve bien?</h2><p>Si no eliges nada, en 15 segundos vuelve a lo de antes.</p>
+      if (r && r.ok) overlay(`<div class="kicker">${I('monitor')} Pantalla</div><h2>¿Se ve bien?</h2><p>Si no eliges nada (o la pantalla se ha quedado en negro), en 15 segundos vuelve a lo de antes.</p>
         <div class="actions wrap pick">${btn('Sí, mantener', 'dispKeep|1', 1, 'check')}${btn('Volver a lo de antes', 'dispKeep|0', 0, 'rotate-ccw')}</div>`);
     }
     if (r && r.error) { sound('error'); toast(r.error); } else sound('toggle');
@@ -2302,6 +2336,9 @@ async function act(a) {
   }
   else if (k === 'dispKeep') { closeOv(); await api.displayKeep(v === '1'); dispLoad(true); }
   else if (k === 'rtxSet') { const r = await api.ceRtx(v === '1'); if (r) rtxInfo = r; if (r && r.error) { sound('error'); toast(r.error); } else sound('toggle'); hero('capture'); const b = $('hero').querySelector(`[data-act="rtxSet|${v}"]`); b && b.focus(); }
+  else if (k === 'newsView') { newsView = v === 'world' ? 'world' : 'games'; render(); const b = $('rail').querySelector(`[data-k="nv:${newsView}"]`); b && b.focus(); }
+  else if (k === 'newsReload') { delete newsList[newsView]; render(); }
+  else if (k === 'newsOpen') { const n = (newsList[newsView] || [])[+v]; if (n) { sound('launch'); api.openNews(n.link); } }
   else if (k === 'frPlat') { frPlat = v; render(); const b = $('rail').querySelector(`[data-k="frp:${v}"]`); b && b.focus(); }
   else if (k === 'appsView') { appsView = v === 'sc' ? 'sc' : 'main'; render(); const f = $('rail').querySelector('.tile'); f && f.focus(); }
   // (accesos directos: la dirección con el teclado en pantalla y, antes de guardarlo, si se abre siempre en modo mejorado)
@@ -2320,6 +2357,26 @@ async function act(a) {
     sound('toggle'); toast(`Acceso directo añadido: ${s.n}`);
     appsList = await api.apps(); appsView = 'sc'; render();
   }
+  // (el usuario: «añadir juegos y aplicaciones no oficiales») un programa de este PC, como juego de la biblioteca o como app
+  else if (k === 'addGame' || k === 'scProg') {
+    const p = await api.pickProgram(); if (!p || p.canceled) return;
+    if (p.error) { sound('error'); toast(p.error); return; }
+    keyboard(k === 'addGame' ? 'Nombre del juego' : 'Nombre de la app', 'Cómo quieres que se llame en Playnido.', async n => {
+      n = String(n || '').trim() || p.n;
+      if (k === 'addGame') {
+        const r = await api.customGameAdd({ file: p.file, args: p.args, cwd: p.cwd, n });
+        if (r && r.error) { sound('error'); toast(r.error); return; }
+        sound('toggle'); toast(`Añadido a tu biblioteca: ${n}`);
+        games = await api.scan(); render();
+      } else {
+        const r = await api.scAdd({ file: p.file, args: p.args, n });
+        if (r && r.error) { sound('error'); toast(r.error); return; }
+        sound('toggle'); toast(`Acceso directo añadido: ${n}`);
+        appsList = await api.apps(); appsView = 'sc'; render();
+      }
+    }, p.n);
+  }
+  else if (k === 'customDel') { await api.customGameDel(v); sound('toggle'); toast('Quitado de Playnido'); games = await api.scan(); render(); }
   else if (k === 'scDel') { await api.scDel(v); appsList = await api.apps(); sound('toggle'); toast('Acceso directo quitado'); render(); }
   else if (k === 'openApp') {
     const a = (appsList || []).find(x => x.id === v);
