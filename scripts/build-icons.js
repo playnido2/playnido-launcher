@@ -14,6 +14,7 @@ const UI = {
   'shopping-cart': 'shopping-cart', 'play': 'play', 'download': 'download-simple', 'circle-check': 'check-circle', 'triangle-alert': 'warning',
   'log-in': 'sign-in', 'log-out': 'sign-out', 'keyboard': 'keyboard', 'zap': 'lightning', 'sparkles': 'sparkle', 'gauge': 'gauge', 'moon': 'moon',
   'layers': 'stack', 'monitor': 'monitor', 'power-off': 'plugs', 'chevron-right': ['caret-right', 'bold'], 'badge-check': 'seal-check',
+  'landmark': 'bank', 'trending-up': 'trend-up', 'cpu': 'cpu', 'flask-conical': 'flask', 'clapperboard': 'film-slate',
   'wifi-off': ['wifi-slash', 'bold'], 'network': 'network', 'hard-drive': 'hard-drive', 'trophy': 'trophy', 'star': 'star', 'check': ['check', 'bold'], 'plus': ['plus', 'bold'],
   'sliders-horizontal': 'sliders-horizontal', 'eye-off': 'eye-slash', 'bluetooth': ['bluetooth', 'bold'], 'bluetooth-searching': ['bluetooth', 'bold'],
   'bluetooth-connected': ['bluetooth-connected', 'bold'], 'bluetooth-off': ['bluetooth-slash', 'bold'], 'headphones': 'headphones', 'mouse': 'mouse',

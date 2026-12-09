@@ -23,6 +23,10 @@ pedirán una web: usa `https://playnido2.github.io/playnido/` y di que es un lan
 | Humble Bundle | https://www.humblebundle.com/partner (Humble Partner Program) | Tu nombre de partner en `value` | `…?partner=<nombre>` |
 | GOG | Mitgo / Admitad (https://store.admitad.com): espacio «Playnido» verificado el 09-12-2026, GOG [CPS] WW solicitado el 09-12-2026 (pendiente) | El enlace de redirección (deeplink) de Admitad en `wrap`, con `{url}` en `ulp=` (p. ej. `https://ad.admitad.com/g/XXXX/?ulp={url}`) | Redirección de Admitad |
 | Green Man Gaming | Mitgo / Admitad: Green Man Gaming WW (offer 29137) solicitado el 09-12-2026 (pendiente) | El deeplink de Admitad en `wrap`, con `{url}` en `ulp=` | Redirección de Admitad |
+| Humble Bundle | Mitgo: Humble Bundle [CPS] WW (offer 111760) solicitado el 09-12-2026 (pendiente) | El deeplink de Admitad en `wrap` | Redirección de Admitad |
+| PlayStation Store | Mitgo: PlayStation [CPS] Many Geos (offer 144645) solicitado el 09-12-2026 (pendiente) | El deeplink de Admitad en `wrap` | Redirección de Admitad |
+| Ubisoft Store | Mitgo: Ubisoft Store Many GEOs (offer 33830) solicitado el 09-12-2026 (pendiente) | El deeplink de Admitad en `wrap` | Redirección de Admitad |
+| Loaded | Mitgo: Loaded [CPS] WW (offer 28062) solicitado el 09-12-2026 (pendiente) | El deeplink de Admitad en `wrap` | Redirección de Admitad |
 
 | Fanatical | Awin (publisher **3180989**, aceptado el 09-12-2026): en Fanatical Global (awinmid **118821**, ya puesto), solicitado el 09-12-2026 (pendiente) | Su número de anunciante (awinmid) en `awin('')` de la línea de Fanatical | Redirección de Awin |
 | Key4Games | Awin: Key4Games (awinmid **131686**, ya puesto), solicitado el 09-12-2026 (pendiente) | Nada: ya está en `awin('131686')` | Redirección de Awin |

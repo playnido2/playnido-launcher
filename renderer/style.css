@@ -123,6 +123,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05070b;color:var(--in
 /* que nada se salga de la pantalla */
 .app{grid-template-columns:minmax(0,1fr)}
 .top{min-width:0}.tabsWrap{min-width:0;overflow:hidden}
+/* la fila de secciones se desplaza (sin barra) cuando no cabe: la sección elegida siempre se ve */
+.tabs{min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-behavior:smooth;padding:.4vh .2vw}.tabs::-webkit-scrollbar{display:none}.tabs .tab{flex:none}
 .clock{flex:none;white-space:nowrap}
 .tile.wideart{background-size:auto 100%,cover}
 /* La barra de categorías vacía sigue ocupando su fila (altura 0) para que la rejilla no se descoloque */
@@ -829,3 +831,29 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipSep{align-self:center;hei
 .meN{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dMe .meAv{width:30px;height:30px}
 .dMe{gap:10px}
+.dAdd{color:var(--txt,#fff);margin-bottom:6px;border:1px dashed var(--line)!important;border-radius:8px}.dAdd span{display:flex;align-items:center;gap:8px}.dAdd svg{width:15px;height:15px}
+.sub.t1 .chipGrp.pl .chip:not(.on) .cl,.sub.t2 .chip:not(.on) .cl{display:none}.sub:is(.t1,.t2) .chip{padding-left:.8vw;padding-right:.8vw}
+/* Noticias: una fila por tema (su nombre a la izquierda, sus noticias a la derecha); las filas se desplazan hacia abajo */
+body[data-tab=noticias] #rail{display:block;overflow-x:hidden;overflow-y:auto;max-height:44vh;padding:1vh 4vw 2vh;scroll-behavior:auto}
+.nRow{display:flex;align-items:stretch;gap:1.2vw;margin-bottom:1.2vh}
+.nRow>.tile.nCat{flex:none;width:clamp(130px,10vw,210px);aspect-ratio:auto;align-self:center;height:clamp(96px,7.2vw,160px);opacity:.95}
+.nList{flex:1;min-width:0;display:flex;gap:1vw;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:1.2vh .6vw;scroll-behavior:smooth}
+.nList::-webkit-scrollbar{display:none}
+.nList>.tile.wide{width:clamp(150px,12vw,250px)}
+.tabs.mR{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 4vw),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 4vw),transparent)}
+.tabs.mL{-webkit-mask-image:linear-gradient(90deg,transparent,#000 4vw);mask-image:linear-gradient(90deg,transparent,#000 4vw)}
+.tabs.mL.mR{-webkit-mask-image:linear-gradient(90deg,transparent,#000 4vw,#000 calc(100% - 4vw),transparent);mask-image:linear-gradient(90deg,transparent,#000 4vw,#000 calc(100% - 4vw),transparent)}
+/* (titulares largos: más pequeños y como mucho 3 líneas, para que no se metan en las filas) */
+body[data-tab=noticias] .hero h1.sm{font-size:clamp(24px,2.6vw,52px);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+body[data-tab=noticias] .hero .info{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+body[data-tab=noticias] #rail{max-height:38vh}
+body[data-tab=noticias] .hero{padding-top:4vh}
+body[data-tab=noticias] .hero .kicker{margin-bottom:1vh}
+body[data-tab=noticias] .hero h1.sm{font-size:clamp(22px,2.3vw,46px);line-height:1.08;-webkit-line-clamp:2;margin-bottom:1.2vh}
+body[data-tab=noticias] .hero .info{-webkit-line-clamp:2;margin:0 0 1.4vh}
+body[data-tab=noticias] .hero h1:not(.sm){margin-bottom:1.5vh}
+.nList>.tile.wide{width:clamp(140px,11vw,230px)}
+.nRow>.tile.nCat{height:clamp(88px,6.6vw,146px)}
+.nRow>.tile.nCat .icon{width:clamp(30px,2.2vw,44px);height:clamp(30px,2.2vw,44px);top:clamp(8px,1.1vh,14px);left:clamp(10px,.8vw,16px)}
+.nRow>.tile.nCat .lab{padding-bottom:clamp(8px,1.1vh,14px)}
+.nRow>.tile.nCat .lab span{font-size:.82em}

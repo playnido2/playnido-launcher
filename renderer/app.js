@@ -10,7 +10,8 @@ const PLAT = {
   pc: { n: 'PC', c: '#5b8cff' }, ps5: { n: 'PS5', c: '#2f7dff' }, ps4: { n: 'PS4', c: '#7aa8ff' },
   ps3: { n: 'PS3', c: '#9db8ff' }, vita: { n: 'PS Vita', c: '#b7c7ff' }, xbox: { n: 'Xbox', c: '#2fbf55' }, xboxpc: { n: 'Xbox (PC)', c: '#7fd99a' }, switch: { n: 'Switch', c: '#ff4b3a' },
 };
-const TABS = [['juegos', 'Juegos'], ['consola', 'Consola'], ['amigos', 'Amigos'], ['horas', 'Progreso'], ['tienda', 'Tienda'], ['noticias', 'Noticias'], ['apps', 'Apps'], ['cuentas', 'Cuentas'], ['ajustes', 'Ajustes'], ['energia', 'Apagar']];
+// (el usuario: «la sección tienda ponla después de consola y noticias después de apps»)
+const TABS = [['juegos', 'Juegos'], ['consola', 'Consola'], ['tienda', 'Tienda'], ['amigos', 'Amigos'], ['horas', 'Progreso'], ['apps', 'Apps'], ['noticias', 'Noticias'], ['cuentas', 'Cuentas'], ['ajustes', 'Ajustes'], ['energia', 'Apagar']];
 const SECS = [['populares', 'Populares'], ['ofertas', 'Ofertas'], ['novedades', 'Novedades'], ['nintendo', 'Nintendo'], ['playstation', 'PlayStation'], ['xbox', 'Xbox'], ['epic', 'Epic Games'], ['gog', 'GOG'], ['accion', 'Acción'], ['aventura', 'Aventura'], ['rpg', 'Rol'],
   ['shooter', 'Disparos'], ['deportes', 'Deportes'], ['carreras', 'Carreras'], ['estrategia', 'Estrategia'], ['simulacion', 'Simulación'], ['terror', 'Terror'], ['indie', 'Indie'], ['claves', 'Claves'], ['saldo', 'Saldo'], ['buscar', 'Buscar']];
 // Dónde se canjea cada clave (la clave ya escrita donde se puede; si no, copiada: Ctrl+V)
@@ -47,7 +48,6 @@ function rtxHtml() {
 }
 const ADD_GAME_TILE = () => tile('_addGame', 'focusHero', { title: 'Añadir un juego', sub: 'Uno de este PC', icon: I('plus'), grad: 'linear-gradient(135deg,#1b1f2a,#3a4256)' });
 // Noticias: la pestañita elegida y lo que ya se ha leído de cada una
-let newsView = 'games';
 const newsList = {}, newsBusy = {};
 function newsAgo(t) {
   if (!t) return '';
@@ -90,6 +90,7 @@ let games = null, pt = {}, running = new Set(), stores = {}, ceInfo = null, pref
 let accounts = {}, busy = {};
 let resting = false, restAt = 0;   // (reposo de la pestaña Apagar)
 let sec = 'populares', shop = {}, shopErr = {}, searchTerm = '', details = {};
+let gSearch = '';   // (el usuario: «en nuestros juegos añade un buscador como hay en la tienda») lo que se busca en Juegos
 const lastKey = {};
 const ovStack = [];
 
@@ -108,7 +109,7 @@ const eur = v => v == null ? '' : (+v === 0 ? 'Gratis' : moneyFmt(v));
 // claves: te venden una clave que luego canjeas en Steam, Epic…; las demás son las tiendas oficiales (el juego va directo a tu cuenta)
 const SHOPS = [['1', 'Steam'], ['25', 'Epic Games'], ['7', 'GOG'], ['13', 'Ubisoft'], ['8', 'EA'],
   ['ps', 'PlayStation Store'], ['xbox', 'Xbox / Microsoft Store'], ['nintendo', 'Nintendo eShop'],
-  ['15', 'Fanatical', 'k'], ['3', 'Green Man Gaming', 'k'], ['27', 'GamesPlanet', 'k'], ['30', 'IndieGala', 'k'],
+  ['15', 'Fanatical', 'k'], ['11', 'Humble Store', 'k'], ['3', 'Green Man Gaming', 'k'], ['27', 'GamesPlanet', 'k'], ['30', 'IndieGala', 'k'],
   ['2', 'GamersGate', 'k'], ['21', 'WinGameStore', 'k'], ['23', 'GameBillet', 'k'], ['32', 'AllYouPlay', 'k'], ['35', 'DreamGame', 'k'], ['ig', 'Instant Gaming', 'k']];
 const CONSOLE_SHOPS = ['ps', 'xbox', 'nintendo'];
 // (el usuario: «pone siempre 18/19 tiendas aunque tengamos todas seleccionadas») Instant Gaming sale siempre y no se puede quitar:
@@ -116,7 +117,7 @@ const CONSOLE_SHOPS = ['ps', 'xbox', 'nintendo'];
 const shopCount = () => { const L = SHOPS.filter(s => s[0] !== 'ig'); return `${L.filter(s => shopOn(s[0])).length} de ${L.length} tiendas`; };
 const OPT_SHOPS = ['ig'];   // (las que hay que elegir: apagadas mientras no las enciendas)
 // ---------- comparador: los paneles de «Comparar tiendas» y «Claves» ----------
-const SHOP_BRAND = { 1: 'steam', 25: 'epic', 7: 'gog', 13: 'ubisoft', 8: 'ea', ps: 'playstation', xbox: 'xbox', nintendo: 'switch' };
+const SHOP_BRAND = { 11: 'humble', 1: 'steam', 25: 'epic', 7: 'gog', 13: 'ubisoft', 8: 'ea', ps: 'playstation', xbox: 'xbox', nintendo: 'switch' };
 const offerPrice = o => o.eur == null ? '' : o.eur === 0 ? 'Gratis' : `${o.approx ? '≈ ' : ''}${eur(o.eur)}${o.adj ? ' *' : ''}`;
 // Las filas de una lista de precios (la más barata, marcada, si hay alguna más cara) y su tarjeta
 function offerRows(list) {
@@ -1113,14 +1114,16 @@ const R = {
     rail() {
       let items = gameItems();
       if (!items) return loadingTile('Buscando tus juegos…');
-      if (!items.length) return tile('_none', 'rescan', { title: 'No se encontraron juegos', sub: 'Conecta tus tiendas en Cuentas', icon: I('search'), grad: '#151a24' }) + ADD_GAME_TILE();
+      if (!items.length) return tile('_none', 'rescan', { title: 'No se encontraron juegos', sub: 'Conecta tus tiendas en Cuentas', icon: I('search'), grad: '#151a24' });   // (el usuario: «lo de añadir un juego déjalo solo en el modo escritorio»)
       // PC y consola juntos: primero los que puedes jugar ya (instalados y de consola), por la última vez que los jugaste
       const f = gFiltNow();
       items = byFilt(items, f);
+      if (gSearch) { const n = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), q = n(gSearch); items = items.filter(x => n(x.title).includes(q));
+        if (!items.length) return tile('_gsearch', 'gSearch', { title: `Nada con «${gSearch}»`, sub: 'Pulsa A para buscar otra cosa', icon: I('search'), grad: '#151a24' }); }
       if (!items.length) return tile('_nofilt', 'noop', { title: f === 'm:playing' ? 'No estás jugando a nada' : f === 'm:done' ? 'Aún no hay juegos pasados' : 'Ningún juego con este filtro', icon: I('search'), grad: '#151a24' });
       return items.sort(gSort(f)).map(x => x.g
         ? tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, dim: !x.g.installed })
-        : tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, grad: '#151a24' })).join('') + ADD_GAME_TILE();
+        : tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, grad: '#151a24' })).join('');
     },
     hero(k) {
       if (k === '_load') { setBg(null, 'x'); return `<div class="kicker">Playnido</div><h1>Buscando tus juegos…</h1>`; }
@@ -1389,20 +1392,20 @@ const R = {
   // noticias con su foto; la elegida, de fondo y con su resumen; A la abre entera en su web
   noticias: {
     rail() {
-      const sw = ['games', 'world'].map(v => tile('nv:' + v, 'newsView|' + v, { wide: 1, title: v === 'games' ? 'Videojuegos' : 'Actualidad', sub: v === 'games' ? 'Lanzamientos, análisis, rumores' : 'Lo que pasa en el mundo', icon: I(v === 'games' ? 'gamepad-2' : 'globe'), grad: newsView === v ? 'linear-gradient(135deg,#1d3f7a,#4a7ce0)' : 'linear-gradient(135deg,#141822,#2a3142)', cls: newsView === v ? 'on' : '' })).join('');
-      const l = newsList[newsView];
-      if (!l) { if (!newsBusy[newsView]) { newsBusy[newsView] = 1; api.news(newsView).then(x => { newsList[newsView] = x || []; newsBusy[newsView] = 0; if (tab === 'noticias') render(); }); } return sw + loadingTile('Buscando noticias…'); }
-      if (!l.length) return sw + tile('_nonews', 'newsReload', { wide: 1, title: 'No hay noticias ahora', sub: 'Pulsa para mirar otra vez', icon: I('refresh-cw'), grad: '#151a24' });
-      return sw + l.map((n, i) => tile('n:' + i, 'newsOpen|' + i, n.img ? { wide: 1, img: n.img, title: n.title, sub: n.src + ' · ' + newsAgo(n.when), cls: 'news' } : { wide: 1, title: n.title, sub: n.src + ' · ' + newsAgo(n.when), grad: 'linear-gradient(135deg,#1b2440,#3b4f8f)', cls: 'news' })).join('');
+      // (el usuario: «en noticias, en vez de poner Videojuegos y Actualidad pegados, pon una encima de otra con sus noticias a su
+      // derecha, y noticias de todo tipo») una fila por tema: su nombre a la izquierda y sus noticias a la derecha. Cada fila se carga
+      // por su cuenta; un tema sin medios en tu idioma no sale
+      return NEWS_CATS.filter(([v]) => newsList[v] !== null).map(([v]) => newsRow(v)).join('');
     },
     hero(k) {
-      if (k && k.startsWith('nv:')) { setBg(null, 'noticias'); const v = k.slice(3);
-        return `<div class="kicker">${I('list')} Noticias</div><h1>${v === 'games' ? 'Videojuegos' : 'Actualidad'}</h1><p class="info">${v === 'games' ? 'Lo último de los videojuegos, de medios de tu idioma.' : 'Las noticias del día, de medios de tu idioma.'}</p><p class="info muted">Pulsa una para leerla entera en su web.</p>`; }
-      const n = (newsList[newsView] || [])[+String(k).slice(2)];
+      k = String(k || '');
+      if (k.startsWith('nv:') || k.startsWith('nl:')) { setBg(null, 'noticias'); const c = NEWS_CATS.find(x => x[0] === k.slice(3)) || NEWS_CATS[0];
+        return `<div class="kicker">${I('list')} Noticias</div><h1>${c[1]}</h1><p class="info">${c[2]}</p><p class="info muted">De medios de tu idioma. Muévete a la derecha para ver sus noticias y pulsa una para leerla entera en su web.</p>`; }
+      const [, v, i] = k.split(':'), n = (newsList[v] || [])[+i];
       if (!n) { setBg(null, 'noticias'); return '<div class="kicker">Noticias</div><h1>Noticias</h1>'; }
       setBg(n.img, n.title);
       return `<div class="kicker">${esc(n.src)} · ${newsAgo(n.when)}</div><h1 class="sm">${esc(n.title)}</h1>${n.sum ? `<p class="info">${esc(n.sum)}</p>` : ''}
-        <div class="actions">${btn('Leer la noticia', 'newsOpen|' + String(k).slice(2), 1, 'globe')}</div><p class="info muted" data-noi18n>${esc((n.link.match(/^https?:\/\/(?:www\.)?([^/]+)/) || [])[1] || '')}</p>`;
+        <div class="actions">${btn('Leer la noticia', 'newsOpen|' + v + ':' + i, 1, 'globe')}</div><p class="info muted" data-noi18n>${esc((n.link.match(/^https?:\/\/(?:www\.)?([^/]+)/) || [])[1] || '')}</p>`;
     },
   },
   apps: {
@@ -1983,8 +1986,9 @@ function deskRender() {
   const all = gameItems();
   const f = all ? gFiltNow() : 'all';
   const count = k => all ? byFilt(all, k).length : 0;
-  $('dFilt').innerHTML = all ? D_GROUPS.map(([n, ok]) => { const l = gFilters.filter(([k]) => ok(k)); return l.length ? `<div class="dGrp">${n}</div>` +
-    l.map(([k, lab]) => `<button class="dFi f ${k === f ? 'on' : ''}" data-act="dFilt|${esc(k)}"><span>${esc(lab)}</span><small>${count(k)}</small></button>`).join('') : ''; }).join('') : '';
+  // (añadir un juego de este PC: solo aquí, en el modo escritorio)
+  $('dFilt').innerHTML = `<button class="dFi dAdd f" data-act="addPick"><span>${I('plus')} Añadir un juego</span></button>` + (all ? D_GROUPS.map(([n, ok]) => { const l = gFilters.filter(([k]) => ok(k)); return l.length ? `<div class="dGrp">${n}</div>` +
+    l.map(([k, lab]) => `<button class="dFi f ${k === f ? 'on' : ''}" data-act="dFilt|${esc(k)}"><span>${esc(lab)}</span><small>${count(k)}</small></button>`).join('') : ''; }).join('') : '');
   const so = G_BY[prefs.gSort] ? prefs.gSort : 'recent', view = prefs.dView === 'list' ? 'list' : 'grid';
   $('dSorts').innerHTML = D_SORTS.map(([k, l]) => `<button class="chip f ${k === so ? 'on' : ''}" data-act="dSort|${k}">${l}</button>`).join('');
   $('dViews').innerHTML = `<button class="dIco f ${view === 'grid' ? 'on' : ''}" data-act="dView|grid" title="Cuadrícula">${I('layout-grid')}</button><button class="dIco f ${view === 'list' ? 'on' : ''}" data-act="dView|list" title="Lista">${I('list')}</button>`;
@@ -2081,10 +2085,12 @@ function render() {
   document.body.dataset.tab = tab;
   if (tab === 'consola' && !conOK()) tab = 'juegos';
   $('tabs').innerHTML = tabList().map(([k, l]) => `<button class="tab f ${k === tab ? 'on' : ''}" data-act="tab|${k}">${l}</button>`).join('');
+  tabsScroll();
   $('rail').innerHTML = R[tab].rail();
   $('sub').innerHTML = tab === 'tienda' ? subLt(storeBar())
     // (el orden y los filtros, cada uno en su grupo: si los filtros no caben, bajan a otra línea debajo de los filtros, no de Recientes)
     : tab === 'juegos' && lib() ? subLt(gamesBar()) : tab === 'amigos' ? friendsBar() : '';
+  subFit();
   for (const t of $('rail').querySelectorAll('[data-img]')) lazy.observe(t);
   if ($('ov').classList.contains('show')) return;
   const want = lastKey[tab];
@@ -2096,6 +2102,7 @@ function render() {
 // Es un muelle amortiguado: arranca suave, va ganando velocidad y frena sin pasarse, igual en cualquier pantalla (va por tiempo, no por fotogramas).
 let railGoal = 0, railAnim = 0, railPos = 0, railVel = 0, railT = 0;
 function railTo(el, instant) {
+  if (el.closest('.nRow')) return newsRailTo(el, instant);
   const r = $('rail');
   railGoal = Math.max(0, Math.min(el.offsetLeft + el.offsetWidth / 2 - r.clientWidth / 2, r.scrollWidth - r.clientWidth));
   if (instant) { cancelAnimationFrame(railAnim); railAnim = 0; railVel = 0; r.scrollLeft = railPos = railGoal; return; }
@@ -2400,9 +2407,8 @@ async function act(a) {
   }
   else if (k === 'dispKeep') { closeOv(); await api.displayKeep(v === '1'); dispLoad(true); }
   else if (k === 'rtxSet') { const r = await api.ceRtx(v === '1'); if (r) rtxInfo = r; if (r && r.error) { sound('error'); toast(r.error); } else sound('toggle'); hero('capture'); const b = $('hero').querySelector(`[data-act="rtxSet|${v}"]`); b && b.focus(); }
-  else if (k === 'newsView') { newsView = v === 'world' ? 'world' : 'games'; render(); const b = $('rail').querySelector(`[data-k="nv:${newsView}"]`); b && b.focus(); }
-  else if (k === 'newsReload') { delete newsList[newsView]; render(); }
-  else if (k === 'newsOpen') { const n = (newsList[newsView] || [])[+v]; if (n) { sound('launch'); api.openNews(n.link); } }
+  else if (k === 'newsReload') { delete newsList[v]; delete newsBusy[v]; newsFill(v); }
+  else if (k === 'newsOpen') { const [c, i] = String(v).split(':'), n = (newsList[c] || [])[+i]; if (n) { sound('launch'); api.openNews(n.link); } }
   else if (k === 'frSrc' || k === 'frTab') { frSrc = k === 'frTab' ? 'plat' : 'pn'; if (k === 'frTab') frPlat = v; sound('tab'); render(); const b = $('sub').querySelector(`[data-act="${k}|${v}"]`); b && b.focus(); }
   else if (/^pn[A-Z]/.test(k)) pnAct(k, v, w);
   else if (k === 'meOpen') meOpen();
@@ -2515,6 +2521,10 @@ async function act(a) {
   else if (k === 'install') { const g = lib().find(z => z.key === v); if (g.store !== 'steam') toast(`Abriendo ${STORE[g.store]} para instalar ${g.title}…`); await api.install({ store: g.store, id: g.id, ns: g.ns, cat: g.cat, url: g.url }); }
   else if (k === 'hours') { lastKey.horas = v; tab = 'horas'; render(); }
   else if (k === 'ach') showAch(v);
+  else if (k === 'gSearch') keyboard('Buscar en tus juegos', 'Escribe el nombre (o parte). Déjalo vacío para verlos todos.', q => {
+    gSearch = String(q || '').trim(); lastKey.juegos = null; sound('tab'); render();
+  }, gSearch);
+  else if (k === 'gSearchOff') { gSearch = ''; lastKey.juegos = null; render(); }
   else if (k === 'search') keyboard('Buscar juego', 'Escribe el nombre del juego.', async q => {
     q = q.trim(); if (!q) return;
     searchTerm = q; sec = 'buscar'; toast('Buscando…');
@@ -2753,10 +2763,13 @@ function move(dir) {
   // (el usuario: «estaba en el selector de región y no me dejaba salirme e ir hacia la izquierda») en una lista que se desplaza, los botones
   // que han quedado fuera de la vista no cuentan, salvo para subir o bajar dentro de la misma lista (entonces se desplaza a ellos)
   const curBox = cur.closest('.regionList');
+  // (Noticias: la elegida se levanta un poco y la de al lado parecía «más abajo») arriba / abajo cambian de fila; los lados, dentro de la fila
+  const curRow = cur.closest('.nRow'), vert = dir === 'u' || dir === 'd';
   const hidden = e => { const b = e.closest('.regionList'); if (!b) return false; const a = b.getBoundingClientRect(), q = e.getBoundingClientRect(); return q.bottom < a.top + 2 || q.top > a.bottom - 2; };
   for (const e of els) {
     if (e === cur) continue;
     if (hidden(e) && !(curBox && curBox === e.closest('.regionList') && (dir === 'u' || dir === 'd'))) continue;
+    if (curRow && (vert ? e.closest('.nRow') === curRow : e.closest('.nRow') !== curRow)) continue;
     const q = e.getBoundingClientRect(), dx = q.left + q.width / 2 - cx, dy = q.top + q.height / 2 - cy;
     if (!{ l: dx < -4, r: dx > 4, u: dy < -4, d: dy > 4 }[dir]) continue;
     const h = dir === 'l' || dir === 'r';
@@ -3307,7 +3320,7 @@ const gStoreIco = k => B(k.slice(3)) || I('store');
 function gamesBar() {
   const cur = gFiltNow(), have = new Set(gFilters.map(f => f[0]));
   const name = k => (G_FILTERS.find(f => f[0] === k) || [])[1] || k;
-  const chip = k => `<button class="chip f ${k === cur ? 'on' : ''}" data-act="gFilt|${k}">${G_ICO[k] || ''}${name(k)}</button>`;
+  const chip = k => `<button class="chip f ${k === cur ? 'on' : ''}" data-act="gFilt|${k}" title="${esc(name(k))}">${G_ICO[k] || ''}<span class="cl">${name(k)}</span></button>`;
   const grp = l => l.length ? `<span class="chipGrp">${l.join('')}</span>` : '';
   const pick = (act, ico, label, list) => { if (!list.length) return ''; const on = list.includes(cur);
     return `<button class="chip f ${on ? 'on' : ''}" data-act="${act}">${on ? (act === 'gStores' ? gStoreIco(cur) : G_ICO[cur] || ico) : ico}${on ? name(cur) : label}<span class="caret">▾</span></button>`; };
@@ -3316,9 +3329,11 @@ function gamesBar() {
   const stores = gFilters.filter(f => f[0].startsWith('st:')).map(f => f[0]);
   const cats = ['cat:coop', 'cat:online', 'demo'].filter(k => have.has(k));
   const so = prefs.gSort || 'recent';
-  const groups = [grp(mine), grp(cons), grp([pick('gStores', I('store'), 'Tiendas', stores), pick('gCats', I('layers'), 'Categorías', cats)].filter(Boolean))].filter(Boolean);
+  const groups = [grp(mine), cons.length ? `<span class="chipGrp pl">${cons.join('')}</span>` : '', grp([pick('gStores', I('store'), 'Tiendas', stores), pick('gCats', I('layers'), 'Categorías', cats)].filter(Boolean))].filter(Boolean);
+  const srch = gSearch ? `<button class="chip f on" data-act="gSearch">${I('search')}<span class="cl">«${esc(gSearch)}»</span></button><button class="chip f" data-act="gSearchOff" title="Quitar la búsqueda">${I('x')}</button>`
+    : `<button class="chip f" data-act="gSearch">${I('search')}<span class="cl">Buscar</span></button>`;
   return groups.join('<span class="chipSep"></span>') +
-    `<span class="chipGrp end"><button class="chip f" data-act="gSorts">${G_SORT_ICO[so] || ''}${(G_SORTS.find(x => x[0] === so) || G_SORTS[0])[1]}<span class="caret">▾</span></button></span>`;
+    `<span class="chipGrp end">${srch}<button class="chip f" data-act="gSorts">${G_SORT_ICO[so] || ''}${(G_SORTS.find(x => x[0] === so) || G_SORTS[0])[1]}<span class="caret">▾</span></button></span>`;
 }
 function gPickOv(kicker, title, list, act, curV, ico) {
   overlay(`<div class="kicker">${I('library')} ${kicker}</div><h2>${title}</h2>
@@ -3326,10 +3341,10 @@ function gPickOv(kicker, title, list, act, curV, ico) {
     <div class="actions pick">${btn('Cerrar', 'close', 0)}</div>`);
 }
 function storeBar() {
-  const chip = (k, ic) => `<button class="chip f ${k === sec ? 'on' : ''}" data-act="sec|${k}">${ic || ''}${secName(k)}</button>`;
+  const chip = (k, ic) => `<button class="chip f ${k === sec ? 'on' : ''}" data-act="sec|${k}" title="${esc(secName(k))}">${ic || ''}<span class="cl">${secName(k)}</span></button>`;
   const g = SEC_GEN.includes(sec);
   return `<span class="chipGrp">${SEC_MAIN.map(([k, i]) => chip(k, I(i))).join('')}</span><span class="chipSep"></span>` +
-    `<span class="chipGrp">${SEC_PLAT.map(([k, b]) => chip(k, B(b))).join('')}</span><span class="chipSep"></span>` +
+    `<span class="chipGrp pl">${SEC_PLAT.map(([k, b]) => chip(k, B(b))).join('')}</span><span class="chipSep"></span>` +
     `<span class="chipGrp"><button class="chip f ${g ? 'on' : ''}" data-act="genres">${I('layers')}${g ? secName(sec) : 'Géneros'}<span class="caret">▾</span></button></span>` +
     `<span class="chipGrp end">${chip('buscar', I('search'))}</span>`;
 }
@@ -3338,10 +3353,19 @@ function storeBar() {
 const subLt = h => h && !desk() ? `<span class="lb lt">LT</span>${h}<span class="lb lt">RT</span>` : h;
 function cycleSec(n) {
   if (inDetail() || $('ov').classList.contains('show')) return;
-  if (tab === 'tienda') { const i = SECS.findIndex(t => t[0] === sec); sec = SECS[(i + n + SECS.length) % SECS.length][0]; sound('tab'); render(); return; }
+  // (el usuario: «en género al darle a RT o LT cambia de géneros; hay que darle a la A para elegir géneros, no con LT y RT, y en lo de
+  // tiendas pasa lo mismo») LT / RT solo pasan por los botones que se ven en la barra; los géneros, las tiendas y las categorías se
+  // eligen abriendo su lista con A. Desde un género (o una tienda), LT / RT siguen desde donde está su botón
+  if (tab === 'tienda') {
+    const l = [...SEC_MAIN.map(x => x[0]), ...SEC_PLAT.map(x => x[0])];
+    let i = l.indexOf(sec); if (i < 0) i = n > 0 ? l.length - 1 : l.length;
+    sec = l[(i + n + l.length) % l.length]; sound('tab'); render(); return;
+  }
   if (tab === 'juegos' && lib() && gFilters.length > 1) {
-    const l = gFilters.map(f => f[0]), i = l.indexOf(gFiltNow());
-    const v = l[((i < 0 ? 0 : i) + n + l.length) % l.length];
+    const l = gFilters.map(f => f[0]).filter(k => !k.startsWith('st:') && !k.startsWith('cat:') && k !== 'demo');
+    let i = l.indexOf(gFiltNow()); if (i < 0) i = n > 0 ? l.length - 1 : l.length;
+    if (!l.length) return;
+    const v = l[(i + n + l.length) % l.length];
     try { localStorage.setItem('gFilt', v); } catch {}
     sound('tab');
     api.prefs({ gFilt: v }).then(p => { prefs = p; lastKey.juegos = null; render(); });
@@ -3595,6 +3619,8 @@ $('pad').innerHTML = `${I('gamepad-2')} Sin mando`;
 
 (async () => {
   prefs = Object.assign({ sound: true, music: true }, await api.prefs());
+  // (09-12-2026) Humble Store vuelve al comparador: encendida también para quien ya había elegido sus tiendas
+  if (Array.isArray(prefs.shops) && !prefs.shopsHumble) { try { prefs = await api.prefs({ shops: [...new Set([...prefs.shops, '11'])], shopsHumble: true }); } catch {} }
   ui = (await api.uiMode()) || ui; document.body.classList.toggle('desk', desk());
   accounts = await api.accounts();
   if (desk()) document.body.classList.remove('booting');
@@ -3631,3 +3657,80 @@ $('pad').innerHTML = `${I('gamepad-2')} Sin mando`;
 })();
 // (sin conexión, las portadas de internet de los amigos no cargan: que no salga el icono de imagen rota)
 document.addEventListener('error', e => { const t = e.target; if (t && t.tagName === 'IMG' && t.closest && t.closest('.frRecent, .pgRow')) t.classList.add('broken'); }, true);
+
+// (el usuario: «arregla el desplazamiento, que Ajustes y Apagar están tapados por Crear perfil») la fila de secciones se desplaza
+// sola para que la sección en la que estás se vea siempre entera (al pasar con LB / RB o con la cruceta)
+function tabsScroll() {
+  const w = $('tabs'), on = w && w.querySelector('.tab.on'); if (!on) return;
+  const wr = w.getBoundingClientRect(), r = on.getBoundingClientRect(), pad = 24;
+  if (r.left < wr.left + pad) w.scrollLeft -= wr.left + pad - r.left;
+  else if (r.right > wr.right - pad) w.scrollLeft += r.right - (wr.right - pad);
+  setTimeout(tabsEdge, 400);
+}
+// (y un difuminado en el borde por el que quedan más secciones, para que se vea que hay más)
+function tabsEdge() { const w = $('tabs'); if (!w) return; w.classList.toggle('mL', w.scrollLeft > 2); w.classList.toggle('mR', w.scrollLeft + w.clientWidth < w.scrollWidth - 2); }
+
+// (el usuario: «arregla en la tienda que lo de buscar no cabe en la pantalla») si la barra de filtros no cabe, los botones se quedan
+// solo con su icono: primero los de plataformas / consolas y, si aún no cabe, todos menos el elegido (con pantallas o escalas pequeñas)
+function subFit() {
+  const s = $('sub'); if (!s) return;
+  s.classList.remove('t1', 't2');
+  // (no cabe = se sale por la derecha o algo baja a otra línea)
+  // (o se mete en el margen derecho de la pantalla)
+  const over = () => { if (s.scrollWidth > s.clientWidth + 2) return true; const k = [...s.children].filter(e => e.offsetParent); if (!k.length) return false;
+    const end = s.getBoundingClientRect().right - parseFloat(getComputedStyle(s).paddingRight || 0) + 2;
+    return k[k.length - 1].getBoundingClientRect().right > end || (k.length > 1 && k[k.length - 1].offsetTop > k[0].offsetTop + 4); };
+  if (desk() || !over()) return;
+  s.classList.add('t1');
+  if (over()) s.classList.add('t2');
+}
+addEventListener('resize', () => { try { subFit(); tabsScroll(); } catch {} });
+
+// ---------- Noticias por temas (una fila cada uno) ----------
+const NEWS_CATS = [
+  ['games', 'Videojuegos', 'Lanzamientos, análisis y rumores', 'gamepad-2', '#1d3f7a,#4a7ce0'],
+  ['world', 'Actualidad', 'Lo que pasa en el mundo', 'globe', '#16454a,#2f9aa3'],
+  ['sport', 'Deportes', 'Fútbol, baloncesto, motor y más', 'trophy', '#1f4a24,#3fa34d'],
+  ['politics', 'Política', 'Gobierno, elecciones y leyes', 'landmark', '#4a1f2a,#b0445c'],
+  ['economy', 'Economía', 'Empresas, mercados y tu bolsillo', 'trending-up', '#4a3a16,#c4932f'],
+  ['tech', 'Tecnología', 'Móviles, ordenadores e internet', 'cpu', '#2a1f4a,#6d4ad0'],
+  ['science', 'Ciencia', 'Descubrimientos, espacio y salud', 'flask-conical', '#123a4a,#2f86b0'],
+  ['culture', 'Cultura', 'Cine, series, música y libros', 'clapperboard', '#4a1f45,#a8459c'],
+];
+function newsItems(v) {
+  const l = newsList[v];
+  if (l === undefined) return tile('nl:' + v, 'noop', { wide: 1, title: 'Buscando noticias…', icon: `<span class="spin">${I('refresh-cw')}</span>`, grad: '#151a24' });
+  if (!l || !l.length) return tile('nl:' + v, 'newsReload|' + v, { wide: 1, title: 'No hay noticias ahora', sub: 'Pulsa para mirar otra vez', icon: I('refresh-cw'), grad: '#151a24' });
+  return l.map((n, i) => tile(`n:${v}:${i}`, `newsOpen|${v}:${i}`, n.img ? { wide: 1, img: n.img, title: n.title, sub: n.src + ' · ' + newsAgo(n.when), cls: 'news' }
+    : { wide: 1, title: n.title, sub: n.src + ' · ' + newsAgo(n.when), grad: 'linear-gradient(135deg,#1b2440,#3b4f8f)', cls: 'news' })).join('');
+}
+function newsRow(v) {
+  const c = NEWS_CATS.find(x => x[0] === v);
+  newsFill(v, true);
+  return `<div class="nRow" data-v="${v}">${tile('nv:' + v, 'newsReload|' + v, { title: c[1], sub: c[2], icon: I(c[3]), grad: `linear-gradient(135deg,${c[4]})`, cls: 'nCat' })}<div class="nList">${newsItems(v)}</div></div>`;
+}
+// (cada tema se pide por su cuenta y, al llegar, solo se cambia su fila: las demás no se mueven ni pierden dónde estabas)
+function newsFill(v, quiet) {
+  if (newsList[v] !== undefined || newsBusy[v]) { if (!quiet && tab === 'noticias') newsPut(v); return; }
+  newsBusy[v] = 1;
+  if (!quiet && tab === 'noticias') newsPut(v);
+  api.news(v).then(x => x, () => []).then(x => { newsList[v] = x === null ? null : x || []; newsBusy[v] = 0; if (tab === 'noticias') newsPut(v); });
+}
+function newsPut(v) {
+  const row = $('rail').querySelector(`.nRow[data-v="${v}"]`);
+  if (newsList[v] === null) { if (row) { const had = row.contains(document.activeElement); row.remove(); if (had) backToRail(); } return; }
+  const box = row && row.querySelector('.nList'); if (!box) return;
+  const had = box.contains(document.activeElement);
+  box.innerHTML = newsItems(v); box.scrollLeft = 0;
+  for (const t of box.querySelectorAll('[data-img]')) lazy.observe(t);
+  if (had) { const el = box.querySelector(`[data-k="${CSS.escape(lastKey.noticias || '')}"]`) || box.querySelector('.f'); if (el) { el.focus({ preventScroll: true }); hero(el.dataset.k); } }
+}
+// La fila elegida se pone a la vista (hacia arriba o abajo) y, dentro de ella, la noticia elegida (hacia los lados)
+function newsRailTo(el, instant) {
+  const r = $('rail'), row = el.closest('.nRow'), l = el.closest('.nList'), b = instant ? 'auto' : 'smooth', pad = 28;
+  if (l) { const a = l.getBoundingClientRect(), q = el.getBoundingClientRect();
+    if (q.left < a.left + pad) l.scrollTo({ left: l.scrollLeft - (a.left + pad - q.left), behavior: b });
+    else if (q.right > a.right - pad) l.scrollTo({ left: l.scrollLeft + q.right - (a.right - pad), behavior: b }); }
+  if (row) { const a = r.getBoundingClientRect(), q = row.getBoundingClientRect();
+    if (q.top < a.top || q.bottom > a.bottom) r.scrollTo({ top: r.scrollTop + q.top - a.top - (q.top < a.top ? 0 : Math.max(0, a.height - q.height)), behavior: b }); }
+}
