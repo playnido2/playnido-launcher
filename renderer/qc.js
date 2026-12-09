@@ -96,8 +96,8 @@ function showPanel(keepFocus) {
     const rank = f => f.state === 'playing' ? 0 : f.state === 'offline' ? 2 : 1;
     const l = (ctx.friends || []).slice().sort((a, b) => rank(a) - rank(b) || String(a.name).localeCompare(String(b.name)));
     const on = l.filter(f => f.state !== 'offline');
-    const PLN = { psn: 'PlayStation', xbox: 'Xbox', steam: 'Steam', nintendo: 'Nintendo' };
-    h = `<h2>Amigos</h2><div class="sub">${ctx.friends == null ? (ctx.hasFriends ? 'Cargando…' : 'Conecta PlayStation, Xbox o Steam en Playnido (Cuentas) para ver a tus amigos.') : l.length ? `${on.filter(f => f.state === 'playing').length} jugando · ${on.length} conectados · ${l.length} en total` : 'Aún no tienes amigos en tus cuentas'}</div>` +
+    const PLN = { psn: 'PlayStation', xbox: 'Xbox', steam: 'Steam', nintendo: 'Nintendo', switch: 'Nintendo' };
+    h = `<h2>Amigos</h2><div class="sub">${ctx.friends == null ? (ctx.hasFriends ? 'Cargando…' : 'Conecta PlayStation, Xbox, Steam o Amigos de Switch en Playnido (Cuentas) para ver a tus amigos.') : l.length ? `${on.filter(f => f.state === 'playing').length} jugando · ${on.length} conectados · ${l.length} en total` : 'Aún no tienes amigos en tus cuentas'}</div>` +
       `<div class="body"><div class="scroll"><div class="list">${l.slice(0, 120).map(f => `<button class="it f ${f.state === 'playing' ? 'on' : f.state === 'offline' ? 'off' : ''}" data-a="none">` +
         `${f.avatar ? `<img src="${esc(f.avatar)}" alt="">` : `<span class="av">${esc((f.name || '?')[0].toUpperCase())}</span>`}<span class="t"><span class="n">${esc(f.name)}</span>` +
         `<span class="s">${f.state === 'playing' ? 'Jugando a ' + esc(f.game || 'un juego') : f.state === 'offline' ? 'Desconectado' : 'Conectado'}</span></span><span class="r">${esc(PLN[f.plat] || f.plat || '')}${f.state === 'playing' && f.device ? ' · ' + esc(f.device) : ''}</span></button>`).join('')}</div></div></div>`;

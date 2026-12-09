@@ -78,6 +78,8 @@ const ACC_INFO = {
   gog: { n: 'GOG', group: 'PC', icon: () => B('gog'), grad: 'linear-gradient(135deg,#2a0f3a,#8a45c7)', how: 'Inicia sesión en GOG y listo.', what: 'Toda tu biblioteca de GOG.' },
   psn: { n: 'PlayStation', group: 'Consola', icon: () => B('playstation'), grad: 'linear-gradient(135deg,#00205b,#0070d1)', how: 'Inicia sesión en PlayStation y listo.', what: 'Horas de PS4 y PS5, y tus trofeos. No es un servicio oficial: Sony podría cortarlo.' },
   xbox: { n: 'Xbox', group: 'Consola', icon: () => '<span class="word">XBOX</span>', grad: 'linear-gradient(135deg,#0b3d14,#2fa84f)', how: '1. Abre xbl.io e inicia sesión con tu cuenta Microsoft. 2. Crea una clave API en tu perfil. 3. Escríbela con el teclado en pantalla.', what: 'Juegos, logros y, cuando Xbox las da, horas. Va a través de OpenXBL, un servicio externo.' },
+  // (los amigos de Switch: otra conexión, la de la app Nintendo Switch Online; lib/nsfriends.js)
+  nsf: { n: 'Amigos de Switch', group: 'Consola', icon: () => '<span class="word nin">Switch</span>', grad: 'linear-gradient(135deg,#3a0a12,#e4000f)', how: 'Entra con la cuenta Nintendo de tu consola.', what: 'Tus amigos de Nintendo Switch y Switch 2: quién está conectado y a qué juega, en la pestaña Amigos.', friends: true },
   nintendo: { n: 'Nintendo', group: 'Consola', icon: () => '<span class="word nin">Nintendo</span>', grad: 'linear-gradient(135deg,#4a0a0a,#e4000f)', how: 'Entra con la cuenta Nintendo de tu consola y elige «Seleccionar esta cuenta».', what: 'Las horas de cada juego de Switch y Switch 2, sacadas del historial de tu cuenta. No es un servicio oficial.' },
 };
 
@@ -99,7 +101,7 @@ const grad = s => `linear-gradient(160deg,hsl(${hue(s)} 45% 16%),hsl(${(hue(s) +
 const fmtH = m => m < 60 ? `${m} min` : `${(m / 60).toFixed(m < 600 ? 1 : 0).replace('.', i18n.lang() === 'es' ? ',' : '.')} h`;
 const fmtDate = s => s ? new Date(s * 1000).toLocaleDateString(i18n.loc(), { day: 'numeric', month: 'long', year: 'numeric' }) : null;
 // Precios en la moneda de tu región (Ajustes › Región), con su formato: «29,99 €», «$29.99», «¥7,980», «R$ 59,90»…
-const moneyFmt = (v, dec) => { const c = regionInfo.currency || 'EUR'; try { return new Intl.NumberFormat(`${i18n.lang()}-${regionInfo.cur || 'ES'}`, { style: 'currency', currency: c, ...(dec === 0 ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}) }).format(+v); } catch { return `${(+v).toFixed(dec === 0 ? 0 : 2)} ${c}`; } };
+const moneyFmt = (v, dec) => { const ri = regionInfo || {}, c = ri.currency || 'EUR'; try { return new Intl.NumberFormat(`${i18n.lang()}-${ri.cur || 'ES'}`, { style: 'currency', currency: c, ...(dec === 0 ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}) }).format(+v); } catch { return `${(+v).toFixed(dec === 0 ? 0 : 2)} ${c}`; } };
 const eur = v => v == null ? '' : (+v === 0 ? 'Gratis' : moneyFmt(v));
 // Tiendas del comparador de precios (las de PC son las de CheapShark, en dólares; las de consola, en euros)
 // (el usuario: "el comparador separado en tiendas y tiendas de CLAVES, no cuentas"; "Instant Gaming opcional") 3.er campo 'k' = web de
@@ -1142,9 +1144,9 @@ const R = {
       return frSrc === 'pn' ? pnRail() : R.amigos.platRail();
     },
     platRail() {
-      if (!accounts.psn && !accounts.steam && !accounts.xbox) return tile('_noacc', 'tab|cuentas', { wide: 1, title: 'Conecta una cuenta', sub: 'PlayStation o Steam', icon: I('user-round-plus'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' });
+      if (!accounts.psn && !accounts.steam && !accounts.xbox && !accounts.nsf) return tile('_noacc', 'tab|cuentas', { wide: 1, title: 'Conecta una cuenta', sub: 'PlayStation, Steam o Switch', icon: I('user-round-plus'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' });
       if (!friends) return loadingTile('Buscando a tus amigos…');
-      if (!friends.length) return tile('_none', 'noop', { wide: 1, title: 'No hay amigos', sub: 'Agrégalos en PlayStation o Steam', icon: I('user-round-plus'), grad: '#151a24' });
+      if (!friends.length) return tile('_none', 'noop', { wide: 1, title: 'No hay amigos', sub: 'Agrégalos en PlayStation, Steam o tu Switch', icon: I('user-round-plus'), grad: '#151a24' });
       // (el usuario: «en amigos, separa Steam de Nintendo, PlayStation, Epic, Xbox…») una pestaña por plataforma, delante de la lista
       const ps = FR_PLATS.filter(p => friends.some(x => x.plat === p));
       if (frPlat !== 'all' && !ps.includes(frPlat)) frPlat = 'all';
@@ -1161,17 +1163,17 @@ const R = {
     },
     platHero(k) {
       if (k.startsWith('frp:')) { setBg(null, 'amigos'); const p = k.slice(4), l = (friends || []).filter(x => p === 'all' || x.plat === p);
-        return `<div class="kicker">Amigos</div><h1>${p === 'all' ? 'Todos' : esc(FR_PN[p] || p)}</h1><p class="info">${l.filter(x => x.state === 'playing').length} jugando · ${l.filter(x => x.state !== 'offline').length} conectados · ${l.length} en total</p><div class="actions">${btn('Ver', 'frPlat|' + p, 1, 'users')}</div>${p === 'all' ? '<p class="info muted">Epic Games no deja que otras apps vean tu lista de amigos, así que esos no pueden salir aquí. Los de Nintendo llegarán cuando su conexión esté lista.</p>' : ''}`; }
-      if (k === '_noacc' || k === '_none' || k === '_load') { setBg(null, 'amigos'); return `<div class="kicker">Amigos</div><h1>¿Quién está jugando?</h1><p class="info">Tus amigos de <b>PlayStation</b> y <b>Steam</b>: quién está en línea, a qué juega y cómo va. Si alguien se pone a jugar, te avisamos.<br>${k === '_noacc' ? 'Conecta PlayStation o Steam en <b>Cuentas</b> para verlos.' : k === '_load' ? 'Cargando…' : 'Los que agregues en PlayStation o Steam aparecerán aquí.'}</p>`; }
+        return `<div class="kicker">Amigos</div><h1>${p === 'all' ? 'Todos' : esc(FR_PN[p] || p)}</h1><p class="info">${l.filter(x => x.state === 'playing').length} jugando · ${l.filter(x => x.state !== 'offline').length} conectados · ${l.length} en total</p><div class="actions">${btn('Ver', 'frPlat|' + p, 1, 'users')}</div>${p === 'all' ? '<p class="info muted">Epic Games no deja que otras apps vean tu lista de amigos, así que esos no pueden salir aquí.' + (accounts.nsf ? '' : ' Los de Nintendo Switch salen si conectas <b>Amigos de Switch</b> en Cuentas.') + '</p>' : ''}`; }
+      if (k === '_noacc' || k === '_none' || k === '_load') { setBg(null, 'amigos'); return `<div class="kicker">Amigos</div><h1>¿Quién está jugando?</h1><p class="info">Tus amigos de <b>PlayStation</b>, <b>Steam</b> y <b>Nintendo Switch</b>: quién está en línea, a qué juega y cómo va. Si alguien se pone a jugar, te avisamos.<br>${k === '_noacc' ? 'Conecta PlayStation, Steam o <b>Amigos de Switch</b> en <b>Cuentas</b> para verlos.' : k === '_load' ? 'Cargando…' : 'Los que agregues en PlayStation o Steam aparecerán aquí.'}</p>`; }
       const f = (friends || []).find(x => frKey(x) === k); if (!f) return '';
-      const pn = f.plat === 'psn' ? 'PlayStation' : f.plat === 'xbox' ? 'Xbox' : 'Steam';
+      const pn = f.plat === 'psn' ? 'PlayStation' : f.plat === 'xbox' ? 'Xbox' : f.plat === 'switch' ? 'Nintendo' : 'Steam';
       if (f.state === 'playing') { setBg(f.gameImg || f.avatar, f.game); trailer({ title: f.game }); } else setBg(null, f.name);
       const st = f.state === 'playing' ? `<span class="st ok">${I('play')}Jugando a <b>${esc(f.game)}</b>${f.device ? ' · ' + esc(f.device) : ''}</span>`
         : f.state === 'online' ? `<span class="st ok">Conectado${f.device ? ' · ' + esc(f.device) : ''}</span>`
         : `<span class="st">${I('clock')}${f.last ? 'Última vez: ' + fmtDate(f.last) : esc(f.lastText || 'Desconectado')}</span>`;
       return `<div class="kicker">${pn}${f.plat !== 'steam' && f.device ? ' · ' + esc(f.device) : ''}</div><h1>${esc(f.name)}</h1>
         <div class="stats">${st}</div>
-        <div class="actions">${btn('Ver su progreso', 'frProg|' + k, 1, 'trophy')}${btn(frMuted(k) ? 'Avisos: desactivados' : 'Avisos: activados', 'frMute|' + k, 0, frMuted(k) ? 'volume-x' : 'volume-2')}</div>
+        <div class="actions">${f.plat === 'switch' ? '' : btn('Ver su progreso', 'frProg|' + k, 1, 'trophy')}${btn(frMuted(k) ? 'Avisos: desactivados' : 'Avisos: activados', 'frMute|' + k, 0, frMuted(k) ? 'volume-x' : 'volume-2')}</div>
         ${prefs.frNotif === false ? '<p class="info muted">Los avisos de amigos están desactivados para todos en <b>Ajustes</b>.</p>' : ''}`;
     },
   },
@@ -1360,19 +1362,22 @@ const R = {
     rail() {
       return Object.entries(ACC_INFO).map(([k, a]) => {
         const s = accounts[k];
-        const n = s ? (s.owned ? s.owned.length : s.games.length) : 0;
-        return tile('acc:' + k, 'focusHero', { wide: 1, title: a.n, sub: busy[k] ? 'Conectando…' : s ? `${s.user || 'Conectada'} · ${n} juegos` : 'Sin conectar', icon: a.icon(), grad: a.grad, badge: a.group });
+        const n = s ? (s.owned ? s.owned.length : (s.games || []).length) : 0;
+        return tile('acc:' + k, 'focusHero', { wide: 1, title: a.n, sub: busy[k] ? 'Conectando…' : s ? `${s.user || 'Conectada'}${a.friends ? '' : ` · ${n} juegos`}` : 'Sin conectar', icon: a.icon(), grad: a.grad, badge: a.group });
       }).join('');
     },
     hero(k) {
       const id = k.slice(4), a = ACC_INFO[id], s = accounts[id];
       setBg(null, 'cuenta-' + id);
       if (!a) return '';
-      if (busy[id]) return `<div class="kicker">${a.n}</div><h1>Trayendo tus juegos de ${a.n}…</h1><p class="info">La primera vez tarda un poco.</p>`;
+      if (busy[id]) return `<div class="kicker">${a.n}</div><h1>${a.friends ? 'Buscando a tus amigos…' : `Trayendo tus juegos de ${a.n}…`}</h1><p class="info">La primera vez tarda un poco.</p>`;
       if (!s) {
         const acts = id === 'xbox' ? btn('Abrir xbl.io', 'xblSite', 0, 'log-in') + btn('Escribir clave', 'xblKey', 1, 'keyboard') : btn('Conectar', 'connect|' + id, 1, 'log-in');
         return `<div class="kicker">${a.group === 'PC' ? 'Tienda de PC' : 'Consola'} · ${a.n}</div><h1>Conecta ${a.n}</h1><p class="info">${esc(a.what)}<br>${esc(a.how)}</p><div class="actions">${acts}</div>`;
       }
+      if (a.friends) return `<div class="kicker">${a.n} · conectada</div><h1>${esc(s.user || 'Tu cuenta')}</h1>
+        <p class="info">${s.friends != null ? `<b>${s.friends}</b> amigos · ` : ''}Salen en la pestaña <b>Amigos</b>. La lista se pide solo cuando la miras, a través de nxapi-znca-api.</p>
+        <div class="actions">${btn('Ver amigos', 'tab|amigos', 1, 'users')}${btn('Qué es nxapi-znca-api', 'nsfInfo', 0, 'info')}${btn('Desconectar', 'disconnect|' + id, 0, 'log-out')}</div>`;
       const n = s.owned ? s.owned.length : s.games.length;
       const extra = id === 'nintendo' && s.source === 'control' ? '<br>Ahora las horas salen de Control Parental, que solo guarda parte de tu historial. Pulsa <b>Mejorar horas</b> para usar el historial completo de tu cuenta.' : '';
       return `<div class="kicker">${a.n} · conectada</div><h1>${esc(s.user || 'Tu cuenta')}</h1>
@@ -2620,6 +2625,16 @@ async function act(a) {
     if ($('panel').querySelector('[data-acc]')) accInSetup = true;   // (desde los primeros pasos: al acabar se vuelve a ellos, para seguir con otras cuentas)
     // (el usuario: «hazlo lo más legal posible») PlayStation y Nintendo no tienen una forma oficial de que otra app vea tu biblioteca:
     // antes de conectar se avisa de qué es, y solo se conecta si lo confirmas
+    // (amigos de Switch: lo que piden las condiciones de nxapi-znca-api y la política de privacidad: antes de entrar con Nintendo, decir
+    // que el id_token, el token de Coral y lo que responde Coral pasan por ese servicio externo, con su enlace, y que se acepte)
+    if (v === 'nsf' && w !== 'ok') {
+      overlay(`<div class="kicker">${I('triangle-alert')} Amigos de Switch</div><h2>Antes de entrar con Nintendo</h2>
+        <p>Nintendo no tiene una forma oficial de que otras apps vean tu lista de amigos. Playnido la pide como la app <b>Nintendo Switch Online</b> del móvil, y para eso necesita un servicio externo, <b>nxapi-znca-api</b> (de un desarrollador independiente, no de Nintendo ni de Playnido).</p>
+        <p>Por ese servicio pasan tu <b>id_token</b> de la cuenta Nintendo, el token de Nintendo Switch Online y lo que responde Nintendo (tu lista de amigos). Tu contraseña no: la escribes en la web de Nintendo.</p>
+        <p>Tu sesión se guarda cifrada en este PC; la lista solo se pide cuando miras tus amigos, y al desconectar se borra todo. Puede dejar de funcionar si Nintendo lo cambia. Más en la <b>política de privacidad</b> de Playnido.</p>
+        <div class="actions wrap pick">${btn('Acepto, conectar', 'connect|nsf|ok', 1, 'log-in')}${btn('Ver nxapi-znca-api', 'nsfInfo', 0, 'external-link')}${btn('Cancelar', 'ovCancel', 0, 'x')}</div>`);
+      return;
+    }
     if (UNOFFICIAL[v] && w !== 'ok') {
       const n = ACC_INFO[v].n;
       overlay(`<div class="kicker">${I('triangle-alert')} ${esc(n)}</div><h2>Conexión no oficial</h2>
@@ -2632,6 +2647,7 @@ async function act(a) {
     accSetupBack();
   }
   else if (k === 'ovCancel') { closeOv(); accSetupBack(); }
+  else if (k === 'nsfInfo') { await api.openSite('https://github.com/samuelthomas2774/nxapi-znca-api'); }
   else if (k === 'xblSite') { await api.openXblSite(); }
   else if (k === 'xblKey') keyboard('Clave de OpenXBL', 'Escribe la clave que te da xbl.io en tu perfil (o pégala).', async key => {
     if (!key) return;
@@ -2810,7 +2826,7 @@ async function loadFriends() {
   frTimer = setTimeout(loadFriends, 60000);
 }
 function frNotify(f) {
-  const where = f.plat === 'psn' ? (f.device || 'PlayStation') : f.plat === 'xbox' ? (f.device || 'Xbox') : 'Steam';
+  const where = f.plat === 'psn' ? (f.device || 'PlayStation') : f.plat === 'xbox' ? (f.device || 'Xbox') : f.plat === 'switch' ? (f.device || 'Switch') : 'Steam';
   // (aviso propio por encima de todo: sale también mientras juegas, aunque Windows silencie sus notificaciones)
   api.notify({ name: f.name, game: f.game, where, icon: f.avatar });
   sound('select');
@@ -2961,7 +2977,7 @@ function friendsBar() {
   const pn = [chip('frSrc|pn', 'Playnido', frSrc === 'pn', I('users'), n || inc ? `<span class="cnt">${n}${inc ? ' +' + inc : ''}</span>` : '')];
   if (pnOffline && frSrc === 'pn') pn.push(`<span class="offTag">${I('wifi-off')}Sin conexión</span>`);
   const ps = friends ? FR_PLATS.filter(p => friends.some(x => x.plat === p)) : [];
-  const plat = !(accounts.psn || accounts.steam || accounts.xbox) ? [chip('frTab|all', 'Otras plataformas', frSrc === 'plat', I('gamepad-2'))]
+  const plat = !(accounts.psn || accounts.steam || accounts.xbox || accounts.nsf) ? [chip('frTab|all', 'Otras plataformas', frSrc === 'plat', I('gamepad-2'))]
     : (ps.length > 1 ? [chip('frTab|all', 'Todos', frSrc === 'plat' && frPlat === 'all', I('layout-grid'))] : []).concat((ps.length ? ps : ['psn']).filter(p => ps.length || accounts.psn).map(p => chip('frTab|' + p, FR_PN[p] || p, frSrc === 'plat' && (frPlat === p || ps.length === 1), B(FR_BR[p]) ? `<span class="bico">${B(FR_BR[p])}</span>` : I('users'), friends ? `<span class="cnt">${friends.filter(x => x.plat === p).length}</span>` : '')));
   const end = frSrc === 'pn' && pnSt && pnSt.on ? `<span class="chipGrp end">${chip('pnAdd', 'Añadir amigo', 0, I('user-round-plus'))}${chip('pnMe', 'Tu código', 0, I('key'), `<span class="cnt code">${esc(pnSt.code)}</span>`)}</span>` : '';
   return [grp(pn), grp(plat)].filter(Boolean).join('<span class="chipSep"></span>') + end;
@@ -3014,14 +3030,15 @@ const AV_N = {
   glass: ['Sin gafas', 'Redondas', 'Cuadradas', 'De sol', 'Visera', 'Corazón', 'Parche'],
   top: ['Camiseta', 'Sudadera', 'Camisa', 'Cuello de pico', 'Jersey', 'Chaqueta', 'Con dibujo'],
   ear: ['Sin pendientes', 'Botón', 'Aros', 'Colgantes'],
-  bgP: ['Foco', 'Degradado', 'Lunares', 'Rayas', 'Rayos', 'Dos colores'],
+  bgP: ['Liso', 'Círculo', 'Lunares', 'Rayas', 'Ondas', 'Horizonte'],
 };
 // Paletas: cada cosa con sus colores
 const AV_PALS = {
   skin: ['ffe7d6', 'fcd5b8', 'f2c7a5', 'e8b088', 'd39a6e', 'c08456', 'a86d42', '8d5532', '6e4126', '4f2e1a', '9be3a6', '9cc7ff', 'c9a6ff', 'ff9db0', 'b0b8c4', 'ffe066'],
   hair: ['1a1614', '2e221b', '4a3324', '6b4426', '8e5a2e', 'b07a3c', 'd9b26a', 'f0dca6', 'c9c4bc', 'f4f1ea', 'e04848', 'ff7ac0', '9b5de5', '4a7ce0', '20b2c8', '2fbf8f'],
   eye: ['5a3a22', '8a6234', '3f7d4a', '3b7bd9', '6f8aa0', '7c4fd0', 'd23a3a', 'e0a020'],
-  any: ['f2f4f8', 'c3cad6', '7a8899', '3c4454', '1d212b', 'e04848', 'ff7a5c', 'f08a24', 'f0c43a', 'a8d84e', '2fbf8f', '20b2c8', '4a7ce0', '6a4ee0', '9b5de5', 'e05ab8', 'ff9db0', 'b07a3c'],
+  // (colores de lápiz y de cartel, menos chillones: los de antes eran los típicos de una IA)
+  any: ['f4efe6', 'd9cfbf', '8f8a82', '45434a', '24232a', 'c8453c', 'e3784d', 'eba13a', 'e9cf6b', '9cb86a', '4f9573', '4f9fa3', '4d79a8', '33507a', '6d5a9c', 'a95f8c', 'e7a5a0', 'a8754a'],
 };
 const AV_CATS = [
   ['cara', 'Cara', 'smile', [['head', 'Forma'], ['skin', 'Piel', 'skin'], ['mark', 'Marcas'], ['markC', 'Color de las marcas', 'any'], ['ear', 'Pendientes'], ['earC', 'Color de los pendientes', 'any']]],
@@ -3554,8 +3571,12 @@ api.on('browser-closed', () => { sound('back'); backToRail(); });
 // (un ajuste cambiado desde el menú rápido: la mejora de imagen de las apps)
 api.on('prefsChanged', p => { Object.assign(prefs, p || {}); if (tab === 'ajustes') hero(lastKey.ajustes); });
 api.on('account', d => {
-  if (d.stage === 'syncing') { busy[d.kind] = true; toast(`Dentro de ${ACC_INFO[d.kind].n}. Trayendo tus juegos…`); }
-  if (d.stage === 'ok') { busy[d.kind] = false; accounts = d.status; sound('launch'); toast(`${ACC_INFO[d.kind].n} conectada`); }
+  if (d.stage === 'syncing') { busy[d.kind] = true; toast(`Dentro de ${ACC_INFO[d.kind].n}. ${ACC_INFO[d.kind].friends ? 'Buscando a tus amigos…' : 'Trayendo tus juegos…'}`); }
+  if (d.stage === 'ok') {
+    busy[d.kind] = false; accounts = d.status; sound('launch');
+    if (d.status && d.status.nsfWarn) toast(`${ACC_INFO[d.kind].n} conectada, pero la lista no ha llegado: ${d.status.nsfWarn}`); else toast(`${ACC_INFO[d.kind].n} conectada`);
+    if (ACC_INFO[d.kind].friends) { friends = null; loadFriends(); }
+  }
   if (d.stage === 'error') { busy[d.kind] = false; sound('error'); toast(`${ACC_INFO[d.kind].n}: ${d.error}`); }
   render(); accSetupRefresh(); if (d.stage !== 'syncing') accSetupBack();
 });

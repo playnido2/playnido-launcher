@@ -9,9 +9,9 @@
     ['hair', 16], ['hairC', 'c'], ['beard', 6], ['beardC', 'c'], ['hat', 10], ['hatC', 'c'], ['glass', 7], ['glassC', 'c'],
     ['top', 7], ['topC', 'c'], ['top2', 'c'], ['ear', 4], ['earC', 'c'],
   ];
-  const DEF = { bgP: 1, bg: '4a7ce0', bg2: '9b5de5', skin: 'f2c7a5', head: 0, mark: 0, markC: 'ff7a90', eyes: 1, eyeC: '3b7bd9', eyeS: 1, eyeD: 1,
+  const DEF = { bgP: 1, bg: 'eba13a', bg2: 'f4efe6', skin: 'f2c7a5', head: 0, mark: 0, markC: 'ff7a90', eyes: 1, eyeC: '3b7bd9', eyeS: 1, eyeD: 1,
     brows: 2, nose: 1, mouth: 0, hair: 1, hairC: '3a2a20', beard: 0, beardC: '3a2a20', hat: 0, hatC: 'e04848', glass: 0, glassC: '222831',
-    top: 0, topC: '2fbf8f', top2: 'ffffff', ear: 0, earC: 'f0c43a' };
+    top: 0, topC: '4f9573', top2: 'f4efe6', ear: 0, earC: 'e9cf6b' };
   const hexOk = s => /^[0-9a-f]{6}$/.test(s);
   function decode(str) {
     const o = { ...DEF };
@@ -30,7 +30,8 @@
     return '#' + [f(r), f(g), f(b)].map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('');
   }
   const C = h => '#' + h;
-  const INK = '#1d1b26';
+  const INK = '#2a2124';   // (tinta cálida: el contorno de todo, como un dibujo a mano)
+  const LINE = 2.6;
 
   // Medidas de la cabeza según su forma: [semiancho, alto arriba, alto abajo]
   const HEADS = [[44, 48, 48], [40, 52, 52], [45, 46, 50], [50, 46, 46], [42, 50, 44]];
@@ -42,23 +43,24 @@
   }
 
   // ---- piezas ----
+  // (el usuario: «lo de los avatares sigue siendo muy IA») sin degradados ni rayos: fondos planos, y los dibujos del fondo tono sobre tono
+  // (el segundo color, muy suave), como un cromo o una pegatina
   function background(o, id) {
-    const a = C(o.bg), b = C(o.bg2);
-    const g = `<defs><linearGradient id="g${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>
-      <radialGradient id="r${id}" cx=".5" cy=".42" r=".7"><stop offset="0" stop-color="${shade(o.bg, .25)}"/><stop offset="1" stop-color="${a}"/></radialGradient></defs>`;
-    if (o.bgP === 0) return g + `<rect width="200" height="200" fill="url(#r${id})"/>`;
-    if (o.bgP === 1) return g + `<rect width="200" height="200" fill="url(#g${id})"/>`;
-    if (o.bgP === 2) { let d = ''; for (let y = 10; y < 200; y += 22) for (let x = (y / 22 % 2) * 11 + 6; x < 200; x += 22) d += `<circle cx="${x}" cy="${y}" r="3.2"/>`; return g + `<rect width="200" height="200" fill="${a}"/><g fill="${b}" opacity=".7">${d}</g>`; }
-    if (o.bgP === 3) { let d = ''; for (let i = -200; i < 400; i += 28) d += `<path d="M${i} 0 L${i + 14} 0 L${i - 186} 200 L${i - 200} 200 Z"/>`; return g + `<rect width="200" height="200" fill="${a}"/><g fill="${b}" opacity=".55">${d}</g>`; }
-    if (o.bgP === 4) { let d = ''; for (let i = 0; i < 16; i++) { const a1 = i / 16 * Math.PI * 2, a2 = a1 + Math.PI / 16; d += `<path d="M100 92 L${100 + 200 * Math.cos(a1)} ${92 + 200 * Math.sin(a1)} L${100 + 200 * Math.cos(a2)} ${92 + 200 * Math.sin(a2)} Z"/>`; } return g + `<rect width="200" height="200" fill="${a}"/><g fill="${b}" opacity=".5">${d}</g>`; }
-    return g + `<rect width="200" height="200" fill="${a}"/><path d="M0 120 L200 70 L200 200 L0 200 Z" fill="${b}"/>`;
+    const a = C(o.bg), b = C(o.bg2), soft = `fill="${b}" opacity=".22"`;
+    const base = `<rect width="200" height="200" fill="${a}"/>`;
+    if (o.bgP === 0) return base;
+    if (o.bgP === 1) return base + `<circle cx="100" cy="96" r="74" ${soft}/>`;
+    if (o.bgP === 2) { let d = ''; for (let y = 12; y < 200; y += 24) for (let x = (y / 24 % 2) * 12 + 8; x < 200; x += 24) d += `<circle cx="${x}" cy="${y}" r="2.6"/>`; return base + `<g ${soft}>${d}</g>`; }
+    if (o.bgP === 3) { let d = ''; for (let i = -200; i < 400; i += 30) d += `<path d="M${i} 0 L${i + 12} 0 L${i - 188} 200 L${i - 200} 200 Z"/>`; return base + `<g ${soft}>${d}</g>`; }
+    if (o.bgP === 4) { let d = ''; for (let y = 18; y < 200; y += 26) d += `<path d="M-10 ${y} q12.5 -8 25 0 t25 0 t25 0 t25 0 t25 0 t25 0 t25 0 t25 0 t25 0" fill="none" stroke="${b}" stroke-width="3" stroke-linecap="round"/>`; return base + `<g opacity=".25">${d}</g>`; }
+    return base + `<path d="M0 132 L200 132 L200 200 L0 200 Z" fill="${b}"/><path d="M0 132 L200 132" stroke="${INK}" stroke-width="${LINE}" opacity=".35"/>`;
   }
   function body(o) {
     const c = C(o.topC), dk = shade(o.topC, -.25), lt = shade(o.topC, .25), sk = C(o.skin), skd = shade(o.skin, -.18), t2 = C(o.top2);
     const torso = 'M28 205 C28 168 58 150 100 150 C142 150 172 168 172 205 Z';
-    let h = `<path d="M86 118 L114 118 L114 160 L86 160 Z" fill="${skd}"/>`;
+    let h = `<path d="M86 118 L114 118 L114 160 L86 160 Z" fill="${skd}" stroke="${INK}" stroke-width="${LINE}"/>`;
     if (o.top === 1) h += `<path d="M64 156 C70 138 130 138 136 156 L124 166 C112 156 88 156 76 166 Z" fill="${dk}"/>`;   // capucha
-    h += `<path d="${torso}" fill="${c}"/>`;
+    h += `<path d="${torso}" fill="${c}" stroke="${INK}" stroke-width="${LINE}" stroke-linejoin="round"/>`;
     if (o.top === 0) h += `<path d="M84 151 Q100 168 116 151" fill="${skd}" stroke="${dk}" stroke-width="3"/>`;
     if (o.top === 1) h += `<path d="M84 152 Q100 170 116 152" fill="${skd}"/><path d="M92 165 L90 186 M108 165 L110 186" stroke="${t2}" stroke-width="2.6" stroke-linecap="round"/><path d="M70 205 L70 190 Q100 182 130 190 L130 205" fill="${dk}" opacity=".35"/>`;
     if (o.top === 2) h += `<path d="M86 151 Q100 166 114 151" fill="${skd}"/><path d="M84 149 L100 166 L92 176 L78 156 Z M116 149 L100 166 L108 176 L122 156 Z" fill="${t2}"/><path d="M100 168 L100 205" stroke="${dk}" stroke-width="2"/><circle cx="100" cy="180" r="2" fill="${dk}"/><circle cx="100" cy="193" r="2" fill="${dk}"/>`;
@@ -70,8 +72,8 @@
   }
   function ears(o) {
     const w = HEADS[o.head][0], sk = C(o.skin), skd = shade(o.skin, -.15);
-    let h = `<ellipse cx="${100 - w - 2}" cy="96" rx="9" ry="12" fill="${sk}"/><ellipse cx="${100 - w - 1}" cy="96" rx="4.5" ry="7" fill="${skd}"/>
-      <ellipse cx="${100 + w + 2}" cy="96" rx="9" ry="12" fill="${sk}"/><ellipse cx="${100 + w + 1}" cy="96" rx="4.5" ry="7" fill="${skd}"/>`;
+    let h = `<ellipse cx="${100 - w - 2}" cy="96" rx="9" ry="12" fill="${sk}" stroke="${INK}" stroke-width="${LINE}"/><ellipse cx="${100 - w - 1}" cy="96" rx="4.5" ry="7" fill="${skd}"/>
+      <ellipse cx="${100 + w + 2}" cy="96" rx="9" ry="12" fill="${sk}" stroke="${INK}" stroke-width="${LINE}"/><ellipse cx="${100 + w + 1}" cy="96" rx="4.5" ry="7" fill="${skd}"/>`;
     const e = C(o.earC);
     if (o.ear === 1) h += `<circle cx="${100 - w - 3}" cy="108" r="3" fill="${e}"/><circle cx="${100 + w + 3}" cy="108" r="3" fill="${e}"/>`;
     if (o.ear === 2) h += `<circle cx="${100 - w - 3}" cy="113" r="5" fill="none" stroke="${e}" stroke-width="2.4"/><circle cx="${100 + w + 3}" cy="113" r="5" fill="none" stroke="${e}" stroke-width="2.4"/>`;
@@ -167,9 +169,10 @@
     }
     return '';
   }
-  function hairFront(o) {
+  function hairFront(o, sombra) {
     const c = C(o.hairC), w = HEADS[o.head][0], k = (w / 44).toFixed(3), up = HEADS[o.head][1];
-    const g = s => `<g transform="translate(100 ${90 - up}) scale(${k} 1) translate(-100 -42)">${s}</g>`;
+    // (con contorno de tinta y, debajo, la sombra plana que el pelo echa en la frente)
+    const g = s => `<g transform="translate(100 ${90 - up}) scale(${k} 1) translate(-100 -42)">${sombra ? `<g transform="translate(0 6)" fill="${shade(o.skin, -.22)}" stroke="none">${s.replace(/ (fill|stroke|stroke-width|opacity)="[^"]*"/g, '')}</g>` : `<g stroke="${INK}" stroke-width="${(LINE / k).toFixed(2)}" stroke-linejoin="round">${s}</g>`}</g>`;
     const cap = `M55 92 C50 50 74 34 100 34 C126 34 150 50 145 92 C140 70 126 60 100 60 C74 60 60 70 55 92 Z`;
     switch (o.hair) {
       case 1: return g(`<path d="${cap}" fill="${c}"/><path d="M70 60 Q86 50 108 56" fill="none" stroke="${shade(o.hairC, .18)}" stroke-width="3" stroke-linecap="round" opacity=".6"/>`);
@@ -222,23 +225,27 @@
   function svg(spec, vb) {
     const o = typeof spec === 'string' ? decode(spec) : { ...DEF, ...spec };
     const id = 'a' + (++uid);
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb || '0 0 200 200'}">${background(o, id)}${hairBack(o)}${body(o)}${ears(o)}
-      <path d="${headPath(o.head)}" fill="${C(o.skin)}"/><path d="${headPath(o.head)}" fill="none" stroke="${shade(o.skin, -.12)}" stroke-width="1.5" opacity=".7"/>
-      ${marks(o)}${beard(o)}${nose(o)}${mouth(o)}${eyes(o)}${brows(o)}${hairFront(o)}${hat(o)}${glasses(o)}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb || '0 0 200 200'}">${background(o, id)}<g stroke="${INK}" stroke-width="${LINE}" stroke-linejoin="round">${hairBack(o)}</g>${body(o)}${ears(o)}
+      <path d="${headPath(o.head)}" fill="${C(o.skin)}" stroke="${INK}" stroke-width="${LINE}"/>
+      <clipPath id="h${id}"><path d="${headPath(o.head)}"/></clipPath><g clip-path="url(#h${id})" opacity=".5">${hairFront(o, true)}</g>
+      ${marks(o)}${beard(o)}${nose(o)}${mouth(o)}${eyes(o)}${brows(o)}${hairFront(o)}<g stroke="${INK}" stroke-width="${LINE}" stroke-linejoin="round">${hat(o)}</g>${glasses(o)}</svg>`;
   }
   const url = (spec, vb) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg(spec, vb));
 
   // Al azar (para empezar o para inspirarse)
   const SKINS = ['ffe0c8', 'f2c7a5', 'e8b088', 'd39a6e', 'b97a4e', '8d5532', '5e3a22', '9be3a6', '9cc7ff', 'c9a6ff'];
   const HAIRS = ['1f1a17', '3a2a20', '6b4426', 'a8662f', 'e0b45a', 'f2e3b3', 'b8b8c0', 'e04848', 'ff7ac0', '4a7ce0', '2fbf8f', '9b5de5', 'ffffff'];
-  const VIVID = ['e04848', 'f08a24', 'f0c43a', '2fbf8f', '20b2c8', '4a7ce0', '6a4ee0', '9b5de5', 'e05ab8', '222831', 'f2f4f8', '7a8899'];
+  const VIVID = ['c8453c', 'e3784d', 'eba13a', 'e9cf6b', '9cb86a', '4f9573', '4f9fa3', '4d79a8', '33507a', '6d5a9c', 'a95f8c', '45434a', 'f4efe6', 'd9cfbf'];
+  // (fondos: tonos de cartel, que no se peleen con la ropa)
+  const BGS = ['eba13a', 'e9cf6b', 'e3784d', 'e7a5a0', '9cb86a', '4f9fa3', '4d79a8', '6d5a9c', 'd9cfbf', 'a8754a'];
   function random(base) {
     const r = n => Math.floor(Math.random() * n), pick = a => a[r(a.length)];
     const o = { ...DEF, ...(base || {}) };
     for (const [k, n] of F) if (n !== 'c') o[k] = r(n);
     o.skin = pick(SKINS.slice(0, 7).concat(Math.random() < .12 ? SKINS.slice(7) : [])); o.hairC = pick(HAIRS); o.beardC = o.hairC;
-    o.bg = pick(VIVID); o.bg2 = pick(VIVID); o.topC = pick(VIVID); o.top2 = pick(['ffffff', '222831', 'f0c43a']); o.hatC = pick(VIVID); o.glassC = pick(['222831', 'f0c43a', 'e04848', '4a7ce0', 'f2f4f8']);
-    o.eyeC = pick(['3b7bd9', '5a3a22', '2fbf8f', '7a8899', '9b5de5', 'e04848']); o.markC = pick(['ff7a90', 'e04848', '4a7ce0', 'f0c43a']); o.earC = pick(['f0c43a', 'c0c8d4', 'e04848']);
+    o.bg = pick(BGS); o.bg2 = pick(['f4efe6', '24232a', 'ffffff']); do { o.topC = pick(VIVID); } while (o.topC === o.bg); o.top2 = pick(['ffffff', '222831', 'f0c43a']); o.hatC = pick(VIVID); o.glassC = pick(['222831', 'f0c43a', 'e04848', '4a7ce0', 'f2f4f8']);
+    o.eyeC = pick(['5a3a22', '8a6234', '3f7d4a', '4d79a8', '6f8aa0']); o.hatC = pick(VIVID.filter(c => c !== o.bg));
+    if (o.hairC === 'e04848' || o.hairC === 'ff7ac0' || o.hairC === '4a7ce0' || o.hairC === '2fbf8f' || o.hairC === '9b5de5') { if (Math.random() < .7) o.hairC = pick(HAIRS.slice(0, 7)); } o.beardC = o.hairC; o.markC = pick(['ff7a90', 'e04848', '4a7ce0', 'f0c43a']); o.earC = pick(['f0c43a', 'c0c8d4', 'e04848']);
     if (Math.random() < .55) o.beard = 0; if (Math.random() < .6) o.hat = 0; if (Math.random() < .55) o.glass = 0; if (Math.random() < .5) o.mark = 0;
     if (o.eyes > 9 || Math.random() < .3) o.eyes = 1; o.eyeS = 1; o.eyeD = 1; if (Math.random() < .3) o.ear = 0;
     return o;

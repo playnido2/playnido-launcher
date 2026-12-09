@@ -768,8 +768,8 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipSep{align-self:center;hei
 /* creador de avatares: como el editor de una consola */
 .panel.avPanel{width:min(1640px,96vw);height:88vh;max-height:none;padding:0;overflow:hidden;background:#0c1018}
 .avEd{display:grid;grid-template-columns:40% 13% 1fr;height:100%;min-height:0}
-.avStage{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4vh;background:radial-gradient(120% 80% at 50% 30%,#1d2a44 0%,#0e1422 60%,#0a0e16 100%);overflow:hidden}
-.avSpot{position:absolute;top:-20%;left:15%;right:15%;height:85%;background:radial-gradient(closest-side,rgba(150,185,255,.22),transparent);pointer-events:none}
+.avStage{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4vh;background:#14161c;overflow:hidden}
+.avSpot{display:none}
 .avBig{position:relative;width:42vh;height:42vh;border-radius:50%;box-shadow:0 30px 60px rgba(0,0,0,.55),0 0 0 6px rgba(255,255,255,.07);animation:avBob 4s ease-in-out infinite}
 @keyframes avBob{50%{transform:translateY(-1.2vh)}}
 .avFloor{width:30vh;height:3.4vh;margin-top:-3vh;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.6),transparent);animation:avSh 4s ease-in-out infinite}

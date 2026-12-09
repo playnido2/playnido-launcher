@@ -666,16 +666,17 @@ function ntfNext() {
 ipcMain.handle('notify', (e, n) => { notifyOverlay(n || {}); });
 // Los amigos: lo último se guarda para el menú rápido y para la pestaña «Amigos» de la consola (amigos.json, que lee ConsoleEnhancer)
 let friendsCache = null, friendsAt = 0, friendsBusy = null;
-function friendsGet(maxAge) {
+// live: alguien los está mirando (la pestaña Amigos, el menú rápido). Los de Switch solo se piden entonces (lib/nsfriends.js)
+function friendsGet(maxAge, live) {
   if (friendsCache && Date.now() - friendsAt < (maxAge || 0)) return Promise.resolve(friendsCache);
   if (!friendsBusy) friendsBusy = (async () => {
     try {
-      const r = await consoles.friends(sessionFetch);
+      const r = await consoles.friends(sessionFetch, live);
       friendsCache = r; friendsAt = Date.now();
       try {
         const ord = { playing: 0, online: 1, offline: 2 };
         const l = r.list.slice().sort((a, b) => (ord[a.state] ?? 3) - (ord[b.state] ?? 3) || (b.last || 0) - (a.last || 0) || String(a.name).localeCompare(b.name)).slice(0, 200)
-          .map(f => ({ n: f.name, p: f.plat === 'psn' ? 'PlayStation' : f.plat === 'xbox' ? 'Xbox' : f.plat === 'steam' ? 'Steam' : f.plat, s: f.state, g: f.state === 'playing' ? f.game || '' : '', d: f.device || '' }));
+          .map(f => ({ n: f.name, p: f.plat === 'psn' ? 'PlayStation' : f.plat === 'xbox' ? 'Xbox' : f.plat === 'steam' ? 'Steam' : f.plat === 'switch' ? 'Nintendo Switch' : f.plat, s: f.state, g: f.state === 'playing' ? f.game || '' : '', d: f.device || '' }));
         fs.writeFileSync(ud('amigos.json'), JSON.stringify({ at: Date.now(), list: l }));
       } catch {}
       return r;
@@ -683,7 +684,7 @@ function friendsGet(maxAge) {
   })();
   return friendsBusy;
 }
-ipcMain.handle('friends', () => friendsGet(0));
+ipcMain.handle('friends', () => friendsGet(0, true));
 // (con la consola abierta o el menú rápido, al día cada minuto aunque Playnido esté dormido)
 setInterval(async () => { if (consoles.has('psn') || consoles.has('steam') || consoles.has('xbox')) { if (qcOpen || await ceRunning()) friendsGet(50e3).catch(() => {}); } }, 60e3);
 ipcMain.handle('friendDetail', async (e, plat, id) => { try { return await consoles.friendDetail(plat, id); } catch (err) { return { games: [], trophies: [], error: err.message }; } });
@@ -823,6 +824,21 @@ ipcMain.handle('connect', async (e, kind) => {
     if (!r || (!r.u && !r.page)) return null;
     return () => finish('riot', async () => { await consoles.riotSync(sessionFetch, consoles.riotName(r.u), await library.riotArt(app.getPath('userData')).catch(() => null)); return consoles.status(); });
   });
+  // Amigos de Switch: la cuenta Nintendo de la app Nintendo Switch Online (el aviso de que pasa por nxapi-znca-api ya se ha aceptado:
+  // renderer/app.js). Al volver con el código, se conecta y se comprueba con la lista
+  else if (kind === 'nsf') {
+    const { url, prefix, scheme } = consoles.nsf.authUrl();
+    let started = false;
+    const done = target => {
+      if (started) return; started = true;
+      finish('nsf', async () => { const r = await consoles.nsf.connect(target); friendsCache = null; return Object.assign(consoles.status(), r && r.warn ? { nsfWarn: r.warn } : {}); });
+    };
+    try {
+      const ses = browser.session();
+      if (!ses.protocol.isProtocolHandled(scheme)) ses.protocol.handle(scheme, req => { done(req.url); return new Response('<html><body style="background:#111;color:#fff;font:24px Segoe UI;padding:40px">Conectando con Playnido…</body></html>', { headers: { 'content-type': 'text/html' } }); });
+    } catch {}
+    browser.open(win, url, { intercept: { prefix, cb: done } });
+  }
   else if (kind === 'nintendo') {
     const { url, prefix, scheme } = consoles.nintendoAuthUrl();
     let started = false;
@@ -1701,7 +1717,7 @@ async function qcContext() {
   const ceOn = await ceRunning();
   const c = readJ('config.json', {});
   const openApps = (await apps.openWins().catch(() => [])).length;
-  return { ask: qcAskCur ? qcAskCur.q : null, card: qcCard, displays: screen.getAllDisplays().length, openApps, games: gl, ce: ceOn, ceMode, from: qcFrom, friends: friendsCache ? friendsCache.list : null, hasFriends: consoles.has('psn') || consoles.has('steam') || consoles.has('xbox'), lang: c.lang || null, webApp: ceOn ? null : await apps.vfgApp().catch(() => null), vfg: cePath ? { on: webVfgWanted(), app: await apps.browserApp().catch(() => null), err: vfgLastErr, paused: vfgGamePause && !!gameNow() } : null };
+  return { ask: qcAskCur ? qcAskCur.q : null, card: qcCard, displays: screen.getAllDisplays().length, openApps, games: gl, ce: ceOn, ceMode, from: qcFrom, friends: friendsCache ? friendsCache.list : null, hasFriends: consoles.has('psn') || consoles.has('steam') || consoles.has('xbox') || consoles.has('nsf'), lang: c.lang || null, webApp: ceOn ? null : await apps.vfgApp().catch(() => null), vfg: cePath ? { on: webVfgWanted(), app: await apps.browserApp().catch(() => null), err: vfgLastErr, paused: vfgGamePause && !!gameNow() } : null };
 }
 let qcCard = null;   // (una tarjeta concreta: Ajustes → Wi‑Fi / Sonido)
 const escHtml = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1736,7 +1752,7 @@ async function qcShow(card) {
   qcWin.showInactive(); qcWin.moveTop();
   padSend('fronth ' + qcHwnd());   // (pad.exe la pone delante con el foco: Windows no deja a Playnido hacerlo desde detrás)
   qcWin.focus();
-  friendsGet(60e3).then(r => qcSend('qc:friends', r.list)).catch(() => {});
+  friendsGet(60e3, true).then(r => qcSend('qc:friends', r.list)).catch(() => {});
 }
 function qcClose(back, fast) {
   if (!qcOpen) return;
@@ -1773,7 +1789,7 @@ ipcMain.handle('qc', async (e, cmd, a) => {
     }
     case 'closeGame': qcClose(false, true); await closeGameKey(a); bringBack(); padSend('front'); return true;
     case 'closeCe': qcClose(false, true); unlockGame(); await ceQuit(); return true;
-    case 'friends': return (await friendsGet(a ? 0 : 60e3)).list;
+    case 'friends': return (await friendsGet(a ? 0 : 60e3, true)).list;
     case 'key': if (VK[a]) padSend('key ' + VK[a]); return true;
     // (el usuario: "lo del sonido del menú rápido no va": las teclas de volumen simuladas no le llegaban a Windows; ahora el volumen
     // se pone de verdad, con su número)

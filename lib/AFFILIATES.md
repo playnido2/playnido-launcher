@@ -21,10 +21,13 @@ pedirán una web: usa `https://playnido2.github.io/playnido/` y di que es un lan
 |---|---|---|---|
 | Instant Gaming | En su web, pie de página → «Afiliación» | Tu nombre de afiliado en `value` | `…?igr=<nombre>` |
 | Humble Bundle | https://www.humblebundle.com/partner (Humble Partner Program) | Tu nombre de partner en `value` | `…?partner=<nombre>` |
-| GOG | Admitad (https://store.admitad.com): espacio «Playnido» creado el 08-12-2026, en revisión; cuando esté activo, catálogo → GOG → unirse | El enlace de redirección (deeplink) de Admitad en `wrap`, con `{url}` en `ulp=` (p. ej. `https://ad.admitad.com/g/XXXX/?ulp={url}`) | Redirección de Admitad |
-| Green Man Gaming | Su programa va por Impact (https://impact.com): busca Green Man Gaming | El enlace de seguimiento de Impact, en `wrap`, con `{url}` en el parámetro del destino (p. ej. `https://greenmangaming.sjv.io/c/XXX/YYY/ZZZ?u={url}`) | Redirección de Impact |
+| GOG | Mitgo / Admitad (https://store.admitad.com): espacio «Playnido» verificado el 09-12-2026, GOG [CPS] WW solicitado el 09-12-2026 (pendiente) | El enlace de redirección (deeplink) de Admitad en `wrap`, con `{url}` en `ulp=` (p. ej. `https://ad.admitad.com/g/XXXX/?ulp={url}`) | Redirección de Admitad |
+| Green Man Gaming | Mitgo / Admitad: Green Man Gaming WW (offer 29137) solicitado el 09-12-2026 (pendiente) | El deeplink de Admitad en `wrap`, con `{url}` en `ulp=` | Redirección de Admitad |
 
-Quitadas (08-12-2026, por difíciles): Fanatical (cuenta de Awin), Gamesplanet y Epic (piden miles de seguidores), GamersGate (ya no tiene programa), WinGameStore (cuenta + revisión de hasta 30 días), IndieGala (su página de afiliados no carga) y Amazon (no deja usarlo en programas de escritorio). Para recuperar una, se vuelve a poner su línea en `STORES`.
+| Fanatical | Awin (publisher **3180989**, aceptado el 09-12-2026): en Fanatical Global (awinmid **118821**, ya puesto), solicitado el 09-12-2026 (pendiente) | Su número de anunciante (awinmid) en `awin('')` de la línea de Fanatical | Redirección de Awin |
+| Key4Games | Awin: Key4Games (awinmid **131686**, ya puesto), solicitado el 09-12-2026 (pendiente) | Nada: ya está en `awin('131686')` | Redirección de Awin |
+
+Quitadas (08-12-2026, por difíciles): Gamesplanet y Epic (piden miles de seguidores), GamersGate (ya no tiene programa), WinGameStore (cuenta + revisión de hasta 30 días), IndieGala (su página de afiliados no carga) y Amazon (no deja usarlo en programas de escritorio). Para recuperar una, se vuelve a poner su línea en `STORES`.
 
 Steam, PlayStation, Xbox, Nintendo y Battle.net no tienen programa de afiliados para esto: sus enlaces salen siempre tal cual.
 
