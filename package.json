@@ -1,7 +1,7 @@
 {
   "name": "playnido",
   "productName": "Playnido",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Launcher tipo consola para todos tus juegos de PC",
   "main": "main.js",
   "private": true,

@@ -229,7 +229,14 @@ async function steamGuideOff(opt) {
   if (was) launchDetached(exe, ['-silent'], path.dirname(exe));
   try { logErr('[steam] botón central: ' + (done(fs.readFileSync(cfg, 'utf8')) ? 'quitado de Steam' : 'no se ha podido escribir config.vdf')); } catch {}
 }
-// localconfig.vdf con Steam Input quitado a esos juegos (null si ya lo está): en su bloque "apps" (Software › Valve › Steam › apps)
+// localconfig.vdf con Steam Input y el menú de Steam dentro del juego quitados a esos juegos (null si ya lo están): en su bloque
+// "apps" (Software › Valve › Steam › apps).
+// (09-12-2026, el usuario: «en todos los juegos de Steam sigue pasando lo de que al darle al botón del centro se abre una interfaz de
+// Steam, arréglalo de una vez») Steam lee el botón central por su cuenta aunque sus ajustes de mando estén quitados (su configuración
+// de atajos del botón Guía va aparte) y abre su menú DENTRO del juego (steam/logs/gameoverlay_renderer.txt: «Showing overlay» justo
+// después de pulsarlo). Ese menú no es una ventana: no se puede esconder desde fuera. Se quita en cada juego (OverlayAppEnable "0",
+// lo mismo que desmarcar «Activar la interfaz de Steam en el juego» en sus propiedades): en modo consola el menú es el de Playnido.
+const STEAM_APP_KV = [['UseSteamControllerConfig', '0'], ['OverlayAppEnable', '0']];
 function steamInputPatch(t, ids) {
   const m = t.match(/\n(\t{4})"apps"\s*\r?\n\t{4}\{/i);
   if (!m || !ids.length) return null;
@@ -247,10 +254,14 @@ function steamInputPatch(t, ids) {
     const rx = new RegExp('(\\n\\t{5}"' + id + '"\\s*\\r?\\n\\t{5}\\{)([\\s\\S]*?)(\\r?\\n\\t{5}\\})');
     const b = body.match(rx);
     if (b) {
-      if (/"UseSteamControllerConfig"\s+"0"/.test(b[2])) continue;
-      const inner = /"UseSteamControllerConfig"/.test(b[2]) ? b[2].replace(/"UseSteamControllerConfig"\s+"\d+"/, '"UseSteamControllerConfig"\t\t"0"') : nl + '\t\t\t\t\t\t"UseSteamControllerConfig"\t\t"0"' + b[2];
+      let inner = b[2];
+      for (const [k, v] of STEAM_APP_KV) {
+        if (new RegExp('"' + k + '"\\s+"' + v + '"').test(inner)) continue;
+        inner = new RegExp('"' + k + '"').test(inner) ? inner.replace(new RegExp('"' + k + '"\\s+"[^"]*"'), '"' + k + '"\t\t"' + v + '"') : nl + '\t\t\t\t\t\t"' + k + '"\t\t"' + v + '"' + inner;
+      }
+      if (inner === b[2]) continue;
       body = body.replace(rx, (x, a, _, c) => a + inner + c); changed = true;
-    } else { add += nl + '\t\t\t\t\t"' + id + '"' + nl + '\t\t\t\t\t{' + nl + '\t\t\t\t\t\t"UseSteamControllerConfig"\t\t"0"' + nl + '\t\t\t\t\t}'; changed = true; }
+    } else { add += nl + '\t\t\t\t\t"' + id + '"' + nl + '\t\t\t\t\t{' + STEAM_APP_KV.map(([k, v]) => nl + '\t\t\t\t\t\t"' + k + '"\t\t"' + v + '"').join('') + nl + '\t\t\t\t\t}'; changed = true; }
   }
   return changed ? t.slice(0, open) + add + body + t.slice(close) : null;
 }
@@ -1030,16 +1041,30 @@ const ceRun = (args, env) => new Promise(r => {
 // se cerraba) y la consola sacaba su asistente de ventanas detrás de Playnido. Ahora, antes de abrirla, si faltan, se crean con su
 // detección automática (--dry-run: sin ventanas, ~2 s) para la gráfica, pantallas y capturadora de ESE PC
 let ceIniBusy = null, capAuto = null;   // capAuto: Playnido Capture instalándose sola ({ busy, stage, pct } o { error })
+// (09-12-2026, el usuario, en su PC AMD: «le doy a mejorar imagen y no funciona porque pone no sé qué de ajustes; tiene que funcionar sin
+// tocar nada») antes se probaba una vez con el Playnido Capture que hubiera (en ese PC, el de la descarga vieja). Ahora: primero los
+// arreglos de Playnido Capture que trae Playnido (el exe que sabe crear los ajustes sin preguntar), y si aun así no salen, otra vez;
+// si tampoco, lo último de su registro va a error.log para saber por qué
 function ceEnsureIni() {
   if (!cePath || ce.hasIni()) return Promise.resolve(true);
   if (ceIniBusy) return ceIniBusy;
-  const t0 = Date.now();
-  ceIniBusy = new Promise(r => {
-    const p = spawn(cePath, ['--dry-run'], { cwd: path.dirname(cePath), env: { ...process.env, CE_SIN_MARCA: '1' }, windowsHide: true, stdio: 'ignore' });
-    const done = c => { clearTimeout(t); const ok = ce.hasIni(); logErr(new Error(`[consola] primera vez en este PC: ajustes automáticos ${ok ? 'creados' : 'NO creados'} (código ${c}, ${Date.now() - t0} ms; gráfica ${ce.gpuVendor() || '?'})`)); r(ok); };
-    const t = setTimeout(() => { try { p.kill(); } catch {} done('tiempo'); }, 60000);
+  try { require('./lib/capinstall').patch(logErr); } catch (err) { logErr(err); }
+  const once = n => new Promise(r => {
+    const t0 = Date.now();
+    let p; try { p = spawn(cePath, ['--dry-run'], { cwd: path.dirname(cePath), env: { ...process.env, CE_SIN_MARCA: '1' }, windowsHide: true, stdio: 'ignore' }); } catch (err) { logErr(err); return r(false); }
+    let fin = false;
+    const done = c => { if (fin) return; fin = true; clearTimeout(t); const ok = ce.hasIni(); logErr(new Error(`[consola] primera vez en este PC (intento ${n}): ajustes automáticos ${ok ? 'creados' : 'NO creados'} (código ${c}, ${Date.now() - t0} ms; gráfica ${ce.gpuVendor() || '?'})`)); r(ok); };
+    const t = setTimeout(() => { try { p.kill(); } catch {} done('tiempo'); }, 45000);
     p.on('exit', done); p.on('error', err => done(err.code || 'error'));
-  }).finally(() => { ceIniBusy = null; });
+  });
+  const t0 = Date.now();
+  ceIniBusy = (async () => {
+    if (await once(1)) return true;
+    await sleep(800);
+    if (await once(2)) return true;
+    try { const l = ce.logSince(t0, 30); logErr(new Error('[consola] sin ajustes automáticos: ' + (l.reason || '') + '\n  ' + (l.lines || []).slice(-25).join('\n  '))); } catch {}
+    return false;
+  })().finally(() => { ceIniBusy = null; });
   return ceIniBusy;
 }
 // (lo mismo: si se cierra nada más abrirse, se apunta en error.log lo último de su registro y se dice por qué, en vez de volver sin más)
@@ -1318,7 +1343,7 @@ async function webVfgStart(hwnd, name) {
   if (inside) { hwnd = browser.vfgDetach() || ''; if (!hwnd) { vfgUncover(); return false; } browser.vfgFocus(); }
   const undo = () => { if (inside) browser.vfgAttach(); vfgUncover(); };
   await preStop();
-  if (!(await ceEnsureIni())) { undo(); return fail('la consola no tiene sus ajustes en este PC y no se han podido crear'); }
+  if (!(await ceEnsureIni())) { undo(); return fail('Playnido Capture no ha podido prepararse en este PC (vuelve a probar en un momento)'); }
   try { ce.setRemote('web', hwnd); } catch (err) { logErr(err); undo(); return fail('no se han podido guardar sus ajustes'); }
   ceMode = 'web'; ceOpened('web');
   if (webVfg) clearInterval(webVfg.t);

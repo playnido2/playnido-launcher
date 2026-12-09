@@ -48,7 +48,7 @@ function rtxHtml() {
 }
 const ADD_GAME_TILE = () => tile('_addGame', 'focusHero', { title: 'Añadir un juego', sub: 'Uno de este PC', icon: I('plus'), grad: 'linear-gradient(135deg,#1b1f2a,#3a4256)' });
 // Noticias: la pestañita elegida y lo que ya se ha leído de cada una
-const newsList = {}, newsBusy = {};
+const newsList = {}, newsBusy = {}; let newsGen = 0;
 function newsAgo(t) {
   if (!t) return '';
   const m = Math.max(0, Math.round((Date.now() - t) / 60000));
@@ -1442,13 +1442,13 @@ const R = {
     rail() {
       // (el usuario: «en noticias, en vez de poner Videojuegos y Actualidad pegados, pon una encima de otra con sus noticias a su
       // derecha, y noticias de todo tipo») una fila por tema: su nombre a la izquierda y sus noticias a la derecha. Cada fila se carga
-      // por su cuenta; un tema sin medios en tu idioma no sale
+      // por su cuenta; un tema sin medios en tu región no sale (lib/news.js: todos, de los periódicos de tu región)
       return NEWS_CATS.filter(([v]) => newsList[v] !== null).map(([v]) => newsRow(v)).join('');
     },
     hero(k) {
       k = String(k || '');
       if (k.startsWith('nv:') || k.startsWith('nl:')) { setBg(null, 'noticias'); const c = newsCat(k.slice(3));
-        return `<div class="kicker">${I('list')} Noticias</div><h1>${c[1]}</h1><p class="info">${c[2]}</p><p class="info muted">De medios de tu idioma. Muévete a la derecha para ver sus noticias y pulsa una para leerla entera en su web.</p>`; }
+        return `<div class="kicker">${I('list')} Noticias</div><h1>${c[1]}</h1><p class="info">${c[2]}</p><p class="info muted">De periódicos y webs de tu región (Ajustes › Región). Muévete a la derecha para ver sus noticias y pulsa una para leerla entera en su web.</p>`; }
       const [, v, i] = k.split(':'), n = (newsList[v] || [])[+i];
       if (!n) { setBg(null, 'noticias'); return '<div class="kicker">Noticias</div><h1>Noticias</h1>'; }
       setBg(n.img, n.title);
@@ -2440,7 +2440,8 @@ async function act(a) {
     // (otra región: los precios y claves ya buscados eran de la de antes; se vuelven a pedir)
     if (v !== regionInfo.cur) {
       const r = await api.setRegion(v); regionInfo.cur = (r && r.cur) || v; regionInfo.currency = (r && r.currency) || regionInfo.currency;
-      for (const c of Object.keys(newsList)) { delete newsList[c]; delete newsBusy[c]; }   // (las noticias, de los medios de la nueva región)
+      // (las noticias, otra vez de internet y de los periódicos de la nueva región; lo que estuviera llegando de la de antes no se pone)
+      newsGen++; for (const c of new Set([...Object.keys(newsList), ...Object.keys(newsBusy)])) { delete newsList[c]; delete newsBusy[c]; }
       api.usdEur().then(x => { if (x > 0) usdRate = x; });
       for (const o of [keyP, consP, details]) for (const id in o) delete o[id];
       gifts = null;
@@ -3205,9 +3206,10 @@ const AV_N = {
   brows: ['Sin cejas', 'Rectas', 'Arqueadas', 'Enfadadas', 'Preocupadas', 'Gruesas', 'Una arriba'],
   nose: ['Sin nariz', 'Botón', 'Perfil', 'Redonda', 'Pequeña'],
   mouth: ['Sonrisa', 'Dientes', 'Sorpresa', 'Seria', 'Pícara', 'Lengua', 'Triste', 'Gatuna', 'Carcajada', 'Apretada', 'Colmillos', 'Nerviosa', 'Silbando', 'Contenta'],
-  hair: ['Calvo', 'Corto', 'Rapado', 'De punta', 'Raya al lado', 'Rizos', 'Afro', 'Moño', 'Melena', 'Coleta', 'Cresta', 'Media melena', 'Flequillo', 'Coletas', 'Despeinado', 'Muy largo', 'Tupé', 'Mullet', 'Bob', 'Trenzas', 'Moños', 'Rapado a los lados'],
+  hair: ['Calvo', 'Corto', 'Rapado', 'De punta', 'Raya al lado', 'Rizos', 'Afro', 'Moño', 'Melena', 'Coleta', 'Cresta', 'Media melena', 'Flequillo', 'Coletas', 'Despeinado', 'Muy largo', 'Tupé', 'Mullet', 'Bob', 'Trenzas', 'Moños', 'Rapado a los lados', 'Corte degradado', 'Cortinilla', 'Corte lobo', 'Rastas', 'Moño alto', 'Coleta alta', 'Pixie', 'Ondas largas', 'Twists', 'Bob con flequillo'],
+  hairM: ['Sin mechas', 'Una mecha', 'Mechas delante'],
   beard: ['Sin barba', 'Sombra', 'Bigote', 'Perilla', 'Barba', 'Patillas', 'Bigotón', 'Barba larga'],
-  hat: ['Nada', 'Gorra', 'Gorro', 'Cascos', 'Corona', 'Cinta', 'Orejas de gato', 'Cuernos', 'Aureola', 'Mago', 'Pañuelo', 'Sombrero', 'Gorra al revés', 'Flor'],
+  hat: ['Nada', 'Gorra', 'Gorro', 'Cascos', 'Corona', 'Cinta', 'Orejas de gato', 'Cuernos', 'Aureola', 'Mago', 'Pañuelo', 'Sombrero', 'Gorra al revés', 'Flor', 'Diadema', 'Gorro de pescador', 'Gorro beanie', 'Pinzas'],
   glass: ['Sin gafas', 'Redondas', 'Cuadradas', 'De sol', 'Visera', 'Corazón', 'Parche', 'Monóculo', 'De pasta'],
   top: ['Camiseta', 'Sudadera', 'Camisa', 'Cuello de pico', 'Jersey', 'Chaqueta', 'Con dibujo', 'Peto', 'De equipo', 'Cuello alto', 'Tirantes'],
   build: ['Delgado', 'Normal', 'Ancho'],
@@ -3230,7 +3232,7 @@ const AV_CATS = [
   ['cara', 'Cara', 'smile', [['head', 'Forma'], ['skin', 'Piel', 'skin'], ['earS', 'Orejas'], ['blush', 'Colorete'], ['mark', 'Marcas'], ['markC', 'Color de las marcas', 'any'], ['ear', 'Pendientes'], ['earC', 'Color de los pendientes', 'any']]],
   ['ojos', 'Ojos', 'eye', [['eyes', 'Ojos'], ['eyeC', 'Color', 'eye'], ['eyeS', 'Tamaño'], ['eyeD', 'Separación'], ['eyeY', 'Altura'], ['brows', 'Cejas']]],
   ['boca', 'Boca', 'message-circle', [['mouth', 'Boca'], ['mouthY', 'Altura'], ['nose', 'Nariz']]],
-  ['pelo', 'Pelo', 'scissors', [['hair', 'Peinado'], ['hairC', 'Color', 'hair'], ['beard', 'Barba'], ['beardC', 'Color de la barba', 'hair']]],
+  ['pelo', 'Pelo', 'scissors', [['hair', 'Peinado'], ['hairC', 'Color', 'hair'], ['hairM', 'Mechas'], ['hairMC', 'Color de las mechas', 'hair'], ['beard', 'Barba'], ['beardC', 'Color de la barba', 'hair']]],
   ['ropa', 'Ropa', 'shirt', [['top', 'Prenda'], ['topC', 'Color', 'any'], ['top2', 'Detalles', 'any'], ['build', 'Cuerpo'], ['acc', 'Cuello'], ['accC', 'Color del cuello', 'any']]],
   ['extras', 'Complementos', 'crown', [['hat', 'Cabeza'], ['hatC', 'Color', 'any'], ['glass', 'Gafas'], ['glassC', 'Color de las gafas', 'any']]],
   ['fondo', 'Fondo', 'image', [['bgP', 'Estilo'], ['bg', 'Color', 'any'], ['bg2', 'Segundo color', 'any']]],
@@ -3238,7 +3240,7 @@ const AV_CATS = [
 ];
 let avEd = null;
 // (las miniaturas, de cerca: la parte que se está cambiando)
-const AV_VB = { eyes: '52 62 96 60', eyeS: '52 62 96 60', eyeD: '52 62 96 60', brows: '52 56 96 60', glass: '46 60 104 65', mouth: '64 96 72 45', nose: '68 84 64 40', beard: '30 72 140 88', hair: '0 -6 200 125', hat: '0 -34 200 125', head: '0 22 200 125', mark: '44 72 112 70', ear: '18 64 164 102', top: '0 80 200 125',
+const AV_VB = { hairM: '0 -6 200 125', eyes: '52 62 96 60', eyeS: '52 62 96 60', eyeD: '52 62 96 60', brows: '52 56 96 60', glass: '46 60 104 65', mouth: '64 96 72 45', nose: '68 84 64 40', beard: '30 72 140 88', hair: '0 -6 200 125', hat: '0 -34 200 125', head: '0 22 200 125', mark: '44 72 112 70', ear: '18 64 164 102', top: '0 80 200 125',
   eyeY: '36 44 128 80', mouthY: '40 60 120 75', earS: '10 40 180 112', blush: '44 72 112 70', build: '0 80 200 125', acc: '20 112 160 100', tilt: '0 10 200 125' };
 function avOpen() {
   const cur = pnSt && pnSt.avatar && PNAV.valid(pnSt.avatar) ? PNAV.decode(pnSt.avatar) : PNAV.random();
@@ -3246,6 +3248,11 @@ function avOpen() {
   overlay('<div></div>', true); avRender();
 }
 const avIsCol = k => (PNAV.F.find(x => x[0] === k) || [])[1] === 'c';
+// (09-12-2026, el usuario: «los avatares están bugueados y son invisibles») con gorra o gorro puesto, los peinados no se veían (todas las
+// miniaturas iguales, el pelo tapado) y con gafas, los ojos tampoco. Mientras se cambia el pelo, sin lo de la cabeza; mientras se cambian
+// los ojos, sin gafas (como en los editores de las consolas). Lo guardado sigue llevándolo
+const avView = o => avEd && avEd.cat === 'pelo' && (AV_CATS.find(x => x[0] === 'pelo')[3][avEd.sub] || [])[0] !== 'beard' && (AV_CATS.find(x => x[0] === 'pelo')[3][avEd.sub] || [])[0] !== 'beardC' ? { ...o, hat: 0 }
+  : avEd && avEd.cat === 'ojos' ? { ...o, glass: 0 } : o;
 function avPanel() {
   const { o, cat } = avEd, c = AV_CATS.find(x => x[0] === cat), [k, , pal] = c[3][avEd.sub] || c[3][0];
   if (avIsCol(k)) {
@@ -3257,13 +3264,13 @@ function avPanel() {
   }
   const names = AV_N[k] || [];
   return `<div class="avGridOpts">${names.map((n, i) => `<button class="avOpt f ${o[k] === i ? 'on' : ''}" data-act="avSet|${k}|${i}">
-    <span class="avTh"><img src="${PNAV.url({ ...o, [k]: i }, AV_VB[k])}" alt="" loading="lazy"></span><span class="avNm">${n}</span></button>`).join('')}</div>`;
+    <span class="avTh"><img src="${PNAV.url(avView({ ...o, ...(k === 'hairM' && (!o.hair || o.hair === 2) ? { hair: 1 } : {}), [k]: i }), AV_VB[k])}" alt="" loading="lazy"></span><span class="avNm">${n}</span></button>`).join('')}</div>`;
 }
 function avRender(focus) {
   const { o, cat } = avEd, c = AV_CATS.find(x => x[0] === cat);
   const p = $('panel'); p.className = 'panel avPanel';
   p.innerHTML = `<div class="avEd">
-    <div class="avStage"><div class="avSpot"></div><img class="avBig" src="${PNAV.url(o)}" alt=""><div class="avFloor"></div>
+    <div class="avStage"><div class="avSpot"></div><img class="avBig" src="${PNAV.url(avView(o))}" alt=""><div class="avFloor"></div>
       <div class="avBtns">${btn('Al azar', 'avRnd', 0, 'shuffle')}${btn('Deshacer', 'avUndo', 0, 'undo-2')}${btn('Guardar', 'avSave', 1, 'check')}</div></div>
     <div class="avCats">${AV_CATS.map(([k2, t, ic]) => `<button class="avCat f ${k2 === cat ? 'on' : ''}" data-act="avCat|${k2}">${I(ic)}<span>${t}</span></button>`).join('')}</div>
     <div class="avRight"><div class="avSubs">${c[3].map(([, t], i) => `<button class="avSub f ${i === avEd.sub ? 'on' : ''}" data-act="avSub|${i}">${t}</button>`).join('')}</div>
@@ -3273,8 +3280,8 @@ function avRender(focus) {
   f && f.focus({ preventScroll: true }); f && f.scrollIntoView && f.closest('.avBody') && f.scrollIntoView({ block: 'nearest' });
   // al pasar por una opción, se ve puesta en el avatar grande (con A se queda)
   p.onfocusin = e => { const b = e.target.closest('[data-act^="avSet|"]'), big = p.querySelector('.avBig'); if (!big) return;
-    if (!b) { big.src = PNAV.url(avEd.o); return; }
-    const [, k2, v2] = b.dataset.act.split('|'); big.src = PNAV.url({ ...avEd.o, [k2]: avIsCol(k2) ? v2 : +v2 }); };
+    if (!b) { big.src = PNAV.url(avView(avEd.o)); return; }
+    const [, k2, v2] = b.dataset.act.split('|'); big.src = PNAV.url(avView({ ...avEd.o, [k2]: avIsCol(k2) ? v2 : +v2 })); };
 }
 function avAct(k, v, w) {
   if (k === 'avOpen') return closeOv(), avOpen();
@@ -4045,8 +4052,6 @@ addEventListener('resize', () => { try { subFit(); tabsScroll(); } catch {} });
 const NEWS_CATS = [
   ['games', 'Videojuegos', 'Lanzamientos, análisis y rumores', 'gamepad-2', '#1d3f7a,#4a7ce0'],
   ['world', 'Actualidad', 'Lo que pasa en el mundo', 'globe', '#16454a,#2f9aa3'],
-  // (si tu región no tiene medios propios en tu idioma: las noticias sobre tu país, en tu idioma; lib/news.js dice si sale)
-  ['local', 'Tu región', 'Noticias sobre tu país', 'map-pin', '#3a2a12,#b07a2c'],
   ['sport', 'Deportes', 'Fútbol, baloncesto, motor y más', 'trophy', '#1f4a24,#3fa34d'],
   ['politics', 'Política', 'Gobierno, elecciones y leyes', 'landmark', '#4a1f2a,#b0445c'],
   ['economy', 'Economía', 'Empresas, mercados y tu bolsillo', 'trending-up', '#4a3a16,#c4932f'],
@@ -4061,13 +4066,7 @@ function newsItems(v) {
   return l.map((n, i) => tile(`n:${v}:${i}`, `newsOpen|${v}:${i}`, n.img ? { wide: 1, img: n.img, title: n.title, sub: n.src + ' · ' + newsAgo(n.when), cls: 'news' }
     : { wide: 1, title: n.title, sub: n.src + ' · ' + newsAgo(n.when), grad: 'linear-gradient(135deg,#1b2440,#3b4f8f)', cls: 'news' })).join('');
 }
-// (la fila de tu país lleva su nombre: «China»)
-function newsCat(v) {
-  const c = NEWS_CATS.find(x => x[0] === v) || NEWS_CATS[0];
-  if (v !== 'local') return c;
-  let n = ''; try { n = new Intl.DisplayNames([i18n.lang()], { type: 'region' }).of(regionInfo.cur); } catch {}
-  return n ? [c[0], n, c[2], c[3], c[4]] : c;
-}
+function newsCat(v) { return NEWS_CATS.find(x => x[0] === v) || NEWS_CATS[0]; }
 function newsRow(v) {
   const c = newsCat(v);
   newsFill(v, true);
@@ -4078,7 +4077,9 @@ function newsFill(v, quiet) {
   if (newsList[v] !== undefined || newsBusy[v]) { if (!quiet && tab === 'noticias') newsPut(v); return; }
   newsBusy[v] = 1;
   if (!quiet && tab === 'noticias') newsPut(v);
-  api.news(v).then(x => x, () => []).then(x => { newsList[v] = x === null ? null : x || []; newsBusy[v] = 0; if (tab === 'noticias') newsPut(v); });
+  // (si mientras llegan se cambia de región, estas ya no valen: las de la nueva se piden aparte)
+  const gen = newsGen;
+  api.news(v).then(x => x, () => []).then(x => { if (gen !== newsGen) return; newsList[v] = x === null ? null : x || []; newsBusy[v] = 0; if (tab === 'noticias') newsPut(v); });
 }
 function newsPut(v) {
   const row = $('rail').querySelector(`.nRow[data-v="${v}"]`);

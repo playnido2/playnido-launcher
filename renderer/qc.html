@@ -81,6 +81,20 @@ body.show #wrap{transform:none;opacity:1}
 .k.w2{grid-column:span 2}.k.w3{grid-column:span 3}.k.w4{grid-column:span 4}
 .k.p{background:var(--ink);color:#0a0d14}
 #osk .hint{color:var(--mute);font-size:clamp(12px,.95vw,17px)}
+/* (09-12-2026) cada acción se nota: el botón se hunde y rebota con un destello; el panel entra deslizándose; la tarjeta elegida se levanta */
+.b,.it,.app,.card,.k{position:relative;overflow:hidden;transition:transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .14s,background .14s}
+.b:focus,.it:focus,.k:focus{transform:scale(1.06)}
+.card:focus{transform:translateY(-.9vh) scale(1.08);box-shadow:0 0 0 3px var(--acc),0 14px 30px rgba(0,0,0,.45)}
+.pressed{animation:qcPress .34s cubic-bezier(.3,1.5,.5,1)}
+@keyframes qcPress{0%{transform:scale(1.06)}30%{transform:scale(.9)}100%{transform:scale(1.06)}}
+.card.pressed{animation:qcPressCard .34s cubic-bezier(.3,1.5,.5,1)}
+@keyframes qcPressCard{0%{transform:translateY(-.9vh) scale(1.08)}30%{transform:translateY(-.2vh) scale(.94)}100%{transform:translateY(-.9vh) scale(1.08)}}
+.pressed::after{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.6),rgba(255,255,255,0) 62%);animation:qcFlash .45s ease-out forwards;pointer-events:none}
+@keyframes qcFlash{from{opacity:1;transform:scale(.3)}to{opacity:0;transform:scale(1.8)}}
+#panel.swap>*{animation:qcIn .24s cubic-bezier(.2,.8,.2,1) both}
+#panel.swap>*:nth-child(2){animation-delay:.03s}#panel.swap>*:nth-child(3){animation-delay:.06s}#panel.swap>*:nth-child(4){animation-delay:.09s}
+@keyframes qcIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.pressed,.card.pressed,#panel.swap>*{animation:none}.pressed::after{display:none}}
 </style>
 <script src="i18n-core.js"></script>
 <script src="i18n.js"></script>
@@ -96,6 +110,7 @@ body.show #wrap{transform:none;opacity:1}
 </div>
 <div id="osk"><div class="q" id="oskQ"></div><div class="v" id="oskV"></div><div class="keys" id="oskK"></div><div class="hint">Ⓐ escribir · Ⓧ borrar · Ⓨ espacio · LT mayúsculas · Start aceptar · Ⓑ cancelar</div></div>
 <script src="icons.js"></script>
+<script src="sfx.js"></script>
 <script src="qc.js"></script>
 </body>
 </html>

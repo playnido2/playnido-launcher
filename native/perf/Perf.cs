@@ -29,6 +29,10 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
 using System.Threading;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Windows.Forms;
 using Microsoft.Win32;
 
 static class Perf {
@@ -57,6 +61,7 @@ static class Perf {
     new Thread(() => {
       while (true) {
         int lv = level;
+        if (lv < 2 && Hud.Mode == "full") lv = 2; else if (lv < 1 && Hud.Mode == "fps") lv = 1;
         if (lv > 0) { Etw.Ensure(); try { Say(Stats.Json(lv)); } catch (Exception e) { Say("{\"err\":\"" + Esc(e.Message) + "\"}"); } }
         else Etw.Stop();
         Thread.Sleep(1000);
@@ -68,6 +73,7 @@ static class Perf {
       if (l == "stats 1" || l == "stats full") level = 2;
       else if (l == "stats fps") level = 1;
       else if (l == "stats 0") level = 0;
+      else if (l.StartsWith("hud ")) { string m = l.Substring(4).Trim(); Hud.Set(m); if (m == "full") level = 2; else if (m == "fps" && level < 1) level = 1; }
       else if (l.StartsWith("fps ")) {
         string[] a = l.Split(' '); int n;
         if (int.TryParse(a[1], out n)) { string by; string r = Lim.Set(n, a.Length > 2 ? a[2] : null, out by); Say("limit " + r + " " + n + " " + (by ?? "-")); }
@@ -191,10 +197,14 @@ static class Stats {
     int[] mon = Mon(fgPid, fg);
     if (mon != null) sb.Append(",\"mon\":[").Append(mon[0]).Append(',').Append(mon[1]).Append(',').Append(mon[2]).Append(',').Append(mon[3]).Append(']');
     if (Lim.IsKnown) { string lim = Lim.Known(); sb.Append(",\"lim\":").Append(lim == null ? "null" : "\"" + lim + "\""); }
+    var hs = new Hud.Snap { fps = fps, etw = Etw.State, rtss = Rtss.Running, mon = mon, fg = Names.Of((int)fgPid) };
     if (lv >= 2) {
       double cpu = Cpu();
       var m = new MEMX(); GlobalMemoryStatusEx(m);
       Gpu();
+      hs.full = true; hs.cpu = cpu; hs.gpu = gUtil; hs.gpuTemp = gTemp; hs.cpuTemp = CpuTemp();
+      hs.ram = (m.total - m.avail) / 1048576.0; hs.ramT = m.total / 1048576.0;
+      hs.vram = gVram < 0 ? -1 : gVram / 1048576.0; hs.vramT = VramTotal() < 0 ? -1 : VramTotal() / 1048576.0;
       sb.Append(",\"cpu\":").Append(N(cpu, 0));
       sb.Append(",\"ramUsed\":").Append(N((m.total - m.avail) / 1048576.0, 0)).Append(",\"ramTotal\":").Append(N(m.total / 1048576.0, 0));
       sb.Append(",\"gpu\":").Append(N(gUtil, 0));
@@ -202,7 +212,149 @@ static class Stats {
       sb.Append(",\"gpuTemp\":").Append(N(gTemp, 0)).Append(",\"cpuTemp\":").Append(N(CpuTemp(), 0));
     }
     sb.Append("}");
+    Hud.Feed(hs);
     return sb.ToString();
+  }
+}
+
+// ---------- el contador encima del juego: una ventana de Windows por capas, dibujada aquí ----------
+// (09-12-2026, el usuario: «en mi PC AMD al activar el contador de FPS va lagueadísimo, todo a tirones») antes era una ventana de
+// Chromium transparente (Electron) siempre encima: con las gráficas AMD, las ventanas de Chromium con aceleración encima de un juego
+// dan tirones (lo mismo que pasa con Discord). Ahora es una ventana por capas de Windows de toda la vida (como los contadores que no se
+// meten en el juego): se dibuja con GDI+ una vez por segundo, solo si cambia algo, sin GPU ni Chromium. No coge el foco ni el ratón.
+static class Hud {
+  public class Snap { public double fps = -1, cpu = -1, gpu = -1, gpuTemp = -1, cpuTemp = -1, ram = -1, ramT = -1, vram = -1, vramT = -1; public string etw, fg; public bool rtss, full; public int[] mon; }
+  [StructLayout(LayoutKind.Sequential)] struct PT { public int x, y; }
+  [StructLayout(LayoutKind.Sequential)] struct SZ { public int cx, cy; }
+  [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BLEND { public byte op, flags, alpha, fmt; }
+  [DllImport("user32.dll", SetLastError = true)] static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref PT pt, ref SZ sz, IntPtr src, ref PT spt, int key, ref BLEND bl, int flags);
+  [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+  [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+  [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+  [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+  [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+  class W : Form {
+    protected override CreateParams CreateParams { get { var cp = base.CreateParams; cp.ExStyle |= 0x80000 | 0x20 | 0x80 | 0x8000000 | 0x8; return cp; } }   // LAYERED | TRANSPARENT | TOOLWINDOW | NOACTIVATE | TOPMOST
+    protected override bool ShowWithoutActivation { get { return true; } }
+  }
+  static W w; static Thread th; static volatile string mode = "off"; static bool shown; static string lastKey = "";
+  public static string Mode { get { return mode; } }
+  public static void Set(string m) {
+    if (m != "fps" && m != "full") m = "off";
+    mode = m;
+    if (m == "off") { Post(HideNow); return; }
+    Ensure();
+  }
+  static void Ensure() {
+    if (th != null) return;
+    var ready = new ManualResetEvent(false);
+    th = new Thread(() => {
+      try {
+        w = new W { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, AutoScaleMode = AutoScaleMode.None, Text = "Playnido HUD" };
+        IntPtr h = w.Handle;   // (la crea sin enseñarla)
+        ready.Set();
+        Application.Run();
+      } catch (Exception e) { Perf.Say("{\"hudErr\":\"" + Perf.Esc(e.Message) + "\"}"); ready.Set(); }
+    }) { IsBackground = true, Name = "hud" };
+    th.SetApartmentState(ApartmentState.STA);
+    th.Start();
+    ready.WaitOne(3000);
+  }
+  static void Post(Action a) { var f = w; if (f == null) return; try { if (f.IsHandleCreated) f.BeginInvoke(a); } catch { } }
+  public static void Feed(Snap s) { if (mode == "off" || w == null) return; Post(() => Draw(s)); }
+  static void HideNow() { try { if (w != null && shown) ShowWindow(w.Handle, 0); } catch { } shown = false; lastKey = ""; }
+  static readonly Color Good = Color.FromArgb(0x3d, 0xdc, 0x84), Mid = Color.FromArgb(0xff, 0xd1, 0x66), Bad = Color.FromArgb(0xff, 0x6b, 0x6b), Key = Color.FromArgb(158, 235, 240, 250);
+  static Color Heat(double v) { return v >= 85 ? Bad : v >= 75 ? Mid : Good; }
+  static string R(double v) { return Math.Round(v).ToString(CultureInfo.InvariantCulture); }
+  static string G(double mb) { return (mb / 1024).ToString("0.0", CultureInfo.InvariantCulture); }
+  // Cada fila: la etiqueta y trozos de texto con su color
+  static void Draw(Snap s) {
+    try {
+      string m = mode;
+      if (m == "off") { HideNow(); return; }
+      // (con Playnido delante -su menú rápido o el menú- no se enseña: solo encima del juego)
+      if (Names.IsPlaynido(s.fg)) { HideNow(); return; }
+      var rows = new List<KeyValuePair<string, List<KeyValuePair<string, Color>>>>();
+      Func<string, Color, List<KeyValuePair<string, Color>>> one = (t, c) => new List<KeyValuePair<string, Color>> { new KeyValuePair<string, Color>(t, c) };
+      string fps = s.fps >= 0 ? R(s.fps) : (s.etw == "denied" && !s.rtss ? "Sin permiso" : "—");
+      rows.Add(new KeyValuePair<string, List<KeyValuePair<string, Color>>>("FPS", one(fps, Color.White)));
+      if (m == "full") {
+        var cpu = one(s.cpu >= 0 ? R(s.cpu) + " %" : "—", Color.White);
+        if (s.cpuTemp >= 0) { cpu.Add(new KeyValuePair<string, Color>(" · ", Color.White)); cpu.Add(new KeyValuePair<string, Color>(R(s.cpuTemp) + " °C", Heat(s.cpuTemp))); }
+        rows.Add(new KeyValuePair<string, List<KeyValuePair<string, Color>>>("CPU", cpu));
+        var gpu = one(s.gpu >= 0 ? R(s.gpu) + " %" : "—", Color.White);
+        if (s.gpuTemp >= 0) { gpu.Add(new KeyValuePair<string, Color>(" · ", Color.White)); gpu.Add(new KeyValuePair<string, Color>(R(s.gpuTemp) + " °C", Heat(s.gpuTemp))); }
+        rows.Add(new KeyValuePair<string, List<KeyValuePair<string, Color>>>("GPU", gpu));
+        if (s.vram >= 0) rows.Add(new KeyValuePair<string, List<KeyValuePair<string, Color>>>("VRAM", one(G(s.vram) + (s.vramT > 0 ? " / " + G(s.vramT) : "") + " GB", Color.White)));
+        if (s.ram >= 0) rows.Add(new KeyValuePair<string, List<KeyValuePair<string, Color>>>("RAM", one(G(s.ram) + " / " + G(s.ramT) + " GB", Color.White)));
+      }
+      int mx = 0, my = 0, mw = GetSystemMetrics(0), mh = GetSystemMetrics(1);
+      if (s.mon != null && s.mon.Length == 4 && s.mon[2] > s.mon[0] && s.mon[3] > s.mon[1]) { mx = s.mon[0]; my = s.mon[1]; mw = s.mon[2] - s.mon[0]; mh = s.mon[3] - s.mon[1]; }
+      var key = new StringBuilder(m).Append('|').Append(mx).Append(',').Append(my).Append(',').Append(mh);
+      foreach (var r in rows) { key.Append('|').Append(r.Key); foreach (var t in r.Value) key.Append(t.Key).Append(t.Value.ToArgb()); }
+      IntPtr h = w.Handle;
+      if (key.ToString() == lastKey && shown) { SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x2 | 0x1 | 0x10); return; }   // (igual que antes: solo que siga encima)
+      lastKey = key.ToString();
+      float sc = Math.Max(1f, Math.Min(2.5f, mh / 1080f));
+      using (var fK = new Font("Segoe UI", 12f * sc, FontStyle.Bold, GraphicsUnit.Pixel))
+      using (var fV = new Font("Segoe UI Semibold", 15f * sc, FontStyle.Regular, GraphicsUnit.Pixel))
+      using (var fF = new Font("Segoe UI", 22f * sc, FontStyle.Bold, GraphicsUnit.Pixel))
+      using (var meas = new Bitmap(1, 1))
+      using (var mg = Graphics.FromImage(meas)) {
+        mg.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        var fmt = StringFormat.GenericTypographic; fmt.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces;
+        float padX = 12 * sc, padY = 6 * sc, gap = 10 * sc, keyW = 0, valW = 0, rowsH = 0;
+        var rh = new List<float>();
+        for (int i = 0; i < rows.Count; i++) {
+          var r = rows[i]; Font fv = i == 0 ? fF : fV;
+          keyW = Math.Max(keyW, mg.MeasureString(r.Key, fK, 1000, fmt).Width);
+          float vw = 0; foreach (var t in r.Value) vw += mg.MeasureString(t.Key, fv, 1000, fmt).Width;
+          valW = Math.Max(valW, vw);
+          float hh = fv.Size * 1.18f; rh.Add(hh); rowsH += hh;   // (el alto de las cifras, sin el hueco de línea de la fuente)
+        }
+        int W = (int)Math.Ceiling(padX * 2 + keyW + gap + valW) + 2, H = (int)Math.Ceiling(padY * 2 + rowsH + (rows.Count - 1) * 2 * sc) + 2;
+        W = Math.Max(W, (int)(70 * sc));
+        using (var bmp = new Bitmap(W, H, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+        using (var g = Graphics.FromImage(bmp)) {
+          g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit; g.Clear(Color.Transparent);
+          float rad = 12 * sc;
+          using (var path = new GraphicsPath()) {
+            path.AddArc(0, 0, rad * 2, rad * 2, 180, 90); path.AddArc(W - 1 - rad * 2, 0, rad * 2, rad * 2, 270, 90);
+            path.AddArc(W - 1 - rad * 2, H - 1 - rad * 2, rad * 2, rad * 2, 0, 90); path.AddArc(0, H - 1 - rad * 2, rad * 2, rad * 2, 90, 90); path.CloseFigure();
+            using (var bg = new SolidBrush(Color.FromArgb(158, 6, 9, 16))) g.FillPath(bg, path);
+          }
+          float y = padY;
+          using (var shadow = new SolidBrush(Color.FromArgb(150, 0, 0, 0))) using (var kb = new SolidBrush(Key)) {
+            for (int i = 0; i < rows.Count; i++) {
+              var r = rows[i]; Font fv = i == 0 ? fF : fV; float hh = rh[i];
+              // (Segoe UI: la línea base está a 1,079 em del punto de dibujo; las dos columnas comparten línea base)
+              float vy = y - fv.Size * 0.22f, ky = vy + 1.079f * (fv.Size - fK.Size);
+              g.DrawString(r.Key, fK, shadow, padX + 1, ky + 1, fmt); g.DrawString(r.Key, fK, kb, padX, ky, fmt);
+              float vw = 0; foreach (var t in r.Value) vw += g.MeasureString(t.Key, fv, 1000, fmt).Width;
+              float x = W - padX - vw;
+              foreach (var t in r.Value) {
+                g.DrawString(t.Key, fv, shadow, x + 1, vy + 1, fmt);
+                using (var vb = new SolidBrush(t.Value)) g.DrawString(t.Key, fv, vb, x, vy, fmt);
+                x += g.MeasureString(t.Key, fv, 1000, fmt).Width;
+              }
+              y += hh + 2 * sc;
+            }
+          }
+          IntPtr sdc = GetDC(IntPtr.Zero), mdc = CreateCompatibleDC(sdc), hb = bmp.GetHbitmap(Color.FromArgb(0)), old = SelectObject(mdc, hb);
+          try {
+            var sz = new SZ { cx = W, cy = H }; var src = new PT(); var dst = new PT { x = mx + (int)(16 * sc), y = my + (int)(16 * sc) };
+            var bl = new BLEND { op = 0, flags = 0, alpha = 255, fmt = 1 };
+            UpdateLayeredWindow(h, sdc, ref dst, ref sz, mdc, ref src, 0, ref bl, 2);   // ULW_ALPHA
+          } finally { SelectObject(mdc, old); DeleteObject(hb); DeleteDC(mdc); ReleaseDC(IntPtr.Zero, sdc); }
+        }
+      }
+      SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x2 | 0x1 | 0x10 | 0x40);   // TOPMOST, sin mover ni activar, y a la vista
+      shown = true;
+    } catch (Exception e) { Perf.Say("{\"hudErr\":\"" + Perf.Esc(e.Message) + "\"}"); }
   }
 }
 
@@ -227,6 +379,7 @@ static class Names {
     "radeonsoftware", "amdrsserv", "rtss", "msiafterburner", "obs64", "code", "ms-teams", "teams", "slack", "whatsapp", "taskmgr", "ctfmon", "csrss", "pad", "nxhelper"
   };
   public static bool NotGame(string n) { return notGame.Contains(n ?? ""); }
+  public static bool IsPlaynido(string n) { return string.Equals(n, "playnido", StringComparison.OrdinalIgnoreCase) || string.Equals(n, "electron", StringComparison.OrdinalIgnoreCase); }
 }
 
 // ---------- FPS por ETW: cuántos Present hace cada proceso (como PresentMon) ----------

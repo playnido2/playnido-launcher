@@ -10,7 +10,7 @@ const root = path.join(__dirname, '..');
 const UI = {
   'gamepad-2': 'game-controller', 'refresh-cw': ['arrows-clockwise', 'bold'], 'power': ['power', 'bold'], 'maximize': ['arrows-out', 'bold'],
   'monitor-play': 'monitor-play', 'languages': 'translate', 'globe': 'globe', 'settings-2': 'gear-six', 'settings': 'gear-six', 'volume-2': 'speaker-high', 'volume-x': 'speaker-x',
-  'user-round-plus': 'user-plus', 'bell': 'bell', 'smile': 'smiley', 'eye': 'eye', 'message-circle': 'chat-circle', 'scissors': 'scissors', 'shirt': 't-shirt', 'crown': 'crown', 'image': 'image', 'shuffle': 'shuffle', 'undo-2': 'arrow-counter-clockwise', 'minus': 'minus', 'tv': 'television-simple', 'clock': 'clock', 'store': 'storefront', 'search': 'magnifying-glass',
+  'user-round-plus': 'user-plus', 'bell': 'bell', 'smile': 'smiley', 'eye': 'eye', 'message-circle': 'chat-circle', 'scissors': 'scissors', 'shirt': 't-shirt', 'crown': 'crown', 'image': 'image', 'shuffle': 'shuffle', 'undo-2': 'arrow-counter-clockwise', 'minus': ['minus', 'bold'], 'tv': 'television-simple', 'clock': 'clock', 'store': 'storefront', 'search': 'magnifying-glass',
   'shopping-cart': 'shopping-cart', 'play': 'play', 'download': 'download-simple', 'circle-check': 'check-circle', 'triangle-alert': 'warning',
   'log-in': 'sign-in', 'log-out': 'sign-out', 'keyboard': 'keyboard', 'zap': 'lightning', 'sparkles': 'sparkle', 'gauge': 'gauge', 'moon': 'moon',
   'layers': 'stack', 'monitor': 'monitor', 'power-off': 'plugs', 'chevron-right': ['caret-right', 'bold'], 'badge-check': 'seal-check',

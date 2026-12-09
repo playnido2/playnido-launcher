@@ -304,6 +304,9 @@ namespace ConsoleEnhancer
         {
             try
             {
+                // (09-12-2026, Playnido) abierta desde Playnido no se busca ni se pregunta nada: el cuadro salia detras de su pantalla de carga,
+                // sin poder contestarlo con el mando, y la consola se quedaba esperando (la imagen mejorada de una app no salia)
+                if (PrismaUi.SinMarca) return;
                 foreach (string a in Environment.GetCommandLineArgs())
                     if (a.StartsWith("--datos=", StringComparison.OrdinalIgnoreCase) || a.StartsWith("--simula", StringComparison.OrdinalIgnoreCase) ||
                         a.StartsWith("--prueba", StringComparison.OrdinalIgnoreCase) || a.StartsWith("--test", StringComparison.OrdinalIgnoreCase) ||

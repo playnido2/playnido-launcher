@@ -51,10 +51,11 @@ function focusDock() {
 function enterFirst() { const f = $('panel').querySelector('.f'); if (f) { inPanel = true; f.focus(); } }
 function enterPanel() {
   const f = [...$('panel').querySelectorAll('.f')];
-  if (!f.length) { const c = cards[cur]; if (c && c.kind === 'home') call('home'); return; }
+  if (!f.length) { const c = cards[cur]; if (c && c.kind === 'home') call('home'); return false; }
   inPanel = true;
   $('dock').children[cur].classList.add('sel');
   f[0].focus();
+  return true;
 }
 
 // (el usuario: «sigue controlándose por ratón Discord y así: haz que sea opcional, que se pueda activar o desactivar en el menú rápido»)
@@ -162,6 +163,7 @@ function showPanel(keepFocus) {
     h = `<h2>Playnido</h2><div class="sub">Tu biblioteca, la tienda, los ajustes… (también manteniendo pulsado el botón central)</div><div class="row">${btn('Ir a Playnido', 'home', 'p', 'house')}</div>`;
   }
   $('panel').innerHTML = h;
+  if (!keepFocus) { const pn = $('panel'); pn.classList.remove('swap'); void pn.offsetWidth; pn.classList.add('swap'); }
   for (const b of $('panel').querySelectorAll('.f')) b.onclick = () => act(b.dataset.a, b);
   if (inPanel) {
     const f = [...$('panel').querySelectorAll('.f')];
@@ -176,18 +178,25 @@ function perfBody(key) {
   const p = pf;
   if (!p) return '<div class="sub" style="margin-top:2vh">Rendimiento · mirando…</div>';
   if (!p.ok) return '';
+  // (09-12-2026, el usuario: «quita lo de fps y temps en el menú rápido que aparece por defecto, que solo aparezcan en el juego si lo
+  // hemos activado») aquí ya no salen las cifras: solo el límite y el contador (que las enseña encima del juego si se enciende)
   const s = p.s, lim = p.limit;
-  const st = s ? [s.fps != null ? `<b>${Math.round(s.fps)} FPS</b>` : null, s.cpu != null ? `CPU ${s.cpu} %` : null, s.gpu != null ? `GPU ${s.gpu} %${s.gpuTemp != null ? ' · ' + s.gpuTemp + ' °C' : ''}` : null, s.ramUsed != null ? `RAM ${(s.ramUsed / 1024).toFixed(1)} / ${(s.ramTotal / 1024).toFixed(1)} GB` : null].filter(Boolean).join(' · ') : '';
   // (el límite sale solo si este PC tiene con qué ponerlo: driver de NVIDIA o de AMD, o RivaTuner; si no, no aparece)
   const noLim = !p.lim;
   // (los FPS los cuenta Windows con un permiso que la Game Bar también pide: si falta y no hay RivaTuner, se ofrece pedirlo una vez)
   const noPerm = p.etw === 'denied' && !p.rtss && (!s || s.fps == null);
+  // (09-12-2026, el usuario: «el limitador en lugar de capar los FPS ralentiza el gameplay: si el juego va a 60 y lo capo a 30 va a cámara
+  // lenta») eso pasa en los juegos que mueven el mundo un paso por imagen (muchos de consola y antiguos, con el tope de 60 puesto por el
+  // propio juego): con menos imágenes por segundo, va más lento. Ningún limitador (ni el de NVIDIA, ni el de AMD, ni RivaTuner) lo
+  // evita: se avisa, y en esos juegos el límite, a 60 o sin límite
+  const slowTxt = !noLim && lim && lim < 60 ? 'Si el juego va a cámara lenta con el límite, es que va atado a sus FPS (pasa en muchos juegos de consola o antiguos): ponlo en 60 o sin límite. ' : '';
   const permTxt = noPerm ? (p.permAt ? 'Los FPS se verán después de reiniciar el PC (Windows aplica el permiso al volver a iniciar sesión). ' : 'Para contar los FPS, Windows necesita un permiso (el mismo que pide su Game Bar): se pide una vez. ') : '';
-  return `<div class="sub" style="margin-top:2.2vh">Rendimiento${st ? ' · ' + st : ''}</div><div class="row">` +
+  return `<div class="sub" style="margin-top:2.2vh">Rendimiento</div><div class="row">` +
     (noLim ? '' : btn('', 'perfLim|' + key + '|-1', 'round', 'minus') + `<span class="pfv">Límite de FPS: <b>${lim ? lim : 'sin límite'}</b></span>` + btn('', 'perfLim|' + key + '|1', 'round', 'plus')) +
     btn('Contador: ' + HUD_N[p.hud], 'perfHud', p.hud !== 'off' ? 'p' : '', 'gauge') +
     (noPerm && !p.permAt ? btn('Permitir contar FPS', 'perfPerm', '', 'key') : '') + '</div>' +
-    `<p class="muted">${permTxt}${p.err ? esc(p.err) : ''}</p>`;
+    // (cada aviso en su trozo: la traducción busca la frase entera)
+    `<p class="muted">${[slowTxt, permTxt, p.err ? esc(p.err) : ''].filter(Boolean).map(x => `<span>${x.trim()}</span>`).join(' ')}</p>`;
 }
 async function perfLoad(key) {
   const r = await call('perf', key); if (r) { pf = Object.assign({}, r, { err: pf && pf.err }); redraw('game'); }
@@ -290,6 +299,8 @@ async function wifiConnect(ssid) {
 async function act(a, el) {
   if (!a || a === 'none') return;
   const [k, v, w] = a.split('|');
+  pressFx(el || document.activeElement); sfx(ACT_SFX[k] || 'select');
+  if (k === 'closeGame') haptic(0.55, 0.7, 90); else if (k !== 'vol') haptic();
   if (k === 'resume') call('resume', v);
   else if (k === 'close') call('close');
   else if (k === 'home') call('home');
@@ -301,7 +312,7 @@ async function act(a, el) {
   else if (k === 'webVfg') call('webVfg');
   else if (k === 'ask') { ctx.ask = null; call('askAnswer', v); }
   else if (k === 'key') call('key', v);
-  else if (k === 'perfLim') { const r = await call('perfLimit', { key: v, dir: +w }); if (pf) pf.err = r && r.r && r.r !== 'ok' ? (r.r === 'none' || r.r === 'nonvidia' ? 'La gráfica de este PC no deja poner un límite de FPS desde Playnido.' : r.r === 'noadmin' ? 'Windows no ha dejado guardar el límite (hace falta abrir Playnido como administrador).' : 'No se ha podido poner el límite.') : ''; await perfLoad(v); }
+  else if (k === 'perfLim') { const r = await call('perfLimit', { key: v, dir: +w }); if (r && r.r && r.r !== 'ok') sfx('error'); if (pf) pf.err = r && r.r && r.r !== 'ok' ? (r.r === 'none' || r.r === 'nonvidia' ? 'La gráfica de este PC no deja poner un límite de FPS desde Playnido.' : r.r === 'noadmin' ? 'Windows no ha dejado guardar el límite (hace falta abrir Playnido como administrador).' : 'No se ha podido poner el límite.') : ''; await perfLoad(v); }
   else if (k === 'perfPerm') { if (pf) { pf.err = 'Windows te pedirá permiso…'; redraw('game'); } const r = await call('perfPerm'); if (pf) pf.err = r && (r.r === 'ok' || r.r === 'already') ? 'Hecho. Los FPS se verán después de reiniciar el PC.' : r && r.r === 'cancel' ? 'Has dicho que no: los FPS no se pueden contar sin ese permiso.' : 'No se ha podido dar el permiso.'; await perfLoad(cards[cur] && cards[cur].g ? cards[cur].g.key : ''); }
   else if (k === 'perfHud') { await call('perfHud'); await perfLoad(cards[cur] && cards[cur].g ? cards[cur].g.key : ''); }
   else if (k === 'vol') { const r = await call('vol', v); if (r) { vol = r; redraw('sound'); } }
@@ -388,19 +399,20 @@ function spatial(list, from, dir) {
   return best;
 }
 function move(dir) {
-  if (osk) { const n = spatial([...$('oskK').children], document.activeElement, dir); if (n) n.focus(); return; }
+  if (osk) { const n = spatial([...$('oskK').children], document.activeElement, dir); if (n) { n.focus(); sfx('move'); } return; }
   if (!inPanel) {
-    if (dir === 'l' && cur > 0) { cur--; focusDock(); showPanel(); }
-    else if (dir === 'r' && cur < cards.length - 1) { cur++; focusDock(); showPanel(); }
-    else if (dir === 'u') enterPanel();
+    if (dir === 'l' && cur > 0) { cur--; focusDock(); showPanel(); sfx('move'); }
+    else if (dir === 'r' && cur < cards.length - 1) { cur++; focusDock(); showPanel(); sfx('move'); }
+    else if (dir === 'u') { if (enterPanel()) sfx('move'); }
     return;
   }
   const f = [...$('panel').querySelectorAll('.f')], a = document.activeElement;
   const n = spatial(f, a, dir);
-  if (n) { n.focus(); n.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
-  else if (dir === 'd') focusDock();
+  if (n) { n.focus(); n.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); sfx('move'); }
+  else if (dir === 'd') { focusDock(); sfx('move'); }
 }
 function back() {
+  sfx('back');
   if (osk) { oskClose(); return; }
   if (ctx.ask) { ctx.ask = null; call('askAnswer', null); return; }
   if (confirmClose) { confirmClose = null; showPanel(true); return; }
@@ -410,10 +422,21 @@ function back() {
 }
 function press() {
   const a = document.activeElement;
-  if (osk) { if (a && a.dataset.c != null) oskKey(a.dataset.c); return; }
-  if (!inPanel) { enterPanel(); return; }
+  if (osk) { if (a && a.dataset.c != null) { pressFx(a); sfx('move'); oskKey(a.dataset.c); } return; }
+  if (!inPanel) { pressFx(a); sfx('select'); haptic(); enterPanel(); return; }
   if (a && a.dataset.a) act(a.dataset.a, a);
 }
+// (09-12-2026, el usuario: «las acciones del menú rápido hazlas con mejores animaciones y con sonido al clicar y que se sienta al hacer una
+// acción») cada acción: el botón se hunde y rebota con un destello, suena (los toques de Playnido, renderer/sfx.js) y el mando vibra un instante
+const sfx = k => { try { window.SFX && SFX(k); } catch {} };
+const haptic = (s, w, ms) => { try { window.HAPTIC && HAPTIC(s, w, ms); } catch {} };
+function pressFx(el) {
+  if (!el || !el.classList) return;
+  el.classList.remove('pressed'); void el.offsetWidth; el.classList.add('pressed');
+  clearTimeout(el._pt); el._pt = setTimeout(() => el.classList.remove('pressed'), 450);
+}
+// el sonido de cada acción: volver, ajustes que se encienden o apagan, o elegir
+const ACT_SFX = { resume: 'ok', home: 'ok', close: 'back', closeCe: 'back', closeGame: 'toggle', askClose: 'select', perfHud: 'toggle', perfLim: 'toggle', appPad: 'toggle', vfgOn: 'toggle', vfgOff: 'toggle', vol: 'move', mute: 'toggle' };
 
 // Mando (la ventana tiene el foco: pad.exe la pone delante)
 let prev = [], held = null, next = 0;
@@ -463,6 +486,7 @@ window.qc.on('qc:show', c => {
   drawDock(); focusDock(); showPanel();
   if (ctx.ask) enterFirst();
   document.body.classList.add('show');
+  sfx('open');
   prev = (([...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean) || { buttons: [] }).buttons).map(b => b.pressed);
   requestAnimationFrame(loop);
   tick();
@@ -470,6 +494,7 @@ window.qc.on('qc:show', c => {
 });
 window.qc.on('qc:lang', r => { if (r) i18n.set(r.lang, r.dict); });
 qc.on('qc:hide', () => {
+  if (open) sfx('close');
   open = false; clearInterval(pfT); pfT = null;
   document.body.classList.remove('show');
   if (btOn) { btOn = false; call('bt', 'stop'); }

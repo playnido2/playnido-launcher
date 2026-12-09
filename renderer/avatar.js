@@ -10,16 +10,18 @@
   const F = [
     ['bgP', 9], ['bg', 'c'], ['bg2', 'c'], ['skin', 'c'], ['head', 5], ['mark', 9], ['markC', 'c'],
     ['eyes', 14], ['eyeC', 'c'], ['eyeS', 3], ['eyeD', 3], ['brows', 7], ['nose', 5], ['mouth', 14],
-    ['hair', 22], ['hairC', 'c'], ['beard', 8], ['beardC', 'c'], ['hat', 14], ['hatC', 'c'], ['glass', 9], ['glassC', 'c'],
+    ['hair', 32], ['hairC', 'c'], ['beard', 8], ['beardC', 'c'], ['hat', 18], ['hatC', 'c'], ['glass', 9], ['glassC', 'c'],
     ['top', 11], ['topC', 'c'], ['top2', 'c'], ['ear', 4], ['earC', 'c'],
     // (nuevos)
     ['eyeY', 5], ['mouthY', 5], ['tilt', 5], ['build', 3], ['acc', 7], ['accC', 'c'], ['earS', 4], ['style', 3], ['blush', 2],
+    // (09-12-2026, el usuario: «añade más personalización y peinados de hoy en día») mechas de color
+    ['hairM', 3], ['hairMC', 'c'],
   ];
   const OLD = 27;   // (los avatares de antes tienen 27 campos)
   const DEF = { bgP: 1, bg: 'eba13a', bg2: 'f4efe6', skin: 'f2c7a5', head: 0, mark: 0, markC: 'ff7a90', eyes: 1, eyeC: '3b7bd9', eyeS: 1, eyeD: 1,
     brows: 2, nose: 1, mouth: 0, hair: 1, hairC: '3a2a20', beard: 0, beardC: '3a2a20', hat: 0, hatC: 'e04848', glass: 0, glassC: '222831',
     top: 0, topC: '4f9573', top2: 'f4efe6', ear: 0, earC: 'e9cf6b',
-    eyeY: 2, mouthY: 2, tilt: 2, build: 1, acc: 0, accC: 'c8453c', earS: 0, style: 0, blush: 1 };
+    eyeY: 2, mouthY: 2, tilt: 2, build: 1, acc: 0, accC: 'c8453c', earS: 0, style: 0, blush: 1, hairM: 0, hairMC: 'f2e3b3' };
   const hexOk = s => /^[0-9a-f]{6}$/.test(s);
   function decode(str) {
     const o = { ...DEF };
@@ -245,6 +247,11 @@
       case 17: return `<path d="M62 100 Q56 150 70 164 L130 164 Q144 150 138 100 Z" fill="${c}"/>`;   // mullet
       case 18: return `<path d="M50 84 Q48 36 100 34 Q152 36 150 84 L153 128 Q150 138 138 134 L62 134 Q50 138 47 128 Z" fill="${c}"/>`;   // bob
       case 19: { let d = ''; for (let y = 112; y <= 176; y += 11) for (const x of [50, 150]) d += `<ellipse cx="${x}" cy="${y}" rx="${y > 168 ? 6 : 9}" ry="7.5" fill="${c}"/>`; return d + `<circle cx="50" cy="184" r="3.6" fill="${C(o.hatC)}"/><circle cx="150" cy="184" r="3.6" fill="${C(o.hatC)}"/>`; }   // trenzas
+      case 24: return `<path d="M50 84 Q46 36 100 34 Q154 36 150 84 L155 132 L145 124 L147 144 L135 132 L131 148 L120 134 L80 134 L69 148 L65 132 L53 144 L55 124 L45 132 Z" fill="${c}"/>`;   // corte lobo
+      case 25: { let d = ''; for (const x of [44, 53, 62, 138, 147, 156]) d += `<rect x="${x - 4.5}" y="76" width="9" height="${x < 100 ? 96 - (x - 44) : 96 - (156 - x)}" rx="4.5" fill="${c}"/>`; return d; }   // rastas
+      case 27: return `<path d="M124 46 Q168 38 170 86 Q170 126 150 152 Q158 114 148 88 Q140 64 120 56 Z" fill="${c}"/>`;   // coleta alta
+      case 29: return `<path d="M50 84 Q44 36 100 32 Q156 36 150 84 Q162 104 150 122 Q162 140 152 160 Q158 178 146 188 L54 188 Q42 178 48 160 Q38 140 50 122 Q38 104 50 84 Z" fill="${c}"/>`;   // ondas largas
+      case 31: return `<path d="M50 84 Q48 36 100 34 Q152 36 150 84 L152 126 Q148 134 136 132 L64 132 Q52 134 48 126 Z" fill="${c}"/>`;   // bob con flequillo
     }
     return '';
   }
@@ -256,29 +263,48 @@
     const shine = sombra ? '' : `<path d="M68 58 Q80 44 100 42 Q84 50 76 62 Z" fill="${lt}" stroke="none" opacity=".75"/>`;
     const cap = `M55 92 C50 50 74 34 100 34 C126 34 150 50 145 92 C140 70 126 60 100 60 C74 60 60 70 55 92 Z`;
     switch (o.hair) {
-      case 1: return g(`<path d="${cap}" fill="${c}"/>${shine}`);
-      case 2: return g(`<path d="M56 84 C52 52 74 38 100 38 C126 38 148 52 144 84 C140 66 126 56 100 56 C74 56 60 66 56 84 Z" fill="${c}" opacity=".6"/>`);
-      case 3: return g(`<path d="M55 92 L52 60 L64 66 L62 40 L78 54 L84 28 L96 48 L106 24 L114 48 L128 30 L132 54 L146 44 L142 66 L150 62 L145 92 C140 70 126 60 100 60 C74 60 60 70 55 92 Z" fill="${c}"/>`);
-      case 4: return g(`<path d="${cap}" fill="${c}"/><path d="M60 82 C64 56 96 44 128 52 C110 52 92 62 82 74 C74 80 66 84 60 82 Z" fill="${c}"/>${shine}`);
-      case 5: return g([[60, 72, 12], [70, 56, 13], [86, 46, 13], [100, 42, 14], [116, 46, 13], [131, 56, 13], [141, 72, 12], [56, 88, 9], [145, 88, 9]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`).join(''));
-      case 6: return g(`<path d="M54 86 C50 48 74 34 100 34 C126 34 150 48 146 86 C138 66 124 58 100 58 C76 58 62 66 54 86 Z" fill="${c}"/>`);
-      case 7: return g(`<circle cx="100" cy="26" r="15" fill="${c}"/><path d="${cap}" fill="${c}"/><path d="M88 32 Q100 26 112 32" stroke="${shade(o.hairC, -.3)}" stroke-width="2" fill="none"/>${shine}`);
-      case 8: return g(`<path d="M55 96 C50 50 74 34 100 34 C126 34 150 50 145 96 C140 72 122 58 102 56 L100 64 L98 56 C78 58 60 72 55 96 Z" fill="${c}"/>${shine}`);
-      case 9: return g(`<path d="${cap}" fill="${c}"/><circle cx="142" cy="66" r="6" fill="${shade(o.hairC, -.35)}"/>${shine}`);
-      case 10: return g(`<path d="M88 64 L86 30 Q100 8 114 30 L112 64 Q100 58 88 64 Z" fill="${c}"/><path d="M58 86 C56 72 64 64 74 62 M142 86 C144 72 136 64 126 62" stroke="${c}" stroke-width="3" opacity=".5" fill="none"/>`);
-      case 11: return g(`<path d="M54 96 C48 48 74 34 100 34 C126 34 152 48 146 96 L140 78 C128 70 120 68 100 68 C80 68 72 70 60 78 Z" fill="${c}"/>${shine}`);
-      case 12: return g(`<path d="M54 92 C50 48 74 34 100 34 C126 34 150 48 146 92 L144 76 L60 76 Z" fill="${c}"/><path d="M60 76 L144 76 L142 82 L62 82 Z" fill="${shade(o.hairC, -.15)}"/>`);
-      case 13: return g(`<path d="${cap}" fill="${c}"/><circle cx="58" cy="78" r="5" fill="${shade(o.hairC, -.35)}"/><circle cx="142" cy="78" r="5" fill="${shade(o.hairC, -.35)}"/>${shine}`);
-      case 14: return g(`<path d="M55 92 C50 50 74 34 100 34 C126 34 150 50 145 92 C138 74 130 66 122 62 Q118 76 104 80 Q110 70 108 62 Q92 72 74 74 Q80 68 82 62 C70 68 60 78 55 92 Z" fill="${c}"/>`);   // flequillo despeinado
-      case 15: return g(`<path d="M55 100 C50 50 74 34 100 34 C126 34 150 50 145 100 C140 72 122 58 100 58 C78 58 60 72 55 100 Z" fill="${c}"/>${shine}`);
-      case 16: return g(`<path d="${cap}" fill="${c}"/><path d="M60 66 C56 34 92 16 122 24 C144 30 152 48 146 70 C138 52 120 46 102 50 C86 52 70 58 60 66 Z" fill="${c}"/><path d="M80 34 Q104 24 128 34" fill="none" stroke="${lt}" stroke-width="3" stroke-linecap="round" opacity=".8"/>`);   // tupé
-      case 17: return g(`<path d="M55 92 C50 50 74 34 100 34 C126 34 150 50 145 92 C140 70 126 62 100 62 C74 62 60 70 55 92 Z" fill="${c}"/><path d="M76 60 L82 52 L90 60 L98 50 L106 60 L114 52 L122 60" fill="none" stroke="${shade(o.hairC, -.3)}" stroke-width="2"/>`);   // mullet
-      case 18: return g(`<path d="M55 96 C50 50 74 34 100 34 C126 34 150 50 145 96 C142 74 134 66 126 62 C108 70 84 70 64 64 C60 72 56 82 55 96 Z" fill="${c}"/>${shine}`);   // bob
-      case 19: return g(`<path d="${cap}" fill="${c}"/><path d="M100 36 L100 58" stroke="${shade(o.hairC, -.3)}" stroke-width="2.4"/>${shine}`);   // trenzas (la raya en medio)
-      case 20: return g(`<circle cx="66" cy="40" r="17" fill="${c}"/><circle cx="134" cy="40" r="17" fill="${c}"/><path d="M58 36 Q66 30 74 36 M126 36 Q134 30 142 36" fill="none" stroke="${shade(o.hairC, -.3)}" stroke-width="2"/><path d="${cap}" fill="${c}"/>${shine}`);   // moños
-      case 21: return g(`<path d="M56 84 C52 52 74 38 100 38 C126 38 148 52 144 84 C140 66 126 56 100 56 C74 56 60 66 56 84 Z" fill="${c}" opacity=".5"/><path d="M58 70 C58 36 96 24 124 30 C146 36 154 54 148 72 C140 58 124 50 104 52 C86 54 70 60 58 70 Z" fill="${c}"/><path d="M84 36 Q110 30 134 42" fill="none" stroke="${lt}" stroke-width="3" stroke-linecap="round" opacity=".8"/>`);   // rapado a los lados
+      case 1: return g(`<path d="${cap}" fill="${c}"/>${shine}`) + mecha(o, g);
+      case 2: return g(`<path d="M56 84 C52 52 74 38 100 38 C126 38 148 52 144 84 C140 66 126 56 100 56 C74 56 60 66 56 84 Z" fill="${c}" opacity=".6"/>`) + mecha(o, g);
+      case 3: return g(`<path d="M55 92 L52 60 L64 66 L62 40 L78 54 L84 28 L96 48 L106 24 L114 48 L128 30 L132 54 L146 44 L142 66 L150 62 L145 92 C140 70 126 60 100 60 C74 60 60 70 55 92 Z" fill="${c}"/>`) + mecha(o, g);
+      case 4: return g(`<path d="${cap}" fill="${c}"/><path d="M60 82 C64 56 96 44 128 52 C110 52 92 62 82 74 C74 80 66 84 60 82 Z" fill="${c}"/>${shine}`) + mecha(o, g);
+      case 5: return g([[60, 72, 12], [70, 56, 13], [86, 46, 13], [100, 42, 14], [116, 46, 13], [131, 56, 13], [141, 72, 12], [56, 88, 9], [145, 88, 9]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`).join('')) + mecha(o, g);
+      case 6: return g(`<path d="M54 86 C50 48 74 34 100 34 C126 34 150 48 146 86 C138 66 124 58 100 58 C76 58 62 66 54 86 Z" fill="${c}"/>`) + mecha(o, g);
+      case 7: return g(`<circle cx="100" cy="26" r="15" fill="${c}"/><path d="${cap}" fill="${c}"/><path d="M88 32 Q100 26 112 32" stroke="${shade(o.hairC, -.3)}" stroke-width="2" fill="none"/>${shine}`) + mecha(o, g);
+      case 8: return g(`<path d="M55 96 C50 50 74 34 100 34 C126 34 150 50 145 96 C140 72 122 58 102 56 L100 64 L98 56 C78 58 60 72 55 96 Z" fill="${c}"/>${shine}`) + mecha(o, g);
+      case 9: return g(`<path d="${cap}" fill="${c}"/><circle cx="142" cy="66" r="6" fill="${shade(o.hairC, -.35)}"/>${shine}`) + mecha(o, g);
+      case 10: return g(`<path d="M88 64 L86 30 Q100 8 114 30 L112 64 Q100 58 88 64 Z" fill="${c}"/><path d="M58 86 C56 72 64 64 74 62 M142 86 C144 72 136 64 126 62" stroke="${c}" stroke-width="3" opacity=".5" fill="none"/>`) + mecha(o, g);
+      case 11: return g(`<path d="M54 96 C48 48 74 34 100 34 C126 34 152 48 146 96 L140 78 C128 70 120 68 100 68 C80 68 72 70 60 78 Z" fill="${c}"/>${shine}`) + mecha(o, g);
+      case 12: return g(`<path d="M54 92 C50 48 74 34 100 34 C126 34 150 48 146 92 L144 76 L60 76 Z" fill="${c}"/><path d="M60 76 L144 76 L142 82 L62 82 Z" fill="${shade(o.hairC, -.15)}"/>`) + mecha(o, g);
+      case 13: return g(`<path d="${cap}" fill="${c}"/><circle cx="58" cy="78" r="5" fill="${shade(o.hairC, -.35)}"/><circle cx="142" cy="78" r="5" fill="${shade(o.hairC, -.35)}"/>${shine}`) + mecha(o, g);
+      case 14: return g(`<path d="M55 92 C50 50 74 34 100 34 C126 34 150 50 145 92 C138 74 130 66 122 62 Q118 76 104 80 Q110 70 108 62 Q92 72 74 74 Q80 68 82 62 C70 68 60 78 55 92 Z" fill="${c}"/>`) + mecha(o, g);   // flequillo despeinado
+      case 15: return g(`<path d="M55 100 C50 50 74 34 100 34 C126 34 150 50 145 100 C140 72 122 58 100 58 C78 58 60 72 55 100 Z" fill="${c}"/>${shine}`) + mecha(o, g);
+      case 16: return g(`<path d="${cap}" fill="${c}"/><path d="M60 66 C56 34 92 16 122 24 C144 30 152 48 146 70 C138 52 120 46 102 50 C86 52 70 58 60 66 Z" fill="${c}"/><path d="M80 34 Q104 24 128 34" fill="none" stroke="${lt}" stroke-width="3" stroke-linecap="round" opacity=".8"/>`) + mecha(o, g);   // tupé
+      case 17: return g(`<path d="M55 92 C50 50 74 34 100 34 C126 34 150 50 145 92 C140 70 126 62 100 62 C74 62 60 70 55 92 Z" fill="${c}"/><path d="M76 60 L82 52 L90 60 L98 50 L106 60 L114 52 L122 60" fill="none" stroke="${shade(o.hairC, -.3)}" stroke-width="2"/>`) + mecha(o, g);   // mullet
+      case 18: return g(`<path d="M55 96 C50 50 74 34 100 34 C126 34 150 50 145 96 C142 74 134 66 126 62 C108 70 84 70 64 64 C60 72 56 82 55 96 Z" fill="${c}"/>${shine}`) + mecha(o, g);   // bob
+      case 19: return g(`<path d="${cap}" fill="${c}"/><path d="M100 36 L100 58" stroke="${shade(o.hairC, -.3)}" stroke-width="2.4"/>${shine}`) + mecha(o, g);   // trenzas (la raya en medio)
+      case 20: return g(`<circle cx="66" cy="40" r="17" fill="${c}"/><circle cx="134" cy="40" r="17" fill="${c}"/><path d="M58 36 Q66 30 74 36 M126 36 Q134 30 142 36" fill="none" stroke="${shade(o.hairC, -.3)}" stroke-width="2"/><path d="${cap}" fill="${c}"/>${shine}`) + mecha(o, g);   // moños
+      case 21: return g(`<path d="M56 84 C52 52 74 38 100 38 C126 38 148 52 144 84 C140 66 126 56 100 56 C74 56 60 66 56 84 Z" fill="${c}" opacity=".5"/><path d="M58 70 C58 36 96 24 124 30 C146 36 154 54 148 72 C140 58 124 50 104 52 C86 54 70 60 58 70 Z" fill="${c}"/><path d="M84 36 Q110 30 134 42" fill="none" stroke="${lt}" stroke-width="3" stroke-linecap="round" opacity=".8"/>`) + mecha(o, g);   // rapado a los lados
+      // (09-12-2026: peinados de ahora)
+      case 22: return g(`<path d="M56 86 C52 52 74 38 100 38 C126 38 148 52 144 86 C140 66 126 56 100 56 C74 56 60 66 56 86 Z" fill="${c}" opacity=".45"/><path d="M64 68 C62 42 80 33 100 33 C120 33 138 42 136 68 L131 64 L127 69 L121 63 L115 69 L109 63 L103 69 L97 63 L91 69 L85 63 L79 69 L73 63 L68 68 Z" fill="${c}"/>${shine}`) + mecha(o, g);   // degradado (crop)
+      case 23: return g(`<path d="M54 98 C50 50 74 34 100 34 C126 34 150 50 146 98 C142 80 132 64 113 58 Q104 55 100 45 Q96 55 87 58 C68 64 58 80 54 98 Z" fill="${c}"/><path d="M100 36 L100 46" stroke="${shade(o.hairC, -.32)}" stroke-width="2.2" fill="none"/>${shine}`) + mecha(o, g);   // cortinilla (raya en medio)
+      case 24: return g(`<path d="M53 96 C47 48 74 31 100 31 C126 31 153 48 147 96 L141 80 L137 91 L131 72 L123 81 L117 66 L109 77 L100 64 L91 77 L83 66 L77 81 L69 72 L63 91 L59 80 Z" fill="${c}"/>${shine}`) + mecha(o, g);   // corte lobo
+      case 25: return g(`<path d="${cap}" fill="${c}"/>${[62, 76, 90, 104, 118, 132].map((x, i) => `<rect x="${x - 4.5}" y="${i % 2 ? 30 : 34}" width="9" height="${i % 2 ? 26 : 22}" rx="4.5" fill="${c}"/>`).join('')}<rect x="57" y="62" width="9" height="30" rx="4.5" fill="${c}"/><rect x="134" y="62" width="9" height="30" rx="4.5" fill="${c}"/>`) + mecha(o, g);   // rastas
+      case 26: return g(`<path d="M56 86 C52 52 74 38 100 38 C126 38 148 52 144 86 C140 66 126 56 100 56 C74 56 60 66 56 86 Z" fill="${c}" opacity=".45"/><circle cx="100" cy="22" r="13" fill="${c}"/><path d="M66 66 C62 40 80 32 100 32 C120 32 138 40 134 66 C126 54 114 50 100 50 C86 50 74 54 66 66 Z" fill="${c}"/><path d="M80 44 Q100 36 120 44" fill="none" stroke="${shade(o.hairC, -.3)}" stroke-width="2"/><path d="M90 30 Q100 24 110 30" stroke="${shade(o.hairC, -.3)}" stroke-width="2" fill="none"/>`) + mecha(o, g);   // moño alto
+      case 27: return g(`<path d="M55 90 C50 48 74 34 100 34 C126 34 150 48 145 90 C140 68 126 58 100 58 C74 58 60 68 55 90 Z" fill="${c}"/><path d="M72 50 Q100 40 128 50 M66 62 Q100 50 134 62" fill="none" stroke="${shade(o.hairC, -.28)}" stroke-width="1.8"/><rect x="122" y="38" width="12" height="9" rx="3" fill="${shade(o.hatC, -.1)}" transform="rotate(30 128 42)"/>${shine}`) + mecha(o, g);   // coleta alta
+      case 28: return g(`<path d="M55 90 C50 48 74 34 100 34 C130 34 150 50 146 88 C142 74 138 68 132 64 C116 72 94 76 70 79 C64 82 58 86 55 90 Z" fill="${c}"/><path d="M74 72 Q100 68 128 58" fill="none" stroke="${shade(o.hairC, -.3)}" stroke-width="2"/>${shine}`) + mecha(o, g);   // pixie
+      case 29: return g(`<path d="M55 100 C50 50 74 34 100 34 C126 34 150 50 145 100 C140 76 128 62 106 58 L100 47 L94 58 C72 62 60 76 55 100 Z" fill="${c}"/>${shine}`) + mecha(o, g);   // ondas largas
+      case 30: return g(`<path d="${cap}" fill="${c}"/>${[[60, 62], [69, 50], [80, 42], [91, 37], [100, 35], [109, 37], [120, 42], [131, 50], [140, 62]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="6.5" ry="11" fill="${c}"/>`).join('')}`) + mecha(o, g);   // twists
+      case 31: return g(`<path d="M54 102 C48 50 74 34 100 34 C126 34 152 50 146 102 L139 102 L137 72 L63 72 L61 102 Z" fill="${c}"/><path d="M63 72 L137 72" stroke="${shade(o.hairC, -.3)}" stroke-width="1.6"/>${shine}`) + mecha(o, g);   // bob con flequillo
     }
     return '';
+  }
+  // Mechas de color (encima del pelo de delante): una o las dos de delante («money piece»)
+  function mecha(o, g) {
+    if (!o.hairM || !o.hair || o.hair === 2) return '';
+    const m = C(o.hairMC);
+    const one = `<path d="M84 36 Q70 46 64 64 Q62 74 64 82 Q70 66 78 56 Q84 46 92 40 Z" fill="${m}"/>`;
+    const two = one + `<path d="M116 36 Q130 46 136 64 Q138 74 136 82 Q130 66 122 56 Q116 46 108 40 Z" fill="${m}"/>`;
+    return g(o.hairM === 1 ? one : two);
   }
   function hat(o) {
     const c = C(o.hatC), dk = shade(o.hatC, -.25), lt = shade(o.hatC, .3), up = HEADS[o.head][1], top = 90 - up, w = HEADS[o.head][0];
@@ -296,6 +322,12 @@
       case 11: return `<ellipse cx="100" cy="${top + 26}" rx="${w + 26}" ry="9" fill="${dk}"/><path d="M${100 - w + 6} ${top + 26} L${100 - w + 12} ${top - 14} Q100 ${top - 4} ${100 + w - 12} ${top - 14} L${100 + w - 6} ${top + 26} Z" fill="${c}"/><path d="M${100 - w + 8} ${top + 14} L${100 + w - 8} ${top + 14} L${100 + w - 7} ${top + 23} L${100 - w + 7} ${top + 23} Z" fill="${INK}" opacity=".75" stroke="none"/>`;   // sombrero
       case 12: return `<path d="M${100 - w - 2} ${top + 30} C${100 - w} ${top - 8} ${100 + w} ${top - 8} ${100 + w + 2} ${top + 30} Z" fill="${c}"/><path d="M${100 - w + 2} ${top + 18} L${100 - w - 22} ${top + 6} Q${100 - w - 26} ${top + 14} ${100 - w - 16} ${top + 20} L${100 - w + 2} ${top + 26} Z" fill="${dk}"/><path d="M90 ${top + 30} Q100 ${top + 18} 110 ${top + 30} Z" fill="${shade(o.skin, -.2)}"/><path d="M92 ${top + 26} L108 ${top + 26}" stroke="${dk}" stroke-width="2"/>`;   // gorra al revés
       case 13: { const fx = 100 + w - 10, fy = top + 22; return `<g transform="translate(${fx} ${fy})">${[0, 72, 144, 216, 288].map(a => `<ellipse cx="0" cy="-7" rx="5" ry="7" fill="${c}" transform="rotate(${a})"/>`).join('')}<circle r="4.4" fill="#ffd84a"/></g>`; }   // flor
+      // (09-12-2026: de ahora)
+      case 14: return `<path d="M${100 - w + 1} ${top + 30} C${100 - w + 3} ${top - 6} ${100 + w - 3} ${top - 6} ${100 + w - 1} ${top + 30}" fill="none" stroke="${c}" stroke-width="7" stroke-linecap="round"/>`;   // diadema
+      case 15: return `<path d="M${100 - w + 3} ${top + 24} L${100 - w + 9} ${top - 10} Q100 ${top - 17} ${100 + w - 9} ${top - 10} L${100 + w - 3} ${top + 24} Z" fill="${c}"/><path d="M${100 - w - 15} ${top + 36} Q100 ${top + 16} ${100 + w + 15} ${top + 36} L${100 + w + 6} ${top + 24} Q100 ${top + 8} ${100 - w - 6} ${top + 24} Z" fill="${dk}"/>`;   // gorro de pescador
+      case 16: { let d = `<path d="M${100 - w - 3} ${top + 30} C${100 - w} ${top - 16} ${100 + w} ${top - 16} ${100 + w + 3} ${top + 30} Z" fill="${c}"/><rect x="${100 - w - 5}" y="${top + 16}" width="${2 * w + 10}" height="18" rx="6" fill="${dk}"/>`;
+        for (let x = 100 - w + 2; x < 100 + w; x += 8) d += `<path d="M${x} ${top + 19} L${x} ${top + 31}" stroke="${lt}" stroke-width="1.6" opacity=".55"/>`; return d; }   // gorro beanie
+      case 17: return `<rect x="${100 - w + 8}" y="${top + 14}" width="18" height="6" rx="3" fill="${c}" transform="rotate(-28 ${100 - w + 17} ${top + 17})"/><rect x="${100 - w + 12}" y="${top + 26}" width="18" height="6" rx="3" fill="${lt}" transform="rotate(-28 ${100 - w + 21} ${top + 29})"/>`;   // pinzas
     }
     return '';
   }
@@ -361,6 +393,7 @@
     // (la cara, casi siempre en su sitio; a veces un poco más arriba o más abajo, y la cabeza ladeada de vez en cuando)
     o.eyeY = ch(.6) ? 2 : pick([1, 3]); o.mouthY = ch(.6) ? 2 : pick([1, 3]); o.tilt = ch(.55) ? 2 : pick([1, 3]); o.build = ch(.6) ? 1 : r(3);
     o.earS = ch(.8) ? 0 : r(4); o.style = 0; o.blush = ch(.6) ? 1 : 0;
+    o.hairM = ch(.8) ? 0 : 1 + r(2); o.hairMC = pick(['f2e3b3', 'ff7ac0', '4a7ce0', '9b5de5', 'e04848', '2fbf8f', 'ffffff']);
     return o;
   }
   window.PNAV = { F, DEF, decode, encode, valid, svg, url, random, SKINS, HAIRS, VIVID, shade };
