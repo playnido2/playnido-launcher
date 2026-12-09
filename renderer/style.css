@@ -870,6 +870,9 @@ body.lowfx .homeCC .ccBadge,body.lowfx .bgrp,body.lowfx .sbox{backdrop-filter:no
 body.lowfx .homeCC .ccBadge{background:rgba(5,7,11,.82)}
 body.lowfx .sbox{background:rgba(10,14,22,.86)}
 body.lowfx .tile.pnt .gart{filter:saturate(1.2);opacity:.3}
+/* (las etiquetas de las tarjetas y las pastillas de estado, sin desenfoque de fondo: en una gráfica justa, cada uno es una pasada más por fotograma) */
+body.lowfx .tile small{backdrop-filter:none;background:rgba(8,10,16,.92)}
+body.lowfx .st{backdrop-filter:none;background:rgba(30,36,48,.92)}
 body.lowfx.bootGo #bootFx .bfLogo{animation-name:bfLogoLite}
 @keyframes bfLogoLite{0%{opacity:0;transform:translate(-50%,-50%) scale(.94)}30%{opacity:1;transform:translate(-50%,-50%) scale(1)}58%{opacity:1;transform:translate(-50%,-50%) scale(1.03)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.45)}}
 /* la cuenta de Playnido (crear, entrar, proteger, contraseña): filas que se eligen con el mando */
@@ -905,3 +908,16 @@ body[data-tab=noticias] .hero h1:not(.sm){margin-bottom:1.5vh}
 .nRow>.tile.nCat .icon{width:clamp(30px,2.2vw,44px);height:clamp(30px,2.2vw,44px);top:clamp(8px,1.1vh,14px);left:clamp(10px,.8vw,16px)}
 .nRow>.tile.nCat .lab{padding-bottom:clamp(8px,1.1vh,14px)}
 .nRow>.tile.nCat .lab span{font-size:.82em}
+/* Entrar con Google (app.js: gooShow): el QR de google.com/device y los pasos, uno al lado del otro */
+.panel.goo{width:min(1100px,94vw)}
+.gooBox{display:flex;align-items:center;gap:2.4vw;margin:1.4vh 0 1.2vh}
+.gooQr{flex:none;background:#fff;border-radius:1.6vh;padding:.4vh;box-shadow:0 1vh 3vh rgba(0,0,0,.35)}
+.gooQr svg{display:block;width:clamp(150px,24vh,340px);height:auto}
+.gooSteps{margin:0;padding:0;list-style:none;counter-reset:goo;display:flex;flex-direction:column;gap:1.6vh;min-width:0}
+.gooSteps li{counter-increment:goo;position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:.6vh;padding-left:5.6vh;font-size:1.9vh;line-height:1.35}
+.gooSteps li::before{content:counter(goo);position:absolute;left:0;top:-.2vh;display:grid;place-items:center;width:4.2vh;height:4.2vh;border-radius:50%;background:#4a7ce0;color:#fff;font-weight:800;font-size:2vh}
+.gooUrl{font-size:2.6vh;color:#fff}
+.gooCode{font:800 clamp(26px,5.4vh,64px)/1.1 ui-monospace,Consolas,monospace;letter-spacing:.14em;color:#fff;background:rgba(10,14,22,.6);border:1px solid rgba(255,255,255,.16);border-radius:1.2vh;padding:.5vh 1.1vw}
+.gooWait,.gooWho{display:flex;align-items:center;gap:.6vw}
+.gooWait .spin svg{width:1.2em;height:1.2em}
+.accOk b,.accWarn b{font-weight:700;color:#fff}

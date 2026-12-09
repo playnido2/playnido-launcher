@@ -15,6 +15,9 @@
     const cache = new Map();
 
     function addPattern(k, v) {
+      // (una con huecos a los dos lados y casi nada fijo en medio -«{0} en {1}»- encajaba con cualquier frase que no estuviera en la
+      // tabla y la dejaba a medias: «siguen on tu cuenta». Esas no se usan)
+      if (/^\{\d+\}/.test(k) && /\{\d+\}$/.test(k) && k.replace(PH, '').replace(/[^A-Za-zÁÉÍÓÚáéíóúñÑ]/g, '').length < 4) return;
       // «{0} juegos · {1} completados» → /^(.+?) juegos · (.+?) completados$/ y, al traducir, cada hueco a su sitio
       const parts = k.split(/(\{\d+\})/).filter(p => p !== '');
       const order = [];

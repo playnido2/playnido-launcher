@@ -20,6 +20,24 @@ const logErr = e => {
 };
 process.on('uncaughtException', logErr);
 process.on('unhandledRejection', logErr);
+// (pruebas: la lista de pasos puede ser muy larga y no debe pasar a los programas que abre Playnido -PowerShell no arranca con un
+// entorno de más de 64 KB-)
+const NEXO_SHOTS = process.env.NEXO_SHOTS || ''; delete process.env.NEXO_SHOTS;
+// Los fallos de JavaScript de la interfaz (los «Uncaught…» de la consola) también van a error.log: así, si algo falla en otro PC,
+// se ve en su error.log. Solo los de las páginas de Playnido (no las webs), cada uno una vez por sesión y como mucho 40
+const pageErrSeen = new Set();
+function pageErrLog(wc, who) {
+  wc.on('console-message', (e, lvl, msg, line, src) => {
+    const level = e && e.level !== undefined ? e.level : lvl, m = String((e && e.message) || msg || '');
+    if ((level !== 'error' && level !== 3) || !/^Uncaught/.test(m)) return;
+    const s = String((e && e.sourceId) || src || ''), l = (e && e.lineNumber) || line || 0;
+    if (s && !/^file:/i.test(s)) return;
+    const k = who + '|' + m + '|' + l;
+    if (pageErrSeen.has(k) || pageErrSeen.size >= 40) return;
+    pageErrSeen.add(k);
+    logErr(`[página: ${who}] ${m.slice(0, 600)} (${s ? decodeURI(s).replace(/^.*[\\/]/, '') : '?'}:${l})`);
+  });
+}
 // (la gráfica: Chromium vuelve a abrir su proceso solo; aquí se apunta, para saber por qué un PC va raro)
 app.on('child-process-gone', (e, d) => { if (d && d.type === 'GPU' && d.reason !== 'clean-exit') logErr(new Error(`[gráfica] el proceso de la gráfica se ha cerrado (${d.reason}, código ${d.exitCode}); Chromium lo vuelve a abrir`)); });
 
@@ -56,6 +74,8 @@ const writeJ = (f, o) => {
 const UA = { 'User-Agent': 'Playnido/0.3 (Windows desktop game launcher)' };
 const send = (ch, d) => win && !win.isDestroyed() && win.webContents.send(ch, d);
 
+// NEXO_USERDATA: solo pruebas (otra carpeta de datos, para no tocar tus cuentas de verdad)
+if (process.env.NEXO_USERDATA) try { app.setPath('userData', process.env.NEXO_USERDATA); } catch {}
 // La app se llamaba antes de otra forma (NexoPlay): si ya tienes datos de entonces (cuentas, ajustes, horas…),
 // se sigue usando esa misma carpeta, sin copiar nada, para que no se pierda nada al cambiar de nombre.
 try {
@@ -440,7 +460,7 @@ function create() {
   const desk = uiMode() === 'escritorio';
   win = new BrowserWindow({
     ...(desk ? { ...deskBounds(), minWidth: 900, minHeight: 560 } : (() => { const b = homeDisplay().bounds; return { x: b.x, y: b.y, width: b.width, height: b.height, fullscreen: true }; })()),
-    backgroundColor: '#05070b', autoHideMenuBar: false, title: 'Playnido', icon: path.join(__dirname, 'assets', 'icon.ico'),   // (su icono: el huevo en el nido)
+    backgroundColor: '#05070b', autoHideMenuBar: false, title: 'Playnido', icon: path.join(__dirname, 'assets', 'icon.ico'),   // (su icono: el nido con las consolas)
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false },
   });
   win.setMenuBarVisibility(false);   // (sin barra de menú: ni con Alt sale «File Edit View…»)
@@ -468,6 +488,7 @@ function create() {
     logErr(new Error(`[ventana] ${why}: se vuelve a cargar en ${wait / 1000} s (${falls.length} en 2 min)`));
     setTimeout(() => { try { if (win && !win.isDestroyed()) win.webContents.reloadIgnoringCache(); } catch (err) { logErr(err); } }, wait);
   };
+  pageErrLog(win.webContents, 'inicio');
   win.webContents.on('render-process-gone', (e, d) => { if (d && d.reason !== 'clean-exit') revive(`la página se ha cerrado (${d.reason}, código ${d.exitCode})`); });
   win.webContents.on('did-fail-load', (e, code, desc, url, main) => { if (main && code !== -3) revive(`no se ha podido cargar la página (${code} ${desc})`); });
   let hung = null;
@@ -533,9 +554,9 @@ function create() {
   });
   if (process.env.NEXO_STORE) win.webContents.once('did-finish-load', () => setTimeout(() => browser.open(win, process.env.NEXO_STORE), 1500));
   // NEXO_SHOTS: solo pruebas. Lista JSON de pasos [espera ms, código en la página, archivo PNG]: hace el paso y guarda una captura; al acabar, se cierra
-  if (process.env.NEXO_SHOTS) win.webContents.once('did-finish-load', async () => {
+  if (NEXO_SHOTS) win.webContents.once('did-finish-load', async () => {
     try {
-      for (const [ms, js, file] of JSON.parse(process.env.NEXO_SHOTS)) {
+      for (const [ms, js, file] of JSON.parse(NEXO_SHOTS)) {
         await sleep(ms);
         if (js) { const r = await win.webContents.executeJavaScript(js).catch(err => logErr(err)); if (process.env.NEXO_SHOTS_OUT && r !== undefined) fs.appendFileSync(process.env.NEXO_SHOTS_OUT, JSON.stringify(r) + '\n'); }
         if (file) { await sleep(700); const img = await win.webContents.capturePage(); fs.writeFileSync(file, img.toPNG()); }
@@ -1818,7 +1839,7 @@ ipcMain.handle('pickProgram', () => pickProgram());
 ipcMain.handle('news', (e, kind) => require('./lib/news').list(kind, uiLang(), region.cc()).catch(() => []));
 // Amigos de Playnido e «Ideas y problemas» (lib/pnserver.js): los errores vuelven como { error } para enseñarlos
 const pns = () => require('./lib/pnserver');
-const pnsWrap = f => async (e, ...a) => { try { return await f(...a); } catch (err) { return { error: err.code || err.message || 'error', status: err.status }; } };
+const pnsWrap = f => async (e, ...a) => { try { return await f(...a); } catch (err) { return { error: err.code || err.message || 'error', status: err.status, email: err.email }; } };
 ipcMain.handle('pnState', () => pns().state());
 ipcMain.handle('pnEnable', pnsWrap(n => pns().enable(n)));
 // Cuenta con usuario y contraseña (todo desde Playnido, con el mando): crear, entrar, proteger un perfil de antes, cambiar la contraseña, salir
@@ -1828,6 +1849,17 @@ ipcMain.handle('pnLoginFree', pnsWrap(l => pns().loginFree(String(l || ''))));
 ipcMain.handle('pnProtect', pnsWrap((l, p) => pns().protect(String(l || ''), String(p || ''))));
 ipcMain.handle('pnPassword', pnsWrap((o, p) => pns().changePassword(String(o || ''), String(p || ''))));
 ipcMain.handle('pnLogout', pnsWrap(() => pns().logout()));
+// Entrar con Google o vincularla (con el móvil: QR de google.com/device y un código corto) y, después de entrar así, contraseña nueva
+ipcMain.handle('pnGoogleStart', pnsWrap(() => pns().googleStart()));
+ipcMain.handle('pnGooglePoll', pnsWrap((d, link) => pns().googlePoll(String(d || '').slice(0, 600), !!link)));
+ipcMain.handle('pnGoogleOff', pnsWrap(() => pns().googleOff()));
+ipcMain.handle('pnReset', pnsWrap(p => pns().resetPassword(String(p || ''))));
+// (o en este PC: la página de Google en el navegador, con el código ya copiado para pegarlo)
+ipcMain.handle('pnGoogleBrowser', async (e, url, code) => {
+  url = String(url || ''); code = String(code || '');
+  if (!/^https:\/\/(www\.)?google\.com\/device$/.test(url) || !/^[A-Z0-9-]{4,24}$/.test(code)) return { error: 'bad' };
+  try { clipboard.writeText(code); await shell.openExternal(url); return { ok: true }; } catch (err) { logErr(err); return { error: 'fail' }; }
+});
 ipcMain.handle('pnWebStart', async () => { const c = pns().claimStart(); await shell.openExternal(c.url); return { ok: true }; });
 ipcMain.handle('pnWebCheck', pnsWrap(() => pns().claimCheck()));
 ipcMain.handle('pnRename', pnsWrap(n => pns().rename(n)));
@@ -1954,6 +1986,7 @@ function qcCreate() {
   qcWin.setAlwaysOnTop(true, 'screen-saver');
   qcWin.webContents.on('will-navigate', e => e.preventDefault());
   qcWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  pageErrLog(qcWin.webContents, 'menú rápido');
   qcWin.on('closed', () => { qcWin = null; qcOpen = false; qcReady = null; padSend('qchwnd 0'); padSend('qcopen 0'); });
   // (si otra ventana se pone delante, p. ej. el juego al hacer clic, el menú se va)
   // (pero no si lo ha hecho el propio menú: al minimizar una ventana desde «Ventanas», Windows le pasa el foco a otra; el menú lo recupera)
@@ -2373,7 +2406,7 @@ function extStart() { if (!extT) { extT = setInterval(() => extTick().catch(() =
 // Un cambio de resolución o hercios se deshace a los 15 s si no se confirma (por si la pantalla se queda en negro)
 const display = require('./lib/display');
 let dispUndo = null;
-ipcMain.handle('displayList', () => display.list());
+ipcMain.handle('displayList', async () => { const r = await display.list(); if (r && r.detail) { logErr(new Error('[pantalla] ' + r.detail)); delete r.detail; } return r; });
 ipcMain.handle('displaySet', async (e, dev, w, h, hz) => {
   const l = await display.list();
   const d = Array.isArray(l) && l.find(x => x.dev === dev);

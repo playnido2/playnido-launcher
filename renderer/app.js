@@ -17,18 +17,25 @@ const SECS = [['populares', 'Populares'], ['ofertas', 'Ofertas'], ['novedades', 
 // Dónde se canjea cada clave (la clave ya escrita donde se puede; si no, copiada: Ctrl+V)
 const REDEEM = [['steam', 'Steam', 'steam'], ['epic', 'Epic Games', 'epic'], ['gog', 'GOG', 'gog'], ['xbox', 'Xbox', 'xbox'], ['ms', 'Microsoft Store', null], ['psn', 'PlayStation', 'playstation'], ['nintendo', 'Nintendo', 'switch'], ['ea', 'EA', 'ea'], ['ubisoft', 'Ubisoft', 'ubisoft']];
 // Ajustes › Pantalla (dispInfo: las pantallas; dispSel: la elegida) y el RTX HDR de la capturadora
-let dispInfo = null, dispSel = 0, dispBusy = false, rtxInfo = null;
+let dispInfo = null, dispSel = 0, dispBusy = false, rtxInfo = null, dispErrAt = 0;
 const dispCur = () => Array.isArray(dispInfo) ? dispInfo[Math.min(dispSel, dispInfo.length - 1)] : null;
 function dispSub() { const d = dispCur(); return d ? `${d.cur[0]}×${d.cur[1]} · ${d.cur[2]} Hz${d.hdr.on ? ' · HDR' : ''}` : 'Resolución, hercios y HDR'; }
 function dispLoad(force) {
-  if (dispBusy || (dispInfo && !force)) return;
+  // (si la última vez falló, se vuelve a mirar al entrar otra vez, pero no más de una vez cada 10 s)
+  if (dispBusy || (dispInfo && !force && (Array.isArray(dispInfo) || Date.now() - dispErrAt < 10000))) return;
   dispBusy = true;
-  api.displayList().then(l => { dispInfo = l; dispBusy = false; if (tab === 'ajustes') { const a = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.act; hero('display'); const b = a && $('hero').querySelector(`[data-act="${a}"]`); if (b) b.focus(); const tl = $('rail').querySelector('[data-k="display"] .sub'); if (tl) tl.textContent = dispSub(); } }).catch(() => { dispBusy = false; });
+  // (al llegar, la ficha de Pantalla solo se vuelve a pintar si es la que se está viendo: antes saltaba a Pantalla aunque ya
+  // estuvieras en otra opción de Ajustes)
+  api.displayList().then(l => { dispInfo = l; dispBusy = false; if (!Array.isArray(l)) dispErrAt = Date.now(); if (tab === 'ajustes') {
+    const tl = $('rail').querySelector('[data-k="display"] .lab span'); if (tl) tl.textContent = dispSub();
+    if (lastKey.ajustes !== 'display' || deskLib()) return;
+    const a = document.activeElement && document.activeElement.closest && document.activeElement.closest('#hero') && document.activeElement.dataset.act;
+    hero('display'); const b = a && $('hero').querySelector(`[data-act="${CSS.escape(a)}"]`); if (b) b.focus({ preventScroll: true }); } }).catch(() => { dispBusy = false; });
 }
 function dispHtml() {
   const head = '<div class="kicker">Ajustes · Pantalla</div><h1 class="sm">Pantalla</h1>';
   if (!dispInfo) { dispLoad(); return head + '<p class="info">Mirando la pantalla…</p>'; }
-  if (!Array.isArray(dispInfo)) return head + `<p class="info">${esc(dispInfo.error || 'No se ha podido leer la pantalla')}</p>`;
+  if (!Array.isArray(dispInfo)) { dispLoad(); return head + `<p class="info">${esc(dispInfo.error || 'No se ha podido leer la pantalla')}</p>`; }
   const d = dispCur(); if (!d) return head + '<p class="info">No hay pantallas</p>';
   const res = [], seen = new Set();
   const ar = d.cur[0] / d.cur[1];
@@ -42,7 +49,7 @@ function dispHtml() {
     (d.hdr.sup ? `<p class="info">HDR (más brillo y color en juegos y vídeos que lo tienen)</p><div class="actions wrap">${btn('Activado', 'dispHdr|1', d.hdr.on, d.hdr.on ? 'check' : 'sparkles')}${btn('Desactivado', 'dispHdr|0', !d.hdr.on, !d.hdr.on ? 'check' : '')}</div>` : '<p class="info muted">Esta pantalla no tiene HDR.</p>');
 }
 function rtxHtml() {
-  if (!rtxInfo) { api.ceRtx().then(r => { rtxInfo = r || {}; if (tab === 'ajustes' && rtxInfo.nvidia) { const a = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.act; hero('capture'); const b = a && $('hero').querySelector(`[data-act="${a}"]`); if (b) b.focus(); } }).catch(() => {}); return ''; }
+  if (!rtxInfo) { api.ceRtx().then(r => { rtxInfo = r || {}; if (tab === 'ajustes' && lastKey.ajustes === 'capture' && rtxInfo.nvidia) { const a = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.act; hero('capture'); const b = a && $('hero').querySelector(`[data-act="${a}"]`); if (b) b.focus(); } }).catch(() => {}); return ''; }
   if (!rtxInfo.nvidia || !rtxInfo.ce) return '';
   return `<p class="info">RTX HDR: pasa la imagen de la consola a HDR con la gráfica NVIDIA.</p><div class="actions wrap">${btn('Activado', 'rtxSet|1', rtxInfo.on, rtxInfo.on ? 'check' : 'sparkles')}${btn('Desactivado', 'rtxSet|0', !rtxInfo.on, !rtxInfo.on ? 'check' : '')}</div>`;
 }
@@ -210,7 +217,12 @@ function tile(key, act, o = {}) {
 // (el arte grande de Steam o la imagen de su tráiler). Si no hay ninguno, la portada se pone nítida a la derecha.
 let bgCur, bgReq = 0, bgTimer = 0;
 const bgArtCache = new Map();
-const bgLoad = u => new Promise(res => { const im = new Image(); im.onload = () => res(im.naturalWidth >= 1100 && im.naturalWidth / im.naturalHeight >= 1.5); im.onerror = () => res(false); im.src = u; });
+// (la buena se deja ya descodificada -fuera del hilo de la página- antes del fundido: al ser de pantalla completa, descodificarla en
+// el momento de pintarla daba un tirón de un fotograma o dos; bgKeep la mantiene viva hasta que se pinta)
+let bgKeep = null;
+const bgLoad = u => new Promise(res => { const im = new Image(); im.decoding = 'async';
+  im.onload = () => { const ok = im.naturalWidth >= 1100 && im.naturalWidth / im.naturalHeight >= 1.5; if (!ok || !im.decode) return res(ok); bgKeep = im; im.decode().then(() => res(true), () => res(true)); };
+  im.onerror = () => res(false); im.src = u; });
 function setBg(img, seed) {
   $('bg').style.background = `radial-gradient(ellipse at 75% 30%,hsl(${hue(seed)} 55% 30%) 0%,hsl(${hue(seed)} 40% 10%) 50%,#05070b 100%)`;
   img = img || null;
@@ -772,7 +784,8 @@ async function capInstallRun(inSetup) {
   if (r && r.error) { capInst.error = r.error; sound('error'); }
   else { capInst = null; await loadCe(); toast('Capturadora lista'); }
   const ovOpen = $('ov').classList.contains('show') && $('panel').querySelector('#capInstPct');
-  if (ovOpen) { ovStack.pop(); capStep2(); } else if (tab === 'ajustes') { render(); hero('capture'); }
+  // (la instalación tarda minutos: si mientras tanto te has ido a otra opción de Ajustes, no se te cambia la ficha)
+  if (ovOpen) { ovStack.pop(); capStep2(); } else if (tab === 'ajustes') render();
 }
 api.on('capInstall', p => {
   if (p && p.stage === 'done') { capInst = null; loadCe(); if (tab === 'ajustes') render(); return; }
@@ -1210,7 +1223,7 @@ const R = {
     },
     platHero(k) {
       if (k.startsWith('frp:')) { setBg(null, 'amigos'); const p = k.slice(4), l = (friends || []).filter(x => p === 'all' || x.plat === p);
-        return `<div class="kicker">Amigos</div><h1>${p === 'all' ? 'Todos' : esc(FR_PN[p] || p)}</h1><p class="info">${l.filter(x => x.state === 'playing').length} jugando · ${l.filter(x => x.state !== 'offline').length} conectados · ${l.length} en total</p><div class="actions">${btn('Ver', 'frPlat|' + p, 1, 'users')}</div>${p === 'all' ? '<p class="info muted">Epic Games no deja que otras apps vean tu lista de amigos, así que esos no pueden salir aquí.' + (accounts.nsf ? '' : ' Los de Nintendo Switch salen si conectas <b>Amigos de Switch</b> en Cuentas.') + '</p>' : ''}`; }
+        return `<div class="kicker">Amigos</div><h1>${p === 'all' ? 'Todos' : esc(FR_PN[p] || p)}</h1><p class="info">${l.filter(x => x.state === 'playing').length} jugando · ${l.filter(x => x.state !== 'offline').length} conectados · ${l.length} en total</p><div class="actions">${btn('Ver', 'frPlat|' + p, 1, 'users')}</div>${p === 'all' ? '<p class="info muted">Epic Games no deja que otras apps vean tu lista de amigos, así que esos no pueden salir aquí.' + (accounts.nsf ? '' : '<br>Los de Nintendo Switch salen si conectas Amigos de Switch en Cuentas.') + '</p>' : ''}`; }
       if (k === '_noacc' || k === '_none' || k === '_load') { setBg(null, 'amigos'); return `<div class="kicker">Amigos</div><h1>¿Quién está jugando?</h1><p class="info">Tus amigos de <b>PlayStation</b>, <b>Steam</b> y <b>Nintendo Switch</b>: quién está en línea, a qué juega y cómo va. Si alguien se pone a jugar, te avisamos.<br>${k === '_noacc' ? 'Conecta PlayStation, Steam o <b>Amigos de Switch</b> en <b>Cuentas</b> para verlos.' : k === '_load' ? 'Cargando…' : 'Los que agregues en PlayStation o Steam aparecerán aquí.'}</p>`; }
       const f = (friends || []).find(x => frKey(x) === k); if (!f) return '';
       const pn = f.plat === 'psn' ? 'PlayStation' : f.plat === 'xbox' ? 'Xbox' : f.plat === 'switch' ? 'Nintendo' : 'Steam';
@@ -1427,7 +1440,7 @@ const R = {
         return `<div class="kicker">${a.group === 'PC' ? 'Tienda de PC' : 'Consola'} · ${a.n}</div><h1>Conecta ${a.n}</h1><p class="info">${esc(a.what)}<br>${esc(a.how)}</p><div class="actions">${acts}</div>`;
       }
       if (a.friends) return `<div class="kicker">${a.n} · conectada</div><h1>${esc(s.user || 'Tu cuenta')}</h1>
-        <p class="info">${s.friends != null ? `<b>${s.friends}</b> amigos · ` : ''}Salen en la pestaña <b>Amigos</b>. La lista se pide solo cuando la miras, a través de nxapi-znca-api.</p>
+        <p class="info">${s.friends != null ? `<b>${s.friends}</b> <span>amigos</span><br>` : ''}Salen en la pestaña Amigos. La lista se pide solo cuando la miras, a través de nxapi-znca-api.</p>
         <div class="actions">${btn('Ver amigos', 'tab|amigos', 1, 'users')}${btn('Qué es nxapi-znca-api', 'nsfInfo', 0, 'info')}${btn('Desconectar', 'disconnect|' + id, 0, 'log-out')}</div>`;
       const n = s.owned ? s.owned.length : s.games.length;
       const extra = id === 'nintendo' && s.source === 'control' ? '<br>Ahora las horas salen de Control Parental, que solo guarda parte de tu historial. Pulsa <b>Mejorar horas</b> para usar el historial completo de tu cuenta.' : '';
@@ -1567,7 +1580,8 @@ const R = {
         return `<div class="kicker">Ajustes · Juegos</div><h1>Juegos que no tengo</h1><p class="info">${H.length ? 'Los que quitaste con <b>No lo tengo</b>. Pulsa <b>A</b> en uno para recuperarlo.' : 'Ninguno. Para quitar uno que ya no tienes: <b>Options</b> → <b>No lo tengo</b>.'}</p>
         ${H.length ? `<div class="actions wrap">${H.map(h => btn(esc(h.t), 'unhide|' + h.k, 0, 'plus')).join('')}</div>` : ''}`; }
       const t = {
-        rescan: ['Buscar juegos', `Instalados: <b>${games ? games.length : '…'}</b> (${Object.keys(STORE).map(s => `${STORE[s]} ${games ? games.filter(g => g.store === s).length : 0}`).join(' · ')}).`],
+        // (solo las tiendas con alguno, cada nombre aparte: así se traduce «Añadido por ti» y no sale una lista de ceros)
+        rescan: ['Buscar juegos', `Instalados: <b>${games ? games.length : '…'}</b>${games && games.length ? '<br>' + Object.keys(STORE).map(s => [STORE[s], games.filter(g => g.store === s).length]).filter(x => x[1]).map(([n, c]) => `<span>${esc(n)}</span>&nbsp;<b>${c}</b>`).join(' · ') : ''}`],
         sound: ['Sonido', 'Los sonidos al moverte por Playnido.'],
         startup: ['Iniciar con Windows', `Ahora: <b>${START_N[startInfo.mode] || '…'}</b>.<br><br>` +
           '<b>No</b>: lo abres tú.<br>' +
@@ -1852,7 +1866,7 @@ function keyboard(title, help, onDone, initial, opts) {
   overlay(`<h2>${esc(title)}</h2><p>${help}</p><div class="field ${kb.secret ? 'secret' : ''}" id="kbf">${esc(kbTxt()) || '&nbsp;'}</div>
     <div class="kb">${KB_ROWS.join('').split('').map(c => `<button class="key f" data-act="key|${esc(c)}">${esc(kbCase(c))}</button>`).join('')}
     <button class="key f span2" data-act="key|SHIFT">⇧ Mayús</button><button class="key f span2" data-act="key|SP">Espacio</button>${kb.secret ? `<button class="key f span2" data-act="key|SHOW">${I('eye')} Ver</button>` : '<button class="key f span2" data-act="key|PASTE">Pegar</button>'}<button class="key f span2" data-act="key|DEL">Borrar</button><button class="key f span2 ok" data-act="key|OK">Aceptar</button></div>
-    <p class="hint kbhint"><b>Ⓧ</b> borrar · <b>Ⓨ</b> espacio · <b>LT</b> mayúsculas · <b>Vista</b> ${kb.secret ? 'ver' : 'pegar'} · <b>Start</b> / <b>RT</b> aceptar · <b>Ⓑ</b> ${kb.back ? 'volver' : 'cerrar'}</p>`);
+    <p class="hint kbhint"><span><b>Ⓧ</b> borrar</span> · <span><b>Ⓨ</b> espacio</span> · <span><b>LT</b> mayúsculas</span> · <span><b>Vista</b> ${kb.secret ? 'ver' : 'pegar'}</span> · <span><b>Start</b> / <b>RT</b> aceptar</span> · <span><b>Ⓑ</b> ${kb.back ? 'volver' : 'cerrar'}</span></p>`);
 }
 async function kbKey(v) {
   if (v === 'DEL') kb.text = kb.text.slice(0, -1);
@@ -1925,7 +1939,7 @@ function rpHtml() {
   const ownPs = rpOwned('ps5'), ownXb = rpOwned('xbox');
   const ps5G = !ownPs ? '' : `<div class="cfgGroup"><div class="cfgLab">${B('playstation')} PlayStation 5 · ${ps5St}</div><div class="actions cfg">${rpOn('ps5') ? btn('En Consola', 'rpTog|ps5', 1, 'check') + (p && p.available ? btn(p.paired ? 'Volver a vincular' : 'Vincular la PS5', 'rpPair', !p.paired, 'link') : '') + btn('Quitar', 'rpTog|ps5', 0, 'x') : btn('Añadir a Consola', 'rpAdd|ps5', 0, 'plus')}</div></div>`;
   const xbG = !ownXb ? '' : `<div class="cfgGroup"><div class="cfgLab">${B('xbox')} Xbox Series · vía xbox.com/play</div><div class="actions cfg">${rpOn('xbox') ? btn('En Consola', 'rpTog|xbox', 1, 'check') + btn('Quitar', 'rpTog|xbox', 0, 'x') : btn('Añadir a Consola', 'rpAdd|xbox', 0, 'plus')}</div></div>`;
-  const none = !ownPs && !ownXb ? `<p class="info">En <b>Mis consolas</b> no tienes PlayStation ni Xbox: Remote Play es para PS5 y Xbox Series.</p>` : '';
+  const none = !ownPs && !ownXb ? `<p class="info">No tienes PlayStation ni Xbox en Mis consolas: Remote Play es para PS5 y Xbox Series.</p>` : '';
   const hideAll = rpAny() || !prefs.rpHide ? `<div class="cfgGroup"><div class="cfgLab">${I('eye-off')} No uso Remote Play</div><div class="actions cfg">${btn('Quitar Remote Play de Consola', 'rpHideAll', 0, 'x')}</div></div>`
     : `<div class="cfgGroup"><div class="cfgLab">${I('eye-off')} Remote Play quitado de Consola</div><div class="actions cfg">${btn('Volver a enseñarlo', 'rpShowAll', 0, 'eye')}</div></div>`;
   return `<div class="kicker">Ajustes · Consola</div><h1 class="sm">Remote Play</h1>
@@ -2034,7 +2048,9 @@ const lazy = new IntersectionObserver(es => {
     if (u) { delete t.dataset.img; tileArt(t, u); }
     lazy.unobserve(t);
   }
-}, { root: document.getElementById('rail'), rootMargin: '0px 1600px' });
+// (también por arriba y por abajo -las filas de Noticias- y dentro de cada fila: las imágenes de la fila siguiente ya están cargadas y
+// pintadas antes de llegar a ella; antes se cargaban todas de golpe al bajar y daba un tirón)
+}, { root: document.getElementById('rail'), rootMargin: '900px 1600px', scrollMargin: '0px 900px' });
 // ---------- modo escritorio (como Playnite): ventana normal, ratón y teclado ----------
 // La biblioteca (pestaña Juegos) tiene su propia vista: filtros a la izquierda, cuadrícula o lista y la ficha del juego a la derecha.
 // Las demás secciones (Amigos, Progreso, Tienda, Cuentas, Ajustes) son las del modo consola, dentro de la ventana.
@@ -2150,6 +2166,8 @@ document.addEventListener('contextmenu', e => {
 document.getElementById('dq').addEventListener('input', e => { dQuery = e.target.value; deskList(); });
 document.querySelector('.dSearch span').innerHTML = I('search');
 
+let railLast = { html: null, tab: null, n: -1 };
+const railCache = new Map();
 function render() {
   if (tab === 'energia' && desk()) tab = 'ajustes';
   meChip();
@@ -2161,7 +2179,22 @@ function render() {
   if (tab === 'consola' && !conOK()) tab = 'juegos';
   $('tabs').innerHTML = tabList().map(([k, l]) => `<button class="tab f ${k === tab ? 'on' : ''}" data-act="tab|${k}">${l}</button>`).join('');
   tabsScroll();
-  $('rail').innerHTML = R[tab].rail();
+  // (si la fila sale igual que la última vez -datos que llegan solos y no la cambian-, no se vuelve a construir: con cientos de juegos
+  // eran 50-100 ms de tirón y las carátulas parpadeaban al volver a cargarse)
+  const rh = R[tab].rail(), railEl = $('rail');
+  if (rh !== railLast.html || tab !== railLast.tab || railEl.childElementCount !== railLast.n) {
+    // (las filas grandes -cientos de juegos- se guardan al cambiar de pestaña: al volver, si no han cambiado, se ponen tal cual, con
+    // sus carátulas ya cargadas; antes se construían otra vez -20 ms más- y las carátulas volvían a aparecer una a una)
+    if (railLast.tab && railLast.tab !== tab && railLast.n > 60 && railEl.childElementCount === railLast.n) {
+      const frag = document.createDocumentFragment();
+      while (railEl.firstChild) frag.appendChild(railEl.firstChild);
+      railCache.set(railLast.tab, { html: railLast.html, frag });
+    }
+    const c = railCache.get(tab);
+    railCache.delete(tab);
+    if (c && c.html === rh) railEl.replaceChildren(c.frag); else railEl.innerHTML = rh;
+    railLast = { html: rh, tab, n: railEl.childElementCount };
+  }
   $('sub').innerHTML = tab === 'tienda' ? subLt(storeBar())
     // (el orden y los filtros, cada uno en su grupo: si los filtros no caben, bajan a otra línea debajo de los filtros, no de Recientes)
     : tab === 'juegos' && lib() ? subLt(gamesBar()) : tab === 'amigos' ? friendsBar() : '';
@@ -2170,6 +2203,15 @@ function render() {
   if ($('ov').classList.contains('show')) return;
   const want = lastKey[tab];
   const el = (want && $('rail').querySelector(`[data-k="${CSS.escape(want)}"]`)) || $('rail').querySelector('.f');
+  // (si estabas en los botones de la ficha, un repintado por datos que llegan solos -amigos, cuentas, apps…- ya no te devuelve a la
+  // fila: la ficha se pinta con lo nuevo y sigues en el mismo botón)
+  const a = document.activeElement, act = a && a.closest && a.closest('#hero') && a.dataset.act;
+  if (act && el && el.dataset.k === want) {
+    const h = $('hero'), st = h.scrollTop;
+    hero(want); h.scrollTop = st;
+    const b = h.querySelector(`[data-act="${CSS.escape(act)}"]`);
+    if (b) { b.focus({ preventScroll: true }); railTo(el, true); return; }
+  }
   if (el) { el.focus({ preventScroll: true }); hero(el.dataset.k); railTo(el, true); }
 }
 // Desplazamiento de la fila: una sola animación continua que persigue al seleccionado
@@ -2493,6 +2535,7 @@ async function act(a) {
   else if (k === 'meOpen') meOpen();
   else if (k === 'meWeb') meWeb();
   else if (k === 'meAcc' || k === 'meField' || k === 'meGo' || k === 'meFormX' || k === 'meLogout' || k === 'meLogout2') meAct(k, v);
+  else if (/^goo[A-Z]/.test(k)) gooAct(k, v);
   else if (k === 'meCancel') { clearInterval(meWait); closeOv(); }
   else if (k === 'meFriends') { closeOv(); frSrc = 'pn'; tab = 'amigos'; render(); }
   else if (/^av[A-Z]/.test(k)) avAct(k, v, w);
@@ -2640,7 +2683,7 @@ async function act(a) {
     if (m === 'xbox' && !ceLive('xbox') && !prefs.xboxRpOk) {
       if (w !== 'ya') {
         overlay(`<div class="kicker">${B('xbox')} Remote Play</div><h2>¿Tienes tu Xbox preparada?</h2>
-          <p>Se juega a través de <b>xbox.com/play</b>: hace falta una <b>Xbox Series o One</b> con las <b>características remotas</b> activadas (Configuración → Dispositivos y conexiones → Características remotas), encendida o en suspensión, y tu cuenta de Microsoft. Sin Xbox, esto no sirve.</p>
+          <p>Se juega a través de xbox.com/play: hace falta una Xbox Series o One con las características remotas activadas (Configuración → Dispositivos y conexiones → Características remotas), encendida o en suspensión, y tu cuenta de Microsoft. Sin Xbox, esto no sirve.</p>
           <div class="actions pick">${btn('Sí, abrirla', 'cePlay|xbox|ya', 1, 'play')}${btn('No tengo Xbox: quitarla', 'rpTog|xbox', 0, 'x')}${btn('Cancelar', 'close', 0)}</div>`);
         return;
       }
@@ -2773,9 +2816,9 @@ async function act(a) {
     // que el id_token, el token de Coral y lo que responde Coral pasan por ese servicio externo, con su enlace, y que se acepte)
     if (v === 'nsf' && w !== 'ok') {
       overlay(`<div class="kicker">${I('triangle-alert')} Amigos de Switch</div><h2>Antes de entrar con Nintendo</h2>
-        <p>Nintendo no tiene una forma oficial de que otras apps vean tu lista de amigos. Playnido la pide como la app <b>Nintendo Switch Online</b> del móvil, y para eso necesita un servicio externo, <b>nxapi-znca-api</b> (de un desarrollador independiente, no de Nintendo ni de Playnido).</p>
-        <p>Por ese servicio pasan tu <b>id_token</b> de la cuenta Nintendo, el token de Nintendo Switch Online y lo que responde Nintendo (tu lista de amigos). Tu contraseña no: la escribes en la web de Nintendo.</p>
-        <p>Tu sesión se guarda cifrada en este PC; la lista solo se pide cuando miras tus amigos, y al desconectar se borra todo. Puede dejar de funcionar si Nintendo lo cambia. Más en la <b>política de privacidad</b> de Playnido.</p>
+        <p>Nintendo no tiene una forma oficial de que otras apps vean tu lista de amigos. Playnido la pide como la app Nintendo Switch Online del móvil, y para eso necesita un servicio externo, nxapi-znca-api (de un desarrollador independiente, no de Nintendo ni de Playnido).</p>
+        <p>Por ese servicio pasan tu id_token de la cuenta Nintendo, el token de Nintendo Switch Online y lo que responde Nintendo (tu lista de amigos). Tu contraseña no: la escribes en la web de Nintendo.</p>
+        <p>Tu sesión se guarda cifrada en este PC; la lista solo se pide cuando miras tus amigos, y al desconectar se borra todo. Puede dejar de funcionar si Nintendo lo cambia. Más en la política de privacidad de Playnido.</p>
         <div class="actions wrap pick">${btn('Acepto, conectar', 'connect|nsf|ok', 1, 'log-in')}${btn('Ver nxapi-znca-api', 'nsfInfo', 0, 'external-link')}${btn('Cancelar', 'ovCancel', 0, 'x')}</div>`);
       return;
     }
@@ -2924,12 +2967,19 @@ function move(dir) {
   // (Noticias: la elegida se levanta un poco y la de al lado parecía «más abajo») arriba / abajo cambian de fila; los lados, dentro de la fila
   const curRow = cur.closest('.nRow'), vert = dir === 'u' || dir === 'd';
   const hidden = e => { const b = e.closest('.regionList'); if (!b) return false; const a = b.getBoundingClientRect(), q = e.getBoundingClientRect(); return q.bottom < a.top + 2 || q.top > a.bottom - 2; };
+  // (como en una consola: a los lados no se sale de la fila, de las pestañas, de los filtros ni de la ficha; al final no pasa nada, solo un rebote.
+  // Antes, en una fila corta -Amigos con una tarjeta-, → saltaba a los filtros de arriba y de ahí iba recorriendo las pestañas)
+  // (solo en el modo consola: en el escritorio la cuadrícula y el menú de la izquierda están uno al lado del otro)
+  const lane = !vert && sc === document && !desk() && (cur.closest('#rail') || cur.closest('#tabs') || cur.closest('#sub') || cur.closest('#hero') || cur.closest('.top'));
   for (const e of els) {
     if (e === cur) continue;
+    if (lane && !lane.contains(e)) continue;
     if (hidden(e) && !(curBox && curBox === e.closest('.regionList') && (dir === 'u' || dir === 'd'))) continue;
     if (curRow && (vert ? e.closest('.nRow') === curRow : e.closest('.nRow') !== curRow)) continue;
     const q = e.getBoundingClientRect(), dx = q.left + q.width / 2 - cx, dy = q.top + q.height / 2 - cy;
     if (!{ l: dx < -4, r: dx > 4, u: dy < -4, d: dy > 4 }[dir]) continue;
+    // (en la misma línea no hay «arriba» ni «abajo»: la tarjeta elegida se agranda y su centro sube, y ↓ llevaba a la de al lado)
+    if (vert && Math.min(q.bottom, r.bottom) - Math.max(q.top, r.top) > Math.min(q.height, r.height) / 2) continue;
     const h = dir === 'l' || dir === 'r';
     const d = (h ? Math.abs(dx) : Math.abs(dy)) + (h ? Math.abs(dy) * 4 : Math.abs(dx) * 0.6);
     if (d < bd) { bd = d; best = e; }
@@ -2937,9 +2987,9 @@ function move(dir) {
   // (el usuario: «el chip de crear perfil, arriba a la derecha, no se puede seleccionar con el mando») arriba del todo, hacia arriba o a la
   // derecha, se llega a él; y desde él, abajo vuelve a la fila de juegos
   const me = $('meChip');
-  if (sc === document && me && !me.hidden && me.offsetParent && cur !== me && !best && (dir === 'u' || dir === 'r')) best = me;
+  if (sc === document && me && !me.hidden && me.offsetParent && cur !== me && !best && (dir === 'u' || dir === 'r') && cur.closest('#tabs')) best = me;
   if (cur === me && dir === 'd') { sound('move'); backToRail(); return; }
-  if (!best) return;
+  if (!best) { bump(cur, dir); return; }
   trEnded = null;   // (al moverte, los tráilers vuelven a salir)
   sound('move');
   if (best.closest('#rail') && !cur.closest('#rail')) { backToRail(); return; }
@@ -2949,6 +2999,14 @@ function move(dir) {
   if (rl) boxReveal(rl, best);
   if (best.closest('#dGrid') || best.closest('#dFilt')) best.scrollIntoView({ block: 'nearest' });
   else if (best.closest('#hero')) heroReveal(best);
+}
+// Al final de una fila (o sin nada hacia ese lado) lo elegido da un pequeño rebote hacia allí, en vez de no hacer nada. Con el botón
+// mantenido no se reinicia a medias (temblaría): un rebote detrás de otro
+const BUMP = { l: '-7px 0', r: '7px 0', u: '0 -6px', d: '0 6px' };
+function bump(el, dir) {
+  if (!el || !el.animate || el._bump || !BUMP[dir] || document.body.classList.contains('lowfx') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const an = el._bump = el.animate([{ offset: 0.3, translate: BUMP[dir] }], { duration: 300, easing: 'cubic-bezier(.3,.7,.4,1)' });
+  an.onfinish = an.oncancel = () => { if (el._bump === an) el._bump = null; };
 }
 // (el usuario: "en lo de comparar precios no arrastra al bajar en el filtro de tiendas") el panel de la derecha no tiene barra: si lo
 // que se elige queda fuera, se desplaza él solo (solo el panel, no la página)
@@ -3081,7 +3139,12 @@ const pnFind = id => ((pnData && pnData.friends) || []).find(f => f.id === id);
 const PN_ERR = { offline: 'No hay conexión con el servidor de Playnido. Inténtalo en un rato.', notfound: 'No hay nadie con ese código.', self: 'Ese es tu propio código.', code: 'El código tiene 8 cifras: PN-1234-5678.', full: 'Ya tienes el máximo de amigos.', pending: 'Tienes demasiadas solicitudes sin contestar.', rate: 'Demasiados intentos seguidos. Espera un poco.', name: 'Escribe un nombre.',
   login: 'El usuario: de 3 a 20 letras o números, sin espacios (también valen . _ -).', pwshort: 'La contraseña tiene que tener al menos 8 caracteres.',
   taken: 'Ese usuario ya existe. Elige otro.', wrong: 'Usuario o contraseña incorrectos.', key: 'No se ha podido cifrar la contraseña. Vuelve a probar.',
-  nologin: 'Ponle antes usuario y contraseña a tu perfil: si no, no podrías volver a entrar.', auth: 'Tu sesión ha caducado. Vuelve a entrar con tu usuario y contraseña.' };
+  nologin: 'Ponle antes usuario y contraseña a tu perfil: si no, no podrías volver a entrar.', auth: 'Tu sesión ha caducado. Vuelve a entrar con tu usuario y contraseña.',
+  // (entrar con Google)
+  denied: 'Has cancelado en el móvil. Si quieres, prueba otra vez.', expired: 'El código ha caducado. Pide otro.', glinked: 'Esa cuenta de Google ya está vinculada a otra cuenta de Playnido.',
+  nogoogle: 'Esa cuenta de Google no está vinculada a ninguna cuenta de Playnido. Entra con tu usuario y tu contraseña, y vincúlala desde tu perfil.',
+  google_off: 'Entrar con Google aún no está disponible. Inténtalo más adelante.', google: 'Google no ha respondido bien. Prueba otra vez.', browser: 'No se ha podido abrir el navegador.',
+  oldneeded: 'Ha pasado demasiado tiempo desde que entraste con Google. Vuelve a entrar con Google para cambiarla.' };
 const pnErr = r => { sound('error'); toast(PN_ERR[r.error] || 'No se ha podido. Inténtalo otra vez.'); };
 // Lo que compartes: horas por plataforma, logros, a qué juegas y tus últimos juegos (solo imágenes de internet, nada de tu PC)
 function pnStatus() {
@@ -3112,6 +3175,8 @@ async function pnLoad() {
       if (r && r.error === 'offline') { pnOffline = true; if (!pnData) { const c = pnCacheLoad(); if (c) { pnData = c.r; pnData.cachedAt = c.t; await pnLinkUpdate(); } } }
       if (r && !r.error) {
         pnOffline = false; pnCacheSave(r);
+        if (typeof r.gon === 'boolean') pnSt.gon = r.gon;
+        if (r.me && typeof r.me.google === 'boolean' && pnSt.google !== r.me.google) { pnSt.google = r.me.google; if (!r.me.google) pnSt.gmail = ''; }
         // (aviso cuando un amigo de Playnido se pone a jugar, como con los de PlayStation y Steam)
         const now = new Map(r.friends.filter(pnPlaying).map(f => [f.id, pnPlaying(f).title]));
         pnData = r; await pnLinkUpdate();
@@ -3171,7 +3236,7 @@ function pnRail() {
   const fr = f => { const p = pnPlaying(f);
     return pnTile('pn:f:' + f.id, f, { cls: p ? 'play' : pnOnline(f) ? 'on' : '', dim: !pnOnline(f), art: p && pnHttps(p.img), sub: p ? p.title : pnOnline(f) ? 'Conectado' : 'Desconectado' }); };
   const pg = pnPingsList();
-  let h = pg.length ? tile('pn:_pings', 'pnPings', { title: 'Avisos', sub: pg.length === 1 ? `${pg[0].f.name} en ${PN_PN[pg[0].plat]}` : `${pg.length} solicitudes`, icon: I('bell'), badge: String(pg.length), cls: 'pnPg', grad: 'linear-gradient(160deg,#3a2a0a,#a87412)' }) : '';
+  let h = pg.length ? tile('pn:_pings', 'pnPings', { title: 'Avisos', sub: pg.length === 1 ? `${pg[0].f.name} · ${PN_PN[pg[0].plat]}` : `${pg.length} solicitudes`, icon: I('bell'), badge: String(pg.length), cls: 'pnPg', grad: 'linear-gradient(160deg,#3a2a0a,#a87412)' }) : '';
   h += pnData.incoming.map(r => pnTile('pn:in:' + r.id, r, { cls: 'req', sub: 'Quiere ser tu amigo' })).join('');
   h += pnSorted().map(fr).join('');
   h += pnData.outgoing.map(r => pnTile('pn:out:' + r.id, r, { dim: 1, sub: 'Solicitud enviada' })).join('');
@@ -3360,7 +3425,7 @@ function meOpen() {
   overlay(`<div class="kicker">${I('user-round-plus')} Tu perfil de Playnido</div><h2>Tu cuenta de Playnido</h2>
     <p>Con tu cuenta tienes tu perfil: tu avatar, tu código y los amigos de Playnido (ves a qué juegan, sus horas y sus logros). Va protegida con tu contraseña y entras en ella desde cualquier PC.</p>
     ${steps3('Eliges usuario y contraseña', 'Pones tu nombre y tu avatar', 'Listo: ya puedes agregar amigos')}
-    <div class="actions">${btn('Crear cuenta', 'meAcc|new', 1, 'user-round-plus')}${btn('Ya tengo cuenta', 'meAcc|login', 0, 'log-in')}${btn('Ahora no', 'close', 0, 'x')}</div>
+    <div class="actions">${btn('Crear cuenta', 'meAcc|new', 1, 'user-round-plus')}${btn('Ya tengo cuenta', 'meAcc|login', 0, 'log-in')}${btn('Entrar con Google', 'gooLogin', 0, 'smartphone')}${btn('Ahora no', 'close', 0, 'x')}</div>
     <p class="info muted">Necesita internet solo para crearla o entrar. Sin conexión, Playnido funciona igual.</p>`);
 }
 // ---------- la cuenta: usuario y contraseña, todo con el mando ----------
@@ -3372,6 +3437,7 @@ const ME_FIELDS = {
   login: [['login', 'Usuario'], ['pw', 'Contraseña']],
   protect: [['login', 'Usuario'], ['pw', 'Contraseña'], ['pw2', 'Repite la contraseña']],
   pass: [['old', 'Contraseña actual'], ['pw', 'Contraseña nueva'], ['pw2', 'Repite la nueva']],
+  reset: [['pw', 'Contraseña nueva'], ['pw2', 'Repite la nueva']],
 };
 const ME_PH = { login: 'De 3 a 20 letras o números', pw: 'Mínimo 8 caracteres', pw2: 'La misma otra vez', name: 'Así te verán tus amigos', old: 'La que tienes ahora' };
 const ME_KB = {
@@ -3386,6 +3452,7 @@ const ME_T = {
   login: ['Entrar', 'Entra en tu cuenta', 'Con tu usuario y tu contraseña de Playnido: tu perfil, tu avatar y tus amigos, también en este PC.', 'Entrar', 'log-in'],
   protect: ['Proteger tu perfil', 'Ponle usuario y contraseña', 'Tu perfil queda protegido y puedes entrar en él desde otro PC. Tu código y tus amigos siguen igual.', 'Guardar', 'shield-check'],
   pass: ['Tu cuenta', 'Cambiar la contraseña', 'Al cambiarla, los demás PC en los que hayas entrado tendrán que volver a entrar.', 'Cambiar', 'key-round'],
+  reset: ['Tu cuenta', 'Pon una contraseña nueva', 'Has entrado con Google: elige una contraseña nueva para tu cuenta.', 'Guardar', 'key-round'],
 };
 const meSecret = f => f === 'pw' || f === 'pw2' || f === 'old';
 const LOGIN_OK = l => /^[a-z0-9][a-z0-9._-]{2,19}$/.test(l || '');
@@ -3403,7 +3470,7 @@ function meFormShow(focus) {
   const h = `<div class="kicker">${I(T[4])} Tu perfil de Playnido · ${T[0]}</div><h2>${T[1]}</h2><p>${T[2]}</p>
     <div class="accForm">${F.map(([f, l]) => `<button class="accField f" data-act="meField|${f}"><span class="al">${l}</span>${val(f)}${mark(f)}</button>`).join('')}</div>
     <p class="accErr">${m.busy ? `<span class="spin">${I('refresh-cw')}</span> Un momento…` : esc(m.err || '')}</p>
-    <div class="actions">${btn(T[3], m.busy ? 'noop' : 'meGo', 1, T[4])}${btn('Cancelar', 'meFormX', 0, 'x')}${m.mode === 'new' || m.mode === 'protect' ? btn('Términos y privacidad', 'openDoc|privacy', 0, 'file-text') : ''}</div>
+    <div class="actions">${btn(T[3], m.busy ? 'noop' : 'meGo', 1, T[4])}${btn('Cancelar', 'meFormX', 0, 'x')}${m.mode === 'new' || m.mode === 'protect' ? btn('Términos y privacidad', 'openDoc|privacy', 0, 'file-text') : ''}${m.mode === 'login' ? btn('¿Olvidaste la contraseña?', 'gooForgot', 0, 'key-round') + btn('Entrar con Google', 'gooLogin', 0, 'smartphone') : ''}</div>
     <p class="info muted">${m.mode === 'login' ? '¿Aún no tienes cuenta? Cancela y elige <b>Crear cuenta</b>.' : 'La contraseña no sale de este PC: al servidor solo llega cifrada.'}</p>${m.mode === 'new' || m.mode === 'protect' ? `
     <p class="info muted">Al crear la cuenta aceptas los términos de uso y la política de privacidad de Playnido. Si tienes menos de 14 años, créala con tu padre, tu madre o tu tutor.</p>` : ''}`;
   if ($('ov').classList.contains('show')) { $('panel').className = 'panel'; $('panel').innerHTML = h; } else overlay(h, true);
@@ -3436,7 +3503,7 @@ async function meAct(k, v) {
   if (k === 'meGo') {
     if (!m || m.busy) return;
     const bad = (e, f) => { m.err = e; sound('error'); meFormShow(f || 'meGo'); };
-    if (m.mode !== 'pass' && !LOGIN_OK(m.login)) return bad(m.mode === 'login' && !m.login ? 'Escribe tu usuario.' : PN_ERR.login, 'meField|login');
+    if (m.mode !== 'pass' && m.mode !== 'reset' && !LOGIN_OK(m.login)) return bad(m.mode === 'login' && !m.login ? 'Escribe tu usuario.' : PN_ERR.login, 'meField|login');
     if (m.mode === 'pass' && !m.old) return bad('Escribe tu contraseña actual.', 'meField|old');
     if (m.mode === 'login' && !m.pw) return bad('Escribe tu contraseña.', 'meField|pw');
     if (m.mode === 'login' && m.pw.length < 8) return bad(PN_ERR.wrong, 'meField|pw');
@@ -3447,6 +3514,7 @@ async function meAct(k, v) {
     const r = m.mode === 'new' ? await api.pnAccount(m.login, m.pw, (m.name || m.login).slice(0, 24), PNAV.encode(PNAV.random()))
       : m.mode === 'login' ? await api.pnLogin(m.login, m.pw)
       : m.mode === 'protect' ? await api.pnProtect(m.login, m.pw)
+      : m.mode === 'reset' ? await api.pnReset(m.pw)
       : await api.pnPassword(m.old, m.pw);
     if (meForm !== m) return;
     m.busy = false;
@@ -3454,15 +3522,16 @@ async function meAct(k, v) {
       const e = r ? r.error : 'error';
       if (e === 'taken') m.free = false;
       if (e === 'wrong' && m.mode === 'pass') return bad('La contraseña actual no es esa.', 'meField|old');
+      if (e === 'oldneeded') return bad(PN_ERR.oldneeded, 'meFormX');
       return bad(PN_ERR[e] || 'No se ha podido. Inténtalo otra vez.', e === 'taken' || e === 'login' ? 'meField|login' : e === 'pwshort' ? 'meField|pw' : 'meGo');
     }
     meForm = null; closeOv(); sound('toggle');
-    if (m.mode === 'pass') { toast('Contraseña cambiada'); pnMe(); return; }
+    if (m.mode === 'pass' || m.mode === 'reset') { toast('Contraseña cambiada'); pnMe(); return; }
     pnSt = r; meChip();
     if (m.mode === 'protect') { toast('Tu perfil ya está protegido con tu contraseña'); pnMe(); return; }
     toast(m.mode === 'new' ? `¡Hola, ${r.name}! Tu cuenta está lista` : `¡Hola de nuevo, ${r.name}!`);
     pnSyncSoon(); await pnLoad(); render(); meChip();
-    if (m.mode === 'new') avOpen();   // (y ahora, su avatar)
+    if (m.mode === 'new') { if (gooCan()) gooAsk(); else avOpen(); }   // (¿vinculas tu cuenta de Google? y luego, su avatar)
     return;
   }
   if (k === 'meLogout') overlay(`<h2>¿Cerrar sesión en este PC?</h2><p>Tu perfil, tu código y tus amigos siguen en tu cuenta: vuelves a entrar cuando quieras con tu usuario (<b>${esc(pnSt && pnSt.login || '')}</b>) y tu contraseña.</p><div class="actions">${btn('Cerrar sesión', 'meLogout2', 1, 'log-out')}${btn('Cancelar', 'close', 0)}</div>`);
@@ -3490,7 +3559,127 @@ function pnMe() {
     <p>Dáselo a quien quieras para que te agregue. Tus amigos ven tus horas, tus logros, a qué juegas y tus últimos juegos.</p>
     ${pnSt.login ? `<p class="info accOk">${I('shield-check')} Tu cuenta: <b>${esc(pnSt.login)}</b>, protegida con contraseña.</p>`
       : `<p class="info accWarn">${I('shield-alert')} Tu perfil aún no tiene contraseña. Ponle usuario y contraseña para protegerlo y poder entrar en él desde otro PC.</p>`}
-    <div class="actions wrap">${pnSt.login ? btn('Cerrar', 'close', 1) : btn('Proteger con contraseña', 'meAcc|protect', 1, 'shield-check') + btn('Cerrar', 'close', 0)}${btn('Editar mi avatar', 'avOpen', 0, 'sparkles')}${btn('Cambiar mi nombre', 'pnName', 0, 'keyboard')}${btn('Mis amigos', 'meFriends', 0, 'users')}${pnSt.login ? btn('Cambiar la contraseña', 'meAcc|pass', 0, 'key-round') + btn('Cerrar sesión en este PC', 'meLogout', 0, 'log-out') : ''}${btn('Borrar mi cuenta', 'pnOff', 0, 'trash-2')}</div>`);
+    ${!pnSt.login || !(pnSt.google || gooCan()) ? '' : pnSt.google ? `<p class="info accOk">${I('check')}<span>Cuenta de Google vinculada</span>${pnSt.gmail ? `<b data-noi18n>${esc(pnSt.gmail)}</b>` : ''}</p>`
+      : `<p class="info accWarn">${I('smartphone')}<span>Vincula tu cuenta de Google: si olvidas la contraseña, la recuperas con ella.</span></p>`}
+    <div class="actions wrap">${pnSt.login ? btn('Cerrar', 'close', 1) : btn('Proteger con contraseña', 'meAcc|protect', 1, 'shield-check') + btn('Cerrar', 'close', 0)}${btn('Editar mi avatar', 'avOpen', 0, 'sparkles')}${btn('Cambiar mi nombre', 'pnName', 0, 'keyboard')}${btn('Mis amigos', 'meFriends', 0, 'users')}${pnSt.login ? btn('Cambiar la contraseña', 'meAcc|pass', 0, 'key-round') + (pnSt.google ? btn('Desvincular Google', 'gooOff', 0, 'unlink') : gooCan() ? btn('Vincular con Google', 'gooLink', 0, 'smartphone') : '') + btn('Cerrar sesión en este PC', 'meLogout', 0, 'log-out') : ''}${btn('Borrar mi cuenta', 'pnOff', 0, 'trash-2')}</div>`);
+}
+// ---------- entrar con Google: con el móvil, como en las teles ----------
+// (el usuario: «al crear la cuenta pide que se vincule un correo electrónico y que haya que confirmar», gratis) Google ya ha confirmado el
+// correo de su cuenta, así que no hace falta enviar correos. En la pantalla salen el código QR de google.com/device y un código corto: se
+// escribe en el móvil, se elige la cuenta de Google y Playnido se entera solo (pregunta cada pocos segundos). mode: 'link' (vincularla a tu
+// cuenta), 'login' (entrar en otro PC) o 'reset' (¿olvidaste la contraseña?: entrar así y poner una nueva). El servidor no guarda el correo.
+// El QR es siempre el mismo (la página de Google para estos códigos): lo hizo una vez segno (comprobado con zxing); aquí solo se dibuja
+const QR_GDEV = '1fc1177f.10539441.175ca65d.1747ef5d.17487a5d.104d9b41.1fd5557f.6de00.ec2de06.199c9fd9.1354154e.1892139.184249a7.162f4a6d.2e0b7bb.118d335a.e7a18bb.1bad124.125c7964.7114cde.ee1dffe.16171b.1fc01b56.1055a112.1747c5fc.17559216.1752bd25.1058111a.1fc06722';
+function qrSvg(hex, n) {
+  let d = '';
+  hex.split('.').forEach((h, y) => {
+    const v = parseInt(h, 16);
+    for (let x = 0; x < n;) {
+      if (!((v >>> (n - 1 - x)) & 1)) { x++; continue; }
+      let w = 1; while (x + w < n && ((v >>> (n - 1 - x - w)) & 1)) w++;
+      d += `M${x} ${y}h${w}v1h-${w}z`; x += w;
+    }
+  });
+  return `<svg viewBox="-4 -4 ${n + 8} ${n + 8}" shape-rendering="crispEdges" aria-hidden="true"><rect x="-4" y="-4" width="${n + 8}" height="${n + 8}" fill="#fff"/><path d="${d}" fill="#0b0f18"/></svg>`;
+}
+const GOO_T = {
+  link: ['Vincula tu cuenta de Google', 'Así entras en otro PC sin escribir la contraseña y, si la olvidas, la recuperas. Playnido no guarda tu correo: solo qué cuenta de Google es la tuya.'],
+  login: ['Entra con Google', 'Con la cuenta de Google que vinculaste a tu perfil de Playnido.'],
+  reset: ['¿Olvidaste la contraseña?', 'Entra con la cuenta de Google que vinculaste a tu perfil y pon una contraseña nueva.'],
+};
+const GOO_URL = /^https:\/\/(www\.)?google\.com\/device$/;
+// (gooNo: el servidor ha dicho que «Entrar con Google» no está; mientras siga abierta la app, no se propone al crear una cuenta)
+let gooF = null, gooThen = null, gooNo = false;
+// ¿se propone vincular Google? Solo si el servidor ha dicho que lo tiene (sin cuenta, «Entrar con Google» sale siempre: si no está, lo dice)
+const gooCan = () => !gooNo && !!pnSt && pnSt.gon === true;
+function gooOpen(mode, then) {
+  gooStop(); gooThen = then || null;
+  const f = gooF = { mode, busy: true, every: 5000 };
+  gooShow(f);
+  api.pnGoogleStart().then(r => {
+    if (gooF !== f) return;
+    if (!r || r.error) return gooFail(f, r ? r.error : 'error');
+    Object.assign(f, { busy: false, device: r.device, code: String(r.code || ''), url: String(r.url || ''), until: Date.now() + (r.expires || 1800) * 1000, every: Math.max(5, r.interval || 5) * 1000 });
+    gooShow(f, null, 'gooBrowser'); gooPoll(f);
+  });
+}
+function gooStop() { if (gooF) clearTimeout(gooF.t); gooF = null; }
+// (pregunta mientras la ventana siga delante; si se cierra con B, lo deja)
+const gooHere = f => gooF === f && $('ov').classList.contains('show') && !!$('panel').querySelector('.gooFlow');
+function gooPoll(f) {
+  clearTimeout(f.t);
+  f.t = setTimeout(async () => {
+    if (!gooHere(f)) { if (gooF === f) gooF = null; return; }
+    if (Date.now() > f.until) return gooFail(f, 'expired');
+    const r = await api.pnGooglePoll(f.device, f.mode === 'link');
+    if (!gooHere(f)) { if (gooF === f) gooF = null; return; }
+    const off = !!(r && r.error === 'offline');   // (sin conexión: sigue esperando)
+    if (off !== !!f.off) { f.off = off; gooShow(f); }
+    if (off || (r && r.pending)) { if (r && r.slow) f.every += 5000; return gooPoll(f); }
+    if (!r || r.error) return gooFail(f, r ? r.error : 'error', r && r.email);
+    gooDone(f, r);
+  }, f.every);
+}
+// (want: el botón que se elige al pintar; si no, el que estaba elegido. Al salir el código, «Abrir en este PC», no «Cancelar»: por
+// costumbre se pulsa A y se cancelaría sin querer)
+function gooShow(f, err, want) {
+  const [h, p] = GOO_T[f.mode], a = document.activeElement, keep = a && a.closest && a.closest('#panel') && a.dataset.act;
+  const top = `<div class="kicker">${I('smartphone')} Tu perfil de Playnido · Google</div><h2>${h}</h2>`, no = btn(gooThen ? 'Ahora no' : 'Cancelar', 'gooCancel', 0, 'x');
+  let html;
+  if (err) html = `<div class="gooFlow">${top}<p class="info accWarn">${I('shield-alert')}<span>${esc(err.msg)}</span></p>${err.email ? `<p class="info muted gooWho"><span>Cuenta de Google:</span><b data-noi18n>${esc(err.email)}</b></p>` : ''}
+    <div class="actions">${btn('Probar otra vez', 'gooAgain|' + f.mode, 1, 'refresh-cw')}${no}</div></div>`;
+  else if (f.busy) html = `<div class="gooFlow">${top}<p>${p}</p><p class="info gooWait"><span class="spin">${I('refresh-cw')}</span><span>Pidiendo el código a Google…</span></p><div class="actions">${no}</div></div>`;
+  else {
+    const std = GOO_URL.test(f.url);   // (si Google cambiara la página, sin QR: su dirección tal cual)
+    html = `<div class="gooFlow">${top}<p>${p}</p>
+    <div class="gooBox">${std ? `<div class="gooQr">${qrSvg(QR_GDEV, 29)}</div>` : ''}<ol class="gooSteps">
+      <li><span>${std ? 'Escanea el código QR con el móvil o entra en esta página:' : 'Entra en esta página con el móvil:'}</span><b class="gooUrl" data-noi18n>${esc(f.url.replace(/^https:\/\/(www\.)?/, ''))}</b></li>
+      <li><span>Escribe este código:</span><b class="gooCode" data-noi18n>${esc(f.code)}</b></li>
+      <li><span>Elige tu cuenta de Google y acepta.</span></li></ol></div>
+    <p class="info muted gooWait"><span class="spin">${I('refresh-cw')}</span><span>${f.off ? 'Sin conexión. Sigue esperando…' : 'Esperando a que aceptes en el móvil…'}</span></p>
+    <div class="actions">${std ? btn('Abrir en este PC', 'gooBrowser', 1, 'globe') : ''}${no}</div></div>`;
+  }
+  if ($('ov').classList.contains('show')) { $('panel').className = 'panel'; $('panel').innerHTML = html; } else overlay(html, true);
+  $('panel').classList.add('goo');
+  const q = k => k && $('panel').querySelector(`[data-act="${CSS.escape(k)}"]`), b = q(want) || q(keep) || $('panel').querySelector('.f'); b && b.focus();
+}
+function gooFail(f, e, email) {
+  if (gooF !== f) return;
+  if (e === 'not found') e = 'google_off';   // (un servidor de antes, sin «Entrar con Google»)
+  if (e === 'google_off') gooNo = true;
+  clearTimeout(f.t); gooF = null; sound('error');
+  gooShow(f, { msg: PN_ERR[e] || 'No se ha podido. Inténtalo otra vez.', email: e === 'nogoogle' ? email : '' }, 'gooAgain|' + f.mode);
+}
+async function gooDone(f, r) {
+  gooF = null; const then = gooThen; gooThen = null;
+  closeOv(); sound('toggle'); pnSt = r; meChip();
+  if (f.mode === 'link') { toast('Cuenta de Google vinculada'); if (then) then(); else pnMe(); return; }
+  toast(`¡Hola de nuevo, ${r.name}!`);
+  pnSyncSoon(); await pnLoad(); render(); meChip();
+  if (f.mode === 'reset') meFormOpen('reset');
+}
+// Recién creada la cuenta: ¿vinculas Google? (y después, el avatar)
+function gooAsk() {
+  overlay(`<div class="kicker">${I('shield-check')} Tu cuenta de Playnido</div><h2>¿Vinculas tu cuenta de Google?</h2>
+    <p>Así, si olvidas la contraseña, la recuperas, y entras en otro PC sin escribirla. Se hace con el móvil en un momento.</p>
+    <div class="actions">${btn('Vincular con Google', 'gooLinkNew', 1, 'smartphone')}${btn('Ahora no', 'gooSkip', 0, 'x')}</div>
+    <p class="info muted">Lo puedes hacer cuando quieras desde tu perfil.</p>`);
+}
+async function gooAct(k, v) {
+  if (k === 'gooLogin' || k === 'gooForgot') { meForm = null; closeOv(); return gooOpen(k === 'gooLogin' ? 'login' : 'reset'); }
+  if (k === 'gooLink') { closeOv(); return gooOpen('link'); }
+  if (k === 'gooLinkNew') { closeOv(); return gooOpen('link', avOpen); }
+  if (k === 'gooSkip') { closeOv(); return avOpen(); }
+  if (k === 'gooAgain') return gooOpen(GOO_T[v] ? v : 'login', gooThen);
+  if (k === 'gooCancel') { gooStop(); closeOv(); sound('back'); const t = gooThen; gooThen = null; if (t) t(); return; }
+  if (k === 'gooBrowser') {
+    if (!gooF || !gooF.code) return;
+    const r = await api.pnGoogleBrowser(gooF.url, gooF.code);
+    if (r && r.ok) toast('Código copiado: pégalo en la página de Google'); else pnErr({ error: 'browser' });
+    return;
+  }
+  if (k === 'gooOff') return overlay(`<h2>¿Desvincular tu cuenta de Google?</h2><p>Seguirás entrando con tu usuario y tu contraseña. La puedes volver a vincular cuando quieras.</p><div class="actions">${btn('Desvincular', 'gooOff2', 1, 'unlink')}${btn('Cancelar', 'close', 0)}</div>`);
+  if (k === 'gooOff2') { closeOv(); const r = await api.pnGoogleOff(); if (!r || r.error) return pnErr(r || {}); pnSt = r; sound('toggle'); toast('Cuenta de Google desvinculada'); return pnMe(); }
 }
 function pnProgress(id) {
   const f = pnFind(id); if (!f) return;
