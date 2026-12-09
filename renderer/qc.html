@@ -12,7 +12,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;color:var(
 .ico,.brand{width:1em;height:1em;display:inline-block;vertical-align:-.14em;flex:none}
 #veil{position:fixed;inset:0;background:linear-gradient(to top,rgba(3,5,10,.94) 0%,rgba(3,5,10,.78) 38%,rgba(3,5,10,.25) 70%,rgba(3,5,10,.12) 100%);opacity:0;transition:opacity .18s ease}
 body.show #veil{opacity:1}
-#top{position:fixed;top:3.2vh;right:3vw;display:flex;gap:1.4vw;align-items:center;font-size:clamp(15px,1.3vw,24px);font-weight:600;opacity:0;transition:opacity .2s}
+#top{position:fixed;top:3.2vh;right:3vw;display:flex;gap:1.4vw;align-items:center;font-size:clamp(15px,1.3vw,24px);font-weight:600;opacity:0;transition:opacity .2s;text-shadow:0 2px 12px rgba(0,0,0,.7)}
+#clock{font-size:clamp(24px,2.3vw,44px);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.01em}
 #top .logo{font-weight:800}#top .logo b{color:var(--acc)}
 body.show #top{opacity:1}
 #wrap{position:fixed;left:0;right:0;bottom:0;padding:0 4vw 3.4vh;transform:translateY(5vh);opacity:0;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .16s}
@@ -24,6 +25,7 @@ body.show #wrap{transform:none;opacity:1}
 #panel .vbar{height:.9vh;min-height:6px;border-radius:99px;background:rgba(255,255,255,.12);margin:0 0 2vh;overflow:hidden;max-width:34vw}
 #panel .vbar span{display:block;height:100%;background:#f3f6fb;border-radius:99px;transition:width .15s}
 #panel .it.off{opacity:.55}
+.pfv{font-size:clamp(14px,1.1vw,20px);min-width:13vw;text-align:center}
 /* (Ventanas y el volumen de cada app: una fila con su nombre y sus botones) */
 .wrow{display:flex;gap:12px;align-items:center;padding:.8vh 1vw;border-radius:14px;background:rgba(255,255,255,.06);grid-column:1/-1}
 .wrow .av{width:clamp(30px,2.2vw,44px);height:clamp(30px,2.2vw,44px);border-radius:50%;flex:none;background:#283048;display:grid;place-items:center}

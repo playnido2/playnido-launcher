@@ -7,7 +7,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "pack": "node scripts/build-icons.js && electron-packager . Playnido --platform=win32 --arch=x64 --out=release --overwrite --ignore=^/release --ignore=^/scripts --ignore=^/native/setup --asar.unpack=**/native/*/bin/*.exe"
+    "pack": "node scripts/build-icons.js && electron-packager . Playnido --platform=win32 --arch=x64 --out=release --overwrite --ignore=^/release --ignore=^/scripts --ignore=^/native/setup --ignore=^/server --asar.unpack=**/native/*/bin/*.exe"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",

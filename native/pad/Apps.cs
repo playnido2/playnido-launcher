@@ -103,6 +103,10 @@ static class AppMode {
   [StructLayout(LayoutKind.Sequential)] struct Pt { public int X, Y; }
 
   public static volatile bool Enabled;
+  // (el usuario: «al abrir apps con el mando en el menú rápido sigue yendo con el ratón en vez de ir con el mando») con el menú rápido
+  // abierto encima de una app, el mando es del menú, aunque Windows no le haya dado el foco: aquí nada («qcopen 1/0»; 10 min como mucho)
+  public static DateTime QcUntil = DateTime.MinValue;
+  public static bool QcOpen { get { return DateTime.UtcNow < QcUntil; } }
   public static Action<string> Log = s => { };
   static readonly object sync = new object();
   static readonly HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -159,7 +163,8 @@ static class AppMode {
   // En cada lectura del mando (cada 10 ms). guideHeld: con el botón central pulsado no se hace nada (es el de Playnido)
   public static void Feed(PadSnapshot s, bool guideHeld) {
     DateTime now = DateTime.UtcNow;
-    if (!Enabled || Osk.On || guideHeld) { if (active && !Enabled) { ReleaseAll(); active = false; } prev = s.Buttons; parked = false; seenOk = false; return; }
+    if (QcOpen && active) { ReleaseAll(); active = false; }
+    if (!Enabled || Osk.On || guideHeld || QcOpen) { if (active && !Enabled) { ReleaseAll(); active = false; } prev = s.Buttons; parked = false; seenOk = false; return; }
     if (now >= nextCheck) {
       nextCheck = now.AddMilliseconds(150);
       bool a = false; try { a = AppFront(); } catch { }

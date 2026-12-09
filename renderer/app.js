@@ -804,6 +804,7 @@ let startInfo = { mode: null, shell: false };
 const START_N = { no: 'No', sesion: 'Con el escritorio', consola: 'Modo consola' };
 const gameOpen = () => !!launchingNow || running.size > 0 || !!(ceInfo && ceInfo.running);
 function trKill() {   // (para y quita cualquier tráiler: el pequeño, el completo y el de YouTube)
+  trViewOff();
   clearTimeout(trTimer); trWant = null; stopFull(); ytStop();
   const v = $('bgVid'); if (v) { v.pause(); v.classList.remove('on'); v.muted = true; }
   if (trSound) { trSound = false; musicLevel(); }
@@ -849,6 +850,17 @@ function stopFull() {
   if (trSound) { trSound = false; musicLevel(); }
   return true;
 }
+// Ⓧ: el tráiler a pantalla completa, sin nada encima; cualquier botón vuelve (y al acabar el tráiler)
+let trView = false;
+function trViewOn() {
+  if (trView || !trQ || gameOpen() || $('ov').classList.contains('show') || launchingNow) return false;
+  const k = String(trQ.id || trQ.title || '');
+  trView = true; document.body.classList.add('trview'); sound('tab');
+  if (trEnded && trEnded.k === k) trEnded = null;
+  if (!fullTr || fullTr.k !== k) { trWant = k; trailerFull(true); }
+  return true;
+}
+function trViewOff() { if (!trView) return false; trView = false; document.body.classList.remove('trview'); return true; }
 const hoverSound = () => true;   // (tráiler con sonido ya al pararte en un juego)
 async function trailerFull(hover) {
   if (gameOpen()) return;
@@ -887,7 +899,7 @@ async function trailerFull(hover) {
     try { await Promise.all([feed(inf.video), feed(inf.audio)]); if (!st.dead && ms.readyState === 'open') ms.endOfStream(); } catch {}
   }, { once: true });
   // Al acabar: se para y queda solo el fondo del juego hasta que te muevas
-  v.onended = () => { if (fullTr === st) { stopFull(); trWant = k; trEnded = { k, full: true }; } };
+  v.onended = () => { if (fullTr === st) { stopFull(); trWant = k; trEnded = { k, full: true }; trViewOff(); } };
   v.play().then(() => { if (!st.dead) { v.classList.add('on'); trSound = !!inf.audio; musicLevel(); } })
     .catch(() => { if (st.dead) return; v.muted = true; v.play().then(() => { if (!st.dead) v.classList.add('on'); }).catch(() => {}); });
 }
@@ -1113,7 +1125,7 @@ const R = {
       if (k.startsWith('cg:')) { const e = consoleGames().find(x => 'cg:' + x.key === k); return e ? consoleHero(e) : ''; }
       if (k === '_nofilt') { setBg(null, 'x'); return `<div class="kicker">Filtro</div><h1>No hay juegos aquí</h1><p class="info">${prefs.gFilt === 'm:playing' || prefs.gFilt === 'm:done' ? `Ponte en un juego (en <b>Todos</b>) y pulsa <b>Options</b> (o la tecla <b>O</b>) → <b>${prefs.gFilt === 'm:playing' ? 'Lo estoy jugando' : 'Ya me lo he pasado'}</b>.<br>` : ''}Prueba con otro filtro, o con <b>Todos</b>.</p>`; }
       if (k === '_none') { setBg(null, 'x'); return `<div class="kicker">Biblioteca</div><h1>Aún no hay nada por aquí</h1><p class="info">No hay juegos instalados de Steam, Epic, GOG ni Xbox. Conecta tus tiendas en <b>Cuentas</b> y saldrán también los que tienes sin instalar.</p>`; }
-      if (k === '_addGame') { setBg(null, 'x'); return `<div class="kicker">${I('plus')} Biblioteca</div><h1>Añadir un juego</h1><p class="info">Cualquier juego de este PC que no sea de una tienda (o de una que Playnido no lee): eliges su programa (.exe o un acceso directo) y sale en tu biblioteca, con su carátula, sus horas y el resto.</p><div class="actions">${btn('Elegir el programa', 'addGame', 1, 'plus')}</div><p class="info muted">Se abre la ventana de Windows para elegir el archivo: con el ratón, o con el mando moviendo el cursor.</p>`; }
+      if (k === '_addGame') { setBg(null, 'x'); return `<div class="kicker">${I('plus')} Biblioteca</div><h1>Añadir un juego</h1><p class="info">Cualquier juego de este PC que no sea de una tienda (o de una que Playnido no lee): eliges su programa (.exe o un acceso directo) y sale en tu biblioteca para abrirlo desde aquí. No cuenta horas ni sale en tu perfil: solo valen las horas de las tiendas y las consolas.</p><div class="actions">${btn('Elegir el programa', 'addGameNC', 1, 'plus')}</div><p class="info muted">Se abre la ventana de Windows para elegir el archivo: con el ratón, o con el mando moviendo el cursor.</p>`; }
       const g = lib().find(x => x.key === k); if (!g) return '';
       setBg(g.hero, g.title); trailer(g.store === 'steam' ? { id: g.id } : { title: g.title });
       // (las horas y los logros solo salen en Progreso)
@@ -1125,7 +1137,11 @@ const R = {
     },
   },
   amigos: {
+    // Primero los amigos de Playnido; con la otra pestaña, los de PlayStation, Steam, Xbox…
     rail() {
+      return frSrc === 'pn' ? pnRail() : R.amigos.platRail();
+    },
+    platRail() {
       if (!accounts.psn && !accounts.steam && !accounts.xbox) return tile('_noacc', 'tab|cuentas', { wide: 1, title: 'Conecta una cuenta', sub: 'PlayStation o Steam', icon: I('user-round-plus'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' });
       if (!friends) return loadingTile('Buscando a tus amigos…');
       if (!friends.length) return tile('_none', 'noop', { wide: 1, title: 'No hay amigos', sub: 'Agrégalos en PlayStation o Steam', icon: I('user-round-plus'), grad: '#151a24' });
@@ -1134,9 +1150,16 @@ const R = {
       if (frPlat !== 'all' && !ps.includes(frPlat)) frPlat = 'all';
       const tabs = ps.length > 1 ? [['all', 'Todos', friends.length]].concat(ps.map(p => [p, FR_PN[p] || p, friends.filter(x => x.plat === p).length]))
         .map(([p, n, c]) => tile('frp:' + p, 'frPlat|' + p, { wide: 1, title: n, sub: `${c} · ${friends.filter(x => (p === 'all' || x.plat === p) && x.state !== 'offline').length} conectados`, icon: p === 'all' ? I('users') : B(FR_BR[p] || p) || I('users'), grad: frPlat === p ? 'linear-gradient(135deg,#1d3f7a,#4a7ce0)' : 'linear-gradient(135deg,#141822,#2a3142)', cls: frPlat === p ? 'on' : '' })).join('') : '';
-      return tabs + frSorted().filter(f => frPlat === 'all' || f.plat === frPlat).map(f => tile(frKey(f), 'focusHero', { img: f.avatar && f.avatar.replace(/^http:/, 'https:'), noArt: 1, cls: 'friend', title: f.name, plats: [f.plat === 'psn' ? 'ps' : f.plat], badge: f.state === 'playing' ? f.game : f.state === 'online' ? 'Conectado' : '', dim: f.state === 'offline', grad: '#151a24' })).join('');
+      return frSorted().filter(f => frPlat === 'all' || f.plat === frPlat).map(f => tile(frKey(f), 'focusHero', { img: f.avatar && f.avatar.replace(/^http:/, 'https:'), noArt: 1, cls: 'friend', title: f.name, plats: [f.plat === 'psn' ? 'ps' : f.plat], badge: f.state === 'playing' ? f.game : f.state === 'online' ? 'Conectado' : '', dim: f.state === 'offline', grad: '#151a24' })).join('');
     },
     hero(k) {
+      if (k === 'frs:pn' || k === 'frs:plat') { setBg(null, 'amigos');
+        return k === 'frs:pn' ? `<div class="kicker">Amigos</div><h1>Amigos de Playnido</h1><p class="info">Tus amigos que usan Playnido, con un código: a qué juegan, sus horas y sus logros de todas sus plataformas.</p><div class="actions">${btn('Ver', 'frSrc|pn', 1, 'users')}</div>`
+          : `<div class="kicker">Amigos</div><h1>Otras plataformas</h1><p class="info">Tus amigos de PlayStation, Steam y Xbox, de las cuentas que conectes en Cuentas.</p><div class="actions">${btn('Ver', 'frSrc|plat', 1, 'users')}</div>`; }
+      if (k.startsWith('pn:')) return pnHero(k);
+      return R.amigos.platHero(k);
+    },
+    platHero(k) {
       if (k.startsWith('frp:')) { setBg(null, 'amigos'); const p = k.slice(4), l = (friends || []).filter(x => p === 'all' || x.plat === p);
         return `<div class="kicker">Amigos</div><h1>${p === 'all' ? 'Todos' : esc(FR_PN[p] || p)}</h1><p class="info">${l.filter(x => x.state === 'playing').length} jugando · ${l.filter(x => x.state !== 'offline').length} conectados · ${l.length} en total</p><div class="actions">${btn('Ver', 'frPlat|' + p, 1, 'users')}</div>${p === 'all' ? '<p class="info muted">Epic Games no deja que otras apps vean tu lista de amigos, así que esos no pueden salir aquí. Los de Nintendo llegarán cuando su conexión esté lista.</p>' : ''}`; }
       if (k === '_noacc' || k === '_none' || k === '_load') { setBg(null, 'amigos'); return `<div class="kicker">Amigos</div><h1>¿Quién está jugando?</h1><p class="info">Tus amigos de <b>PlayStation</b> y <b>Steam</b>: quién está en línea, a qué juega y cómo va. Si alguien se pone a jugar, te avisamos.<br>${k === '_noacc' ? 'Conecta PlayStation o Steam en <b>Cuentas</b> para verlos.' : k === '_load' ? 'Cargando…' : 'Los que agregues en PlayStation o Steam aparecerán aquí.'}</p>`; }
@@ -1431,10 +1454,12 @@ const R = {
         tile('region', 'focusHero', { wide: 1, title: 'Región', sub: regionName(regionInfo.cur), icon: I('globe'), grad: 'linear-gradient(135deg,#0f2433,#2a8ad0)' }) +
         tile('appsCfg', 'focusHero', { wide: 1, title: 'Apps', sub: prefs.appsIdle !== false ? 'Se cierran las que no usas' : 'No se cierran solas', icon: I('app-window'), grad: 'linear-gradient(135deg,#0f2a1c,#1db954)' }) +
         tile('update', 'focusHero', { wide: 1, title: 'Actualizaciones', sub: upd.info && upd.info.available ? `Nueva: Playnido ${upd.info.latest}` : `Playnido ${upd.version || ''}`, icon: I(upd.info && upd.info.available ? 'download' : 'refresh-cw'), grad: 'linear-gradient(135deg,#0f2a1c,#2ab07a)' }) +
+        tile('fb', 'focusHero', { wide: 1, title: 'Ideas y problemas', sub: (fbList || []).some(t => t.fresh) ? 'Tienes respuestas nuevas' : 'Habla con el desarrollador', icon: I('chat'), grad: 'linear-gradient(135deg,#0f2a22,#2fa37a)' }) +
         tile('affil', 'focusHero', { wide: 1, title: 'Enlaces de afiliado', sub: prefs.affiliate !== false ? 'Activados' : 'Desactivados', icon: I('ticket'), grad: 'linear-gradient(135deg,#2a1a10,#d0903a)' });
     },
     hero(k) {
       setBg(null, 'ajustes');
+      if (k === 'fb') return fbHero();
       if (k === 'shops') return `<div class="kicker">Ajustes · Tienda</div><h1>Tiendas del comparador</h1><p class="info">Las que salen al comparar el precio de un juego.</p>
         <p class="info muted">Tiendas (el juego va directo a tu cuenta)</p>
         <div class="actions wrap">${SHOPS.filter(z => !z[2]).map(([id, n]) => btn(esc(n), `shopTog|${id}`, shopOn(id), shopOn(id) ? 'check' : 'plus')).join('')}</div>
@@ -1526,14 +1551,18 @@ function restStart() {
   trKill(); musicLevel();
   document.body.classList.add('resting');
   setTimeout(() => { if (resting) api.power('screenOff'); }, 1500);
+  api.resting(true);
 }
 function restEnd() {
   if (!resting || Date.now() - restAt < 1500) return resting;
   resting = false;
   document.body.classList.remove('resting');
   api.power('screenOn'); musicLevel(); sound('start'); backToRail();
+  api.resting(false);
   return true;
 }
+// (el usuario: «para salir del modo reposo he dado al botón del centro y se ha abierto Steam») en reposo, el botón central solo despierta
+api.on('restWake', () => { if (resting) { restAt = 0; restEnd(); } });
 document.addEventListener('keydown', e => { if (resting) { e.preventDefault(); e.stopImmediatePropagation(); restEnd(); } }, true);
 for (const ev of ['pointerdown', 'click', 'wheel']) document.addEventListener(ev, e => { if (resting) { e.preventDefault(); e.stopImmediatePropagation(); if (ev !== 'click') restEnd(); } }, { capture: true, passive: false });
 let restMv = null;
@@ -1939,7 +1968,7 @@ const dLazy = new IntersectionObserver(es => {
 function deskNav() {
   $('dNav').innerHTML = `<div class="logo">Play<b>nido</b></div>
     <div class="dNavL">${tabList().map(([k]) => { const [ic, n] = D_NAV[k] || ['play', k]; return `<button class="dNavB f ${k === tab ? 'on' : ''}" data-act="tab|${k}">${I(ic)}<span>${n}</span></button>`; }).join('')}</div>
-    <div class="dNavF">${ui.forced ? '' : `<button class="dNavB f" data-act="uiSet|consola" title="Pantalla completa, con mando">${I('gamepad-2')}<span>Modo consola</span></button>`}
+    <div class="dNavF"><button class="dNavB dMe f" data-act="meOpen">${meChipHtml()}</button>${ui.forced ? '' : `<button class="dNavB f" data-act="uiSet|consola" title="Pantalla completa, con mando">${I('gamepad-2')}<span>Modo consola</span></button>`}
       <button class="dNavB f" data-act="quit">${I('power')}<span>Salir</span></button></div>`;
 }
 function deskRender() {
@@ -2002,7 +2031,8 @@ function deskDetail() {
   const mk = (s, on, off, ic) => m === s ? btn(on, `dMark|${x.key}|none`, 0, 'check') : btn(off, `dMark|${x.key}|${s}`, 0, ic);
   d.innerHTML = `<div class="dHero" style='background-image:${bg ? cssUrl(bg) + ',' : ''}${grad(x.title)}'></div>
     <div class="dInfo"><h2>${esc(x.title)}</h2>
-      ${main ? `<div class="actions">${main}</div>` : ''}
+      ${main ? `<div class="actions">${main}${g && g.custom ? btn('Quitar de Playnido', 'customDel|' + g.key, 0, 'trash-2') : ''}</div>` : ''}
+      ${g && g.noCount ? `<p class="ncTag">${I('eye-off')}Añadido a mano: no cuenta horas ni perfil</p>` : ''}
       <dl class="dFacts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
       <div class="actions sm">${mk('playing', 'Jugando', 'Lo estoy jugando', 'play')}${mk('done', 'Pasado', 'Ya me lo he pasado', 'trophy')}${btn('No lo tengo', `dMark|${x.key}|hidden`, 0, 'eye-off')}${u && u.total ? btn('Horas y logros', 'hours|' + u.key, 0, 'clock') : ''}</div>
     </div>`;
@@ -2038,6 +2068,7 @@ document.querySelector('.dSearch span').innerHTML = I('search');
 
 function render() {
   if (tab === 'energia' && desk()) tab = 'ajustes';
+  meChip();
   document.body.classList.toggle('desk', desk());
   document.body.classList.toggle('dlib', deskLib());
   if (desk()) { deskRender(); if (tab === 'juegos') { document.body.dataset.tab = tab; return; } }
@@ -2046,9 +2077,9 @@ function render() {
   if (tab === 'consola' && !conOK()) tab = 'juegos';
   $('tabs').innerHTML = tabList().map(([k, l]) => `<button class="tab f ${k === tab ? 'on' : ''}" data-act="tab|${k}">${l}</button>`).join('');
   $('rail').innerHTML = R[tab].rail();
-  $('sub').innerHTML = tab === 'tienda' ? storeBar()
+  $('sub').innerHTML = tab === 'tienda' ? subLt(storeBar())
     // (el orden y los filtros, cada uno en su grupo: si los filtros no caben, bajan a otra línea debajo de los filtros, no de Recientes)
-    : tab === 'juegos' && lib() ? gamesBar() : '';
+    : tab === 'juegos' && lib() ? subLt(gamesBar()) : tab === 'amigos' ? friendsBar() : '';
   for (const t of $('rail').querySelectorAll('[data-img]')) lazy.observe(t);
   if ($('ov').classList.contains('show')) return;
   const want = lastKey[tab];
@@ -2099,8 +2130,36 @@ document.addEventListener('focusin', e => {
     if (lastKey[tab] !== t.dataset.k || !$('hero').innerHTML) hero(t.dataset.k);
     railTo(t);
     if (tab === 'tienda' && t.dataset.k && t.dataset.k.startsWith('s:')) { const all = $('rail').children; if ([...all].indexOf(t) >= all.length - 10) moreSec(sec); }
-  } else if (t.closest('.alist')) t.scrollIntoView({ block: 'nearest' });
+  } else if (t.closest('.alist')) listGlide(t.closest('.alist'), t);
 });
+// (el usuario: «mejora el desplazamiento en los logros, que sea más satisfactorio y suave») la lista se desliza con un muelle amortiguado
+// (como la fila de juegos): el elegido se queda a un tercio de la lista, sin saltos; al mantener pulsado, persigue sin reiniciarse
+const glides = new WeakMap();
+function listGlide(box, el) {
+  if (box.scrollHeight <= box.clientHeight + 2) return;
+  const a = box.getBoundingClientRect(), b = el.getBoundingClientRect();
+  const max = box.scrollHeight - box.clientHeight;
+  let goal = box.scrollTop + (b.top - a.top) - (box.clientHeight - b.height) * 0.36;
+  goal = Math.max(0, Math.min(max, goal));
+  let g = glides.get(box);
+  if (!g) { g = { pos: box.scrollTop, vel: 0, goal, raf: 0, t: 0 }; glides.set(box, g); }
+  if (!g.raf) { g.pos = box.scrollTop; g.vel = 0; }
+  g.goal = goal;
+  if (g.raf) return;
+  g.t = performance.now();
+  const step = now => {
+    const dt = Math.min(0.05, (now - g.t) / 1000); g.t = now;
+    // muelle crítico (sin pasarse): rigidez 170, amortiguación 2·√170
+    const k = 170, c = 2 * Math.sqrt(k);
+    g.vel += (k * (g.goal - g.pos) - c * g.vel) * dt; g.pos += g.vel * dt;
+    if (Math.abs(g.goal - g.pos) < 0.5 && Math.abs(g.vel) < 5) { box.scrollTop = g.goal; g.raf = 0; return; }
+    box.scrollTop = g.pos;
+    g.raf = requestAnimationFrame(step);
+  };
+  g.raf = requestAnimationFrame(step);
+  // (la rueda del ratón o la barra: manda el usuario)
+  if (!box.__glideWheel) { box.__glideWheel = true; box.addEventListener('wheel', () => { const x = glides.get(box); if (x && x.raf) { cancelAnimationFrame(x.raf); x.raf = 0; } }, { passive: true }); }
+}
 
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 2800); }
 function overlay(html, noFocus) {
@@ -2213,7 +2272,7 @@ async function act(a) {
     const key = a.slice(7), m = new Set(prefs.frMute || []);
     m.has(key) ? m.delete(key) : m.add(key);
     prefs = await api.prefs({ frMute: [...m] }); sound('toggle');
-    const f = (friends || []).find(x => frKey(x) === key);
+    const f = (friends || []).find(x => frKey(x) === key) || (key.startsWith('pn:') && pnFind(key.slice(3)));
     toast(`${f ? f.name : 'Amigo'}: avisos ${m.has(key) ? 'desactivados' : 'activados'}`);
     hero(key); const b = $('hero').querySelector(`[data-act="frMute|${CSS.escape(key)}"]`); b && b.focus();
   }
@@ -2339,6 +2398,14 @@ async function act(a) {
   else if (k === 'newsView') { newsView = v === 'world' ? 'world' : 'games'; render(); const b = $('rail').querySelector(`[data-k="nv:${newsView}"]`); b && b.focus(); }
   else if (k === 'newsReload') { delete newsList[newsView]; render(); }
   else if (k === 'newsOpen') { const n = (newsList[newsView] || [])[+v]; if (n) { sound('launch'); api.openNews(n.link); } }
+  else if (k === 'frSrc' || k === 'frTab') { frSrc = k === 'frTab' ? 'plat' : 'pn'; if (k === 'frTab') frPlat = v; sound('tab'); render(); const b = $('sub').querySelector(`[data-act="${k}|${v}"]`); b && b.focus(); }
+  else if (/^pn[A-Z]/.test(k)) pnAct(k, v, w);
+  else if (k === 'meOpen') meOpen();
+  else if (k === 'meWeb') meWeb();
+  else if (k === 'meCancel') { clearInterval(meWait); closeOv(); }
+  else if (k === 'meFriends') { closeOv(); frSrc = 'pn'; tab = 'amigos'; render(); }
+  else if (/^av[A-Z]/.test(k)) avAct(k, v, w);
+  else if (/^fb[A-Z]/.test(k)) fbAct(k, v);
   else if (k === 'frPlat') { frPlat = v; render(); const b = $('rail').querySelector(`[data-k="frp:${v}"]`); b && b.focus(); }
   else if (k === 'appsView') { appsView = v === 'sc' ? 'sc' : 'main'; render(); const f = $('rail').querySelector('.tile'); f && f.focus(); }
   // (accesos directos: la dirección con el teclado en pantalla y, antes de guardarlo, si se abre siempre en modo mejorado)
@@ -2358,13 +2425,25 @@ async function act(a) {
     appsList = await api.apps(); appsView = 'sc'; render();
   }
   // (el usuario: «añadir juegos y aplicaciones no oficiales») un programa de este PC, como juego de la biblioteca o como app
-  else if (k === 'addGame' || k === 'scProg') {
+  else if (k === 'addPick') overlay(`<h2>Añadir un juego</h2><p class="info muted">Un programa de este PC (.exe o acceso directo) que no sea de ninguna tienda.</p>
+    <div class="addPick">
+      <button class="modeCard f" data-act="addGame">${I('gamepad-2')}<b>Juego normal</b><span>Cuenta horas y sale en tu progreso y a tus amigos, como los demás.</span></button>
+      <button class="modeCard f" data-act="addGameNC">${I('eye-off')}<b>Sin que cuente</b><span>Lo abres desde Playnido, pero no suma horas ni sale en tu perfil ni a tus amigos.</span></button>
+    </div><div class="actions">${btn('Cancelar', 'close', 0, 'x')}</div>`);
+  else if (k === 'addGameNC' && !prefs.ncWarnOff && !v) { closeOv(); overlay(`<div class="kicker">${I('eye-off')} Sin que cuente</div><h2>Los juegos añadidos no cuentan</h2>
+    <ul class="ncList"><li>No suma horas en Progreso ni en ningún contador.</li><li>No sale en tu perfil ni a tus amigos de Playnido como que estás jugando.</li><li>No aparece en tus últimos juegos.</li></ul>
+    <p class="info muted">Se abre desde Playnido como cualquier otro. Solo valen las horas de las tiendas y las consolas.</p>
+    <div class="actions">${btn('Entendido', 'addGameNC|ok', 1, 'check')}${btn('No volver a mostrar', 'addGameNC|off', 0, 'eye-off')}${btn('Cancelar', 'close', 0, 'x')}</div>`); }
+  else if (k === 'addGame' || k === 'scProg' || k === 'addGameNC') {
+    if (k === 'addGameNC' && v === 'off') prefs = await api.prefs({ ncWarnOff: true });
+    if ($('ov').classList.contains('show')) closeOv();
+    const noCount = k === 'addGameNC';
     const p = await api.pickProgram(); if (!p || p.canceled) return;
     if (p.error) { sound('error'); toast(p.error); return; }
-    keyboard(k === 'addGame' ? 'Nombre del juego' : 'Nombre de la app', 'Cómo quieres que se llame en Playnido.', async n => {
+    keyboard(k !== 'scProg' ? 'Nombre del juego' : 'Nombre de la app', 'Cómo quieres que se llame en Playnido.', async n => {
       n = String(n || '').trim() || p.n;
-      if (k === 'addGame') {
-        const r = await api.customGameAdd({ file: p.file, args: p.args, cwd: p.cwd, n });
+      if (k !== 'scProg') {
+        const r = await api.customGameAdd({ file: p.file, args: p.args, cwd: p.cwd, n, noCount });
         if (r && r.error) { sound('error'); toast(r.error); return; }
         sound('toggle'); toast(`Añadido a tu biblioteca: ${n}`);
         games = await api.scan(); render();
@@ -2528,7 +2607,7 @@ async function act(a) {
       const r = await api.rpPair(host, pin);
       closeOv();
       if (r.ok) { rpInfo = r.info || rpInfo; sound('launch'); if (!rpOn('ps5')) prefs = await api.prefs({ rp: Object.assign({}, prefs.rp || {}, { ps5: true }) }); toast(`${rpInfo && rpInfo.ps5 && rpInfo.ps5.nick ? rpInfo.ps5.nick : 'PS5'} vinculada. Ya está en Consola`); render(); if (tab === 'ajustes') hero('remote'); }
-      else { sound('error'); overlay(`<div class="kicker">${B('playstation')} Vincular la PS5</div><h2>No se ha podido vincular</h2><p>${esc(r.error || 'Error desconocido')}</p><div class="actions pick">${btn('Probar otra vez', 'rpHost|' + host, 1, 'refresh-cw')}${btn('Otra IP', 'rpIp', 0, 'wifi')}${btn('Cancelar', 'close', 0)}</div>`); }
+      else { sound('error'); overlay(`<div class="kicker">${B('playstation')} Vincular la PS5</div><h2>No se ha podido vincular</h2><p>${esc(r.error || 'Error desconocido')}</p><div class="actions pick">${r.needPsn ? btn('Ir a Cuentas', 'tab|cuentas', 1, 'log-in') : ''}${btn('Probar otra vez', 'rpHost|' + host, !r.needPsn, 'refresh-cw')}${btn('Otra IP', 'rpIp', 0, 'wifi')}${btn('Cancelar', 'close', 0)}</div>`); }
     });
   }
   else if (k === 'ceCycle') {
@@ -2672,7 +2751,7 @@ function move(dir) {
   trEnded = null;   // (al moverte, los tráilers vuelven a salir)
   sound('move');
   if (best.closest('#rail') && !cur.closest('#rail')) { backToRail(); return; }
-  best.focus({ preventScroll: !best.closest('#rail') && !best.closest('.alist') });
+  best.focus({ preventScroll: !best.closest('#rail') });
   // (el usuario: «lo de región has hecho el desplazamiento para ratón en vez de mando») la lista de países se desplaza sola al bajar
   const rl = best.closest('.regionList');
   if (rl) boxReveal(rl, best);
@@ -2716,7 +2795,7 @@ async function loadFriends() {
       // La primera vez (al abrir Playnido) no avisa de los que ya estaban jugando.
       if (frPrev && prefs.frNotif !== false) for (const [k, f] of now) {
         if (frPrev.get(k) === f.game || frMuted(k) || !f.game) continue;
-        const id = k + '|' + norm(f.game);
+        const id = (pnLinkMap.has(k) ? 'pn:' + pnLinkMap.get(k) : k) + '|' + norm(f.game);   // (si es también amigo de Playnido, un solo aviso)
         if (Date.now() - (frNotified[id] || 0) < 4 * 3600e3) continue;
         frNotified[id] = Date.now(); frNotify(f);
       }
@@ -2724,7 +2803,7 @@ async function loadFriends() {
       for (const [id, t] of Object.entries(frNotified)) if (Date.now() - t > 8 * 3600e3) delete frNotified[id];
       try { localStorage.setItem('frNotified', JSON.stringify(frNotified)); } catch {}
       frPrev = new Map([...now].map(([k, f]) => [k, f.game]));
-      friends = r.list;
+      friends = r.list; pnLinkUpdate();
       if (tab === 'amigos' && !$('ov').classList.contains('show')) { const a = document.activeElement, inRail = a && a.closest('#rail'); if (inRail || !a || a === document.body) render(); else { $('rail').innerHTML = R.amigos.rail(); for (const t of $('rail').querySelectorAll('[data-img]')) lazy.observe(t); } }
     } catch {}
   }
@@ -2760,6 +2839,423 @@ async function friendProgress(k) {
     : `<p class="info">${d.private ? `${esc(f.name)} tiene su progreso oculto en su configuración de privacidad${f.plat === 'psn' ? ' de PlayStation' : ' de Steam'}.` : 'No hay nada que mostrar.'}</p><div class="actions">${btn('Cerrar', 'close', 1)}</div>`}
     <p class="hint"><b>B</b> para cerrar</p>`;
   const el = $('panel').querySelector('.f'); el && el.focus();
+}
+// ---------- Amigos de Playnido (lib/pnserver.js): con un código de amigo, sin cuentas ----------
+// (el usuario: «un sistema de amigos de la propia aplicación donde pueda ver el progreso de la otra persona: horas, logros, a qué juega
+// y últimos juegos; que salgan primero los de la app y poder cambiar para ver los de Play y eso»)
+let frSrc = 'pn', pnSt = null, pnData = null, pnTimer = 0, pnPrevPlay = null, pnOffline = false;
+const pnCacheSave = r => { try { localStorage.setItem('pnCache', JSON.stringify({ t: Date.now(), r })); } catch {} };
+const pnCacheLoad = () => { try { const c = JSON.parse(localStorage.getItem('pnCache') || 'null'); return c && c.r && c.r.friends ? c : null; } catch { return null; } };
+// (el usuario: «que al ponerte sobre su nombre te diga en qué sitios lo tengo agregado, de los que tenemos en común, y en cuál no; y si nos
+// agregamos, que desaparezca») Cada Playnido comparte la huella (SHA-256) de sus ID de PlayStation, Steam y Xbox y sus nombres en ellas.
+// Con tus amigos de esas plataformas se ve si es la misma persona: así se sabe dónde te falta agregarlo y no salen avisos dobles.
+let pnMine = { links: null, names: null };
+const pnHashC = new Map();
+async function pnHash(plat, id) {
+  const k = plat + ':' + id; if (pnHashC.has(k)) return pnHashC.get(k);
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('playnido-link:' + k));
+  const h = [...new Uint8Array(b)].slice(0, 16).map(x => x.toString(16).padStart(2, '0')).join(''); pnHashC.set(k, h); return h;
+}
+async function pnMineLoad() {
+  try { const r = await api.myPlatIds(), links = {}, names = {};
+    for (const p of ['psn', 'steam', 'xbox']) if (r[p]) { links[p] = await pnHash(p, r[p]); if (r.names && r.names[p]) names[p] = String(r.names[p]).slice(0, 40); }
+    const ids = {}; if (/^\d{17}$/.test(String(r.steam || ''))) ids.steam = String(r.steam); if (/^\d{10,20}$/.test(String(r.xbox || ''))) ids.xbox = String(r.xbox);
+    pnMine = { links: Object.keys(links).length ? links : null, names: Object.keys(names).length ? names : null, ids: Object.keys(ids).length ? ids : null };
+  } catch {}
+}
+// Amigos de plataforma que son también amigos de Playnido: frKey → id de Playnido
+let pnLinkMap = new Map();
+async function pnLinkUpdate() {
+  const m = new Map();
+  if (pnData && friends) for (const pf of pnData.friends) { const l = pf.status && pf.status.links; if (!l) continue;
+    for (const f of friends) if (l[f.plat] && l[f.plat] === await pnHash(f.plat, f.id)) m.set(frKey(f), pf.id); }
+  pnLinkMap = m;
+}
+// Dónde te falta agregarlo: las plataformas que tiene él y tienes tú conectadas, en las que no sale entre tus amigos
+const PN_PN = { psn: 'PlayStation', steam: 'Steam', xbox: 'Xbox' }, PN_PI = { psn: 'ps', steam: 'steam', xbox: 'xbox' };
+const pnTarget = (pf, p) => { const s = pf.status || {}; return p === 'psn' ? (s.names || {}).psn : (s.ids || {})[p]; };
+function pnMissing(pf) {
+  const l = (pf.status && pf.status.links) || {}, have = new Set([...pnLinkMap].filter(([, id]) => id === pf.id).map(([k]) => k.split(':')[1]));
+  return ['psn', 'steam', 'xbox'].filter(p => l[p] && accounts[p] && friends && !have.has(p));
+}
+const PN_ON = 12 * 60e3;   // (conectado: ha dado señales en los últimos 12 minutos)
+const pnHttps = u => typeof u === 'string' && /^https:\/\//.test(u) ? u : null;
+const pnOnline = f => Date.now() - (f.seen || 0) < PN_ON;
+const pnPlaying = f => pnOnline(f) && f.status && f.status.playing && f.status.playing.title ? f.status.playing : null;
+const pnSorted = () => ((pnData && pnData.friends) || []).slice().sort((a, b) => (pnPlaying(b) ? 2 : pnOnline(b) ? 1 : 0) - (pnPlaying(a) ? 2 : pnOnline(a) ? 1 : 0) || (b.seen || 0) - (a.seen || 0) || a.name.localeCompare(b.name));
+const pnFind = id => ((pnData && pnData.friends) || []).find(f => f.id === id);
+const PN_ERR = { offline: 'No hay conexión con el servidor de Playnido. Inténtalo en un rato.', notfound: 'No hay nadie con ese código.', self: 'Ese es tu propio código.', code: 'El código tiene 8 cifras: PN-1234-5678.', full: 'Ya tienes el máximo de amigos.', pending: 'Tienes demasiadas solicitudes sin contestar.', rate: 'Demasiados intentos seguidos. Espera un poco.', name: 'Escribe un nombre.' };
+const pnErr = r => { sound('error'); toast(PN_ERR[r.error] || 'No se ha podido. Inténtalo otra vez.'); };
+// Lo que compartes: horas por plataforma, logros, a qué juegas y tus últimos juegos (solo imágenes de internet, nada de tu PC)
+function pnStatus() {
+  const list = unified(), hours = {};
+  for (const e of list) for (const [p, v] of Object.entries(e.plats)) if (v > 0) hours[p] = (hours[p] || 0) + v;
+  const al = achievements(), ts = accounts.psn && accounts.psn.trophySummary;
+  const g = [...running].map(k => (lib() || []).find(x => x.key === k)).find(x => x && !x.noCount);
+  // (jugando en PC: con su tienda; con la consola abierta en Playnido: la consola y su último juego)
+  const cc = ceInfo && ceInfo.running ? String(ceInfo.console || ceInfo.consoleName || '') : '';
+  const cp = /ps5/i.test(cc) ? 'ps5' : /ps4/i.test(cc) ? 'ps4' : /switch/i.test(cc) ? 'switch' : /xbox/i.test(cc) ? 'xbox' : null;
+  const playing = g ? { title: g.title, img: pnHttps(g.hero) || pnHttps(g.tile), plat: 'pc', store: g.store }
+    : cp && ceInfo.lastGame ? { title: ceInfo.lastGame, img: null, plat: cp } : null;
+  const recent = list.filter(e => e.last).sort((a, b) => b.last - a.last).slice(0, 12).map(e => {
+    const a = achFor(e)[0];
+    const pg = e.pcKey && (lib() || []).find(x => x.key === e.pcKey);
+    return { title: e.title, img: pnHttps(e.img), min: e.total || 0, last: e.last, plats: Object.keys(e.plats), store: pg ? pg.store : null, ach: a && a.total ? { cur: a.cur || 0, total: a.total, pct: a.pct || 0 } : null };
+  });
+  return { v: 1, links: pnMine.links, names: pnMine.names, ids: pnMine.ids, hours, ach: { cur: al.reduce((s, a) => s + (a.cur || 0), 0), games: al.length }, psn: ts ? { level: ts.level, earned: ts.earned || {} } : null, playing, recent };
+}
+async function pnLoad() {
+  clearTimeout(pnTimer);
+  try {
+    if (!pnSt) pnSt = await api.pnState();
+    if (pnSt.on) {
+      if (!pnMine.links) await pnMineLoad();
+      if (games) api.pnSync(pnStatus());
+      const r = await api.pnList();
+      if (r && r.error === 'offline') { pnOffline = true; if (!pnData) { const c = pnCacheLoad(); if (c) { pnData = c.r; pnData.cachedAt = c.t; await pnLinkUpdate(); } } }
+      if (r && !r.error) {
+        pnOffline = false; pnCacheSave(r);
+        // (aviso cuando un amigo de Playnido se pone a jugar, como con los de PlayStation y Steam)
+        const now = new Map(r.friends.filter(pnPlaying).map(f => [f.id, pnPlaying(f).title]));
+        pnData = r; await pnLinkUpdate();
+        if (pnPrevPlay && prefs.frNotif !== false) for (const [id, t] of now) if (pnPrevPlay.get(id) !== t && !frMuted('pn:' + id)) {
+          const nk = 'pn:' + id + '|' + norm(t); if (Date.now() - (frNotified[nk] || 0) < 4 * 3600e3) continue; frNotified[nk] = Date.now();
+          const f = r.friends.find(x => x.id === id); api.notify({ name: f.name, game: t, where: pnWhere(pnPlaying(f)) || 'Playnido', icon: pnPic(f) }); sound('select');
+        }
+        const newIn = pnData && r.incoming.some(x => !pnData.incoming.some(y => y.id === x.id));
+        const newPg = pnPrevPlay && (r.pings || []).find(x => !(pnLoad.seenPg || []).includes(x.from + x.plat)); pnLoad.seenPg = (r.pings || []).map(x => x.from + x.plat);
+        if (newPg) { const f = r.friends.find(x => x.id === newPg.from); if (f) { sound('select'); toast(`${f.name} te ha enviado solicitud en ${PN_PN[newPg.plat]}`); } }
+        pnPrevPlay = now; pnData = r;
+        if (newIn) { sound('select'); toast(`${r.incoming[r.incoming.length - 1].name} quiere ser tu amigo en Playnido`); }
+      } else if (r && r.status === 401) { pnSt = await api.pnState(); pnData = null; }
+      if (tab === 'amigos' && frSrc === 'pn' && !$('ov').classList.contains('show')) { const a = document.activeElement; if (!a || a === document.body || a.closest('#rail')) { const k = a && a.dataset && a.dataset.k; render(); const b = k && $('rail').querySelector(`[data-k="${k}"]`); b && b.focus(); } }
+    }
+  } catch {}
+  // (cada 2 minutos con Playnido a la vista; si no, cada 10: para que el servidor gratuito dé para mucha gente)
+  pnTimer = setTimeout(pnLoad, document.visibilityState === 'visible' ? 120e3 : 600e3);
+}
+setTimeout(pnLoad, 5000);
+const pnSyncSoon = () => { clearTimeout(pnSyncSoon.t); pnSyncSoon.t = setTimeout(() => { if (pnSt && pnSt.on && games) api.pnSync(pnStatus()); }, 3000); };
+const swTile = (k, act, on, o) => tile(k, act, { wide: 1, grad: on ? 'linear-gradient(135deg,#1d3f7a,#4a7ce0)' : 'linear-gradient(135deg,#141822,#2a3142)', cls: on ? 'on' : '', ...o });
+// Avatar de un amigo de Playnido: su inicial sobre un degradado de un color propio (sale de su id: siempre el mismo)
+const PN_AVS = /^https:\/\/api\.dicebear\.com\/9\.x\/(lorelei|notionists)\/svg\?[\w=&,%.-]+$/;
+const pnPic = f => f && typeof f.avatar === 'string' && window.PNAV && PNAV.valid(f.avatar) ? PNAV.url(f.avatar) : f && typeof f.avatar === 'string' && PN_AVS.test(f.avatar) ? f.avatar : pnAv(f);
+// Dónde juega: la tienda de PC (Steam, Epic…) o la consola; con su icono
+const pnWhere = p => p.plat === 'pc' ? (PI[p.store] ? PI[p.store][1] : 'PC') : PLAT[p.plat] ? PLAT[p.plat].n : '';
+const pnWhereIco = p => p.plat === 'pc' ? (PI[p.store] ? platIco(p.store) : '') : platIco(platIcons([p.plat])[0]);
+const pnRecIcons = r => platIcons([...(r.store ? [r.store] : []), ...(r.plats || []).filter(x => x !== 'pc')]).map(platIco).join('');
+// Ficha de un amigo de Playnido: el avatar redondo en el centro, el nombre y el estado debajo; jugando, el arte del juego de fondo
+const pnTile = (k, f, o = {}) => `<button class="tile f pnt ${o.cls || ''} ${o.dim ? 'dim' : ''}" data-k="${esc(k)}" data-act="${esc(o.act || 'focusHero')}"${o.art ? ` style="--gart:url('${esc(o.art)}')"` : ''}>
+  ${o.art ? '<span class="gart"></span>' : ''}<span class="pav"><img src="${esc(pnPic(f))}" alt="" loading="lazy"><i class="pdot"></i></span>
+  <div class="lab">${esc(f.name)}<span>${esc(o.sub || '')}</span></div></button>`;
+function pnAv(f) {
+  const h = hue(f.id || f.name), l = String(f.name || '?').trim().charAt(0).toUpperCase() || '?';
+  const x = l.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h},72%,60%)"/><stop offset="1" stop-color="hsl(${(h + 50) % 360},70%,32%)"/></linearGradient></defs><rect width="200" height="200" fill="url(#g)"/><text x="100" y="134" font-family="Segoe UI,Arial,sans-serif" font-size="104" font-weight="700" fill="#fff" text-anchor="middle">${x}</text></svg>`);
+}
+// Barra de arriba de Amigos (como los filtros de Juegos): Playnido · PlayStation, Steam, Xbox… · Añadir amigo · Tu código
+function friendsBar() {
+  const chip = (act, label, on, ico, extra) => `<button class="chip f ${on ? 'on' : ''}" data-act="${act}">${ico || ''}${label}${extra || ''}</button>`;
+  const grp = l => l.length ? `<span class="chipGrp">${l.join('')}</span>` : '';
+  const n = pnData ? pnData.friends.length : 0, inc = pnData ? pnData.incoming.length : 0;
+  const pn = [chip('frSrc|pn', 'Playnido', frSrc === 'pn', I('users'), n || inc ? `<span class="cnt">${n}${inc ? ' +' + inc : ''}</span>` : '')];
+  if (pnOffline && frSrc === 'pn') pn.push(`<span class="offTag">${I('wifi-off')}Sin conexión</span>`);
+  const ps = friends ? FR_PLATS.filter(p => friends.some(x => x.plat === p)) : [];
+  const plat = !(accounts.psn || accounts.steam || accounts.xbox) ? [chip('frTab|all', 'Otras plataformas', frSrc === 'plat', I('gamepad-2'))]
+    : (ps.length > 1 ? [chip('frTab|all', 'Todos', frSrc === 'plat' && frPlat === 'all', I('layout-grid'))] : []).concat((ps.length ? ps : ['psn']).filter(p => ps.length || accounts.psn).map(p => chip('frTab|' + p, FR_PN[p] || p, frSrc === 'plat' && (frPlat === p || ps.length === 1), B(FR_BR[p]) ? `<span class="bico">${B(FR_BR[p])}</span>` : I('users'), friends ? `<span class="cnt">${friends.filter(x => x.plat === p).length}</span>` : '')));
+  const end = frSrc === 'pn' && pnSt && pnSt.on ? `<span class="chipGrp end">${chip('pnAdd', 'Añadir amigo', 0, I('user-round-plus'))}${chip('pnMe', 'Tu código', 0, I('key'), `<span class="cnt code">${esc(pnSt.code)}</span>`)}</span>` : '';
+  return [grp(pn), grp(plat)].filter(Boolean).join('<span class="chipSep"></span>') + end;
+}
+function pnRail() {
+  if (!pnSt) return loadingTile('Cargando…');
+  if (!pnSt.ready) return tile('pn:_soon', 'focusHero', { wide: 1, title: 'Amigos de Playnido', sub: 'Muy pronto', icon: I('users'), grad: '#151a24' });
+  if (!pnSt.on) return tile('pn:_on', 'focusHero', { wide: 1, title: 'Activar amigos de Playnido', sub: 'Con un código, sin cuentas', icon: I('user-round-plus'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' });
+  if (!pnData) return pnOffline ? tile('pn:_off', 'focusHero', { wide: 1, title: 'Sin conexión', sub: 'Tus amigos de Playnido saldrán al volver internet', icon: I('wifi-off'), grad: '#151a24' }) : loadingTile('Buscando a tus amigos…');
+  const fr = f => { const p = pnPlaying(f);
+    return pnTile('pn:f:' + f.id, f, { cls: p ? 'play' : pnOnline(f) ? 'on' : '', dim: !pnOnline(f), art: p && pnHttps(p.img), sub: p ? p.title : pnOnline(f) ? 'Conectado' : 'Desconectado' }); };
+  const pg = pnPingsList();
+  let h = pg.length ? tile('pn:_pings', 'pnPings', { title: 'Avisos', sub: pg.length === 1 ? `${pg[0].f.name} en ${PN_PN[pg[0].plat]}` : `${pg.length} solicitudes`, icon: I('bell'), badge: String(pg.length), cls: 'pnPg', grad: 'linear-gradient(160deg,#3a2a0a,#a87412)' }) : '';
+  h += pnData.incoming.map(r => pnTile('pn:in:' + r.id, r, { cls: 'req', sub: 'Quiere ser tu amigo' })).join('');
+  h += pnSorted().map(fr).join('');
+  h += pnData.outgoing.map(r => pnTile('pn:out:' + r.id, r, { dim: 1, sub: 'Solicitud enviada' })).join('');
+  if (!pnData.friends.length && !pnData.incoming.length) h = tile('pn:_first', 'pnAdd', { wide: 1, title: 'Añade a tu primer amigo', sub: 'Con su código de Playnido', icon: I('user-round-plus'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' }) + h;
+  return h;
+}
+// Los avisos que valen: de un amigo de Playnido, y en una plataforma en la que aún no lo tienes (si ya sí, se borra solo)
+function pnPingsList() {
+  if (!pnData || !pnData.pings) return [];
+  const out = [];
+  for (const p of pnData.pings) { const f = pnData.friends.find(x => x.id === p.from); if (!f) continue;
+    if (friends && accounts[p.plat] && !pnMissing(f).includes(p.plat) && (f.status && f.status.links || {})[p.plat]) { api.pnPingClear(p.from, p.plat); continue; }
+    out.push({ ...p, f }); }
+  return out;
+}
+function pnPings() {
+  const pg = pnPingsList(); if (!pg.length) return;
+  overlay(`<h2>Avisos</h2><div class="pgList">${pg.map(p => `<div class="pgRow"><img src="${esc(pnPic(p.f))}" alt=""><div>${platIco(PN_PI[p.plat])}<span>${esc(p.f.name)} te ha enviado solicitud en ${PN_PN[p.plat]}</span></div>
+    ${btn('Aceptar', 'pnAcc|' + p.f.id + '|' + p.plat, 1, 'check')}${btn('Descartar', 'pnPingNo|' + p.f.id + '|' + p.plat, 0, 'x')}</div>`).join('')}</div>
+    <p class="hint">Al aceptar, Playnido te lleva a la plataforma para que lo confirmes tú.</p>`);
+}
+// ---------- Creador de avatares (las piezas y el dibujo, en avatar.js) ----------
+// (el usuario: «mejora lo de personalización del avatar, que parece de IA») Como el editor de una consola: el avatar en grande en su
+// escenario, las partes en una columna, cada parte con sus pestañas (forma / color), cada opción con su nombre, paletas pensadas para
+// cada cosa (pieles reales, pelo natural y de fantasía…) y una barra de luz para afinar el color. Al pasar por una opción ya se ve puesta.
+const AV_N = {
+  head: ['Redonda', 'Ovalada', 'Cuadrada', 'Ancha', 'Corazón'],
+  mark: ['Nada', 'Colorete', 'Pecas', 'Cicatriz', 'Lunar', 'Pintura', 'Estrellas'],
+  eyes: ['Puntos', 'Grandes', 'Felices', 'Dormilones', 'Guiño', 'Anime', 'Enfadados', 'Estrellas', 'Corazones', 'Cerrados', 'Píxel'],
+  eyeS: ['Pequeños', 'Normales', 'Grandes'], eyeD: ['Juntos', 'Normal', 'Separados'],
+  brows: ['Sin cejas', 'Rectas', 'Arqueadas', 'Enfadadas', 'Preocupadas', 'Gruesas', 'Una arriba'],
+  nose: ['Sin nariz', 'Botón', 'Perfil', 'Redonda', 'Pequeña'],
+  mouth: ['Sonrisa', 'Dientes', 'Sorpresa', 'Seria', 'Pícara', 'Lengua', 'Triste', 'Gatuna', 'Carcajada', 'Apretada', 'Colmillos'],
+  hair: ['Calvo', 'Corto', 'Rapado', 'De punta', 'Raya al lado', 'Rizos', 'Afro', 'Moño', 'Melena', 'Coleta', 'Cresta', 'Media melena', 'Flequillo', 'Coletas', 'Despeinado', 'Muy largo'],
+  beard: ['Sin barba', 'Sombra', 'Bigote', 'Perilla', 'Barba', 'Patillas'],
+  hat: ['Nada', 'Gorra', 'Gorro', 'Cascos', 'Corona', 'Cinta', 'Orejas de gato', 'Cuernos', 'Aureola', 'Mago'],
+  glass: ['Sin gafas', 'Redondas', 'Cuadradas', 'De sol', 'Visera', 'Corazón', 'Parche'],
+  top: ['Camiseta', 'Sudadera', 'Camisa', 'Cuello de pico', 'Jersey', 'Chaqueta', 'Con dibujo'],
+  ear: ['Sin pendientes', 'Botón', 'Aros', 'Colgantes'],
+  bgP: ['Foco', 'Degradado', 'Lunares', 'Rayas', 'Rayos', 'Dos colores'],
+};
+// Paletas: cada cosa con sus colores
+const AV_PALS = {
+  skin: ['ffe7d6', 'fcd5b8', 'f2c7a5', 'e8b088', 'd39a6e', 'c08456', 'a86d42', '8d5532', '6e4126', '4f2e1a', '9be3a6', '9cc7ff', 'c9a6ff', 'ff9db0', 'b0b8c4', 'ffe066'],
+  hair: ['1a1614', '2e221b', '4a3324', '6b4426', '8e5a2e', 'b07a3c', 'd9b26a', 'f0dca6', 'c9c4bc', 'f4f1ea', 'e04848', 'ff7ac0', '9b5de5', '4a7ce0', '20b2c8', '2fbf8f'],
+  eye: ['5a3a22', '8a6234', '3f7d4a', '3b7bd9', '6f8aa0', '7c4fd0', 'd23a3a', 'e0a020'],
+  any: ['f2f4f8', 'c3cad6', '7a8899', '3c4454', '1d212b', 'e04848', 'ff7a5c', 'f08a24', 'f0c43a', 'a8d84e', '2fbf8f', '20b2c8', '4a7ce0', '6a4ee0', '9b5de5', 'e05ab8', 'ff9db0', 'b07a3c'],
+};
+const AV_CATS = [
+  ['cara', 'Cara', 'smile', [['head', 'Forma'], ['skin', 'Piel', 'skin'], ['mark', 'Marcas'], ['markC', 'Color de las marcas', 'any'], ['ear', 'Pendientes'], ['earC', 'Color de los pendientes', 'any']]],
+  ['ojos', 'Ojos', 'eye', [['eyes', 'Ojos'], ['eyeC', 'Color', 'eye'], ['eyeS', 'Tamaño'], ['eyeD', 'Separación'], ['brows', 'Cejas']]],
+  ['boca', 'Boca', 'message-circle', [['mouth', 'Boca'], ['nose', 'Nariz']]],
+  ['pelo', 'Pelo', 'scissors', [['hair', 'Peinado'], ['hairC', 'Color', 'hair'], ['beard', 'Barba'], ['beardC', 'Color de la barba', 'hair']]],
+  ['ropa', 'Ropa', 'shirt', [['top', 'Prenda'], ['topC', 'Color', 'any'], ['top2', 'Detalles', 'any']]],
+  ['extras', 'Complementos', 'crown', [['hat', 'Cabeza'], ['hatC', 'Color', 'any'], ['glass', 'Gafas'], ['glassC', 'Color de las gafas', 'any']]],
+  ['fondo', 'Fondo', 'image', [['bgP', 'Estilo'], ['bg', 'Color', 'any'], ['bg2', 'Segundo color', 'any']]],
+];
+let avEd = null;
+// (las miniaturas, de cerca: la parte que se está cambiando)
+const AV_VB = { eyes: '52 62 96 60', eyeS: '52 62 96 60', eyeD: '52 62 96 60', brows: '52 56 96 60', glass: '46 60 104 65', mouth: '64 96 72 45', nose: '68 84 64 40', beard: '30 72 140 88', hair: '0 -6 200 125', hat: '0 -34 200 125', head: '0 22 200 125', mark: '44 72 112 70', ear: '18 64 164 102', top: '0 80 200 125' };
+function avOpen() {
+  const cur = pnSt && pnSt.avatar && PNAV.valid(pnSt.avatar) ? PNAV.decode(pnSt.avatar) : PNAV.random();
+  avEd = { o: cur, cat: 'cara', sub: 0, undo: [] };
+  overlay('<div></div>', true); avRender();
+}
+const avIsCol = k => (PNAV.F.find(x => x[0] === k) || [])[1] === 'c';
+function avPanel() {
+  const { o, cat } = avEd, c = AV_CATS.find(x => x[0] === cat), [k, , pal] = c[3][avEd.sub] || c[3][0];
+  if (avIsCol(k)) {
+    const sw = AV_PALS[pal].map(h => `<button class="avSw f ${o[k] === h ? 'on' : ''}" style="--c:#${h}" data-act="avSet|${k}|${h}"></button>`).join('');
+    // la barra de luz: el color de ahora, de más oscuro a más claro
+    const steps = [-.45, -.34, -.23, -.12, 0, .14, .28, .42, .56].map(a => a ? PNAV.shade(o[k], a).slice(1) : o[k]);
+    const bar = steps.map((h, i) => `<button class="avLt f ${i === 4 ? 'on' : ''}" style="--c:#${h}" data-act="avSet|${k}|${h}"></button>`).join('');
+    return `<div class="avSws">${sw}</div><div class="avLtLab"><span>Más oscuro</span><span>Más claro</span></div><div class="avLts">${bar}</div>`;
+  }
+  const names = AV_N[k] || [];
+  return `<div class="avGridOpts">${names.map((n, i) => `<button class="avOpt f ${o[k] === i ? 'on' : ''}" data-act="avSet|${k}|${i}">
+    <span class="avTh"><img src="${PNAV.url({ ...o, [k]: i }, AV_VB[k])}" alt="" loading="lazy"></span><span class="avNm">${n}</span></button>`).join('')}</div>`;
+}
+function avRender(focus) {
+  const { o, cat } = avEd, c = AV_CATS.find(x => x[0] === cat);
+  const p = $('panel'); p.className = 'panel avPanel';
+  p.innerHTML = `<div class="avEd">
+    <div class="avStage"><div class="avSpot"></div><img class="avBig" src="${PNAV.url(o)}" alt=""><div class="avFloor"></div>
+      <div class="avBtns">${btn('Al azar', 'avRnd', 0, 'shuffle')}${btn('Deshacer', 'avUndo', 0, 'undo-2')}${btn('Guardar', 'avSave', 1, 'check')}</div></div>
+    <div class="avCats">${AV_CATS.map(([k2, t, ic]) => `<button class="avCat f ${k2 === cat ? 'on' : ''}" data-act="avCat|${k2}">${I(ic)}<span>${t}</span></button>`).join('')}</div>
+    <div class="avRight"><div class="avSubs">${c[3].map(([, t], i) => `<button class="avSub f ${i === avEd.sub ? 'on' : ''}" data-act="avSub|${i}">${t}</button>`).join('')}</div>
+      <div class="avBody">${avPanel()}</div></div></div>`;
+  const f = focus && p.querySelector(`[data-act="${focus}"]`) || p.querySelector('.avBody .on') || p.querySelector(`[data-act="avCat|${cat}"]`);
+  f && f.focus({ preventScroll: true }); f && f.scrollIntoView && f.closest('.avBody') && f.scrollIntoView({ block: 'nearest' });
+  // al pasar por una opción, se ve puesta en el avatar grande (con A se queda)
+  p.onfocusin = e => { const b = e.target.closest('[data-act^="avSet|"]'), big = p.querySelector('.avBig'); if (!big) return;
+    if (!b) { big.src = PNAV.url(avEd.o); return; }
+    const [, k2, v2] = b.dataset.act.split('|'); big.src = PNAV.url({ ...avEd.o, [k2]: avIsCol(k2) ? v2 : +v2 }); };
+}
+function avAct(k, v, w) {
+  if (k === 'avOpen') return closeOv(), avOpen();
+  if (!avEd) return;
+  const push = () => { avEd.undo.push({ ...avEd.o }); if (avEd.undo.length > 60) avEd.undo.shift(); };
+  const a = [k, v, w].filter(x => x != null).join('|');
+  if (k === 'avCat') { avEd.cat = v; avEd.sub = 0; return avRender('avCat|' + v); }
+  if (k === 'avSub') { avEd.sub = +v; return avRender('avSub|' + v); }
+  if (k === 'avSet') { push(); avEd.o[v] = avIsCol(v) && /^[0-9a-f]{6}$/.test(w) ? w : +w; sound('toggle'); return avRender(avIsCol(v) ? `avSet|${v}|${avEd.o[v]}` : a); }
+  if (k === 'avRnd') { push(); avEd.o = PNAV.random(); return avRender('avRnd'); }
+  if (k === 'avUndo') { if (avEd.undo.length) avEd.o = avEd.undo.pop(); return avRender('avUndo'); }
+  if (k === 'avSave') return (async () => { const r = await api.pnAvatar(PNAV.encode(avEd.o)); if (r.error) return pnErr(r);
+    avEd = null; closeOv(); sound('toggle'); toast('Avatar guardado'); pnSt = await api.pnState(); await pnLoad(); render(); })();
+}
+const pnHead = (f, kicker, st) => `<div class="frHead"><img class="frAv" src="${esc(pnPic(f))}" alt=""><div><div class="kicker">${kicker}</div><h1>${esc(f.name)}</h1>${st || ''}</div></div>`;
+function pnHero(k) {
+  setBg(null, 'amigos');
+  const steps = (a, b, c) => `<div class="steps"><div><b>1</b><span>${a}</span></div><div><b>2</b><span>${b}</span></div><div><b>3</b><span>${c}</span></div></div>`;
+  if (k === 'pn:_soon') return `<div class="kicker">Amigos</div><h1>Amigos de Playnido</h1><p class="info">Agrega a tus amigos con un código y mira a qué juegan, sus horas y sus logros, de todas sus plataformas. Llega muy pronto.</p>`;
+  if (k === 'pn:_pings') { const pg = pnPingsList(); return `<div class="kicker">Amigos de Playnido</div><h1>Avisos</h1><p class="info">${pg.map(p => `${esc(p.f.name)}: solicitud en ${PN_PN[p.plat]}`).join('<br>')}</p><div class="actions">${btn('Ver', 'pnPings', 1, 'bell')}</div>`; }
+  if (k === 'pn:_off') return `<div class="kicker">Amigos de Playnido</div><h1>Sin conexión</h1><p class="info">Los amigos de Playnido necesitan internet. Todo lo demás de Playnido funciona igual: tus juegos, la consola, el progreso guardado y las apps instaladas.</p>`;
+  if (k === 'pn:_on') return `<div class="kicker">Amigos de Playnido</div><h1>Tus amigos, en Playnido</h1>
+    ${steps('Crea tu perfil en la web de Playnido', 'Comparte tu código', 'Mira a qué juegan, sus horas y sus logros')}
+    <p class="info muted">Tus amigos verán tus horas, tus logros, a qué juegas y tus últimos juegos. No hace falta cuenta ni correo. Se guarda en el servidor de Playnido solo mientras lo tengas activado, y lo puedes borrar cuando quieras.</p>
+    <div class="actions">${btn('Crear mi perfil', 'meOpen', 1, 'user-round-plus')}</div>`;
+  if (k === 'pn:_first') return `<div class="kicker">Amigos de Playnido</div><h1>Añade a tu primer amigo</h1>
+    ${steps('Pídele su código (lo tiene arriba, en Tu código)', 'Escríbelo aquí', 'Cuando acepte, saldrá en esta fila')}
+    <p class="info">Tu código es ${esc(pnSt.code)}: pásaselo para que te agregue él.</p><div class="actions">${btn('Escribir su código', 'pnAdd', 1, 'keyboard')}</div>`;
+  const id = k.split(':')[2];
+  if (k.startsWith('pn:in:')) { const r = pnData.incoming.find(x => x.id === id); if (!r) return '';
+    return pnHead(r, 'Solicitud de amistad', '<div class="frSt req"><i></i>Quiere ser tu amigo en Playnido</div>') + `<p class="info">Si aceptas, los dos veréis a qué jugáis, vuestras horas y vuestros logros.</p><div class="actions">${btn('Aceptar', 'pnYes|' + id, 1, 'check')}${btn('Rechazar', 'pnNo|' + id, 0, 'x')}</div>`; }
+  if (k.startsWith('pn:out:')) { const r = pnData.outgoing.find(x => x.id === id); if (!r) return '';
+    return pnHead(r, 'Solicitud enviada', '<div class="frSt"><i></i>Esperando a que acepte</div>') + `<div class="actions">${btn('Cancelar la solicitud', 'pnDel2|' + id, 0, 'x')}</div>`; }
+  const f = pnFind(id); if (!f) return '';
+  const s = f.status || {}, p = pnPlaying(f), on = pnOnline(f);
+  if (p && pnHttps(p.img)) { setBg(pnHttps(p.img), p.title); trailer({ title: p.title }); } else setBg(null, f.name);
+  const st = p ? `<div class="frSt play"><i></i>Jugando a ${esc(p.title)}${pnWhere(p) ? `<span class="where">${pnWhereIco(p)}<span>${esc(pnWhere(p))}</span></span>` : ''}</div>` : on ? '<div class="frSt on"><i></i>Conectado</div>' : `<div class="frSt"><i></i>Visto por última vez: ${fmtDate(f.seen / 1000)}</div>`;
+  // Horas por plataforma en una sola barra de colores, con la leyenda debajo
+  const rows = Object.entries(s.hours || {}).filter(([pl, v]) => PLAT[pl] && v > 0).sort((a, b) => b[1] - a[1]);
+  const tot = rows.reduce((a, r) => a + r[1], 0);
+  const stack = tot ? `<div class="stack">${rows.map(([pl, v]) => `<i style="flex:${v};background:${PLAT[pl].c}"></i>`).join('')}</div><div class="legend">${rows.slice(0, 5).map(([pl, v]) => `<span><i style="background:${PLAT[pl].c}"></i>${esc(PLAT[pl].n)} <b>${fmtH(v)}</b></span>`).join('')}</div>` : '';
+  const ts = s.psn || {}, earned = ts.earned || {};
+  const box = (v, l) => v ? `<div class="sbox"><b>${v}</b><span>${l}</span></div>` : '';
+  const stats = `<div class="sboxes">${box(tot ? fmtH(tot) : '', 'jugadas en total')}${box(s.ach && s.ach.cur, 'logros')}${box(ts.level, 'nivel PlayStation')}${box(earned.platinum, 'platinos')}</div>`;
+  const rec = (s.recent || []).filter(r => pnHttps(r.img)).slice(0, 5);
+  const recent = rec.length ? `<div class="frRecent">${rec.map(r => `<div class="rc"><img src="${esc(r.img)}" alt="" loading="lazy"><span class="rpl">${pnRecIcons(r)}</span>${r.ach && r.ach.total ? `<i class="rp"><i style="width:${Math.min(100, r.ach.pct || 0)}%"></i></i>` : ''}<span>${r.min ? fmtH(r.min) : ''}</span></div>`).join('')}</div>` : '';
+  const miss = pnMissing(f), nm = s.names || {};
+  const missH = miss.length ? `<div class="frMiss"><span>No lo tienes agregado en</span>${miss.map(p => `<button class="mp f" data-act="pnSend|${esc(f.id)}|${p}">${platIco(PN_PI[p])}<b>${PN_PN[p]}</b>${nm[p] ? `<span>${esc(nm[p])}</span>` : ''}<em>${I('user-round-plus')}Enviar solicitud</em></button>`).join('')}</div>` : '';
+  return pnHead(f, 'Amigo de Playnido', st + missH) + `<div class="frCols"><div>${stats}${stack}</div>${recent}</div>` +
+    `<div class="actions">${btn('Ver sus últimos juegos', 'pnProg|' + id, 1, 'trophy')}${btn(frMuted('pn:' + id) ? 'Avisos: desactivados' : 'Avisos: activados', 'frMute|pn:' + id, 0, frMuted('pn:' + id) ? 'volume-x' : 'volume-2')}${btn('Quitar amigo', 'pnDel|' + id, 0, 'trash-2')}</div>`;
+}
+// Tu código (desde la barra de arriba): el código en grande, tu nombre y lo de desactivar
+// (el usuario: «debería aparecer mi avatar y mi perfil para configurarlo en la esquina de arriba») tu perfil, siempre a mano
+function meChipHtml() {
+  if (!pnSt || !pnSt.on) return `<span class="meAv none">${I('user-round-plus')}</span><span class="meN">Crear perfil</span>`;
+  return `<img class="meAv" src="${esc(pnPic({ id: 'me', name: pnSt.name, avatar: pnSt.avatar }))}" alt=""><span class="meN">${esc(pnSt.name)}</span>`;
+}
+function meChip() { const c = $('meChip'); if (!c) return; if (!pnSt && !meChip.asked) { meChip.asked = 1; api.pnState().then(s => { if (!pnSt) pnSt = s; meChip(); if (desk()) deskNav(); }).catch(() => {}); } c.innerHTML = meChipHtml(); c.hidden = desk(); }
+let meWait = 0;
+function meOpen() {
+  if (pnSt && pnSt.on) return pnMe();
+  overlay(`<div class="kicker">${I('user-round-plus')} Tu perfil de Playnido</div><h2>Crea tu perfil</h2>
+    <p>Con tu perfil tienes tu avatar, tu código y los amigos de Playnido: ves a qué juegan, sus horas y sus logros. No hace falta correo ni contraseña.</p>
+    ${steps3('Se abre la web de Playnido', 'Eliges tu nombre y tu avatar', 'Vuelves aquí y ya está')}
+    <div class="actions">${btn('Crear en la web', 'meWeb', 1, 'globe')}${btn('Ahora no', 'close', 0, 'x')}</div>
+    <p class="info muted">Necesita internet solo para crearlo. Sin conexión, Playnido funciona igual.</p>`);
+}
+const steps3 = (a, b, c) => `<div class="steps"><div><b>1</b><span>${a}</span></div><div><b>2</b><span>${b}</span></div><div><b>3</b><span>${c}</span></div></div>`;
+async function meWeb() {
+  const r = await api.pnWebStart(); if (!r || !r.ok) return pnErr({ error: 'offline' });
+  overlay(`<div class="kicker">${I('user-round-plus')} Tu perfil de Playnido</div><h2>Termina en la web</h2>
+    <p>Se ha abierto la web de Playnido en tu navegador. Cuando acabes, vuelve aquí: tu perfil aparecerá solo.</p>
+    <p class="info muted meWaitTxt"><span class="spin">${I('refresh-cw')}</span> Esperando a la web…</p>
+    <div class="actions">${btn('Abrir la web otra vez', 'meWeb', 0, 'globe')}${btn('Cancelar', 'meCancel', 0, 'x')}</div>`);
+  clearInterval(meWait); const t0 = Date.now();
+  meWait = setInterval(async () => {
+    if (Date.now() - t0 > 30 * 60e3) { clearInterval(meWait); return; }
+    const s = await api.pnWebCheck();
+    if (s && s.on) {
+      clearInterval(meWait); pnSt = s; closeOv(); sound('toggle'); toast(`¡Hola, ${s.name}! Tu perfil ya está listo`);
+      pnSyncSoon(); await pnLoad(); render(); meChip();
+    } else if (s && s.error === 'offline') { const w = document.querySelector('.meWaitTxt'); if (w) w.textContent = 'Sin conexión. Seguirá esperando cuando vuelva internet.'; }
+  }, 4000);
+}
+function pnMe() {
+  overlay(`<div class="frHead"><img class="frAv" src="${esc(pnPic({ id: pnData && pnData.me ? pnData.me.id : 'me', name: pnSt.name, avatar: pnSt.avatar }))}" alt=""><div><div class="kicker">Amigos de Playnido · Tu código</div><h2 class="bigCode">${esc(pnSt.code)}</h2><p class="info">Te verán como ${esc(pnSt.name)}.</p></div></div>
+    <p>Dáselo a quien quieras para que te agregue. Tus amigos ven tus horas, tus logros, a qué juegas y tus últimos juegos.</p>
+    <div class="actions">${btn('Cerrar', 'close', 1)}${btn('Editar mi avatar', 'avOpen', 0, 'sparkles')}${btn('Cambiar mi nombre', 'pnName', 0, 'keyboard')}${btn('Mis amigos', 'meFriends', 0, 'users')}${btn('Desactivar y borrar mis datos', 'pnOff', 0, 'trash-2')}</div>`);
+}
+function pnProgress(id) {
+  const f = pnFind(id); if (!f) return;
+  const s = f.status || {}, list = s.recent || [];
+  overlay(`<div class="thead"><div><div class="kicker">Amigo de Playnido · Últimos juegos</div><h2>${esc(f.name)}</h2>
+      <p class="info">${s.ach && s.ach.cur ? `<b>${s.ach.cur}</b> logros en ${s.ach.games} juegos` : ''}${s.psn && s.psn.level ? ` · Nivel PlayStation <b>${s.psn.level}</b>` : ''}</p>${s.psn && s.psn.earned ? trophyRow(s.psn.earned) : ''}</div></div>
+    ${list.length ? `<div class="alist">${list.map(r => `<button class="ach f got" data-act="noop">
+      ${pnHttps(r.img) ? `<img src="${esc(r.img)}" alt="" loading="lazy">` : '<span class="noimg"></span>'}
+      <span class="at"><b>${esc(r.title)}</b><small>${(r.plats || []).map(pl => PLAT[pl] ? PLAT[pl].n : '').filter(Boolean).join(' · ')}${r.last ? ' · Última vez: ' + fmtDate(r.last) : ''}</small>
+      ${r.ach && r.ach.total ? progress(r.ach.pct, `Logros: ${r.ach.cur} de ${r.ach.total}`) : ''}</span>
+      <span class="am">${r.min ? fmtH(r.min) : ''}</span></button>`).join('')}</div>` : `<p class="info">Aún no ha jugado a nada con Playnido.</p><div class="actions">${btn('Cerrar', 'close', 1)}</div>`}
+    <p class="hint"><b>B</b> para cerrar</p>`);
+  $('panel').classList.add('trophies');
+}
+async function pnAct(k, v, w) {
+  const after = async (msg, focus) => { if (msg) { sound('toggle'); toast(msg); } pnSt = await api.pnState(); await pnLoad(); render(); const b = focus && $('rail').querySelector(`[data-k="${focus}"]`); b && b.focus(); };
+  if (k === 'pnOn') keyboard('Tu nombre en Playnido', 'Así te verán tus amigos. Lo puedes cambiar cuando quieras.', async n => {
+    n = String(n || '').trim(); if (!n) return pnErr({ error: 'name' });
+    const r = await api.pnEnable(n); if (r.error) return pnErr(r);
+    pnSt = r; pnSyncSoon(); after('Amigos de Playnido activado', 'pn:_me');
+  }, '');
+  else if (k === 'pnAdd') keyboard('Código de tu amigo', 'Las 8 cifras de su código (PN-1234-5678).', async c => {
+    const r = await api.pnAdd(c); if (r.error) return pnErr(r);
+    after(r.state === 'friends' ? `Ahora eres amigo de ${r.name}` : `Solicitud enviada a ${r.name}`, 'pn:_add');
+  });
+  else if (k === 'pnYes' || k === 'pnNo') { const r = await api.pnAnswer(v, k === 'pnYes'); if (r.error) return pnErr(r); after(k === 'pnYes' ? 'Solicitud aceptada' : 'Solicitud rechazada', 'pn:_add'); }
+  else if (k === 'pnDel') { const f = pnFind(v); overlay(`<h2>¿Quitar a ${esc(f ? f.name : '')}?</h2><p>Dejaréis de ver vuestro progreso. Podéis volver a agregaros con el código.</p><div class="actions">${btn('Quitar', 'pnDel2|' + v, 1, 'trash-2')}${btn('Cancelar', 'close', 0)}</div>`); }
+  else if (k === 'pnDel2') { closeOv(); const r = await api.pnRemove(v); if (r.error) return pnErr(r); after('Hecho', 'pn:_add'); }
+  else if (k === 'pnName') closeOv(), keyboard('Tu nombre en Playnido', 'Así te verán tus amigos.', async n => { n = String(n || '').trim(); if (!n) return; const r = await api.pnRename(n); if (r.error) return pnErr(r); after('Nombre cambiado', 'pn:_me'); }, pnSt.name);
+  else if (k === 'pnOff') overlay(`<h2>¿Desactivar los amigos de Playnido?</h2><p>Se borra del servidor todo lo tuyo: tu nombre, tu código, lo que compartes y tu lista de amigos. No se puede deshacer, aunque lo puedes volver a activar con un código nuevo.</p><div class="actions">${btn('Desactivar y borrar', 'pnOff2', 1, 'trash-2')}${btn('Cancelar', 'close', 0)}</div>`);
+  else if (k === 'pnOff2') { closeOv(); const r = await api.pnDisable(); if (r.error) return pnErr(r); pnData = null; after('Borrado. Los amigos de Playnido están desactivados', 'pn:_on'); }
+  else if (k === 'pnProg') pnProgress(v);
+  else if (k === 'pnMe') pnMe();
+  // Enviar la solicitud en PlayStation/Steam/Xbox y avisarle en Playnido
+  else if (k === 'pnSend' || k === 'pnAcc') {
+    const isAcc = k === 'pnAcc', f = (pnData.friends || []).find(x => x.id === v); if (!f) return;
+    const id = pnTarget(f, w);
+    if (!id) return toast(`${f.name} tiene que abrir Playnido para que se pueda agregar en ${PN_PN[w]}`);
+    const r = await api.platAdd(w, id);
+    if (r.error) return toast(r.error === 'fail' && w === 'xbox' ? 'Xbox no ha dejado agregarlo. Prueba más tarde' : 'No se ha podido');
+    if (isAcc) { await api.pnPingClear(f.id, w); closeOv(); }
+    else await api.pnPing(f.id, w);
+    sound('toggle');
+    const X = PN_PN[w];
+    toast(r.how === 'sent' ? (isAcc ? `Agregado en ${X}` : `Solicitud enviada en ${X}. Le avisamos en Playnido`)
+      : w === 'steam' ? (isAcc ? 'Se ha abierto Steam: pulsa «Aceptar»' : 'Se ha abierto Steam: pulsa «Enviar invitación». Le avisamos en Playnido')
+      : (isAcc ? 'Se ha abierto su perfil de PlayStation: pulsa «Aceptar»' : 'Se ha abierto su perfil de PlayStation: pulsa «Añadir amigo». Le avisamos en Playnido'));
+    if (isAcc) { await pnLoad(); render(); }
+  }
+  else if (k === 'pnPingNo') { await api.pnPingClear(v, w); closeOv(); await pnLoad(); render(); }
+  else if (k === 'pnPings') pnPings();
+  // (avatares ilustrados de DiceBear, estilos con licencia CC0: no son fotos de nadie)
+  else if (k === 'pnAvPick') {
+    closeOv();
+    const base = (pnData && pnData.me ? pnData.me.id : 'pn').slice(0, 8), bg = 'backgroundColor=b6e3f4,c0aede,d1d4f9,ffd5dc,ffdfbf';
+    const list = [].concat(...['lorelei', 'notionists'].map(st => Array.from({ length: 8 }, (_, i) => `https://api.dicebear.com/9.x/${st}/svg?seed=${base}${st[0]}${i}&${bg}`)));
+    overlay(`<h2>Elige tu avatar</h2><div class="avGrid">${list.map(u => `<button class="avPick f ${u === pnSt.avatar ? 'on' : ''}" data-act="pnAvSet|${esc(u)}"><img src="${esc(u)}" alt=""></button>`).join('')}
+      <button class="avPick f ${pnSt.avatar ? '' : 'on'}" data-act="pnAvSet|"><img src="${esc(pnAv({ id: base, name: pnSt.name }))}" alt=""></button></div>
+      <p class="hint">Avatares ilustrados de DiceBear. El último es tu inicial.</p>`);
+  }
+  else if (k === 'pnAvSet') { closeOv(); const u = v || ''; const r = await api.pnAvatar(u); if (r.error) return pnErr(r); after('Avatar cambiado'); }
+}
+
+// ---------- Ideas y problemas: hablar con el desarrollador (lib/pnserver.js) ----------
+let fbList = null;
+async function fbCheck() {
+  try {
+    const r = await api.fbThreads();
+    if (Array.isArray(r)) {
+      const fresh = r.reduce((s, t) => s + t.fresh, 0), was = fbList ? fbList.reduce((s, t) => s + t.fresh, 0) : 0;
+      fbList = r;
+      if (fresh > was) { sound('select'); toast('Te han respondido en Ideas y problemas (Ajustes)'); }
+    }
+  } catch {}
+  setTimeout(fbCheck, 30 * 60e3);
+}
+setTimeout(fbCheck, 15000);
+function fbHero() {
+  const fresh = (fbList || []).reduce((s, t) => s + t.fresh, 0);
+  return `<div class="kicker">Ajustes · Ayuda</div><h1>Ideas y problemas</h1><p class="info">¿Echas algo de menos o algo no va bien? Cuéntaselo al desarrollador de Playnido. Te contestará aquí mismo.</p>${fresh ? `<p class="info ok">Respuestas nuevas: ${fresh}</p>` : ''}
+    <div class="actions">${btn('Contar una idea', 'fbNew|idea', 1, 'sparkles')}${btn('Contar un problema', 'fbNew|bug', 0, 'triangle-alert')}${(fbList || []).length ? btn(`Mis mensajes (${fbList.length})`, 'fbMine', 0, 'chat') : ''}</div>
+    <p class="info muted">También desde la web: playnido2.github.io/playnido. No pongas contraseñas ni datos personales.</p>`;
+}
+async function fbAct(k, v) {
+  if (k === 'fbNew') keyboard(v === 'bug' ? 'Cuenta el problema' : 'Cuenta tu idea', v === 'bug' ? 'Qué pasa y qué estabas haciendo. Cuanto más claro, mejor.' : 'Qué te gustaría que hiciera Playnido.', async t => {
+    t = String(t || '').trim(); if (t.length < 5) { sound('error'); toast('Escribe un poco más'); return; }
+    const r = await api.fbSend(v, t, ''); if (r.error) return pnErr(r);
+    if (r.queued) { sound('toggle'); toast('Sin conexión: se enviará solo cuando vuelva internet'); return; }
+    sound('toggle'); toast('Enviado. Te avisaremos cuando te respondan'); fbList = null; await fbCheck(); render();
+  });
+  else if (k === 'fbMine') {
+    if (!fbList) await fbCheck();
+    overlay(`<h2>Mis mensajes</h2>${(fbList || []).map(t => `<div class="fbt"><div class="kicker"><span>${t.kind === 'bug' ? 'Problema' : t.kind === 'idea' ? 'Idea' : 'Otro'}</span> · <span>${t.state === 'answered' ? 'Respondido' : t.state === 'closed' ? 'Cerrado' : 'Esperando respuesta'}</span></div>
+      ${t.messages.map(m => `<div class="fbm ${m.dev ? 'dev' : ''}"><small><span>${m.dev ? 'Playnido' : 'Tú'}</span> · <span>${fmtDate(m.t / 1000)}</span></small>${esc(m.body)}</div>`).join('')}
+      ${t.state !== 'closed' ? `<div class="actions">${btn('Responder', 'fbRe|' + t.token, 0, 'chat')}</div>` : ''}</div>`).join('') || '<p>Aún no has enviado nada.</p>'}
+      <div class="actions">${btn('Cerrar', 'close', 1)}</div>`);
+    for (const t of fbList || []) if (t.fresh) { api.fbSeen(t.token, t.messages.filter(m => m.dev).length); t.fresh = 0; }
+  }
+  else if (k === 'fbRe') { closeOv(); keyboard('Tu respuesta', '', async t => { t = String(t || '').trim(); if (!t) return; const r = await api.fbReply(v, t); if (r.error) return pnErr(r); sound('toggle'); toast('Enviado'); fbList = null; fbCheck(); }); }
 }
 // ---------- menú de Options (en un juego): jugando, pasado, no lo tengo ----------
 let optKey = null;
@@ -2820,7 +3316,20 @@ function storeBar() {
     `<span class="chipGrp"><button class="chip f ${g ? 'on' : ''}" data-act="genres">${I('layers')}${g ? secName(sec) : 'Géneros'}<span class="caret">▾</span></button></span>` +
     `<span class="chipGrp end">${chip('buscar', I('search'))}</span>`;
 }
-function cycleSec(n) { if (tab !== 'tienda' || inDetail()) return; const i = SECS.findIndex(t => t[0] === sec); sec = SECS[(i + n + SECS.length) % SECS.length][0]; sound('tab'); render(); }
+// (el usuario: «en las pestañas de Tienda y Juegos -Populares, Ofertas; Todos, Jugando…- pon como arriba lo de RB, pero con LT y RT»)
+// LT / RT pasan por las secciones de la Tienda y por los filtros de Juegos, y se dice a los lados de su barra
+const subLt = h => h && !desk() ? `<span class="lb lt">LT</span>${h}<span class="lb lt">RT</span>` : h;
+function cycleSec(n) {
+  if (inDetail() || $('ov').classList.contains('show')) return;
+  if (tab === 'tienda') { const i = SECS.findIndex(t => t[0] === sec); sec = SECS[(i + n + SECS.length) % SECS.length][0]; sound('tab'); render(); return; }
+  if (tab === 'juegos' && lib() && gFilters.length > 1) {
+    const l = gFilters.map(f => f[0]), i = l.indexOf(gFiltNow());
+    const v = l[((i < 0 ? 0 : i) + n + l.length) % l.length];
+    try { localStorage.setItem('gFilt', v); } catch {}
+    sound('tab');
+    api.prefs({ gFilt: v }).then(p => { prefs = p; lastKey.juegos = null; render(); });
+  }
+}
 
 document.addEventListener('keydown', e => {
   // (escribiendo en el buscador del modo escritorio, las teclas son para escribir; Esc lo vacía y sale)
@@ -2829,6 +3338,7 @@ document.addEventListener('keydown', e => {
     else if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); backToRail(); }
     return;
   }
+  if (trView) { e.preventDefault(); trViewOff(); return; }
   if (deskLib() && e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('dq').focus(); $('dq').select(); return; }
   if (deskLib() && e.key === 'Enter') return;   // (Intro pulsa el botón como un clic)
   const d = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd' }[e.key];
@@ -2867,6 +3377,9 @@ function poll(t) {
     $('pad').innerHTML = `${I('gamepad-2')} Conectado`;
     const p = i => gp.buttons[i] && gp.buttons[i].pressed, ed = i => p(i) && !prev[i];
     if (gp.buttons.some((b, i) => b.pressed && !prev[i]) || gp.axes.some(a => Math.abs(a) > 0.5)) curHide();   // (con el mando, sin cursor)
+    // (el tráiler a pantalla completa: cualquier botón o palanca lo quita, y no hace nada más)
+    if (trView) { if (gp.buttons.some((b, i) => b.pressed && !prev[i] && i !== 16) || gp.axes.some(a => Math.abs(a) > 0.6)) { trViewOff(); sound('back'); } prev = gp.buttons.map(b => b.pressed); requestAnimationFrame(poll); return; }
+    if (ed(2) && !launchingNow && ['juegos', 'consola', 'amigos', 'horas', 'tienda'].includes(tab)) trViewOn();
     if (ed(0) && !launchingNow && document.activeElement.dataset.act) act(document.activeElement.dataset.act);
     if (ed(1)) back();
     if (ed(4)) cycle(-1);
@@ -2888,7 +3401,7 @@ requestAnimationFrame(poll);
 api.on('running', list => {
   for (const k of list) if (!runStart[k]) runStart[k] = Date.now();
   for (const k of Object.keys(runStart)) if (!list.includes(k)) delete runStart[k];
-  running = new Set(list);
+  running = new Set(list); pnSyncSoon();
   // (ya en marcha: unos segundos más de bloqueo, lo que tarda en salir su ventana)
   if (starting && list.includes(starting.key)) starting.until = Math.min(starting.until, Date.now() + 10000);
   if (running.size) trKill();
@@ -3095,3 +3608,5 @@ $('pad').innerHTML = `${I('gamepad-2')} Sin mando`;
   loadFriends();
   if (Object.values(accounts).some(Boolean)) api.accountsSync().then(r => { accounts = r; if (['horas', 'cuentas', 'logros', 'juegos'].includes(tab)) render(); });
 })();
+// (sin conexión, las portadas de internet de los amigos no cargan: que no salga el icono de imagen rota)
+document.addEventListener('error', e => { const t = e.target; if (t && t.tagName === 'IMG' && t.closest && t.closest('.frRecent, .pgRow')) t.classList.add('broken'); }, true);

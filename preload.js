@@ -47,6 +47,7 @@ contextBridge.exposeInMainWorld('nexo', {
   uiMode: m => inv('uiMode', m),
   quit: () => inv('quit'),
   power: w => inv('power', w),
+  resting: on => inv('resting', !!on),
   clipboard: () => inv('clipboard'),
   prefs: p => inv('prefs', p),
   // el idioma de la interfaz y su tabla (al cargar, antes de pintar: por eso sin esperar) y cambiarlo (Ajustes › Idioma)
@@ -55,7 +56,7 @@ contextBridge.exposeInMainWorld('nexo', {
   bt: c => inv('bt', c),
   resumeGame: () => inv('resumeGame'), closeGame: k => inv('closeGame', k), closeCe: () => inv('closeCe'),
   gameCats: items => inv('gameCats', items),
-  apps: () => inv('apps'), openApp: (id, d) => inv('openApp', id, d), appWhere: id => inv('appWhere', id), scAdd: s => inv('scAdd', s), pickProgram: () => inv('pickProgram'), news: k => inv('news', k), openNews: u => inv('openNews', u), customGameAdd: g => inv('customGameAdd', g), customGameDel: k => inv('customGameDel', k), scDel: id => inv('scDel', id), displayList: () => inv('displayList'), displaySet: (d, w, h, hz) => inv('displaySet', d, w, h, hz), displayKeep: k => inv('displayKeep', k), displayHdr: (d, on) => inv('displayHdr', d, on), ceRtx: s => inv('ceRtx', s),
+  apps: () => inv('apps'), openApp: (id, d) => inv('openApp', id, d), appWhere: id => inv('appWhere', id), scAdd: s => inv('scAdd', s), pickProgram: () => inv('pickProgram'), news: k => inv('news', k), pnState: () => inv('pnState'), pnEnable: n => inv('pnEnable', n), pnRename: n => inv('pnRename', n), pnWebStart: () => inv('pnWebStart'), pnWebCheck: () => inv('pnWebCheck'), pnAvatar: u => inv('pnAvatar', u), myPlatIds: () => inv('myPlatIds'), platAdd: (p, id) => inv('platAdd', p, id), pnPing: (id, p) => inv('pnPing', id, p), pnPingClear: (f, p) => inv('pnPingClear', f, p), pnSync: s => inv('pnSync', s), pnList: () => inv('pnList'), pnAdd: c => inv('pnAdd', c), pnAnswer: (id, a) => inv('pnAnswer', id, a), pnRemove: id => inv('pnRemove', id), pnDisable: () => inv('pnDisable'), fbSend: (k, b, c) => inv('fbSend', k, b, c), fbThreads: () => inv('fbThreads'), fbSeen: (t, n) => inv('fbSeen', t, n), fbReply: (t, b) => inv('fbReply', t, b), openNews: u => inv('openNews', u), customGameAdd: g => inv('customGameAdd', g), customGameDel: k => inv('customGameDel', k), scDel: id => inv('scDel', id), displayList: () => inv('displayList'), displaySet: (d, w, h, hz) => inv('displaySet', d, w, h, hz), displayKeep: k => inv('displayKeep', k), displayHdr: (d, on) => inv('displayHdr', d, on), ceRtx: s => inv('ceRtx', s),
   openSite: url => inv('openSite', url), redeemKey: (plat, key) => inv('redeemKey', plat, key), affiliateInfo: () => inv('affiliateInfo'), region: () => inv('region'), giftCards: () => inv('giftCards'), setRegion: cc => inv('setRegion', cc),
-  on: (ch, fn) => { if (['running', 'returned', 'browser-closed', 'account', 'ceRunning', 'capInstall', 'updateAvailable', 'updProgress', 'displayReverted', 'steamUpd', 'launchStuck', 'launched', 'install', 'bt', 'home', 'homeAnim', 'dormant', 'trimmed', 'sleep', 'wake', 'catsReady', 'prefsChanged', 'ceOff', 'reboot', 'appCover'].includes(ch)) ipcRenderer.on(ch, (e, d) => fn(d)); },
+  on: (ch, fn) => { if (['running', 'returned', 'browser-closed', 'account', 'ceRunning', 'capInstall', 'updateAvailable', 'updProgress', 'displayReverted', 'steamUpd', 'launchStuck', 'launched', 'install', 'bt', 'home', 'homeAnim', 'dormant', 'trimmed', 'sleep', 'wake', 'catsReady', 'prefsChanged', 'ceOff', 'reboot', 'appCover', 'restWake'].includes(ch)) ipcRenderer.on(ch, (e, d) => fn(d)); },
 });

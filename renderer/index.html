@@ -14,7 +14,7 @@
   <nav class="dNav" id="dNav"></nav>
   <main class="dLib">
     <div class="dBar"><label class="dSearch"><span>&#x2315;</span><input id="dq" type="search" placeholder="Buscar en tu biblioteca (Ctrl+F)" autocomplete="off" spellcheck="false"></label>
-      <div class="dSorts" id="dSorts"></div><span class="dCount" id="dCount"></span><div class="dViews" id="dViews"></div></div>
+      <div class="dSorts" id="dSorts"></div><span class="dCount" id="dCount"></span><div class="dViews" id="dViews"></div><button class="dAdd f" data-act="addGameNC" id="dAdd">+ Añadir juego</button></div>
     <div class="dBody"><aside class="dFilt" id="dFilt"></aside><div class="dGrid grid" id="dGrid"></div><aside class="dDet" id="dDet"></aside></div>
   </main>
 </div>
@@ -23,6 +23,7 @@
     <div class="logo">Play<b>nido</b></div>
     <div class="tabsWrap"><span class="lb">LB</span><div class="tabs" id="tabs"></div><span class="lb">RB</span></div>
     <button class="ceBtn f" id="ceBtn" data-act="cePlay" hidden></button>
+    <button class="meChip f" id="meChip" data-act="meOpen"></button>
     <div class="clock"><span id="pad">Pulsa un botón del mando</span><span id="time"></span></div>
   </div>
   <div class="sub" id="sub"></div>
@@ -30,16 +31,18 @@
   <div>
     <div class="rail" id="rail"></div>
     <div class="bottom"><span id="status"></span>
-      <div class="glyphs"><span><span class="g ga">A</span>Elegir</span><span><span class="g gb">B</span>Atrás</span><span><span class="lb">LB</span> <span class="lb">RB</span> Secciones</span></div>
+      <div class="glyphs"><span><span class="g ga">A</span>Elegir</span><span><span class="g gb">B</span>Atrás</span><span class="trG"><span class="g gx">X</span>Tráiler</span><span><span class="lb">LB</span> <span class="lb">RB</span> Secciones</span></div>
     </div>
   </div>
 </div>
+<div id="trHint"><span class="g gb">B</span> Volver</div>
 <div id="ov"><div class="panel" id="panel"></div></div>
 <div id="launch"></div>
 <div id="bootFx" aria-hidden="true"><div class="bfGlow"></div><div class="bfLine"></div><div class="bfLogo">Play<b>nido</b></div></div>
 <div id="homeFx" aria-hidden="true"><div class="fxVeil"></div><div class="fxRing"></div><div class="fxRing r2"></div><div class="fxLogo">Play<b>nido</b></div><div class="fxSweep"></div></div>
 <div class="toast" id="toast"></div>
 <script src="icons.js"></script>
+<script src="avatar.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -56,7 +56,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05070b;color:var(--in
 .bottom{display:flex;justify-content:space-between;align-items:center;padding:1.4vh 4vw 2.4vh;font-size:clamp(12px,.95vw,17px);color:var(--mute);font-weight:600;gap:2vw;flex-wrap:wrap}
 .glyphs{display:flex;gap:2vw;flex-wrap:wrap}
 .g{display:inline-grid;place-items:center;width:1.7em;height:1.7em;border-radius:50%;font-weight:800;color:#05070b;margin-right:.4em;font-size:.9em}
-.ga{background:#3ddc84}.gb{background:#ff5a5a}
+.ga{background:#3ddc84}.gb{background:#ff5a5a}.gx{background:#4ea3ff}
+.glyphs .trG{display:none}body:is([data-tab=juegos],[data-tab=consola],[data-tab=amigos],[data-tab=horas],[data-tab=tienda]) .glyphs .trG{display:inline}
 #ov{position:fixed;inset:0;background:rgba(3,5,9,.85);backdrop-filter:blur(8px);display:none;place-items:center;z-index:9}
 #ov.show{display:grid}
 .panel{background:rgba(20,26,38,.96);border:1px solid var(--line);border-radius:24px;padding:4vh 3vw;width:min(820px,92vw)}
@@ -109,7 +110,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05070b;color:var(--in
 .tro i,.am i{display:inline-block;width:.8em;height:.8em;border-radius:50%;margin-right:.4em;vertical-align:-1px}
 .tro b{color:var(--ink)}
 .panel{max-height:88vh;display:flex;flex-direction:column}
-.alist{overflow-y:auto;display:grid;gap:8px;padding:4px;margin-top:1vh;scrollbar-width:thin}
+.alist{overflow-y:auto;display:grid;gap:8px;padding:4px;margin-top:1vh;scrollbar-width:thin;overscroll-behavior:contain}
+.alist .ach{transition:transform .22s cubic-bezier(.2,.8,.2,1),background .22s,opacity .22s,box-shadow .22s}
 .ach{display:grid;grid-template-columns:56px 1fr auto;gap:14px;align-items:center;text-align:left;background:rgba(255,255,255,.05);border:0;border-radius:12px;padding:8px 12px;color:var(--mute);font-family:inherit;cursor:default;opacity:.6}
 .ach.got{opacity:1;color:var(--ink)}
 .ach img,.ach .noimg{width:56px;height:56px;border-radius:8px;object-fit:cover;background:rgba(255,255,255,.1)}
@@ -146,6 +148,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05070b;color:var(--in
 /* mini tráiler de fondo */
 #bgVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top;opacity:0;transition:opacity 1.2s}
 #bgVid.on{opacity:1}
+/* (el usuario: «haz que haya un botón del mando para ver el tráiler en toda la pantalla») Ⓧ: el tráiler solo, sin nada encima */
+body.trview .app,body.trview #bgImg::before,body.trview #bgImg::after{opacity:0;pointer-events:none;transition:opacity .45s}
+body.trview #bgVid{object-fit:contain;object-position:center;background:#000}
+body.trview #bgImg{background-image:none!important;background:#000}
+#trHint{position:fixed;right:3vw;bottom:3.4vh;z-index:5;font-weight:700;font-size:clamp(13px,1vw,18px);color:rgba(235,240,250,.8);text-shadow:0 1px 6px #000;opacity:0;transition:opacity .4s;pointer-events:none}
+body.trview #trHint{opacity:1;animation:trHintOut .6s 3.5s forwards}
+@keyframes trHintOut{to{opacity:0}}
 /* comparador: la más barata */
 .btn.cheap{box-shadow:0 0 0 2px #3ddc84 inset}
 .btn .tag{margin-left:.6em;background:#3ddc84;color:#04140a;border-radius:99px;padding:.1em .6em;font-size:.8em;font-weight:800}
@@ -581,6 +590,8 @@ h1,h2,h3,.hero h1,#launch h1,.panel h2,.thead h2,.homeCC h2,.dInfo h2,.ceBig .ce
 .tile.ic .icon>.spin{display:grid;place-items:center;width:100%;height:100%;animation:none}
 /* Juegos: orden y filtros en grupos; los filtros que no caben bajan debajo de los filtros */
 .sub .chipGrp{display:flex;gap:.6vw;flex:none}
+.sub .lb.lt{align-self:center;flex:none}
+body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipGrp.end{margin-right:.2vw}
 .sub .chipGrp.fl{flex:1 1 0;min-width:0;flex-wrap:wrap;row-gap:1vh}
 
 /* Comparador: tiendas oficiales y webs de claves, cada una en su tarjeta */
@@ -643,3 +654,178 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chip{gap:.5em;padding:.75vh 1
 body:is([data-tab=tienda],[data-tab=juegos]) .sub .chip svg,body:is([data-tab=tienda],[data-tab=juegos]) .sub .chip .ico{width:1.05em;height:1.05em;flex:none}
 body:is([data-tab=tienda],[data-tab=juegos]) .sub .chip .caret{opacity:.6;font-size:.8em;margin-left:.1em}
 body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipSep{align-self:center;height:1.6em;margin:0 .4vw}
+/* Ideas y problemas: la conversación */
+.fbt{border-top:1px solid rgba(255,255,255,.08);padding:1vh 0}
+.fbm{background:rgba(255,255,255,.05);border-radius:.6vw;padding:.8vh 1vw;margin:.6vh 0;white-space:pre-wrap;font-size:1.5vh;line-height:1.45}
+.fbm.dev{background:rgba(74,124,224,.18);border:1px solid rgba(74,124,224,.4)}
+.fbm small{display:block;opacity:.65;font-size:1.2vh;margin-bottom:.3vh}
+/* ---- Amigos de Playnido ---- */
+.chip .cnt{margin-left:.45em;padding:.05em .5em;border-radius:99px;background:rgba(255,255,255,.12);font-size:.82em;font-weight:700}
+.chip.on .cnt{background:rgba(0,0,0,.12)}
+.chip .cnt.code{letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.chip .bico{display:inline-grid;place-items:center;width:1.1em;height:1.1em;margin-right:.45em}
+.chip .bico .brand{width:100%;height:100%}
+/* fichas: el avatar con un punto de estado (verde jugando, azul conectado, dorado solicitud) */
+.tile.pnf::after{content:'';position:absolute;right:10px;bottom:10px;width:14px;height:14px;border-radius:50%;background:#5b6475;box-shadow:0 0 0 3px #0b0f17;z-index:3}
+.tile.pnf.on::after{background:#4a8bff}
+.tile.pnf.play::after{background:#2fd08a;box-shadow:0 0 0 3px #0b0f17,0 0 14px #2fd08a}
+.tile.pnf.req::after{background:#f0b43a;box-shadow:0 0 0 3px #0b0f17,0 0 14px #f0b43a}
+.tile.pnf.play small{background:#1f8f5f;color:#fff}
+.tile.pnf.req small{background:#c98d17;color:#fff}
+/* cabecera del amigo: avatar redondo, nombre y estado */
+.frHead{display:flex;align-items:center;gap:1.6vw;margin-bottom:1.6vh}
+.frHead h1,.frHead h2{margin:.2vh 0 .6vh}
+.frAv{width:12vh;height:12vh;border-radius:50%;object-fit:cover;flex-shrink:0;box-shadow:0 0 0 4px rgba(255,255,255,.12),0 10px 30px rgba(0,0,0,.5)}
+.frSt{display:inline-flex;align-items:center;gap:.6em;font-size:1.9vh;color:#c3cbdb}
+.frSt i{width:1.2vh;height:1.2vh;border-radius:50%;background:#5b6475}
+.frSt.on i{background:#4a8bff}.frSt.play{color:#7ff0bd}.frSt.play i{background:#2fd08a;box-shadow:0 0 10px #2fd08a}
+.frSt.req{color:#ffd27a}.frSt.req i{background:#f0b43a}
+/* cifras grandes */
+.sboxes{display:flex;gap:1vw;margin:0 0 1.6vh;flex-wrap:wrap}
+.sbox{background:rgba(10,14,22,.55);border:1px solid rgba(255,255,255,.1);border-radius:1vh;padding:1vh 1.3vw;min-width:8vw;backdrop-filter:blur(8px)}
+.sbox b{display:block;font-size:3.1vh;line-height:1.1;font-weight:800;letter-spacing:-.01em}
+.sbox span{font-size:1.4vh;color:#a7b0c0;text-transform:uppercase;letter-spacing:.08em}
+/* horas por plataforma: una barra de colores */
+.stack{display:flex;height:1vh;border-radius:99px;overflow:hidden;max-width:46vw;gap:3px;margin-bottom:.9vh}
+.stack i{min-width:4px}
+.legend{display:flex;gap:1.3vw;flex-wrap:wrap;font-size:1.55vh;color:#c3cbdb;margin-bottom:1.6vh}
+.legend span{display:inline-flex;align-items:center;gap:.45em}.legend i{width:1vh;height:1vh;border-radius:50%}
+/* últimos juegos: portadas con sus horas */
+.frRecent{display:flex;gap:.8vw;margin-bottom:1.8vh}
+.frRecent .rc{position:relative;width:8.4vh;flex-shrink:0}
+.frRecent img{width:8.4vh;height:12.6vh;object-fit:cover;border-radius:.8vh;display:block;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.frRecent span{display:block;text-align:center;font-size:1.4vh;color:#c3cbdb;margin-top:.5vh;font-weight:600}
+.frRecent .rp{position:absolute;left:.5vh;right:.5vh;top:11.5vh;height:.45vh;border-radius:99px;background:rgba(0,0,0,.55);overflow:hidden}
+.frRecent .rp i{display:block;height:100%;background:linear-gradient(90deg,#e0a92e,#ffd77a)}
+/* pasos (activar, primer amigo) */
+.steps{display:flex;gap:1.2vw;margin:1.2vh 0 2vh;max-width:62vw}
+.steps div{flex:1;display:flex;align-items:center;gap:.9vw;background:rgba(10,14,22,.5);border:1px solid rgba(255,255,255,.1);border-radius:1.2vh;padding:1.4vh 1.2vw}
+.steps b{display:grid;place-items:center;width:4.2vh;height:4.2vh;border-radius:50%;background:#4a7ce0;font-size:2vh;flex-shrink:0}
+.steps span{font-size:1.75vh;line-height:1.35}
+.bigCode{font-size:6vh;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+/* fichas de amigos de Playnido: avatar redondo en el centro, nombre y estado; jugando, el arte del juego difuminado de fondo */
+.tile.pnt{background:linear-gradient(165deg,#1b2333,#0d121b);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow:hidden}
+.tile.pnt .gart{position:absolute;inset:-12px;background:var(--gart) center/cover;filter:blur(10px) saturate(1.3);opacity:.55;z-index:0}
+.tile.pnt .gart::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,12,18,.25),rgba(8,12,18,.85))}
+.tile.pnt .pav{position:relative;z-index:1;margin-top:16%;width:64%;aspect-ratio:1}
+.tile.pnt .pav img{width:100%;height:100%;border-radius:50%;object-fit:cover;background:#2a3346;box-shadow:0 0 0 3px rgba(255,255,255,.14),0 8px 22px rgba(0,0,0,.5)}
+.tile.pnt .pdot{position:absolute;right:4%;bottom:4%;width:20%;height:20%;border-radius:50%;background:#5b6475;box-shadow:0 0 0 4px #121824}
+.tile.pnt.on .pdot{background:#4a8bff}
+.tile.pnt.play .pdot{background:#2fd08a;box-shadow:0 0 0 4px #121824,0 0 14px #2fd08a}
+.tile.pnt.req .pdot{background:#f0b43a;box-shadow:0 0 0 4px #121824,0 0 14px #f0b43a}
+.tile.pnt .lab{position:absolute;left:0;right:0;bottom:0;z-index:1;display:block;opacity:1;text-align:center;padding:0 8px 12%;font-weight:700}
+.tile.pnt .lab span{display:block;font-weight:500;font-size:.8em;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.pnt.play .lab span{color:#7ff0bd;opacity:1}
+.tile.pnt.req .lab span{color:#ffd27a;opacity:1}
+.tile.pnt:focus .lab span{color:inherit}
+/* dónde juega (Steam, PS5…) junto al estado */
+.frSt .where{display:inline-flex;align-items:center;gap:.4em;margin-left:.5em;padding:.15em .6em .15em .25em;border-radius:99px;background:rgba(255,255,255,.1);color:#e8edf7;font-size:.9em}
+.frSt .where>i{width:1.5em;height:1.5em;border-radius:50%;display:grid;place-items:center;box-shadow:none}
+.frSt .where>i .brand{width:62%;height:62%}
+/* ficha del amigo: dos columnas */
+.frCols{display:flex;gap:2.4vw;align-items:flex-start;margin-bottom:1.4vh}
+.frCols .frRecent{margin:0}
+.frCols .sboxes{margin-bottom:1.2vh}
+.frCols .legend{margin-bottom:0}
+.frRecent .rpl{position:absolute;top:.5vh;left:.5vh;display:flex;gap:3px}
+.frRecent .rpl i{width:2.3vh;height:2.3vh;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 0 1.5px rgba(255,255,255,.25)}
+.frRecent .rpl i .brand{width:62%;height:62%}
+.frAv{width:10vh;height:10vh}
+.sbox{padding:.8vh 1.1vw;min-width:7vw}.sbox b{font-size:2.7vh}
+/* elegir avatar */
+.avGrid{display:grid;grid-template-columns:repeat(9,1fr);gap:1vw;margin:1.5vh 0}
+.avPick{padding:0;border:0;border-radius:50%;background:#1b2230;aspect-ratio:1;overflow:hidden;cursor:pointer;box-shadow:0 0 0 3px transparent}
+.avPick img{width:100%;height:100%;display:block}
+.avPick.on{box-shadow:0 0 0 3px #4a7ce0}
+.avPick:focus{outline:none;box-shadow:0 0 0 4px #fff;transform:scale(1.06)}
+.frCols>div:first-child{flex-shrink:0}
+.frCols .sboxes{flex-wrap:nowrap}
+.frCols .stack{max-width:none}
+/* dónde te falta agregarlo (desaparece cuando ya lo tienes en todas) */
+.frMiss{display:flex;flex-wrap:wrap;align-items:center;gap:.6vw;margin:-.4vh 0 1.6vh;font-size:1.7vh;color:#ffd27a}
+.frMiss .mp{display:inline-flex;align-items:center;gap:.45em;padding:.3em .8em .3em .3em;border-radius:99px;background:rgba(240,180,58,.14);box-shadow:inset 0 0 0 1px rgba(240,180,58,.35);color:#fff}
+.frMiss .mp>i{width:1.7em;height:1.7em;border-radius:50%;display:grid;place-items:center}
+.frMiss .mp>i .brand{width:62%;height:62%}
+.frMiss .mp span{opacity:.7;font-weight:500}
+.frHead h1{font-size:6.2vh;line-height:1.05;margin:.3vh 0}
+.frHead .frMiss{margin:.9vh 0 0;font-size:1.6vh}
+.frHead{margin-bottom:1.6vh}
+.frCols .sbox{padding:.6vh 1vw}.frCols .sbox b{font-size:2.4vh}
+.hero:has(> .frHead){padding-top:2.2vh}
+.frMiss button.mp{border:0;font:inherit;cursor:pointer}
+.frMiss .mp em{display:inline-flex;align-items:center;gap:.3em;font-style:normal;font-weight:700;color:#ffd27a;margin-left:.3em}
+.frMiss .mp em svg{width:1.1em;height:1.1em}
+.frMiss .mp:focus{outline:none;background:#ffd27a;color:#1a1206;transform:scale(1.04)}
+.frMiss .mp:focus span,.frMiss .mp:focus em{color:#1a1206;opacity:1}
+.pgList{display:flex;flex-direction:column;gap:1.2vh;margin:1.5vh 0}
+.pgRow{display:flex;align-items:center;gap:1vw;padding:1vh 1vw;border-radius:14px;background:rgba(255,255,255,.06)}
+.pgRow img{width:6vh;height:6vh;border-radius:50%}
+.pgRow>div{flex:1;display:flex;align-items:center;gap:.4em;flex-wrap:wrap}
+.pgRow>div>i{width:1.6em;height:1.6em;border-radius:50%;display:inline-grid;place-items:center}
+.pgRow>div>i .brand{width:62%;height:62%}
+.pgRow>div{min-width:24vw}.pgRow .btn{flex-shrink:0}
+
+/* creador de avatares: como el editor de una consola */
+.panel.avPanel{width:min(1640px,96vw);height:88vh;max-height:none;padding:0;overflow:hidden;background:#0c1018}
+.avEd{display:grid;grid-template-columns:40% 13% 1fr;height:100%;min-height:0}
+.avStage{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4vh;background:radial-gradient(120% 80% at 50% 30%,#1d2a44 0%,#0e1422 60%,#0a0e16 100%);overflow:hidden}
+.avSpot{position:absolute;top:-20%;left:15%;right:15%;height:85%;background:radial-gradient(closest-side,rgba(150,185,255,.22),transparent);pointer-events:none}
+.avBig{position:relative;width:42vh;height:42vh;border-radius:50%;box-shadow:0 30px 60px rgba(0,0,0,.55),0 0 0 6px rgba(255,255,255,.07);animation:avBob 4s ease-in-out infinite}
+@keyframes avBob{50%{transform:translateY(-1.2vh)}}
+.avFloor{width:30vh;height:3.4vh;margin-top:-3vh;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.6),transparent);animation:avSh 4s ease-in-out infinite}
+@keyframes avSh{50%{transform:scaleX(.88);opacity:.75}}
+.avBtns{position:relative;display:flex;gap:.8vw}
+.avBtns .btn{padding:1.1vh 1.4vw}
+.avCats{display:flex;flex-direction:column;gap:.6vh;padding:3vh .8vw;background:#0f141f;border-right:1px solid rgba(255,255,255,.06);border-left:1px solid rgba(255,255,255,.06)}
+.avCat{display:flex;flex-direction:column;align-items:center;gap:.6vh;padding:1.4vh .4vw;border:0;border-radius:14px;background:transparent;color:#aab4c6;font:inherit;font-size:1.6vh;font-weight:600;cursor:pointer}
+.avCat svg{width:3.2vh;height:3.2vh}
+.avCat.on{background:#1d2638;color:#fff}
+.avCat:focus{outline:none;background:#f3f6fb;color:#0b0f18}
+.avRight{display:flex;flex-direction:column;min-height:0;padding:3vh 2vw 2vh}
+.avSubs{display:flex;gap:.4vw;flex-wrap:wrap;padding-bottom:1.6vh;margin-bottom:1.6vh;border-bottom:1px solid rgba(255,255,255,.07)}
+.avSub{border:0;background:transparent;color:#9aa5b8;font:inherit;font-size:1.9vh;font-weight:700;padding:.8vh 1vw;border-radius:10px;cursor:pointer;position:relative}
+.avSub.on{color:#fff}
+.avSub.on::after{content:'';position:absolute;left:1vw;right:1vw;bottom:-1.7vh;height:3px;border-radius:2px;background:#6f9bff}
+.avSub:focus{outline:none;background:#f3f6fb;color:#0b0f18}
+.avBody{flex:1;overflow-y:auto;min-height:0;padding:.6vh .4vw 2vh}
+.avGridOpts{display:grid;grid-template-columns:repeat(4,1fr);gap:1.2vh .9vw}
+.avOpt{display:flex;flex-direction:column;gap:.8vh;padding:.8vh;border:0;border-radius:16px;background:#151b28;cursor:pointer;color:#c9d1df;font:inherit;transition:transform .12s,background .12s}
+.avTh{display:block;aspect-ratio:16/10;border-radius:11px;overflow:hidden;background:#0b0f17}
+.avTh img{width:100%;height:100%;object-fit:cover;display:block}
+.avNm{font-size:1.65vh;font-weight:600;text-align:center;padding-bottom:.3vh}
+.avOpt.on{box-shadow:inset 0 0 0 2px #6f9bff;color:#fff}
+.avOpt.on .avNm::before{content:'✓ ';color:#8fb3ff}
+.avOpt:focus{outline:none;background:#f3f6fb;color:#0b0f18;transform:scale(1.04)}
+.avSws{display:grid;grid-template-columns:repeat(8,1fr);gap:1.1vh .8vw;max-width:62vh}
+.avSw{aspect-ratio:1;border-radius:14px;border:0;background:var(--c);cursor:pointer;box-shadow:inset 0 -6px 0 rgba(0,0,0,.18);transition:transform .12s}
+.avSw.on{box-shadow:inset 0 -6px 0 rgba(0,0,0,.18),0 0 0 3px #0c1018,0 0 0 6px #6f9bff}
+.avSw:focus,.avLt:focus{outline:none;transform:scale(1.12);box-shadow:0 0 0 3px #0c1018,0 0 0 6px #fff}
+.avLtLab{display:flex;justify-content:space-between;max-width:62vh;margin:4vh 0 1vh;font-size:1.6vh;font-weight:600;color:#9aa5b8}
+.avLts{display:grid;grid-template-columns:repeat(9,1fr);max-width:62vh;border-radius:14px;overflow:visible;gap:3px}
+.avLt{height:6vh;border:0;background:var(--c);cursor:pointer;transition:transform .12s}
+.avLt:first-child{border-radius:12px 0 0 12px}.avLt:last-child{border-radius:0 12px 12px 0}
+.avLt.on{box-shadow:0 0 0 3px #0c1018,0 0 0 6px #6f9bff;z-index:1;position:relative}
+.hero:has(> .frHead){max-width:80vw}
+
+/* sin conexión */
+.offTag{display:inline-flex;align-items:center;gap:.4em;padding:.5vh .9vw;border-radius:99px;background:rgba(240,180,58,.14);color:#ffd27a;font-size:1.6vh;font-weight:600;margin-left:.4vw}
+.offTag svg{width:1.1em;height:1.1em}
+.frRecent img.broken,.tile.pnt .gart.broken{visibility:hidden}
+
+/* añadir juego (escritorio) y juegos que no cuentan */
+.dAdd{margin-left:10px;padding:7px 14px;border:0;border-radius:9px;background:#2b4f9e;color:#fff;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+.dAdd:hover,.dAdd:focus{background:#3a63c0;outline:none}
+.addPick{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.ncList{margin:10px 0 6px;padding-left:20px;line-height:1.7}
+.ncTag{display:inline-flex;align-items:center;gap:6px;margin:6px 0 2px;padding:4px 10px;border-radius:99px;background:rgba(240,180,58,.14);color:#ffd27a;font-size:13px;font-weight:600}
+.ncTag svg{width:14px;height:14px}
+
+/* tu perfil, arriba */
+.meChip{display:flex;align-items:center;gap:.6vw;margin-right:1.2vw;padding:.45vh 1vw .45vh .45vh;border:0;border-radius:99px;background:rgba(255,255,255,.07);color:#fff;font:inherit;font-size:2vh;font-weight:600;cursor:pointer;max-width:16vw}
+.meChip:focus,.meChip:hover{background:#fff;color:#0b0e14;outline:none}
+.meChip .meAv,.dMe .meAv{width:4.4vh;height:4.4vh;border-radius:50%;object-fit:cover;background:#1c2230;flex:none}
+.meAv.none{display:grid;place-items:center;color:#9fb2d8}
+.meAv.none svg{width:55%;height:55%}
+.meN{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dMe .meAv{width:30px;height:30px}
+.dMe{gap:10px}

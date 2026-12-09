@@ -10,6 +10,7 @@ const call = (c, a) => window.qc.call(c, a);
 let ctx = { games: [], ce: false, from: 'other', friends: null };
 let cards = [], cur = 0, inPanel = false, open = false;
 let where = null, scFlow = null, mix = null;
+let pf = null, pfT = null;   // (rendimiento del juego: límite de FPS y contador)
 let scr = null, quick = null, appsList = null, bt = null, btOn = false, wifiSt = null, wifiNets = null, wifiBusy = '', confirmClose = null, vol = null;
 
 // ---------- reloj ----------
@@ -65,14 +66,16 @@ function showPanel(keepFocus) {
   const prevA = keepFocus && document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.a : null;
   if (c.kind === 'game') {
     h = `<h2>${esc(c.g.title)}</h2><div class="sub">Jugando ahora</div><div class="row">${btn('Volver al juego', 'resume|' + c.g.key, 'p', 'play')}` +
-      (confirmClose === c.g.key ? btn('Pulsa otra vez para cerrarlo', 'closeGame|' + c.g.key, 'bad', 'x') : btn('Cerrar el juego', 'askClose|' + c.g.key, '', 'x')) + '</div>';
+      (confirmClose === c.g.key ? btn('Pulsa otra vez para cerrarlo', 'closeGame|' + c.g.key, 'bad', 'x') : btn('Cerrar el juego', 'askClose|' + c.g.key, '', 'x')) + '</div>' + perfBody(c.g.key);
   } else if (c.kind === 'ce' && ctx.ceMode === 'web') {
     h = `<h2>Imagen mejorada</h2><div class="sub">La consola le pone a la app su generación de fotogramas (VFG) y su escalado</div><div class="row">${btn('Volver a la app', 'close', 'p', 'play')}${btn('Quitar la mejora', 'closeCe', '', 'x')}</div>` +
       `<p class="muted">Los modos de VFG y el escalado se cambian en el menú de la consola (toque corto del botón central).</p>`;
   } else if (c.kind === 'webvfg') {
-    const on = !!ctx.ce && ctx.ceMode === 'web', app = ctx.vfg && ctx.vfg.app;
-    h = `<h2>Imagen mejorada</h2><div class="sub">${app ? esc(app.n) + ' · ' : ''}${on ? 'Activada' : 'Desactivada'}</div><div class="row">` +
-      (on ? btn('Volver a la app', 'close', 'p', 'play') + btn('Desactivar', 'vfgOff', '', 'x') : btn('Activar', 'vfgOn', 'p', 'sparkles') + btn('Volver a la app', 'close', '', 'play')) + '</div>' +
+    const on = !!ctx.ce && ctx.ceMode === 'web', app = ctx.vfg && ctx.vfg.app, v = ctx.vfg || {};
+    // (encendida en Ajustes pero sin poner en esta app: el porqué, no un «Desactivada» a secas)
+    const st = on ? 'Activada' : v.paused ? 'Quitada mientras juegas (vuelve al cerrar el juego)' : v.on && v.err ? 'No se ha podido poner: ' + esc(v.err) : 'Desactivada';
+    h = `<h2>Imagen mejorada</h2><div class="sub">${app ? esc(app.n) + ' · ' : ''}${st}</div><div class="row">` +
+      (on ? btn('Volver a la app', 'close', 'p', 'play') + btn('Desactivar', 'vfgOff', '', 'x') : btn(v.on && v.err ? 'Reintentar' : 'Activar', 'vfgOn', 'p', 'sparkles') + btn('Volver a la app', 'close', '', 'play')) + '</div>' +
       `<p class="muted">Vídeo más fluido y nítido. Al activarla o quitarla, la app se vuelve a abrir.</p>`;
   } else if (c.kind === 'ce') {
     h = `<h2>Consola</h2><div class="sub">${ctx.ceMode === 'ps5' ? 'PS5 Remote Play' : ctx.ceMode === 'xbox' ? 'Xbox Remote Play' : 'Capturadora'}</div><div class="row">${btn('Volver a la consola', 'close', 'p', 'play')}` +
@@ -111,8 +114,11 @@ function showPanel(keepFocus) {
     h = `<h2>Ventanas</h2><div class="sub">${!scr ? 'Mirando…' : scr.err ? esc(scr.err) : many ? `${scr.displays} pantallas. Pasa cada cosa a otra: Discord en una y YouTube en otra, por ejemplo.` : 'Las apps abiertas. «Ir» les pasa el mando.'}</div>` +
       `<div class="body"><div class="scroll"><div class="list">${l.map(row).join('') || (scr ? '<span class="muted">Abre una app (Discord, YouTube…) y aquí podrás pasarla a otra pantalla.</span>' : '')}</div></div></div>`;
   }
-  // (al abrir una app con varias pantallas: en cuál. Encima de la tarjeta en la que se esté)
-  if (where) {
+  // (una pregunta de Playnido -p. ej. la imagen mejorada con un juego abierto-: encima de todo, hasta que se conteste)
+  if (ctx.ask) {
+    const q = ctx.ask;
+    h = `<h2>${I('triangle-alert')} ${esc(q.title)}</h2><div class="sub">${q.text}</div><div class="row">` + (q.opts || []).map((o, i) => btn(esc(o[1]), 'ask|' + o[0], i ? '' : 'p', o[2])).join('') + '</div>';
+  } else if (where) {
     h = `<h2>¿En qué pantalla?</h2><div class="sub">${esc(where.n)} · Playnido se queda en la suya</div><div class="row">` +
       where.displays.map(d => btn(`Pantalla ${d.i + 1} · ${d.w}×${d.h}${d.here ? ' (la de Playnido)' : ''}`, 'appOn|' + where.id + '|' + d.i, d.here ? '' : 'p', 'monitor')).join('') + '</div>';
   } else if (scFlow) {
@@ -140,7 +146,7 @@ function showPanel(keepFocus) {
     // (el usuario: «el volumen de las apps, estilo el mezclador de volumen de Windows») cada programa con sonido, con su volumen
     const mx = (mix || []).map(x => `<div class="wrow"><span class="av">${I(x.on ? 'volume-2' : 'volume-1')}</span><span class="t"><span class="n">${esc(x.title)}</span>` +
       `<span class="s"><span class="vbar mini"><span style="width:${x.mute ? 0 : x.vol}%"></span></span>${x.mute ? 'En silencio' : x.vol + ' %'}</span></span><span class="wb">` +
-      btn('', 'mix|step|' + x.n + '|-10', 'round', 'volume-1') + btn('', 'mix|step|' + x.n + '|10', 'round', 'volume-2') + btn('', 'mix|mute|' + x.n + '|t', 'round', x.mute ? 'volume-2' : 'volume-x') + '</span></div>').join('');
+      btn('', 'mix|step|' + x.n + '|-5', 'round', 'volume-1') + btn('', 'mix|step|' + x.n + '|5', 'round', 'volume-2') + btn('', 'mix|mute|' + x.n + '|t', 'round', x.mute ? 'volume-2' : 'volume-x') + '</span></div>').join('');
     h = `<h2>Sonido</h2><div class="sub">Volumen${v ? ` · <b>${v.mute ? 'en silencio' : v.vol + ' %'}</b>` : ''}</div>` +
       `<div class="vbar"><span style="width:${v && !v.mute ? v.vol : 0}%"></span></div>` +
       `<div class="row">${btn('', 'vol|step -5', 'round', 'volume-1')}${btn('', 'vol|step 5', 'round', 'volume-2')}${btn(v && v.mute ? 'Quitar silencio' : 'Silencio', 'vol|mute t', '', v && v.mute ? 'volume-2' : 'volume-x')}</div>` +
@@ -158,10 +164,29 @@ function showPanel(keepFocus) {
   }
   needFor(c);
 }
+// ---------- rendimiento (como en la Steam Deck): límite de FPS por juego y contador encima del juego ----------
+const HUD_N = { off: 'Apagado', fps: 'Solo FPS', full: 'Avanzado' };
+function perfBody(key) {
+  const p = pf;
+  if (!p) return '<div class="sub" style="margin-top:2vh">Rendimiento · mirando…</div>';
+  if (!p.ok) return '';
+  const s = p.s, lim = p.limit;
+  const st = s ? [s.fps != null ? `<b>${Math.round(s.fps)} FPS</b>` : null, s.cpu != null ? `CPU ${s.cpu} %` : null, s.gpu != null ? `GPU ${s.gpu} %${s.gpuTemp != null ? ' · ' + s.gpuTemp + ' °C' : ''}` : null, s.ramUsed != null ? `RAM ${(s.ramUsed / 1024).toFixed(1)} / ${(s.ramTotal / 1024).toFixed(1)} GB` : null].filter(Boolean).join(' · ') : '';
+  const noLim = p.nvidia === false;
+  return `<div class="sub" style="margin-top:2.2vh">Rendimiento${st ? ' · ' + st : ''}</div><div class="row">` +
+    (noLim ? '' : btn('', 'perfLim|' + key + '|-1', 'round', 'minus') + `<span class="pfv">Límite de FPS: <b>${lim ? lim : 'sin límite'}</b></span>` + btn('', 'perfLim|' + key + '|1', 'round', 'plus')) +
+    btn('Contador: ' + HUD_N[p.hud], 'perfHud', p.hud !== 'off' ? 'p' : '', 'gauge') + '</div>' +
+    `<p class="muted">${noLim ? 'El límite de FPS va con las gráficas NVIDIA. ' : ''}${p.hud !== 'off' && p.rtss === false ? 'Para ver los FPS, abre RivaTuner Statistics Server (gratis); lo demás sale igual. ' : ''}${p.err ? esc(p.err) : ''}</p>`;
+}
+async function perfLoad(key) {
+  const r = await call('perf', key); if (r) { pf = Object.assign({}, r, { err: pf && pf.err }); redraw('game'); }
+}
 // Lo que hace falta pedir para cada tarjeta (una vez por apertura, o al día)
 const asked = new Set();
 function needFor(c) {
   const once = (k, fn) => { if (asked.has(k)) return; asked.add(k); fn(); };
+  clearInterval(pfT); pfT = null;
+  if (c.kind === 'game') { const key = c.g.key; once('perf:' + key, () => perfLoad(key)); pfT = setInterval(() => { if (open && cards[cur] === c && !osk) perfLoad(key); }, 1500); }
   if (c.kind === 'music' || c.kind === 'discord') once('quick', async () => { quick = await call('quick'); redraw(); });
   if (c.kind === 'screens') once('screens', async () => { scr = await call('screens'); redraw('screens'); });
   if (c.kind === 'apps') once('apps', async () => { appsList = await call('apps'); redraw('apps'); });
@@ -263,7 +288,10 @@ async function act(a, el) {
   else if (k === 'vfgOn') call('vfgSet', 1);
   else if (k === 'vfgOff') call('vfgSet', 0);
   else if (k === 'webVfg') call('webVfg');
+  else if (k === 'ask') { ctx.ask = null; call('askAnswer', v); }
   else if (k === 'key') call('key', v);
+  else if (k === 'perfLim') { const r = await call('perfLimit', { key: v, dir: +w }); if (pf) pf.err = r && r.r && r.r !== 'ok' ? (r.r === 'nonvidia' ? 'Este PC no tiene una gráfica NVIDIA: el límite de FPS no se puede poner desde aquí.' : r.r === 'noadmin' ? 'Windows no ha dejado guardar el límite.' : 'No se ha podido poner el límite.') : ''; await perfLoad(v); }
+  else if (k === 'perfHud') { await call('perfHud'); await perfLoad(cards[cur] && cards[cur].g ? cards[cur].g.key : ''); }
   else if (k === 'vol') { const r = await call('vol', v); if (r) { vol = r; redraw('sound'); } }
   else if (k === 'app') {
     // (con varias pantallas, primero en cuál)
@@ -356,6 +384,7 @@ function move(dir) {
 }
 function back() {
   if (osk) { oskClose(); return; }
+  if (ctx.ask) { ctx.ask = null; call('askAnswer', null); return; }
   if (confirmClose) { confirmClose = null; showPanel(true); return; }
   if (where || scFlow) { where = null; scFlow = null; showPanel(); enterFirst(); return; }
   if (inPanel) { focusDock(); return; }
@@ -373,7 +402,8 @@ let prev = [], held = null, next = 0;
 function loop(t) {
   if (!open) return;
   const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
-  if (gp && document.hasFocus()) {
+  // (también sin el foco: pad.exe deja el mando para el menú mientras está abierto, y el menú vuelve a pedir el foco)
+  if (gp) {
     const p = i => gp.buttons[i] && gp.buttons[i].pressed, ed = i => p(i) && !prev[i];
     if (ed(0)) press();
     if (ed(1)) back();
@@ -406,21 +436,23 @@ addEventListener('mousedown', e => { if (!e.target.closest('#wrap') && !e.target
 // ---------- abrir y cerrar ----------
 window.qc.on('qc:show', c => {
   ctx = c || ctx;
-  open = true; inPanel = false; confirmClose = null; where = null; scFlow = null; mix = null; scr = null; asked.clear(); quick = null; wifiBusy = ''; vol = null; osk = null; $('osk').classList.remove('on');
+  open = true; pf = null; inPanel = false; confirmClose = null; where = null; scFlow = null; mix = null; scr = null; asked.clear(); quick = null; wifiBusy = ''; vol = null; osk = null; $('osk').classList.remove('on');
   $('hb').textContent = ctx.from === 'playnido' ? 'Volver a Playnido' : 'Volver';
   buildCards();
   // (empieza en el juego si lo hay; si no, en la música)
   cur = 0;
   if (ctx.card) { const i = cards.findIndex(c => c.id === ctx.card); if (i >= 0) cur = i; }
   drawDock(); focusDock(); showPanel();
+  if (ctx.ask) enterFirst();
   document.body.classList.add('show');
   prev = (([...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean) || { buttons: [] }).buttons).map(b => b.pressed);
   requestAnimationFrame(loop);
   tick();
+  setTimeout(() => { if (open && !document.hasFocus()) call('refocus'); }, 450);
 });
 window.qc.on('qc:lang', r => { if (r) i18n.set(r.lang, r.dict); });
 qc.on('qc:hide', () => {
-  open = false;
+  open = false; clearInterval(pfT); pfT = null;
   document.body.classList.remove('show');
   if (btOn) { btOn = false; call('bt', 'stop'); }
 });

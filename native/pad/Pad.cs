@@ -90,12 +90,19 @@ static class PadMain {
   // Steam abre su menú (Big Picture) con el mismo botón aunque se le quite en sus ajustes. Si hasta 2,5 s después de pulsarlo una ventana
   // de Steam se pone delante del juego o de la consola, se minimiza y vuelve lo que había, al momento (antes se veía Steam un instante)
   static DateTime steamGuardUntil = DateTime.MinValue; static IntPtr steamGuardBack = IntPtr.Zero;
+  static void ArmGuard() {
+    IntPtr fg = GetForegroundWindow(); uint pid; string n = fg != IntPtr.Zero ? NameOf(fg, out pid) : "";
+    IntPtr back = fg != IntPtr.Zero && !IsSteam(n) && !IsShell(n) ? fg : (win != IntPtr.Zero ? win : realFg);
+    if (back == qcWin && win != IntPtr.Zero) back = win;
+    steamGuardBack = back; steamGuardUntil = DateTime.UtcNow.AddMilliseconds(3000);
+  }
   static void SteamGuard() {
     if (DateTime.UtcNow > steamGuardUntil) return;
     IntPtr fg = GetForegroundWindow();
     if (fg == IntPtr.Zero || fg == win || fg == qcWin) return;
     uint pid; string n = NameOf(fg, out pid);
     if (!IsSteam(n)) return;
+    if (steamGuardBack == IntPtr.Zero || !IsWindow(steamGuardBack)) steamGuardBack = win;
     IntPtr back = steamGuardBack;
     if (back == IntPtr.Zero || !IsWindow(back)) return;
     IntPtr root = GetAncestor(fg, 2);
@@ -134,6 +141,34 @@ static class PadMain {
   [StructLayout(LayoutKind.Sequential)] struct WRC { public int L, T, R, B; }
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out WRC r);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  // «place <hwnd> <n|next>»: una ventana de fuera a la pantalla n (de izquierda a derecha) o a la siguiente, maximizada. Antes lo hacía
+  // PowerShell (1-2 s en arrancar y compilar): la app se veía primero en la pantalla de Playnido (el usuario: «con más de una pantalla,
+  // cuando seleccionamos que se abra en la otra, primero se abre en la de Playnido y luego se va a la otra»). Responde «place ok|same|no|una»
+  delegate bool MonEnum(IntPtr m, IntPtr dc, ref WRC r, IntPtr d);
+  [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonEnum f, IntPtr d);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int hh, uint f);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+  static string Place(IntPtr h, string mon) {
+    IntPtr old = IntPtr.Zero; try { old = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }   // (por monitor: coordenadas de verdad)
+    try {
+      var mons = new System.Collections.Generic.List<Tuple<IntPtr, WRC>>();
+      EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr m, IntPtr dc, ref WRC r, IntPtr d) => { mons.Add(Tuple.Create(m, r)); return true; }, IntPtr.Zero);
+      mons.Sort((a, b) => a.Item2.L != b.Item2.L ? a.Item2.L.CompareTo(b.Item2.L) : a.Item2.T.CompareTo(b.Item2.T));
+      if (mons.Count < 2) return "una";
+      IntPtr cur = MonitorFromWindow(h, 2); int i = 0;
+      for (int k = 0; k < mons.Count; k++) if (mons[k].Item1 == cur) i = k;
+      int j; if (mon == "next") j = (i + 1) % mons.Count; else if (!int.TryParse(mon, out j)) return "no";
+      if (j < 0 || j >= mons.Count) return "no";
+      if (j == i) return "same";
+      WRC n = mons[j].Item2;
+      ShowWindow(h, 9);   // SW_RESTORE (fuera de maximizada / pantalla completa)
+      SetWindowPos(h, IntPtr.Zero, n.L + 40, n.T + 40, Math.Min(1280, n.R - n.L - 80), Math.Min(800, n.B - n.T - 80), 0x0044);   // NOZORDER | SHOWWINDOW
+      ShowWindow(h, 3);   // SW_MAXIMIZE
+      return "ok";
+    } catch { return "no"; }
+    finally { if (old != IntPtr.Zero) try { SetThreadDpiAwarenessContext(old); } catch { } }
+  }
   static void CenterOn(IntPtr h) {
     FrontSure(h, "app de otra pantalla delante");
     new Thread(() => { Thread.Sleep(250); WRC r; if (GetWindowRect(h, out r)) SetCursorPos((r.L + r.R) / 2, (r.T + r.B) / 2); }) { IsBackground = true }.Start();
@@ -149,7 +184,7 @@ static class PadMain {
     uint pid; string n = f0 != IntPtr.Zero ? NameOf(f0, out pid) : "";
     if (f0 != IntPtr.Zero && f0 != win && f0 != qcWin && !IsSteam(n) && !IsShell(n)) lastFg = f0;
     else if (realFg != IntPtr.Zero && IsWindow(realFg) && f0 != win) lastFg = realFg;
-    steamGuardBack = lastFg; steamGuardUntil = DateTime.UtcNow.AddMilliseconds(2500);
+    steamGuardBack = f0 == win && win != IntPtr.Zero ? win : lastFg; steamGuardUntil = DateTime.UtcNow.AddMilliseconds(2500);
   }
   static void Home() {
     if (Interlocked.Exchange(ref homeBusy, 1) == 1) return;
@@ -250,6 +285,9 @@ static class PadMain {
           else if (l.StartsWith("qchwnd ") && long.TryParse(l.Substring(7), out n)) qcWin = new IntPtr(n);
           else if (l == "home") Home();
           else if (l == "tap") Tap();
+          else if (l.StartsWith("qcopen ")) AppMode.QcUntil = l.EndsWith("1") ? DateTime.UtcNow.AddMinutes(10) : DateTime.MinValue;
+          else if (l.StartsWith("place ")) { string[] p = l.Split(' '); long ph; if (p.Length >= 3 && long.TryParse(p[1], out ph)) { string r = Place(new IntPtr(ph), p[2]); Say("place " + r); Log("ventana a otra pantalla (" + p[2] + "): " + r); } else Say("place no"); }
+          else if (l == "guard") { steamGuardBack = win; steamGuardUntil = DateTime.UtcNow.AddMilliseconds(3000); }
           else if (l == "back") Back();
           else if (l == "front") FrontSure(win, "Playnido delante (al cerrar la consola)");
           else if (l.StartsWith("fronth ") && long.TryParse(l.Substring(7), out n)) FrontSure(new IntPtr(n), "menú rápido delante");
@@ -298,6 +336,9 @@ static class PadMain {
         at = now; fired = false; ce = CeDelante();
         Log("botón central: pulsado (delante: " + fgName + ")" + (ce ? " — la consola: un toque es su menú; mantenido, Playnido" : ""));
         if (ce) { steamGuardBack = ceFg != IntPtr.Zero && IsWindow(ceFg) ? ceFg : realFg; steamGuardUntil = now.AddMilliseconds(2500); }
+        // (el usuario: «para salir del reposo he dado al botón del centro y se ha abierto Steam») con cualquier cosa delante -también Playnido,
+        // en su reposo o en su inicio-: si Steam se pone delante con este botón, se esconde y vuelve lo que había
+        else ArmGuard();
       }
       if (!g && prev) Log("botón central: suelto (" + (int)(now - at).TotalMilliseconds + " ms)");
       if (g) relAt = now;
