@@ -62,6 +62,7 @@ static class PadMain {
     return false;
   }
   static IntPtr win = IntPtr.Zero;     // la ventana de Playnido (nos la dice al arrancar: «hwnd <número>»)
+  static volatile string ceMode = "";  // con qué se ha abierto la consola («cemode ps5|xbox|cap|web», vacío si está cerrada)
   static IntPtr qcWin = IntPtr.Zero;   // la del menú rápido («qchwnd <n>»)
   // Lo último de verdad que había delante (ni Playnido, ni su menú rápido, ni Steam, ni Windows) y si era la consola
   static IntPtr realFg = IntPtr.Zero, ceFg = IntPtr.Zero; static DateTime ceSeen = DateTime.MinValue;
@@ -111,12 +112,63 @@ static class PadMain {
     Log("Steam se había puesto delante con el botón central: minimizado, vuelve " + (back == ceFg ? "la consola" : "lo de antes"));
     steamGuardUntil = DateTime.MinValue;
   }
+  // (el usuario: «se sigue abriendo una cosa negra al dar al botón del centro metido en remote o en capturadora» y «se siguen abriendo cosas de
+  // Steam al darle al botón del centro») Steam lee el botón central por su cuenta (su GamepadGuideButtonWatcher, aunque «El botón Guía enfoca
+  // Steam» esté quitado) y, al soltarlo, crea su ventana principal: sale en negro mientras carga. Mirarlo cada 50 ms (SteamGuard) la dejaba
+  // verse 300-450 ms y minimizarla hacía su animación. Ahora Windows avisa al momento (SetWinEventHook) de cada ventana de Steam que aparece o se
+  // pone delante mientras dura la guardia: la que aparece se esconde en el acto (como cerrarla a la bandeja: Steam sigue igual) y la que ya
+  // estaba (el usuario la tenía abierta) se minimiza; y vuelve delante lo que había.
+  delegate void WinEventProc(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time);
+  [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod, WinEventProc fn, uint pid, uint tid, uint flags);
+  [StructLayout(LayoutKind.Sequential)] struct WMSG { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public int x, y; }
+  [DllImport("user32.dll")] static extern int GetMessage(out WMSG m, IntPtr h, uint min, uint max);
+  [DllImport("user32.dll")] static extern bool TranslateMessage(ref WMSG m);
+  [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref WMSG m);
+  static WinEventProc weProc;   // (referencia viva: si el recolector se la llevase, Windows llamaría a nada)
+  static int steamHidN;
+  static void SteamHookStart() {
+    new Thread(() => {
+      try {
+        weProc = OnWinEvent;
+        SetWinEventHook(0x0003, 0x0003, IntPtr.Zero, weProc, 0, 0, 0x0002);   // EVENT_SYSTEM_FOREGROUND, WINEVENT_OUTOFCONTEXT
+        SetWinEventHook(0x8002, 0x8002, IntPtr.Zero, weProc, 0, 0, 0x0002);   // EVENT_OBJECT_SHOW
+        WMSG m; while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { TranslateMessage(ref m); DispatchMessage(ref m); }
+      } catch (Exception e) { Log("guardia de Steam: no se ha podido poner el aviso de ventanas (" + e.Message + "); queda la de cada 50 ms"); }
+    }) { IsBackground = true, Name = "guardia Steam" }.Start();
+  }
+  static void OnWinEvent(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time) {
+    try {
+      if (idObject != 0 || hwnd == IntPtr.Zero || DateTime.UtcNow > steamGuardUntil) return;   // (solo ventanas, y solo durante la guardia)
+      if (hwnd == win || hwnd == qcWin || GetAncestor(hwnd, 2) != hwnd) return;
+      uint pid; string n = NameOf(hwnd, out pid);
+      if (!IsSteam(n)) return;
+      if (ev == 0x8002) {
+        if (!IsWindowVisible(hwnd)) return;
+        WRC r; if (GetWindowRect(hwnd, out r) && (r.R - r.L < 120 || r.B - r.T < 80)) return;   // (sus ventanitas internas no)
+        ShowWindow(hwnd, 0);   // SW_HIDE: nueva, ni se llega a ver
+      } else {
+        if (GetForegroundWindow() != hwnd) return;
+        ShowWindow(hwnd, 6);   // SW_MINIMIZE: ya estaba abierta (la tenías tú): como antes
+      }
+      IntPtr back = steamGuardBack;
+      if (back == IntPtr.Zero || !IsWindow(back)) back = win;
+      if (back != IntPtr.Zero && IsWindow(back)) ToFront(back);
+      if (++steamHidN <= 40) Log("Steam (" + (ev == 0x8002 ? "ventana nueva" : "delante") + ") al pulsar el botón central: " + (ev == 0x8002 ? "escondida" : "minimizada") + " al momento, vuelve " + (back == ceFg ? "la consola" : back == win ? "Playnido" : "lo de antes"));
+    } catch { }
+  }
+  // Guardia de Steam desde ahora hasta «ms» (sin acortar una que ya dure más)
+  static void Guard(IntPtr back, int ms) {
+    if (back != IntPtr.Zero) steamGuardBack = back;
+    DateTime u = DateTime.UtcNow.AddMilliseconds(ms);
+    if (u > steamGuardUntil) steamGuardUntil = u;
+  }
 
   // ---------- poner ventanas delante ----------
   // Windows no deja que un programa de fondo se ponga delante: se pide normal y, si no deja, con una pulsación de Alt antes
   [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int s);
   // 3 = hay un juego a pantalla completa exclusiva (Direct3D); Windows tarda en sacarlo de ese modo al cambiar de ventana
   static int Quns() { int q; try { return SHQueryUserNotificationState(out q) == 0 ? q : 0; } catch { return 0; } }
+  static int freezeGen;   // (cada «freeze» / «thaw» la sube: un «freeze» que espera no se hace si después ha llegado un «thaw»)
   static void ToFront(IntPtr h) {
     if (h == IntPtr.Zero) return;
     if (IsIconic(h)) ShowWindow(h, 9);   // SW_RESTORE
@@ -208,7 +260,8 @@ static class PadMain {
     homeGuardFrom = lastFg; homeGuardN = 0; homeGuardUntil = DateTime.UtcNow.AddMilliseconds(5000);
     int q0 = Quns();
     AllowSetForegroundWindow(-1); Say("home");
-    steamGuardUntil = DateTime.MinValue;   // (vuelve Playnido: lo de Steam ya no importa)
+    // (vuelve Playnido: si Steam abre su ventana con el mismo botón -al soltarlo-, se esconde y se queda Playnido delante)
+    steamGuardBack = win; steamGuardUntil = DateTime.UtcNow.AddMilliseconds(3500);
     new Thread(() => {
       var sw = System.Diagnostics.Stopwatch.StartNew();
       try {
@@ -227,6 +280,7 @@ static class PadMain {
   static void Tap() {
     IntPtr f0 = GetForegroundWindow();
     if (f0 != qcWin && f0 != win) Remember();
+    if (qcWin != IntPtr.Zero) steamGuardBack = qcWin;   // (sale el menú rápido: si Steam se pone delante, vuelve el menú, no el juego)
     AllowSetForegroundWindow(-1);
     Say("tap");
     Log("toque: menú rápido (delante: " + fgName + ")");
@@ -312,6 +366,7 @@ static class PadMain {
           else if (l.StartsWith("key ")) { int vk; if (int.TryParse(l.Substring(4), out vk) && vk > 0 && vk < 256) { keybd_event((byte)vk, 0, 0, Inj.Mark); keybd_event((byte)vk, 0, 2, Inj.Mark); } }
           else if (l.StartsWith("appmode ")) AppMode.Enabled = l.EndsWith("1");
           else if (l.StartsWith("noshrink ")) NoJoy.NoShrink = l.EndsWith("1");
+          else if (l.StartsWith("cemode")) ceMode = l.Length > 7 ? l.Substring(7).Trim() : "";   // (con qué está abierta la consola: cap, ps5, xbox, web)
           else if (l.StartsWith("appnames")) AppMode.SetNames(l.Length > 9 ? l.Substring(9) : "");
           else if (l.StartsWith("apphwnd ")) AppMode.Hwnd(l.Substring(8).Trim());
           else if (l.StartsWith("apptv ")) AppMode.Tv(l.Substring(6).Trim());
@@ -323,8 +378,20 @@ static class PadMain {
           else if (l.StartsWith("url ") && long.TryParse(l.Substring(4), out n)) { IntPtr uh = new IntPtr(n); new Thread(() => Say("url " + Playnido.PageUrl.Get(uh))) { IsBackground = true }.Start(); }
           else if (l == "mixer" || l.StartsWith("mixer ")) { string a = l.Length > 6 ? l.Substring(6) : ""; new Thread(() => Say(Audio.Mixer(a))) { IsBackground = true }.Start(); }
           else if (l.StartsWith("center ") && long.TryParse(l.Substring(7), out n)) CenterOn(new IntPtr(n));
-          else if (l.StartsWith("freeze ")) Freeze.On(l.Substring(7));
-          else if (l == "thaw") Freeze.Off();
+          // (un juego a pantalla completa exclusiva tiene que soltar la pantalla antes de pausarlo: en pausa a medio cambio, la pantalla se
+          // quedaba en negro y el juego mal al volver -Dark Souls III-. Se espera hasta 2 s a que Windows lo saque de ese modo; si no, no se pausa)
+          else if (l.StartsWith("freeze ")) {
+            string a = l.Substring(7); int gen = Interlocked.Increment(ref freezeGen);
+            new Thread(() => {
+              var sw = System.Diagnostics.Stopwatch.StartNew();
+              while (Quns() == 3 && sw.ElapsedMilliseconds < 2000 && Volatile.Read(ref freezeGen) == gen) Thread.Sleep(40);
+              if (Volatile.Read(ref freezeGen) != gen) return;
+              if (Quns() == 3) { Log("el juego sigue a pantalla completa exclusiva: no se pausa (solo silenciado)"); return; }
+              Thread.Sleep(150);
+              if (Volatile.Read(ref freezeGen) == gen) Freeze.On(a);
+            }) { IsBackground = true }.Start();
+          }
+          else if (l == "thaw") { Interlocked.Increment(ref freezeGen); Freeze.Off(); }
           else if (l.StartsWith("trim")) { string a = l.Length > 5 ? l.Substring(5) : ""; new Thread(() => Trim(a)) { IsBackground = true, Priority = ThreadPriority.BelowNormal }.Start(); }
           else if (l == "autoplay stop") AutoPlay.Stop();
           else if (l.StartsWith("autoplay ")) AutoPlay.Start(l.Substring(9));
@@ -338,6 +405,7 @@ static class PadMain {
     if (!string.IsNullOrEmpty(dir)) { Freeze.File = System.IO.Path.Combine(dir, "frozen.txt"); Freeze.Recover(); }
     Freeze.Log = Log;
     AutoPlay.Say = Say; AutoPlay.Log = Log; AppMode.Log = Log; WebTop.Log = Log; NoJoy.Log = Log; NoJoy.Start();
+    SteamHookStart();
     PadHub hub = PadHub.Shared;
     hub.Start();
     Log("--- arranca pad.exe");
@@ -358,10 +426,22 @@ static class PadMain {
         // en su reposo o en su inicio-: si Steam se pone delante con este botón, se esconde y vuelve lo que había
         else ArmGuard();
       }
-      if (!g && prev) Log("botón central: suelto (" + (int)(now - at).TotalMilliseconds + " ms)");
+      if (!g && prev) {
+        Log("botón central: suelto (" + (int)(now - at).TotalMilliseconds + " ms)");
+        // (Steam hace lo suyo al SOLTAR el botón: la guardia cuenta desde aquí; vuelve lo que esté delante ahora -Playnido tras mantener-)
+        IntPtr fgNow = GetForegroundWindow(); uint fp; string fn = fgNow != IntPtr.Zero ? NameOf(fgNow, out fp) : "";
+        Guard(fgNow != IntPtr.Zero && fgNow != qcWin && !IsSteam(fn) && !IsShell(fn) ? fgNow : IntPtr.Zero, 2500);
+      }
       if (g) relAt = now;
       if ((now - relAt).TotalMilliseconds < 600) NoTaskView();
-      if (g && !fired && (now - at).TotalMilliseconds >= LONG_MS) { fired = true; Home(); }
+      // (el usuario: «si mantengo el botón del mando en el Remote Play, en vez de hacer la función de PS5 de ir al menú de PS5 se vuelve al
+      // launcher; tiene que hacer lo de PS5») con el Remote Play de la PS5 delante, mantener el botón es el botón PS de la PS5 (el puente lo
+      // manda a partir de 1 s): Playnido no hace nada. A Playnido se vuelve desde el menú de la consola (un toque) o al cerrarla.
+      if (g && !fired && (now - at).TotalMilliseconds >= LONG_MS) {
+        fired = true;
+        if (ce && ceMode == "ps5" && !fgName.Contains("Steam")) Log("mantenido con el Remote Play de la PS5 delante: es el botón PS de la PS5 (no se vuelve a Playnido)");
+        else Home();
+      }
       if (!g && prev && !fired) { fired = true; if (!ce) Tap(); }
       prev = g;
       Thread.Sleep(10);

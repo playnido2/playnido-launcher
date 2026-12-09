@@ -23,7 +23,8 @@ const UI = {
   'wifi': ['wifi-high', 'bold'], 'cast': 'screencast', 'memory-stick': 'memory', 'timer': 'timer', 'rotate-ccw': ['arrow-counter-clockwise', 'bold'],
   'music': 'music-notes', 'pause': 'pause', 'play-pause': 'play-pause', 'skip-forward': 'skip-forward', 'skip-back': 'skip-back', 'volume-1': 'speaker-low',
   'chat': 'chat', 'key': 'key', 'ticket': 'ticket', 'app-window': 'app-window', 'film': 'film-slate', 'x-circle': 'x-circle', 'lock': 'lock',
-  'arrow-back': ['arrow-u-up-left', 'bold'], 'wallet': 'wallet',
+  'arrow-back': ['arrow-u-up-left', 'bold'], 'wallet': 'wallet', 'shield-check': 'shield-check', 'shield-alert': 'shield-warning', 'key-round': 'key',
+  'chevron-left': ['caret-left', 'bold'], 'info': 'info', 'scale': 'scales', 'file-text': 'file-text',
 };
 
 const icons = {};
@@ -43,6 +44,9 @@ for (const [k, key] of [['steam', 'siSteam'], ['epic', 'siEpicgames'], ['gog', '
 // Xbox y Switch no están en Simple Icons: iconos sencillos propios
 brands.xbox = '<svg class="brand" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9.6" stroke-width="2.2"/><path d="M8 8l8 8M16 8l-8 8" stroke-width="2.8" stroke-linecap="round"/></svg>';
 brands.switch = '<svg class="brand" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2" width="8.6" height="20" rx="4.3" fill="currentColor"/><rect x="13.9" y="3" width="7.6" height="18" rx="3.8" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6.8" cy="7.6" r="1.9" fill="#000" fill-opacity=".55"/><circle cx="17.7" cy="15.2" r="1.9" fill="currentColor"/></svg>';
-const out = `// Generado por scripts/build-icons.js. No editar a mano.\nwindow.ICONS = ${JSON.stringify(icons)};\nwindow.BRANDS = ${JSON.stringify(brands)};\n`;
+const out = `// Generado por scripts/build-icons.js. No editar a mano.\n` +
+  `// Iconos de interfaz: Phosphor Icons (https://phosphoricons.com), Copyright (c) 2023 Phosphor Icons, licencia MIT (texto en renderer/licenses.html).\n` +
+  `// Logotipos: Simple Icons (https://simpleicons.org), CC0 1.0. Cada marca y logotipo pertenece a su dueño; aquí solo identifican su servicio.\n` +
+  `window.ICONS = ${JSON.stringify(icons)};\nwindow.BRANDS = ${JSON.stringify(brands)};\n`;
 fs.writeFileSync(path.join(root, 'renderer', 'icons.js'), out);
 console.log(`icons.js: ${Object.keys(UI).length} iconos, ${Object.keys(brands).length} marcas`);

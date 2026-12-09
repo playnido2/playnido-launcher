@@ -1,0 +1,18 @@
+Código fuente de la compilación de ConsoleEnhancer que usa Playnido
+====================================================================
+
+Playnido Capture es ConsoleEnhancer (https://github.com/IanRog29/ConsoleEnhancer), un programa aparte bajo la licencia
+GPL-3.0 con el permiso adicional de LICENSE-EXCEPTION.txt. Playnido pone encima de la copia instalada su propia compilación
+de dos de sus piezas, la que está en native/capfix/bin:
+
+  ConsoleEnhancer.exe        (el lanzador: src\Lanzador, src\Deteccion y src\Version.cs; se compila con build.bat)
+  ConsoleEnhancerEngine.exe  (el motor de imagen: src\Motor y src\Version.cs; se compila con build_motor.bat)
+
+Esta carpeta es el código fuente completo y correspondiente de esa compilación (GPL-3.0, sección 6). Los cambios respecto a
+ConsoleEnhancer llevan la marca «Playnido» y su fecha en los comentarios. Solo hace falta el compilador de C# de .NET Framework
+4.8, que viene con Windows; las librerías de terceros que el motor carga (NVIDIA Streamline / DLSS / Reflex, Intel XeSS,
+AMD FidelityFX) son las oficiales sin cambios y no forman parte de este código (ver THIRD-PARTY.md).
+
+Source code of the ConsoleEnhancer build used by Playnido: the complete corresponding source (GPL-3.0, section 6) of the
+ConsoleEnhancer.exe and ConsoleEnhancerEngine.exe in native/capfix/bin. Changes from upstream are marked "Playnido" in comments.
+Build with build.bat and build_motor.bat (C# compiler of .NET Framework 4.8, included with Windows).

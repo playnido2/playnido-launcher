@@ -8,9 +8,20 @@ const { spawn, execFile } = require('child_process');
 let win, tracker, games = [], hiddenFor = null, cePath = null;
 const ud = f => path.join(app.getPath('userData'), f);
 // Cualquier fallo se guarda en error.log, en la carpeta de datos de Playnido.
-const logErr = e => { try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.appendFileSync(ud('error.log'), `[${new Date().toISOString()}] ${(e && e.stack) || e}\n`); } catch {} };
+// (con tope: pasado 2 MB pasa a error.log.1 y se empieza otro; un fallo que se repite no llena el disco)
+let logChecks = 0;
+const logErr = e => {
+  try {
+    fs.mkdirSync(app.getPath('userData'), { recursive: true });
+    const f = ud('error.log');
+    if (logChecks++ % 50 === 0) { try { if (fs.statSync(f).size > 2 * 1024 * 1024) fs.renameSync(f, f + '.1'); } catch {} }
+    fs.appendFileSync(f, `[${new Date().toISOString()}] ${(e && e.stack) || e}\n`);
+  } catch {}
+};
 process.on('uncaughtException', logErr);
 process.on('unhandledRejection', logErr);
+// (la gráfica: Chromium vuelve a abrir su proceso solo; aquí se apunta, para saber por qué un PC va raro)
+app.on('child-process-gone', (e, d) => { if (d && d.type === 'GPU' && d.reason !== 'clean-exit') logErr(new Error(`[gráfica] el proceso de la gráfica se ha cerrado (${d.reason}, código ${d.exitCode}); Chromium lo vuelve a abrir`)); });
 
 const library = require('./lib/library');
 const Tracker = require('./lib/tracker');
@@ -65,6 +76,9 @@ app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
 // requestAnimationFrame, y el vídeo que la consola captura). Como con el Chrome de las apps (lib/apps.js): sin mirar si está tapada
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+// (el usuario: «sigue optimizando para AMD e Intel») en un portátil con dos gráficas (Intel o AMD integrada + otra dedicada), la interfaz
+// se pinta con la dedicada: con la integrada, a 1440p / 4K, iba a tirones
+app.commandLine.appendSwitch('force_high_performance_gpu');
 // (el usuario: "si tengo Playnido en modo consola y vuelvo a abrir la app estando en Windows, que el PC vuelva a ponerse como si
 // acabara de encenderse") con Playnido como interfaz de Windows, abrirlo otra vez desde el escritorio cierra el escritorio (la barra de
 // tareas) y Playnido vuelve a pantalla completa con la animación de encendido, como al arrancar el PC
@@ -81,6 +95,11 @@ app.on('second-instance', async () => {
 // Modo de la interfaz: 'consola' (pantalla completa, con mando) o 'escritorio' (ventana normal con ratón y teclado, como Playnite).
 // Haciendo de interfaz de Windows (--shell) siempre es consola.
 const uiMode = () => startup.isShell() ? 'consola' : (readJ('config.json', {}).uiMode === 'escritorio' ? 'escritorio' : 'consola');
+// (el usuario: «hazla cómoda también para quien la quiera en modo escritorio o en modo consola pero sin que se inicie con Windows ni se quede
+// anclado a la app») modo consola «libre» (config.anchor === false): la misma pantalla con el mando, pero sin tomar el control del PC: no
+// esconde la barra de tareas ni las ventanas de otros programas, no bloquea teclas (F11, Win+flechas) ni recupera el foco sola; se sale con
+// Alt+Tab o desde Apagar como de cualquier programa. Haciendo de interfaz de Windows (--shell) siempre está anclado.
+const anchored = () => uiMode() === 'consola' && (startup.isShell() || readJ('config.json', {}).anchor !== false);
 const DESK_W = 1440, DESK_H = 900;
 function deskBounds() {
   const b = readJ('config.json', {}).winBounds;
@@ -167,7 +186,9 @@ async function steamGuideOff(opt) {
   let txt; try { txt = fs.readFileSync(cfg, 'utf8'); } catch { return; }
   // Los dos ajustes de Steam que usan el botón central: «El botón Guía enfoca Steam» y Steam Input para mandos de Xbox (con él,
   // en los juegos de Steam el botón abre su menú). Los juegos siguen viendo el mando normal (como uno de Xbox).
-  const KEYS = ['Controller_CheckGuideButton', 'SteamController_XBoxSupport'];
+  // (el usuario: «se sigue abriendo Steam al dar botones, bloquéalo») y sus atajos del botón Guía (Guía + otro botón: captura, teclado,
+  // Big Picture…; SteamController_Enable_Chord): en modo consola el botón central es de Playnido
+  const KEYS = ['Controller_CheckGuideButton', 'SteamController_XBoxSupport', 'SteamController_Enable_Chord'];
   const done = t => KEYS.every(k => new RegExp('"' + k + '"\\s+"0"').test(t));
   // (el usuario: "bloquea que se abran las estadísticas de Steam al dar una vez al botón del centro dentro de un juego") algunos juegos
   // traen Steam Input forzado por su editor (Sparking Zero, p. ej.): con él, el botón central abre el menú de Steam encima del juego
@@ -243,7 +264,7 @@ let launching = null;
 // Lanzadores (el de Rockstar, Paradox, 2K, CD Projekt…): pad.exe esconde su ventana y pulsa «Jugar» solo; si piden iniciar sesión, la
 // enseña con el teclado de Playnido. Sus ventanas (apWins: hwnd → 'hide' | 'login') no cuentan como el juego.
 const apWins = new Map();
-const padSend = l => { try { if (padProc) padProc.stdin.write(l + '\n'); } catch {} };
+const padSend = l => { try { if (padProc && padProc.stdin.writable) padProc.stdin.write(l + '\n'); } catch {} };
 function apMsg(l) {
   const [, what, h, ...rest] = l.split(' ');
   if (what === 'hide') apWins.set(h, 'hide');
@@ -342,15 +363,25 @@ function watchLaunch(key, dir) {
         // (el usuario, con dos monitores: «se escucha el juego pero no se ve su ventana») Windows a veces no deja que otra ventana se
         // ponga delante y Playnido, en negro y a pantalla completa, lo tapaba. Se comprueba: si sigue Playnido delante, se pide otra vez
         // desde el ayudante del mando (que sí puede) y, si tampoco, Playnido se minimiza
-        if (gw) setTimeout(async () => {
-          try {
-            if (hiddenFor !== key || !win || win.isDestroyed() || win.isMinimized()) return;
-            const mine = async () => { const f = await ww.fg(); return !f || isMine(f.path || ''); };
-            if (!await mine()) return;
-            padSend('fronth ' + gw.hwnd); await sleep(900);
-            if (hiddenFor === key && await mine()) { logErr('[juego] su ventana no se ponía delante: Playnido se minimiza'); win.minimize(); }
-          } catch {}
-        }, 1500);
+        // (el usuario: «sigue fallando lo de abrir Dark Souls, que no se vea y se buguee») los juegos a pantalla completa exclusiva (Dark
+        // Souls III, los de FromSoftware…) cambian de ventana al pasar a pantalla completa y, si en ese momento no tienen el foco, se quedan
+        // minimizados o en negro detrás de Playnido. Se mira varias veces en los primeros segundos (no solo a los 1,5 s): si Playnido sigue
+        // delante, la ventana del juego (la de ahora, aunque esté minimizada) se pone delante desde el ayudante del mando; si tampoco, Playnido
+        // se minimiza para no taparlo
+        if (gw) (async () => {
+          for (const t of [1500, 2000, 3000]) {
+            await sleep(t);
+            try {
+              if (hiddenFor !== key || !win || win.isDestroyed() || win.isMinimized()) return;
+              const mine = async () => { const f = await ww.fg(); return !f || isMine(f.path || ''); };
+              if (!await mine()) continue;
+              let h = gw.hwnd;
+              if (pre.length > 3) { const l = (await ww.list().catch(() => [])).filter(w => w.path.toLowerCase().startsWith(pre) && w.w >= 320 && w.h >= 200 && !apWins.has(String(w.hwnd))); const n = l.find(w => !w.min) || l[0]; if (n) h = n.hwnd; }
+              padSend('fronth ' + h); await sleep(900);
+              if (hiddenFor === key && await mine()) { logErr('[juego] su ventana no se ponía delante: Playnido se minimiza'); win.minimize(); return; }
+            } catch {}
+          }
+        })();
         return;
       }
     } catch {}
@@ -368,7 +399,9 @@ function watchLaunch(key, dir) {
       // La ventana grande de Steam no se enseña: se minimiza y Playnido vuelve delante con su "Abriendo…"
       let hid = false;
       for (const w of all) if (isSteamMain(w) && !w.min) { await ww.minimize(w.hwnd); hid = true; }
-      if (hid) toFront();
+      // (Playnido delante otra vez solo si lo que hay delante es Steam o nada: si el juego ya ha sacado su ventana, quitarle el foco mientras
+      // arranca lo dejaba minimizado o en negro -Dark Souls III-)
+      if (hid) { const f = await ww.fg().catch(() => null); if (!f || !f.path || STEAM_RX.test(f.path) || isMine(f.path) || SHELLISH_RX.test(f.path)) toFront(); }
       const gw = pre.length > 3 && all.find(w => w.path.toLowerCase().startsWith(pre) && !w.min && w.w >= 320 && w.h >= 200 && !apWins.has(String(w.hwnd)));
       if (gw) { await done('game', gw); return; }
       // Otra ventana delante que no es Playnido, Steam ni Windows (el juego o el lanzador de su tienda)
@@ -387,6 +420,7 @@ let installing = false, gameSeenAt = 0, steamAfterT = null;
 const idle = () => !launching && !dormant && !ceMode && !(pre && pre.shown) && !installing && Date.now() - gameSeenAt > 20000;
 function syncTaskbar() {
   if (!win || win.isDestroyed()) return;
+  if (uiMode() === 'consola' && !anchored()) return taskbar.show('consola libre');   // (sin anclar: la barra de Windows, como con cualquier programa)
   if (!win.isVisible() || win.isMinimized() || !win.isFullScreen()) taskbar.show(!win.isVisible() ? 'ventana oculta' : win.isMinimized() ? 'minimizado' : 'sin pantalla completa');
   else if (win.isFocused()) taskbar.hide();
   else taskbar.away(idle());
@@ -395,7 +429,7 @@ function create() {
   const desk = uiMode() === 'escritorio';
   win = new BrowserWindow({
     ...(desk ? { ...deskBounds(), minWidth: 900, minHeight: 560 } : (() => { const b = homeDisplay().bounds; return { x: b.x, y: b.y, width: b.width, height: b.height, fullscreen: true }; })()),
-    backgroundColor: '#05070b', autoHideMenuBar: false, title: 'Playnido',
+    backgroundColor: '#05070b', autoHideMenuBar: false, title: 'Playnido', icon: path.join(__dirname, 'assets', 'icon.ico'),   // (su icono: el huevo en el nido)
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false },
   });
   win.setMenuBarVisibility(false);   // (sin barra de menú: ni con Alt sale «File Edit View…»)
@@ -413,6 +447,27 @@ function create() {
   // NEXO_TAB / NEXO_STORE: solo para pruebas (abrir en una sección o con una tienda abierta).
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'), { hash: process.env.NEXO_TAB || '' });
   win.webContents.once('did-finish-load', () => bootMark('pagina'));
+  // Como una consola, nunca una pantalla en blanco ni congelada (el usuario: «que vaya lo más parecido a una consola y que no falle
+  // nunca»): si la página se cae (falta de memoria, un fallo de la gráfica, un fallo de Chromium) se vuelve a cargar sola; si se queda
+  // colgada 15 s, se reinicia. Con 3 caídas en 2 minutos se espera más entre una y otra (un fallo que se repite no hace un bucle)
+  const falls = [];
+  const revive = why => {
+    const now = Date.now(); while (falls.length && now - falls[0] > 120000) falls.shift(); falls.push(now);
+    const wait = falls.length >= 3 ? 10000 : 600;
+    logErr(new Error(`[ventana] ${why}: se vuelve a cargar en ${wait / 1000} s (${falls.length} en 2 min)`));
+    setTimeout(() => { try { if (win && !win.isDestroyed()) win.webContents.reloadIgnoringCache(); } catch (err) { logErr(err); } }, wait);
+  };
+  win.webContents.on('render-process-gone', (e, d) => { if (d && d.reason !== 'clean-exit') revive(`la página se ha cerrado (${d.reason}, código ${d.exitCode})`); });
+  win.webContents.on('did-fail-load', (e, code, desc, url, main) => { if (main && code !== -3) revive(`no se ha podido cargar la página (${code} ${desc})`); });
+  let hung = null;
+  win.on('unresponsive', () => {
+    clearTimeout(hung);
+    hung = setTimeout(() => {
+      hung = null;
+      try { if (win && !win.isDestroyed()) { logErr(new Error('[ventana] colgada 15 s: se reinicia la página')); win.webContents.forcefullyCrashRenderer(); } } catch (err) { logErr(err); }
+    }, 15000);
+  });
+  win.on('responsive', () => { clearTimeout(hung); hung = null; });
   // NEXO_MOVES: pulsaciones simuladas DENTRO de la app (solo pruebas), p. ej. "r,r,r".
   if (process.env.NEXO_MOVES) win.webContents.once('did-finish-load', () => setTimeout(() => {
     const keys = { r: 'ArrowRight', l: 'ArrowLeft', u: 'ArrowUp', d: 'ArrowDown' };
@@ -523,7 +578,7 @@ app.whenReady().then(() => {
   consoles.init(app.getPath('userData'));
   consoles.setSteamSession(browser.session());
   try { require('./lib/capinstall').patch(logErr); } catch (err) { logErr(err); }   // (los arreglos de Playnido Capture que trae Playnido)
-  cePath = ce.find();
+  cePath = ce.find(); ce.nrFix();
   // (la gráfica de este PC: lo que solo va con NVIDIA -Smooth Motion, VFG, RTX HDR- no se ofrece en AMD / Intel mientras la consola no
   // haya apuntado la suya; y para error.log)
   app.getGPUInfo('basic').then(g => {
@@ -867,6 +922,8 @@ ipcMain.handle('disconnect', (e, which) => consoles.disconnect(which));
 ipcMain.handle('achList', async (e, kind, id, extra) => { try { return { list: await consoles.achList(kind, id, extra) }; } catch (err) { return { error: err.message }; } });
 ipcMain.handle('xboxConnect', async (e, key) => { try { return { ok: true, status: await consoles.xboxConnect(key) }; } catch (err) { return { ok: false, error: err.message }; } });
 ipcMain.handle('openXblSite', () => { browser.open(win, 'https://xbl.io/'); return true; });
+// Licencias y avisos de terceros (página local, se ve también sin internet)
+ipcMain.handle('openLicenses', () => { browser.open(win, require('url').pathToFileURL(path.join(__dirname, 'renderer', 'licenses.html')).href); return true; });
 
 // Al conectar: se abre la web en el navegador interno y, cuando hay sesión, se termina solo.
 async function finish(kind, fn) {
@@ -987,7 +1044,7 @@ function ceEnsureIni() {
 }
 // (lo mismo: si se cierra nada más abrirse, se apunta en error.log lo último de su registro y se dice por qué, en vez de volver sin más)
 let ceOpenAt = 0, ceOpenMode = null;
-function ceOpened(mode) { ceOpenAt = Date.now(); ceOpenMode = mode; }
+function ceOpened(mode) { ceOpenAt = Date.now(); ceOpenMode = mode; padSend('cemode ' + mode); }   // (pad.exe: con el Remote Play de la PS5, mantener el botón central es el botón PS)
 function ceEarlyClose() {
   const since = ceOpenAt, mode = ceOpenMode; ceOpenAt = 0;
   if (!since || Date.now() - since > 90000) return;
@@ -1047,7 +1104,7 @@ function ceClosed() {
   const wv = ceMode === 'web' && webVfg ? webVfg : null, web = wv ? wv.hwnd : null;
   if (webVfg) { clearInterval(webVfg.t); webVfg = null; padSend('webtop 0'); }
   vfgUncover();
-  ceMode = null;
+  ceMode = null; padSend('cemode');
   if (pre && pre.shown) pre = null;
   clearInterval(ceWatch); ceWatch = null; send('ceRunning', false);
   // (la mejora de una app de navegador: al quitarla, la app delante, no Playnido; si la app ya no está, Playnido)
@@ -1108,6 +1165,40 @@ ipcMain.handle('ceCapSet', async (e, kind, v) => {
   if (await ceRunning()) return { error: 'Cierra la consola para cambiar esto' };
   try { const r = { cap: ce.captureSet(kind, v) }; preRenew(); return r; } catch (err) { return { error: err.message }; }
 });
+// Programas que suelen quedarse con la capturadora (los de ConsoleEnhancer -SonidoDoble.cs- y alguno más). Una capturadora es de un
+// programa a la vez: con uno de estos abiertos con ella, la consola no la abría y se quedaba ~2 min y medio cargando antes de decirlo.
+// (Streaming Center no: ConsoleEnhancer lo abre él mismo para el sonido de algunas AVerMedia)
+const CAP_HOLDERS = {
+  'obs64.exe': 'OBS Studio', 'obs32.exe': 'OBS Studio', 'streamlabs obs.exe': 'Streamlabs', 'streamlabs desktop.exe': 'Streamlabs',
+  'xsplit.core.exe': 'XSplit', 'xsplit.broadcaster.exe': 'XSplit', 'recentral.exe': 'RECentral', 'recentral4.exe': 'RECentral',
+  '4kcapture.exe': '4K Capture Utility', '4kcaptureutility.exe': '4K Capture Utility', 'elgato studio.exe': 'Elgato Studio', 'elgatostudio.exe': 'Elgato Studio',
+  'gamecapture.exe': 'Elgato Game Capture', 'elgato game capture hd.exe': 'Elgato Game Capture', 'gaminghub.exe': 'AVerMedia Gaming Hub',
+  'windowscamera.exe': 'la Cámara de Windows', 'vmix64.exe': 'vMix', 'vmix.exe': 'vMix', 'amarectv.exe': 'AmaRecTV', 'genki arcade.exe': 'Genki Arcade',
+  'meld studio.exe': 'Meld Studio', 'prismlivestudio.exe': 'PRISM Live Studio', 'twitch studio.exe': 'Twitch Studio',
+};
+const capHolders = () => new Promise(r => execFile('tasklist', ['/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 8000 }, (err, out) => {
+  const list = [];
+  for (const l of String(out || '').split(/\r?\n/)) {
+    const m = l.match(/^"([^"]+)","(\d+)"/); const name = m && CAP_HOLDERS[m[1].toLowerCase()];
+    if (name) list.push({ exe: m[1], name, pid: +m[2] });
+  }
+  r(list);
+}));
+ipcMain.handle('capHolders', async () => (cePath ? capHolders() : []));
+// Cerrarlos como al pulsar la X (nunca a la fuerza: OBS puede estar emitiendo y pregunta); la Cámara de Windows, que no se cierra así y no
+// tiene nada que guardar, a la fuerza. Se espera como mucho 5 s, mirando sus PID (al momento; tasklist tarda medio segundo cada vez).
+// Si se han cerrado, la precarga fuera: pudo abrirse con la capturadora ocupada
+ipcMain.handle('capHoldersClose', async () => {
+  const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+  const kill = (pid, force) => new Promise(r => execFile('taskkill', force ? ['/F', '/PID', String(pid)] : ['/PID', String(pid)], { windowsHide: true, timeout: 8000 }, () => r()));
+  let left = await capHolders();
+  await Promise.all(left.map(h => kill(h.pid, h.exe.toLowerCase() === 'windowscamera.exe')));
+  for (const t0 = Date.now(); Date.now() - t0 < 5000 && left.some(h => alive(h.pid));) await new Promise(r => setTimeout(r, 250));
+  left = left.filter(h => alive(h.pid));
+  if (!left.length) { try { await preStop(); } catch (err) { logErr(err); } }
+  else logErr(new Error('[capturadora] no se han cerrado: ' + left.map(h => h.exe).join(', ')));
+  return { left: [...new Set(left.map(h => h.name))] };
+});
 ipcMain.handle('ceLaunch', async (e, mode, title, kicker) => {
   if (!cePath) return false;
   mode = mode === 'ps5' || mode === 'xbox' ? mode : 'cap';
@@ -1124,7 +1215,7 @@ ipcMain.handle('ceLaunch', async (e, mode, title, kicker) => {
     me.shown = false;
   }
   // Sin precarga, o con Remote Play: la precarga fuera antes (si no, la que se abre la enseñaría a ella, con la capturadora)
-  if (!on) { await preStop(); try { require('./lib/capinstall').patch(logErr); } catch {} await ceEnsureIni(); }
+  if (!on) { await preStop(); try { require('./lib/capinstall').patch(logErr); } catch {} ce.nrFix(); await ceEnsureIni(); }
   if (!on) {
     // (sin poder apuntar Remote Play en sus ajustes se abriría como capturadora y se cerraría: mejor decirlo)
     try { ce.setRemote(mode === 'cap' ? 'no' : mode); }
@@ -1305,7 +1396,7 @@ ipcMain.handle('capInstall', async () => {
   catch (err) { logErr('[capture] ' + (err && err.stack || err)); return { error: err.message }; }
 });
 // Neural Rendering: el archivo lo pone el usuario (Playnido no lo trae ni lo descarga): elegirlo, ver si está y quitarlo
-ipcMain.handle('nrInfo', () => ({ ce: !!cePath, has: ce.nrHas() }));
+ipcMain.handle('nrInfo', () => ({ ce: !!cePath && ce.nrMotor(), has: ce.nrHas() }));
 ipcMain.handle('nrAdd', async () => {
   const { dialog } = require('electron');
   const r = await dialog.showOpenDialog(win, { title: 'Tu archivo de Neural Rendering (' + ce.NR_DLL + ')', properties: ['openFile'], filters: [{ name: ce.NR_DLL, extensions: ['dll'] }] });
@@ -1372,7 +1463,7 @@ async function diag() {
     const exe = steamExe();
     if (!exe) st.push('Steam: no instalado');
     else { let t = ''; try { t = fs.readFileSync(path.join(path.dirname(exe), 'config', 'config.vdf'), 'utf8'); } catch {}
-      st.push('Steam: ' + ['Controller_CheckGuideButton', 'SteamController_XBoxSupport'].map(k => k + '=' + ((t.match(new RegExp('"' + k + '"\\s+"(\\d)"')) || [])[1] || 'falta')).join(' ') + (await procRunning('steam.exe') ? ' (abierto)' : ' (cerrado)')); }
+      st.push('Steam: ' + ['Controller_CheckGuideButton', 'SteamController_XBoxSupport', 'SteamController_Enable_Chord'].map(k => k + '=' + ((t.match(new RegExp('"' + k + '"\\s+"(\\d)"')) || [])[1] || 'falta')).join(' ') + (await procRunning('steam.exe') ? ' (abierto)' : ' (cerrado)')); }
     const gb = await new Promise(r => execFile('reg', ['query', 'HKCU\\Software\\Microsoft\\GameBar', '/v', 'UseNexusForGameBarEnabled'], { windowsHide: true }, (e, out) => r(e ? 'falta' : (String(out).match(/0x(\d+)/) || [])[1])));
     st.push('Game Bar con el botón Xbox: ' + (gb === '0' ? 'quitada' : gb === 'falta' ? 'sin ajuste (se pone ahora)' : 'PUESTA'));
     logErr('[diagnóstico] Playnido ' + app.getVersion() + ' · ' + st.join(' · '));
@@ -1389,9 +1480,10 @@ function gameBarGuideOff() {
 // ---------- varios ----------
 ipcMain.handle('toggleFs', () => { win.setFullScreen(!win.isFullScreen()); return win.isFullScreen(); });
 // Cambiar entre modo consola y modo escritorio (sin cerrar Playnido). Sin argumento, dice cuál hay.
-ipcMain.handle('uiMode', (e, m) => {
-  if (m === 'consola' || m === 'escritorio') { const c = readJ('config.json', {}); c.uiMode = m; writeJ('config.json', c); applyUiMode(); padSend('noshrink ' + (m === 'consola' ? 1 : 0)); if (m === 'consola') steamGuideOff().catch(() => {}); if (m === 'consola') preLater(5000); else preStop(); }
-  return { mode: uiMode(), forced: startup.isShell() };
+ipcMain.handle('uiMode', (e, m, anchor) => {
+  // (anchor: false = modo consola libre, true = anclado; sin decirlo, como estaba)
+  if (m === 'consola' || m === 'escritorio') { const c = readJ('config.json', {}); c.uiMode = m; if (typeof anchor === 'boolean') c.anchor = anchor; writeJ('config.json', c); applyUiMode(); padSend('noshrink ' + (anchored() ? 1 : 0)); syncTaskbar(); if (!anchored()) extCoverOff(); if (m === 'consola') steamGuideOff().catch(() => {}); if (m === 'consola') preLater(5000); else preStop(); }
+  return { mode: uiMode(), forced: startup.isShell(), anchor: anchored() };
 });
 // Iniciar con Windows y modo consola (Playnido en lugar del escritorio)
 ipcMain.handle('startup', async (e, m) => { try { return { mode: m ? await startup.setMode(m) : await startup.mode(), shell: startup.isShell() }; } catch (err) { return { error: err.message, mode: await startup.mode(), shell: startup.isShell() }; } });
@@ -1427,6 +1519,7 @@ function btStart() {
   const exe = path.join(__dirname.replace(/app.asar$/, 'app.asar.unpacked'), 'native', 'bt', 'bin', 'bt.exe');
   if (!fs.existsSync(exe)) { send('bt', { error: 'Falta el gestor Bluetooth (bt.exe).' }); return null; }
   const p = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PLAYNIDO_DATA: app.getPath('userData') } });
+  try { p.stdin.on('error', () => {}); } catch {}   // (bt.exe cerrado mientras se le escribía: EPIPE, sin más)
   btProc = p;
   let buf = '';
   p.stdout.setEncoding('utf8');
@@ -1454,6 +1547,7 @@ function padStart() {
   const exe = path.join(__dirname.replace(/app\.asar$/, 'app.asar.unpacked'), 'native', 'pad', 'bin', 'pad.exe');
   if (padQuit || padProc || !fs.existsSync(exe)) return;
   const p = spawn(exe, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, PLAYNIDO_DATA: app.getPath('userData') } });
+  try { p.stdin.on('error', () => {}); } catch {}   // (pad.exe cerrado mientras se le escribía: EPIPE, sin más; se vuelve a abrir solo a los 5 s)
   padProc = p;
   let buf = '';
   p.stdout.on('data', d => {
@@ -1481,7 +1575,7 @@ function padStart() {
   const tell = () => { try { if (win && !win.isDestroyed()) p.stdin.write('hwnd ' + win.getNativeWindowHandle().readBigUInt64LE(0) + '\n'); else setTimeout(tell, 1000); } catch {} };
   tell();
   // El mando como ratón y teclado en Spotify, Discord y las apps abiertas desde Playnido (y el menú rápido, si ya existe)
-  try { p.stdin.write('appnames ' + apps.names() + '\nappmode ' + (readJ('config.json', {}).appPad === false ? 0 : 1) + '\nnoshrink ' + (uiMode() === 'consola' ? 1 : 0) + '\n'); } catch {}
+  try { p.stdin.write('appnames ' + apps.names() + '\nappmode ' + (readJ('config.json', {}).appPad === false ? 0 : 1) + '\nnoshrink ' + (anchored() ? 1 : 0) + '\ncemode ' + (ceMode || '') + '\n'); } catch {}
   try { if (qcWin && !qcWin.isDestroyed()) p.stdin.write('qchwnd ' + qcWin.getNativeWindowHandle().readBigUInt64LE(0) + '\n'); } catch {}
 }
 // Vuelta como en las consolas: la ventana aparece con un fundido sobre el juego mientras su contenido se acerca y se enfoca.
@@ -1612,6 +1706,9 @@ ipcMain.handle('setLang', (e, l, trailers) => {
 // por sí no se pausan (los echaría de la partida): solo se silencian. La consola (capturadora) se silencia; su mando va a la consola.
 let gameLock = null;   // { pids, frozen }
 const ANTICHEAT = ['EasyAntiCheat', 'EasyAntiCheat_EOS', 'BattlEye', 'BEService', 'vgc', 'nProtect', 'XignCode', 'PunkBuster'];
+// (el usuario: «sigue fallando lo de abrir Dark Souls y que no se vea y se buguee») los de FromSoftware son online de por sí (invasiones,
+// mensajes) y, en pausa, se desconectan o se quedan en negro al volver: solo se silencian
+const NO_FREEZE_RX = /\\(darksoulsiii|darksoulsii|darksoulsremastered|darksouls|sekiro|eldenring|nightreign|armoredcore6|start_protected_game)\.exe$/i;
 function hasAntiCheat(dir) {
   try {
     const top = fs.readdirSync(dir).map(x => x.toLowerCase());
@@ -1636,7 +1733,8 @@ async function lockGame() {
     const t = tracker.targets.find(x => x.key === k); if (!t || !t.dir || t.dir.length < 8) continue;
     const d = t.dir.toLowerCase(), mine = wins.filter(w => w.path && w.path.toLowerCase().startsWith(d)).map(w => w.pid);
     for (const p of mine) pids.add(p);
-    if (!hasAntiCheat(t.dir) && !onlineGame(k)) canFreeze.push(...mine);
+    const fromSoft = wins.some(w => w.path && w.path.toLowerCase().startsWith(d) && NO_FREEZE_RX.test(w.path));
+    if (!hasAntiCheat(t.dir) && !onlineGame(k) && !fromSoft) canFreeze.push(...mine);
   }
   me.pids = [...pids];
   if (me.pids.length) padSend('mute ' + me.pids.join(','));
@@ -1698,6 +1796,13 @@ const pns = () => require('./lib/pnserver');
 const pnsWrap = f => async (e, ...a) => { try { return await f(...a); } catch (err) { return { error: err.code || err.message || 'error', status: err.status }; } };
 ipcMain.handle('pnState', () => pns().state());
 ipcMain.handle('pnEnable', pnsWrap(n => pns().enable(n)));
+// Cuenta con usuario y contraseña (todo desde Playnido, con el mando): crear, entrar, proteger un perfil de antes, cambiar la contraseña, salir
+ipcMain.handle('pnAccount', pnsWrap((l, p, n, av) => pns().accountCreate(String(l || ''), String(p || ''), String(n || '').slice(0, 24), String(av || ''))));
+ipcMain.handle('pnLogin', pnsWrap((l, p) => pns().login(String(l || ''), String(p || ''))));
+ipcMain.handle('pnLoginFree', pnsWrap(l => pns().loginFree(String(l || ''))));
+ipcMain.handle('pnProtect', pnsWrap((l, p) => pns().protect(String(l || ''), String(p || ''))));
+ipcMain.handle('pnPassword', pnsWrap((o, p) => pns().changePassword(String(o || ''), String(p || ''))));
+ipcMain.handle('pnLogout', pnsWrap(() => pns().logout()));
 ipcMain.handle('pnWebStart', async () => { const c = pns().claimStart(); await shell.openExternal(c.url); return { ok: true }; });
 ipcMain.handle('pnWebCheck', pnsWrap(() => pns().claimCheck()));
 ipcMain.handle('pnRename', pnsWrap(n => pns().rename(n)));
@@ -2180,7 +2285,7 @@ const ceRunningSoon = async () => { if (Date.now() - ceRunCache.t < 2500) return
 // se quedaba a la vista. Ahora se mira cada vez y se esconde en cuanto se ve, también las ventanitas; las que se abren desde Playnido
 // (en el rato siguiente a abrir algo) quedan permitidas.
 async function extTick() {
-  if (extBusy || dormant || uiMode() !== 'consola' || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return extCoverOff();
+  if (extBusy || dormant || !anchored() || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return extCoverOff();
   if ((tracker && tracker.running.size) || launching || await ceRunningSoon()) return extCoverOff();
   extBusy = true;
   try {

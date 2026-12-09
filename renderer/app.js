@@ -661,7 +661,8 @@ function rebootHint() {
 function modeSetup() {
   overlay(`<div class="kicker" data-setup>${I('sparkles')} Primeros pasos${stepLabel('modo')}</div><h2>¿Dónde vas a jugar?</h2>
     <div class="modePick">
-      <button class="modeCard f ${desk() ? '' : 'on'}" data-act="setupUi|consola">${I('gamepad-2')}<b>Modo consola</b><span>En la tele, desde el sofá y con el mando.</span></button>
+      <button class="modeCard f ${desk() || ui.anchor === false ? '' : 'on'}" data-act="setupUi|consola">${I('gamepad-2')}<b>Modo consola</b><span>En la tele, desde el sofá y con el mando. El PC funciona como una consola.</span></button>
+      <button class="modeCard f ${!desk() && ui.anchor === false ? 'on' : ''}" data-act="setupUi|libre">${I('app-window')}<b>Consola, como una app</b><span>Con el mando y a pantalla completa, pero sin tomar el PC: no se abre con Windows, no esconde la barra de tareas ni otras ventanas, y sales cuando quieras.</span></button>
       <button class="modeCard f ${desk() ? 'on' : ''}" data-act="setupUi|escritorio">${I('monitor')}<b>Modo escritorio</b><span>En el monitor, con ratón y teclado. Tu biblioteca en una ventana, con filtros y búsqueda.</span></button>
     </div>
     <p class="muted">Se cambia cuando quieras en <b>Ajustes</b>.</p>`);
@@ -705,14 +706,23 @@ const SIZE_N = { '3840x2160': '4K', '2560x1440': '1440p', '1920x1080': '1080p', 
 function capCfgHtml() {
   const c = ceInfo && ceInfo.cap; if (!c) return '';
   const opt = (kind, v, label, on) => btn(label, `capV|${kind}|${v}`, on, on ? 'check' : 'plus');
-  return `<div class="cfgGroup"><div class="cfgLab">${I('monitor')} Resolución de la captura</div><div class="actions cfg">${c.sizes.map(z => opt('size', z, `${SIZE_N[z] || z} <small>${z.replace('x', '×')}</small>`, z === c.size)).join('')}</div></div>
-    <div class="cfgGroup"><div class="cfgLab">${I('layers')} Formato de color</div><div class="actions cfg">${opt('pix', 'yuyv422', 'YUY2 <small>(recomendado)</small>', c.pix === 'yuyv422')}${opt('pix', 'nv12', 'NV12 <small>(menos carga)</small>', c.pix === 'nv12')}</div></div>
+  // (solo lo que TU capturadora da a 59,94-60 fps en esa resolución, como el asistente de Playnido Capture: lo que no, ni sale; el
+  // recomendado, el que eligió el asistente. Sin leer aún -no se ha abierto nunca-: las de siempre, y si una no la da se usa la más parecida)
+  const sizes = c.sizes || [], pixes = c.pixes || [], pix = c.pix || '';
+  const PIX_N = { yuyv422: ['YUY2', 'más color'], nv12: ['NV12', 'menos carga'], bgr24: ['RGB24', ''], uyvy422: ['UYVY', ''], mjpeg: ['MJPEG', 'comprimido'] };
+  const pixLabel = v => { const [n, d] = PIX_N[v] || [v ? esc(v) : 'Automático', '']; const t = v && v === c.rec ? 'recomendado' : d; return n + (t ? ` <small>(${t})</small>` : ''); };
+  const pixOpts = [...pixes];
+  if (!pixOpts.includes(pix)) pixOpts.push(pix);
+  return `<div class="cfgGroup"><div class="cfgLab">${I('monitor')} Resolución de la captura</div><div class="actions cfg">${sizes.map(z => opt('size', z, `${SIZE_N[z] || z} <small>${z.replace('x', '×')}</small>`, z === c.size)).join('')}</div>${c.known ? '' : '<p class="info muted">Aún no se sabe qué da tu capturadora: si eliges una que no da, Playnido Capture usa la más parecida.</p>'}</div>
+    <div class="cfgGroup"><div class="cfgLab">${I('layers')} Formato de color</div><div class="actions cfg">${pixOpts.map(v => opt('pix', v, pixLabel(v), v === pix)).join('')}</div></div>
     <div class="cfgGroup"><div class="cfgLab">${I('volume-2')} Sonido de la consola</div><div class="actions cfg">${opt('audio', 'cap', 'Por la capturadora', c.audio === 'cap')}${opt('audio', 'off', 'Sin sonido <small>(lo oyes por la tele o los cascos del mando)</small>', c.audio === 'off')}</div></div>`;
 }
 // Neural Rendering (Ajustes › Capturadora y primeros pasos): necesita un archivo del usuario, que ni Playnido ni ConsoleEnhancer
 // traen ni descargan (el usuario: «que pregunte si tengo el archivo del neural rendering para que sea totalmente legal»)
 let nrInfo = { ce: false, has: false };
-const NR_TXT = 'Puede afinar la imagen de la consola con <b>Neural Rendering</b>, pero necesita un archivo que <b>no viene con Playnido</b> y que Playnido no descarga. Ponlo solo si lo tienes de forma legal.';
+// (el usuario: «quita lo de "(de momento solo Switch 2, Series y PS5)" de dentro de la app de capturadora y ponlo fuera, en Playnido»)
+const NR_ONLY = 'De momento solo funciona con Switch 2, PS5 y Xbox Series.';
+const NR_TXT = 'Puede afinar la imagen de la consola con <b>Neural Rendering</b>, pero necesita un archivo que <b>no viene con Playnido</b> y que Playnido no descarga. Ponlo solo si lo tienes de forma legal. <span class="nrOnly">' + NR_ONLY + '</span>';
 function nrSetup() {
   overlay(`<div class="kicker" data-setup>${I('sparkles')} Primeros pasos${stepLabel('nr')}</div><h2>¿Tienes el archivo de Neural Rendering?</h2>
     <p>${NR_TXT}</p>
@@ -727,6 +737,7 @@ function nrHtml() {
 }
 const loadNr = async () => { try { nrInfo = (await api.nrInfo()) || nrInfo; } catch {} };
 let capFirst = false;
+let capHoldOk = false;   // («Jugar sin cerrar»: no se vuelve a preguntar por los programas con la capturadora hasta cerrar Playnido)
 function capSetup() {
   overlay(`<div class="kicker" data-setup>${I('sparkles')} Primeros pasos${stepLabel('cap')}</div><h2>¿Tienes capturadora?</h2>
     <p>Con una capturadora, tu <b>PlayStation</b>, <b>Switch</b> o <b>Xbox</b> se juega aquí mismo, a pantalla completa y con la imagen afinada por la gráfica del PC.</p>
@@ -1353,6 +1364,7 @@ const R = {
             offerCard(keys, 'keys', 'key', 'Claves', 'Se canjean en Steam, PlayStation, Xbox…: todas las webs de claves, de más barata a más cara');
           if (g) { buy.push(`<div class="bgrid">${g}</div>`); buy.many = true; }
           if (offers.some(o => o.adj)) buy.push(`<div class="buyhead muted">* Con el descuento del código de afiliado y los gastos de la tienda</div>`);
+          if (offers.some(o => o.approx)) buy.push(`<div class="buyhead muted">Precios en dólares pasados al cambio del día · Rates By Exchange Rate API</div>`);
           if (d.partial && !d.console) buy.push(`<div class="buyhead muted">${I('clock')} Las demás tiendas y webs de claves (Fanatical, Green Man Gaming, GamesPlanet…) no responden ahora mismo: se vuelve a mirar en unos minutos</div>`);
           buy.push(btn('Elegir tiendas', 'shopPick', 0, 'sliders-horizontal'));
         }
@@ -1490,7 +1502,7 @@ const R = {
         tile('display', 'focusHero', { wide: 1, title: 'Pantalla', sub: dispSub(), icon: I('monitor'), grad: 'linear-gradient(135deg,#0d1a2e,#2f5fa8)' }) +
         tile('sound', 'qcPanel|sound', { wide: 1, title: 'Sonido', sub: 'Volumen y salida de audio', icon: I('volume-2'), grad: 'linear-gradient(135deg,#1a1030,#5a3fd0)' }) +
         tile('hidden', 'focusHero', { wide: 1, title: 'Juegos que no tengo', sub: `${Object.values(marks()).filter(m => m.s === 'hidden').length} juegos quitados`, icon: I('eye-off'), grad: 'linear-gradient(135deg,#2a1a10,#b0703a)' }) +
-        (ui.forced ? '' : tile('uimode', 'uiToggle', { wide: 1, title: 'Modo de Playnido', sub: desk() ? 'Escritorio' : 'Consola', icon: I(desk() ? 'monitor' : 'gamepad-2'), grad: 'linear-gradient(135deg,#1a2238,#5a6fd9)' })) +
+        (ui.forced ? '' : tile('uimode', 'uiToggle', { wide: 1, title: 'Modo de Playnido', sub: desk() ? 'Escritorio' : ui.anchor === false ? 'Consola, como una app' : 'Consola', icon: I(desk() ? 'monitor' : ui.anchor === false ? 'app-window' : 'gamepad-2'), grad: 'linear-gradient(135deg,#1a2238,#5a6fd9)' })) +
         tile('startup', 'startup', { wide: 1, title: 'Iniciar con Windows', sub: START_N[startInfo.mode] || '…', icon: I('power'), grad: 'linear-gradient(135deg,#102a28,#1f9a8a)' }) +
         (startInfo.shell ? tile('desktop', 'desktop', { wide: 1, title: 'Ir al escritorio', sub: 'Abre el escritorio de Windows', icon: I('monitor'), grad: 'linear-gradient(135deg,#151a24,#3a4560)' }) : '') +
         tile('frNotif', 'frNotif', { wide: 1, title: 'Avisos de amigos', sub: prefs.frNotif !== false ? 'Activados' : 'Desactivados', icon: I('user-round-plus'), grad: 'linear-gradient(135deg,#10243f,#3a7ad9)' }) +
@@ -1499,17 +1511,25 @@ const R = {
         tile('appsCfg', 'focusHero', { wide: 1, title: 'Apps', sub: prefs.appsIdle !== false ? 'Se cierran las que no usas' : 'No se cierran solas', icon: I('app-window'), grad: 'linear-gradient(135deg,#0f2a1c,#1db954)' }) +
         tile('update', 'focusHero', { wide: 1, title: 'Actualizaciones', sub: upd.info && upd.info.available ? `Nueva: Playnido ${upd.info.latest}` : `Playnido ${upd.version || ''}`, icon: I(upd.info && upd.info.available ? 'download' : 'refresh-cw'), grad: 'linear-gradient(135deg,#0f2a1c,#2ab07a)' }) +
         tile('fb', 'focusHero', { wide: 1, title: 'Ideas y problemas', sub: (fbList || []).some(t => t.fresh) ? 'Tienes respuestas nuevas' : 'Habla con el desarrollador', icon: I('chat'), grad: 'linear-gradient(135deg,#0f2a22,#2fa37a)' }) +
-        tile('affil', 'focusHero', { wide: 1, title: 'Enlaces de afiliado', sub: prefs.affiliate !== false ? 'Activados' : 'Desactivados', icon: I('ticket'), grad: 'linear-gradient(135deg,#2a1a10,#d0903a)' });
+        tile('affil', 'focusHero', { wide: 1, title: 'Enlaces de afiliado', sub: prefs.affiliate !== false ? 'Activados' : 'Desactivados', icon: I('ticket'), grad: 'linear-gradient(135deg,#2a1a10,#d0903a)' }) +
+        tile('about', 'focusHero', { wide: 1, title: 'Acerca de y licencias', sub: 'Términos, privacidad y licencias', icon: I('info'), grad: 'linear-gradient(135deg,#141a2a,#5a6f9a)' });
     },
     hero(k) {
       setBg(null, 'ajustes');
       if (k === 'fb') return fbHero();
+      if (k === 'about') return `<div class="kicker">Ajustes · Acerca de</div><h1>Playnido ${esc(upd.version || '')}</h1>
+        <p class="info">Launcher gratuito para Windows, de un desarrollador independiente. No está afiliado, patrocinado ni respaldado por Sony, Microsoft, Nintendo, Valve, Epic Games, GOG, Riot Games, NVIDIA, AMD, Intel ni ninguna otra empresa que salga en la app.</p>
+        <p class="info muted">PlayStation, Xbox, Nintendo Switch, Steam y las demás marcas y logotipos son de sus dueños: aquí solo identifican sus servicios. Las carátulas, tráilers, precios y noticias también son de sus dueños y se cargan desde su origen.</p>
+        <div class="actions wrap">${btn('Licencias y avisos', 'openLic', 1, 'scale')}${btn('Términos de uso', 'openDoc|terms', 0, 'file-text')}${btn('Privacidad', 'openDoc|privacy', 0, 'shield-check')}</div>
+        <p class="info muted">Precios de PC: CheapShark. Cambio de moneda: Rates By Exchange Rate API y el Banco Central Europeo (Frankfurter).</p>
+        <div class="actions wrap">${btn('Rates By Exchange Rate API', 'openDoc|rates', 0, 'link')}</div>`;
       if (k === 'shops') return `<div class="kicker">Ajustes · Tienda</div><h1>Tiendas del comparador</h1><p class="info">Las que salen al comparar el precio de un juego.</p>
         <p class="info muted">Tiendas (el juego va directo a tu cuenta)</p>
         <div class="actions wrap">${SHOPS.filter(z => !z[2]).map(([id, n]) => btn(esc(n), `shopTog|${id}`, shopOn(id), shopOn(id) ? 'check' : 'plus')).join('')}</div>
         <p class="info muted">Webs de CLAVES (te dan una clave para canjear en Steam, Epic…; no una cuenta). Instant Gaming sale siempre. Solo salen las claves que se pueden canjear en tu región.</p>
         <div class="actions wrap">${SHOPS.filter(z => z[2] && z[0] !== 'ig').map(([id, n]) => btn(esc(n), `shopTog|${id}`, shopOn(id), shopOn(id) ? 'check' : 'plus')).join('')}</div>
-        <p class="info muted">Los precios de PC vienen de CheapShark, pasados de dólares a euros al cambio del día. Los de consola y los de Steam, de las tiendas de tu región (<b>Ajustes › Región</b>).</p>`;
+        <p class="info muted">Los precios de PC vienen de CheapShark, pasados de dólares a euros al cambio del día. Los de consola y los de Steam, de las tiendas de tu región (<b>Ajustes › Región</b>).</p>
+        <div class="actions wrap">${btn('Cambio: Rates By Exchange Rate API', 'openDoc|rates', 0, 'link')}</div>`;
       if (k === 'cons') return `<div class="kicker">Ajustes · Consolas</div><h1>Mis consolas</h1><p class="info">Solo salen los juegos de las que marques. Las horas y logros del resto siguen en <b>Progreso</b>.</p>
         <div class="actions wrap">${CON_GROUPS.map(([g, n]) => { const on = myGroups().includes(g); return btn(n, `consTog|${g}`, on, on ? 'check' : 'plus'); }).join('')}</div>
         <p class="info">Juegos de consola en la pestaña Juegos (junto a los del PC):</p>
@@ -1521,7 +1541,8 @@ const R = {
             : 'Cómo llegan la imagen y el sonido. FPS, HDR y generación de fotogramas se ajustan con la consola abierta.')
           : 'Sin capturadora, la consola solo se juega por Remote Play (si lo usas). Tus juegos de consola, horas y logros se siguen viendo.'}</p>
           <div class="actions wrap">${btn('Tengo capturadora', 'capSet|1', capOn(), capOn() ? 'check' : 'tv')}${btn('No tengo capturadora', 'capSet|0', !capOn(), !capOn() ? 'check' : 'power-off')}${capOn() && ceInfo && !ceInfo.path && (!capInst || capInst.error) ? btn(capInst ? 'Reintentar' : 'Instalar', 'capInst', 1, 'download') : ''}</div>
-          ${cfg}${cfg ? rtxHtml() + nrHtml() : ''}${cfg && ceInfo.running ? '<p class="info muted">Cierra la consola para cambiar esto.</p>' : ''}`;
+          ${cfg}${cfg ? rtxHtml() + nrHtml() : ''}${cfg && ceInfo.running ? '<p class="info muted">Cierra la consola para cambiar esto.</p>' : ''}
+          ${cfg ? '<p class="info muted">¿Se ve en negro? En la PS5, ve a Ajustes › Sistema › HDMI y quita «Activar HDCP». El cable de la consola va al HDMI IN de la capturadora y, si es USB, mejor a un puerto USB 3 del PC (los azules).</p>' : ''}`;
       }
       if (k === 'remote') return rpHtml();
       if (k === 'display') return dispHtml();
@@ -1824,21 +1845,24 @@ async function showAch(key) {
 let kb = { text: '', onDone: null, upper: false };
 const KB_ROWS = ['1234567890', 'qwertyuiop', 'asdfghjklñ', 'zxcvbnm-_.', '@#:/+&?!*='];
 const kbCase = c => kb.upper ? c.toUpperCase() : c;
-function keyboard(title, help, onDone, initial) {
-  kb = { text: initial || '', onDone, upper: false };
-  overlay(`<h2>${esc(title)}</h2><p>${help}</p><div class="field" id="kbf">${esc(kb.text) || '&nbsp;'}</div>
+// opts.secret: una contraseña (sale con puntos; «Ver» la enseña); opts.back: B vuelve a donde se estaba (no cierra sin más)
+const kbTxt = () => kb.secret && !kb.reveal ? '•'.repeat(kb.text.length) : kb.text;
+function keyboard(title, help, onDone, initial, opts) {
+  kb = { text: initial || '', onDone, upper: false, secret: !!(opts && opts.secret), reveal: false, back: opts && opts.back };
+  overlay(`<h2>${esc(title)}</h2><p>${help}</p><div class="field ${kb.secret ? 'secret' : ''}" id="kbf">${esc(kbTxt()) || '&nbsp;'}</div>
     <div class="kb">${KB_ROWS.join('').split('').map(c => `<button class="key f" data-act="key|${esc(c)}">${esc(kbCase(c))}</button>`).join('')}
-    <button class="key f span2" data-act="key|SHIFT">⇧ Mayús</button><button class="key f span2" data-act="key|SP">Espacio</button><button class="key f span2" data-act="key|PASTE">Pegar</button><button class="key f span2" data-act="key|DEL">Borrar</button><button class="key f span2 ok" data-act="key|OK">Aceptar</button></div>
-    <p class="hint kbhint"><b>Ⓧ</b> borrar · <b>Ⓨ</b> espacio · <b>LT</b> mayúsculas · <b>Vista</b> pegar · <b>Start</b> / <b>RT</b> aceptar · <b>Ⓑ</b> cerrar</p>`);
+    <button class="key f span2" data-act="key|SHIFT">⇧ Mayús</button><button class="key f span2" data-act="key|SP">Espacio</button>${kb.secret ? `<button class="key f span2" data-act="key|SHOW">${I('eye')} Ver</button>` : '<button class="key f span2" data-act="key|PASTE">Pegar</button>'}<button class="key f span2" data-act="key|DEL">Borrar</button><button class="key f span2 ok" data-act="key|OK">Aceptar</button></div>
+    <p class="hint kbhint"><b>Ⓧ</b> borrar · <b>Ⓨ</b> espacio · <b>LT</b> mayúsculas · <b>Vista</b> ${kb.secret ? 'ver' : 'pegar'} · <b>Start</b> / <b>RT</b> aceptar · <b>Ⓑ</b> ${kb.back ? 'volver' : 'cerrar'}</p>`);
 }
 async function kbKey(v) {
   if (v === 'DEL') kb.text = kb.text.slice(0, -1);
   else if (v === 'SP') kb.text += ' ';
   else if (v === 'SHIFT') { kb.upper = !kb.upper; document.querySelectorAll('.kb .key[data-act^="key|"]').forEach(b => { const c = b.dataset.act.slice(4); if (c.length === 1) b.textContent = kbCase(c); }); sound('toggle'); return; }
+  else if (v === 'SHOW') { kb.reveal = !kb.reveal; const b = document.querySelector('.kb [data-act="key|SHOW"]'); if (b) b.innerHTML = I(kb.reveal ? 'eye-off' : 'eye') + (kb.reveal ? ' Ocultar' : ' Ver'); sound('toggle'); }
   else if (v === 'PASTE') kb.text += (await api.clipboard()) || '';
-  else if (v === 'OK') { const t = kb.text, cb = kb.onDone; closeOv(); cb && cb(t); return; }
+  else if (v === 'OK') { const t = kb.text, cb = kb.onDone; kb.text = ''; kb.back = null; closeOv(); cb && cb(t); return; }
   else kb.text += kbCase(v);
-  $('kbf').textContent = kb.text || ' ';
+  $('kbf').textContent = kbTxt() || ' ';
 }
 
 // ---------- Bluetooth: emparejar mandos, auriculares, teclados… (gestor nativo native/bt, ver main.js) ----------
@@ -1970,7 +1994,7 @@ function rpAddXbox() {
 // ---------- pintado y foco ----------
 function ceButton() {
   const b = $('ceBtn'); if (!b) return;
-  b.hidden = true;   // (la consola tiene su pestaña; Y la abre desde cualquier sitio)
+  b.hidden = true;   // (la consola tiene su pestaña; Y abre tu perfil)
   b.innerHTML = `${I('tv')}Jugar a la consola${ceInfo && ceInfo.running ? '<span class="live" title="En marcha"></span>' : ''}<span class="gy">Y</span>`;
 }
 // Las portadas se cargan solo cuando la tarjeta está a punto de verse (con cientos de juegos, la fila va fluida).
@@ -2104,8 +2128,8 @@ function deskSelect(k, focusMain) {
   deskDetail();
   if (focusMain) { const b = $('dDet').querySelector('.btn'); b && b.focus(); }
 }
-async function setUi(m) {
-  ui = await api.uiMode(m);
+async function setUi(m, anchor) {
+  ui = await api.uiMode(m, anchor);
   document.body.classList.toggle('desk', desk());
   if (desk()) document.body.classList.remove('homing', 'gdetail');
   render();
@@ -2258,8 +2282,10 @@ async function act(a) {
     closeOv(); render(); firstSetup(); return;
   }
   if (k === 'setupUi') {
-    await setUi(v); sound('toggle');
-    prefs = await api.prefs({ uiAsked: true });
+    // (consola libre: la pantalla de consola, sin anclarse al PC ni abrirse con Windows: el paso de «al encender el PC» no hace falta)
+    if (v === 'libre') { await setUi('consola', false); const r = await api.startup('no'); if (r && !r.error) startInfo = r; prefs = await api.prefs({ uiAsked: true, bootAsked: true }); }
+    else { await setUi(v, v === 'consola' ? true : undefined); prefs = await api.prefs({ uiAsked: true }); }
+    sound('toggle');
     closeOv(); render();
     if (v === 'consola') rebootLater = true;
     if (!firstSetup() && rebootLater) rebootHint();
@@ -2465,6 +2491,7 @@ async function act(a) {
   else if (/^pn[A-Z]/.test(k)) pnAct(k, v, w);
   else if (k === 'meOpen') meOpen();
   else if (k === 'meWeb') meWeb();
+  else if (k === 'meAcc' || k === 'meField' || k === 'meGo' || k === 'meFormX' || k === 'meLogout' || k === 'meLogout2') meAct(k, v);
   else if (k === 'meCancel') { clearInterval(meWait); closeOv(); }
   else if (k === 'meFriends') { closeOv(); frSrc = 'pn'; tab = 'amigos'; render(); }
   else if (/^av[A-Z]/.test(k)) avAct(k, v, w);
@@ -2634,6 +2661,20 @@ async function act(a) {
       if (known && net.host !== known) { await api.rpSetHost(net.host); p.host = net.host; }   // (le ha cambiado la IP: la de ahora)
       if (!net.on) toast('Tu PS5 está en reposo: enciéndela y entra sola');
     }
+    // La capturadora, antes de abrir: ¿la tiene otro programa? Una capturadora es de un programa a la vez: con OBS, RECentral… abiertos
+    // con ella, la consola se quedaba cargando ~2 min y medio antes de decirlo. w = 'ya': abrir igualmente
+    if (m === 'cap' && !ceLive('cap') && w !== 'ya' && !capHoldOk) {
+      const hold = await api.capHolders().catch(() => []);
+      if (hold && hold.length) {
+        sound('error');
+        const names = [...new Set(hold.map(h => h.name))], one = names.length === 1;
+        overlay(`<div class="kicker">${I('tv')} Capturadora</div><h2>${esc(names.join(', '))} ${one ? 'puede estar usando' : 'pueden estar usando'} la capturadora</h2>
+          <p>Una capturadora solo la puede usar un programa a la vez: con ${one ? 'ese programa abierto' : 'esos programas abiertos'}, la consola se puede quedar sin imagen.</p>
+          <div class="actions pick">${btn(one ? 'Cerrarlo y jugar' : 'Cerrarlos y jugar', 'capHoldClose', 1, 'x')}${btn('Jugar sin cerrar', 'capHoldKeep', 0, 'play')}${btn('Cancelar', 'close', 0)}</div>
+          <p class="muted">Si lo usas para emitir la ventana de Playnido (no la capturadora), elige «Jugar sin cerrar»: no se vuelve a preguntar hasta que cierres Playnido.</p>`);
+        return;
+      }
+    }
     closeOv(); trKill();
     const pick = conPick; conPick = null;
     // (con un juego de consola también «Abriendo la consola…»: lo que se abre es la consola, el juego se elige en ella)
@@ -2653,6 +2694,19 @@ async function act(a) {
     }
     if (r) { if (ceInfo) { ceInfo.running = true; ceInfo.mode = m; } sound('launch'); conLaunchScreen(SRC[m].kicker, title, pick && pick.img, m); }
     else { sound('error'); toast('La consola no está disponible en este PC'); }
+  }
+  else if (k === 'capHoldKeep') { capHoldOk = true; swapOk = true; act('cePlay|cap|ya'); }
+  else if (k === 'capHoldClose') {
+    closeOv(); toast('Cerrando…');
+    const r = await api.capHoldersClose().catch(() => null);
+    if (r && r.left && r.left.length) {
+      sound('error');
+      overlay(`<div class="kicker">${I('tv')} Capturadora</div><h2>No se ha cerrado ${esc(r.left.join(', '))}</h2>
+        <p>Puede que esté emitiendo o grabando, o que pregunte algo antes de cerrarse. Ciérralo tú y vuelve a probar.</p>
+        <div class="actions pick">${btn('Probar otra vez', 'cePlay|cap', 1, 'refresh-cw')}${btn('Jugar sin cerrar', 'capHoldKeep', 0, 'play')}${btn('Cancelar', 'close', 0)}</div>`);
+      return;
+    }
+    swapOk = true; act('cePlay|cap|ya');
   }
   else if (k === 'ceSwap') { closeOv(); toast('Cerrando la consola…'); await api.closeCe(); await loadCe(); act('cePlay|' + v); }
   else if (k === 'rpCfg') { closeOv(); tab = 'ajustes'; lastKey.ajustes = 'remote'; sound('tab'); render(); loadRp(); const b = $('hero').querySelector('.btn'); b && b.focus(); }
@@ -2738,6 +2792,8 @@ async function act(a) {
   else if (k === 'ovCancel') { closeOv(); accSetupBack(); }
   else if (k === 'nsfInfo') { await api.openSite('https://github.com/samuelthomas2774/nxapi-znca-api'); }
   else if (k === 'xblSite') { await api.openXblSite(); }
+  else if (k === 'openLic') { await api.openLicenses(); }
+  else if (k === 'openDoc') { const u = { terms: 'https://playnido2.github.io/playnido/terms.html', privacy: 'https://playnido2.github.io/playnido/privacy.html', rates: 'https://www.exchangerate-api.com/' }[v]; if (u) await api.openSite(u); }
   else if (k === 'xblKey') keyboard('Clave de OpenXBL', 'Escribe la clave que te da xbl.io en tu perfil (o pégala).', async key => {
     if (!key) return;
     busy.xbox = true; render(); toast('Conectando con Xbox…');
@@ -2762,7 +2818,23 @@ async function act(a) {
     const t = $('rail').querySelector('[data-k="shops"] .lab span'); if (t) t.textContent = shopCount();
     hero('shops'); const b = $('hero').querySelector(`[data-act="shopTog|${v}"]`); if (b) { b.focus({ preventScroll: true }); heroReveal(b); }
   }
-  else if (k === 'uiToggle') { const m = desk() ? 'consola' : 'escritorio'; await setUi(m); sound('toggle'); toast(m === 'escritorio' ? 'Modo escritorio' : 'Modo consola'); if (m === 'consola') rebootHint(); }
+  // (el usuario: «hazla cómoda también para quien la quiera en modo escritorio o en modo consola sin que se inicie con Windows ni se quede
+  // anclado a la app») tres formas de usarla, elegidas aquí: consola (el PC como una consola), consola como una app, o escritorio
+  else if (k === 'uiToggle') {
+    const cur = desk() ? 'escritorio' : ui.anchor === false ? 'libre' : 'consola';
+    overlay(`<div class="kicker">${I('sparkles')} Ajustes</div><h2>Modo de Playnido</h2>
+      <div class="modePick">
+        <button class="modeCard f ${cur === 'consola' ? 'on' : ''}" data-act="uiPick|consola">${I('gamepad-2')}<b>Modo consola</b><span>El PC funciona como una consola: Playnido se queda delante, esconde la barra de tareas y lo que se abra solo.</span></button>
+        <button class="modeCard f ${cur === 'libre' ? 'on' : ''}" data-act="uiPick|libre">${I('app-window')}<b>Consola, como una app</b><span>Con el mando y a pantalla completa, pero sin tomar el PC: no se abre con Windows, no esconde nada y sales cuando quieras (Alt+Tab, o Apagar › Volver a Windows).</span></button>
+        <button class="modeCard f ${cur === 'escritorio' ? 'on' : ''}" data-act="uiPick|escritorio">${I('monitor')}<b>Modo escritorio</b><span>En una ventana, con ratón y teclado.</span></button>
+      </div>`);
+    const b = $('panel').querySelector(`[data-act="uiPick|${cur}"]`); b && b.focus();
+  }
+  else if (k === 'uiPick') {
+    closeOv();
+    if (v === 'libre') { await setUi('consola', false); if (startInfo.mode !== 'no') { const r = await api.startup('no'); if (r && !r.error) startInfo = r; } sound('toggle'); toast('Consola, como una app: ya no se abre con Windows'); render(); return; }
+    await setUi(v, v === 'consola' ? true : undefined); sound('toggle'); toast(v === 'escritorio' ? 'Modo escritorio' : 'Modo consola'); if (v === 'consola') rebootHint();
+  }
   else if (k === 'startup') {
     const next = { no: 'sesion', sesion: 'consola', consola: 'no' }[startInfo.mode] || 'sesion';
     const r = await api.startup(next);
@@ -2832,6 +2904,8 @@ function back() {
   if (launchingNow) { if (launchingNow !== '_ce') { api.cancelLaunch(); starting = null; } launchDone(); sound('back'); return; }
   // (en el creador de avatar, B primero vuelve a la columna de partes; desde ahí, sale)
   if (avOn() && document.activeElement.closest('.avRight, .avBtns')) { const c = $('panel').querySelector('.avCat.on'); if (c) { c.focus(); sound('back'); return; } }
+  if (kb.back && $('ov').classList.contains('show') && $('kbf')) { const f = kb.back; kb.back = null; kb.text = ''; closeOv(); sound('back'); f(); return; }
+  if (meForm && $('panel').querySelector('.accForm')) meForm = null;
   if (closeOv()) { sound('back'); return; }
   if (!document.activeElement.closest('#rail')) { sound('back'); backToRail(); }
 }
@@ -2859,6 +2933,11 @@ function move(dir) {
     const d = (h ? Math.abs(dx) : Math.abs(dy)) + (h ? Math.abs(dy) * 4 : Math.abs(dx) * 0.6);
     if (d < bd) { bd = d; best = e; }
   }
+  // (el usuario: «el chip de crear perfil, arriba a la derecha, no se puede seleccionar con el mando») arriba del todo, hacia arriba o a la
+  // derecha, se llega a él; y desde él, abajo vuelve a la fila de juegos
+  const me = $('meChip');
+  if (sc === document && me && !me.hidden && me.offsetParent && cur !== me && !best && (dir === 'u' || dir === 'r')) best = me;
+  if (cur === me && dir === 'd') { sound('move'); backToRail(); return; }
   if (!best) return;
   trEnded = null;   // (al moverte, los tráilers vuelven a salir)
   sound('move');
@@ -2998,7 +3077,10 @@ const pnOnline = f => Date.now() - (f.seen || 0) < PN_ON;
 const pnPlaying = f => pnOnline(f) && f.status && f.status.playing && f.status.playing.title ? f.status.playing : null;
 const pnSorted = () => ((pnData && pnData.friends) || []).slice().sort((a, b) => (pnPlaying(b) ? 2 : pnOnline(b) ? 1 : 0) - (pnPlaying(a) ? 2 : pnOnline(a) ? 1 : 0) || (b.seen || 0) - (a.seen || 0) || a.name.localeCompare(b.name));
 const pnFind = id => ((pnData && pnData.friends) || []).find(f => f.id === id);
-const PN_ERR = { offline: 'No hay conexión con el servidor de Playnido. Inténtalo en un rato.', notfound: 'No hay nadie con ese código.', self: 'Ese es tu propio código.', code: 'El código tiene 8 cifras: PN-1234-5678.', full: 'Ya tienes el máximo de amigos.', pending: 'Tienes demasiadas solicitudes sin contestar.', rate: 'Demasiados intentos seguidos. Espera un poco.', name: 'Escribe un nombre.' };
+const PN_ERR = { offline: 'No hay conexión con el servidor de Playnido. Inténtalo en un rato.', notfound: 'No hay nadie con ese código.', self: 'Ese es tu propio código.', code: 'El código tiene 8 cifras: PN-1234-5678.', full: 'Ya tienes el máximo de amigos.', pending: 'Tienes demasiadas solicitudes sin contestar.', rate: 'Demasiados intentos seguidos. Espera un poco.', name: 'Escribe un nombre.',
+  login: 'El usuario: de 3 a 20 letras o números, sin espacios (también valen . _ -).', pwshort: 'La contraseña tiene que tener al menos 8 caracteres.',
+  taken: 'Ese usuario ya existe. Elige otro.', wrong: 'Usuario o contraseña incorrectos.', key: 'No se ha podido cifrar la contraseña. Vuelve a probar.',
+  nologin: 'Ponle antes usuario y contraseña a tu perfil: si no, no podrías volver a entrar.', auth: 'Tu sesión ha caducado. Vuelve a entrar con tu usuario y contraseña.' };
 const pnErr = r => { sound('error'); toast(PN_ERR[r.error] || 'No se ha podido. Inténtalo otra vez.'); };
 // Lo que compartes: horas por plataforma, logros, a qué juegas y tus últimos juegos (solo imágenes de internet, nada de tu PC)
 function pnStatus() {
@@ -3041,7 +3123,7 @@ async function pnLoad() {
         if (newPg) { const f = r.friends.find(x => x.id === newPg.from); if (f) { sound('select'); toast(`${f.name} te ha enviado solicitud en ${PN_PN[newPg.plat]}`); } }
         pnPrevPlay = now; pnData = r;
         if (newIn) { sound('select'); toast(`${r.incoming[r.incoming.length - 1].name} quiere ser tu amigo en Playnido`); }
-      } else if (r && r.status === 401) { pnSt = await api.pnState(); pnData = null; }
+      } else if (r && r.status === 401) { pnSt = await api.pnState(); pnData = null; meChip(); }   // (sesión cerrada desde otro PC o contraseña cambiada)
       if (tab === 'amigos' && frSrc === 'pn' && !$('ov').classList.contains('show')) { const a = document.activeElement; if (!a || a === document.body || a.closest('#rail')) { const k = a && a.dataset && a.dataset.k; render(); const b = k && $('rail').querySelector(`[data-k="${k}"]`); b && b.focus(); } }
     }
   } catch {}
@@ -3258,18 +3340,126 @@ function pnHero(k) {
 // Tu código (desde la barra de arriba): el código en grande, tu nombre y lo de desactivar
 // (el usuario: «debería aparecer mi avatar y mi perfil para configurarlo en la esquina de arriba») tu perfil, siempre a mano
 function meChipHtml() {
-  if (!pnSt || !pnSt.on) return `<span class="meAv none">${I('user-round-plus')}</span><span class="meN">Crear perfil</span>`;
-  return `<img class="meAv" src="${esc(pnPic({ id: 'me', name: pnSt.name, avatar: pnSt.avatar }))}" alt=""><span class="meN">${esc(pnSt.name)}</span>`;
+  const y = desk() ? '' : '<span class="g gy meY">Y</span>';
+  if (!pnSt || !pnSt.on) return `<span class="meAv none">${I('user-round-plus')}</span><span class="meN">Crear perfil</span>${y}`;
+  return `<img class="meAv" src="${esc(pnPic({ id: 'me', name: pnSt.name, avatar: pnSt.avatar }))}" alt=""><span class="meN">${esc(pnSt.name)}</span>${y}`;
 }
 function meChip() { const c = $('meChip'); if (!c) return; if (!pnSt && !meChip.asked) { meChip.asked = 1; api.pnState().then(s => { if (!pnSt) pnSt = s; meChip(); if (desk()) deskNav(); }).catch(() => {}); } c.innerHTML = meChipHtml(); c.hidden = desk(); }
 let meWait = 0;
 function meOpen() {
   if (pnSt && pnSt.on) return pnMe();
-  overlay(`<div class="kicker">${I('user-round-plus')} Tu perfil de Playnido</div><h2>Crea tu perfil</h2>
-    <p>Con tu perfil tienes tu avatar, tu código y los amigos de Playnido: ves a qué juegan, sus horas y sus logros. No hace falta correo ni contraseña.</p>
-    ${steps3('Se abre la web de Playnido', 'Eliges tu nombre y tu avatar', 'Vuelves aquí y ya está')}
-    <div class="actions">${btn('Crear en la web', 'meWeb', 1, 'globe')}${btn('Ahora no', 'close', 0, 'x')}</div>
-    <p class="info muted">Necesita internet solo para crearlo. Sin conexión, Playnido funciona igual.</p>`);
+  // (el usuario: «que se abra en la app, formato como las apps, y que sea 100 % controlable con el mando», y «que cada uno tenga que crear una
+  // cuenta con su contraseña, vinculada a su perfil, para que lo tenga bien protegido») todo aquí, sin la web
+  overlay(`<div class="kicker">${I('user-round-plus')} Tu perfil de Playnido</div><h2>Tu cuenta de Playnido</h2>
+    <p>Con tu cuenta tienes tu perfil: tu avatar, tu código y los amigos de Playnido (ves a qué juegan, sus horas y sus logros). Va protegida con tu contraseña y entras en ella desde cualquier PC.</p>
+    ${steps3('Eliges usuario y contraseña', 'Pones tu nombre y tu avatar', 'Listo: ya puedes agregar amigos')}
+    <div class="actions">${btn('Crear cuenta', 'meAcc|new', 1, 'user-round-plus')}${btn('Ya tengo cuenta', 'meAcc|login', 0, 'log-in')}${btn('Ahora no', 'close', 0, 'x')}</div>
+    <p class="info muted">Necesita internet solo para crearla o entrar. Sin conexión, Playnido funciona igual.</p>`);
+}
+// ---------- la cuenta: usuario y contraseña, todo con el mando ----------
+// Cada dato es una fila: con A se escribe en el teclado en pantalla (la contraseña, con puntos) y con B se vuelve al formulario sin perder
+// lo escrito. La contraseña no sale de este PC: Playnido la cifra (main) y al servidor solo llega eso.
+let meForm = null;
+const ME_FIELDS = {
+  new: [['login', 'Usuario'], ['pw', 'Contraseña'], ['pw2', 'Repite la contraseña'], ['name', 'Tu nombre']],
+  login: [['login', 'Usuario'], ['pw', 'Contraseña']],
+  protect: [['login', 'Usuario'], ['pw', 'Contraseña'], ['pw2', 'Repite la contraseña']],
+  pass: [['old', 'Contraseña actual'], ['pw', 'Contraseña nueva'], ['pw2', 'Repite la nueva']],
+};
+const ME_PH = { login: 'De 3 a 20 letras o números', pw: 'Mínimo 8 caracteres', pw2: 'La misma otra vez', name: 'Así te verán tus amigos', old: 'La que tienes ahora' };
+const ME_KB = {
+  login: ['Tu usuario', 'De 3 a 20 letras o números, sin espacios (también valen . _ -). Con él entras en tu perfil desde cualquier PC.'],
+  pw: ['Contraseña', 'Mínimo 8 caracteres. Mejor si mezclas letras, números y algún signo.'],
+  pw2: ['Repite la contraseña', 'La misma, para estar seguros de que está bien escrita.'],
+  name: ['Tu nombre en Playnido', 'Así te verán tus amigos. Lo puedes cambiar cuando quieras.'],
+  old: ['Contraseña actual', 'La que usas ahora para entrar.'],
+};
+const ME_T = {
+  new: ['Cuenta nueva', 'Crea tu cuenta', 'Tu perfil queda protegido con tu contraseña y entras en él desde cualquier PC con Playnido.', 'Crear cuenta', 'user-round-plus'],
+  login: ['Entrar', 'Entra en tu cuenta', 'Con tu usuario y tu contraseña de Playnido: tu perfil, tu avatar y tus amigos, también en este PC.', 'Entrar', 'log-in'],
+  protect: ['Proteger tu perfil', 'Ponle usuario y contraseña', 'Tu perfil queda protegido y puedes entrar en él desde otro PC. Tu código y tus amigos siguen igual.', 'Guardar', 'shield-check'],
+  pass: ['Tu cuenta', 'Cambiar la contraseña', 'Al cambiarla, los demás PC en los que hayas entrado tendrán que volver a entrar.', 'Cambiar', 'key-round'],
+};
+const meSecret = f => f === 'pw' || f === 'pw2' || f === 'old';
+const LOGIN_OK = l => /^[a-z0-9][a-z0-9._-]{2,19}$/.test(l || '');
+function meFormOpen(mode) { meForm = { mode, login: '', pw: '', pw2: '', old: '', name: '', err: '', free: null, busy: false }; meFormShow(); }
+function meFormShow(focus) {
+  const m = meForm; if (!m) return;
+  const T = ME_T[m.mode], F = ME_FIELDS[m.mode];
+  const val = f => { const v = m[f] || ''; return !v ? `<span class="av ph">${ME_PH[f]}</span>` : `<span class="av">${meSecret(f) ? '•'.repeat(Math.min(v.length, 24)) : esc(v)}</span>`; };
+  const mark = f => {
+    if (f === 'login' && m.mode !== 'login' && m.login) return !LOGIN_OK(m.login) ? `<span class="bad">${I('x')} No vale</span>` : m.free === true ? `<span class="ok">${I('check')} Libre</span>` : m.free === false ? `<span class="bad">${I('x')} Ya existe</span>` : '';
+    if (f === 'pw' && m.pw && m.mode !== 'login') return m.pw.length >= 8 ? `<span class="ok">${I('check')}</span>` : `<span class="bad">${m.pw.length}/8</span>`;
+    if (f === 'pw2' && m.pw2) return m.pw2 === m.pw ? `<span class="ok">${I('check')}</span>` : `<span class="bad">${I('x')} No coincide</span>`;
+    return '';
+  };
+  const h = `<div class="kicker">${I(T[4])} Tu perfil de Playnido · ${T[0]}</div><h2>${T[1]}</h2><p>${T[2]}</p>
+    <div class="accForm">${F.map(([f, l]) => `<button class="accField f" data-act="meField|${f}"><span class="al">${l}</span>${val(f)}${mark(f)}</button>`).join('')}</div>
+    <p class="accErr">${m.busy ? `<span class="spin">${I('refresh-cw')}</span> Un momento…` : esc(m.err || '')}</p>
+    <div class="actions">${btn(T[3], m.busy ? 'noop' : 'meGo', 1, T[4])}${btn('Cancelar', 'meFormX', 0, 'x')}${m.mode === 'new' || m.mode === 'protect' ? btn('Términos y privacidad', 'openDoc|privacy', 0, 'file-text') : ''}</div>
+    <p class="info muted">${m.mode === 'login' ? '¿Aún no tienes cuenta? Cancela y elige <b>Crear cuenta</b>.' : 'La contraseña no sale de este PC: al servidor solo llega cifrada.'}</p>${m.mode === 'new' || m.mode === 'protect' ? `
+    <p class="info muted">Al crear la cuenta aceptas los términos de uso y la política de privacidad de Playnido. Si tienes menos de 14 años, créala con tu padre, tu madre o tu tutor.</p>` : ''}`;
+  if ($('ov').classList.contains('show')) { $('panel').className = 'panel'; $('panel').innerHTML = h; } else overlay(h, true);
+  const b = $('panel').querySelector(`[data-act="${focus || 'meField|' + F[0][0]}"]`) || $('panel').querySelector('.f'); b && b.focus();
+}
+// (repintar sin perder el botón elegido, si el formulario sigue delante -no el teclado-)
+function meFormRefresh() { if (!meForm || !$('panel').querySelector('.accForm')) return; const a = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.act; meFormShow(a); }
+async function meFree() {
+  const m = meForm; if (!m || (m.mode !== 'new' && m.mode !== 'protect') || !LOGIN_OK(m.login)) return;
+  const l = m.login, r = await api.pnLoginFree(l);
+  if (meForm !== m || m.login !== l || typeof r !== 'boolean') return;
+  m.free = r; meFormRefresh();
+}
+async function meAct(k, v) {
+  const m = meForm;
+  if (k === 'meAcc') { closeOv(); meFormOpen(v); return; }
+  if (k === 'meFormX') { meForm = null; closeOv(); sound('back'); return; }
+  if (k === 'meField') {
+    if (!m) return;
+    const f = v, F = ME_FIELDS[m.mode], i = F.findIndex(x => x[0] === f), next = i >= 0 && i < F.length - 1 ? 'meField|' + F[i + 1][0] : 'meGo';
+    closeOv();
+    const [t, h] = ME_KB[f];
+    keyboard(t, h, x => {
+      x = String(x || ''); if (f === 'login') x = x.trim().toLowerCase(); if (f === 'name') x = x.trim().slice(0, 24);
+      m[f] = x; m.err = ''; if (f === 'login') { m.free = null; meFree(); }
+      meFormShow(next);
+    }, m[f], { secret: meSecret(f), back: () => meFormShow('meField|' + f) });
+    return;
+  }
+  if (k === 'meGo') {
+    if (!m || m.busy) return;
+    const bad = (e, f) => { m.err = e; sound('error'); meFormShow(f || 'meGo'); };
+    if (m.mode !== 'pass' && !LOGIN_OK(m.login)) return bad(m.mode === 'login' && !m.login ? 'Escribe tu usuario.' : PN_ERR.login, 'meField|login');
+    if (m.mode === 'pass' && !m.old) return bad('Escribe tu contraseña actual.', 'meField|old');
+    if (m.mode === 'login' && !m.pw) return bad('Escribe tu contraseña.', 'meField|pw');
+    if (m.mode === 'login' && m.pw.length < 8) return bad(PN_ERR.wrong, 'meField|pw');
+    if (m.pw.length < 8) return bad(PN_ERR.pwshort, 'meField|pw');
+    if (m.mode !== 'login' && m.pw2 !== m.pw) return bad('Las dos contraseñas no coinciden.', 'meField|pw2');
+    if (m.free === false) return bad(PN_ERR.taken, 'meField|login');
+    m.busy = true; m.err = ''; meFormShow('meGo');
+    const r = m.mode === 'new' ? await api.pnAccount(m.login, m.pw, (m.name || m.login).slice(0, 24), PNAV.encode(PNAV.random()))
+      : m.mode === 'login' ? await api.pnLogin(m.login, m.pw)
+      : m.mode === 'protect' ? await api.pnProtect(m.login, m.pw)
+      : await api.pnPassword(m.old, m.pw);
+    if (meForm !== m) return;
+    m.busy = false;
+    if (!r || r.error) {
+      const e = r ? r.error : 'error';
+      if (e === 'taken') m.free = false;
+      if (e === 'wrong' && m.mode === 'pass') return bad('La contraseña actual no es esa.', 'meField|old');
+      return bad(PN_ERR[e] || 'No se ha podido. Inténtalo otra vez.', e === 'taken' || e === 'login' ? 'meField|login' : e === 'pwshort' ? 'meField|pw' : 'meGo');
+    }
+    meForm = null; closeOv(); sound('toggle');
+    if (m.mode === 'pass') { toast('Contraseña cambiada'); pnMe(); return; }
+    pnSt = r; meChip();
+    if (m.mode === 'protect') { toast('Tu perfil ya está protegido con tu contraseña'); pnMe(); return; }
+    toast(m.mode === 'new' ? `¡Hola, ${r.name}! Tu cuenta está lista` : `¡Hola de nuevo, ${r.name}!`);
+    pnSyncSoon(); await pnLoad(); render(); meChip();
+    if (m.mode === 'new') avOpen();   // (y ahora, su avatar)
+    return;
+  }
+  if (k === 'meLogout') overlay(`<h2>¿Cerrar sesión en este PC?</h2><p>Tu perfil, tu código y tus amigos siguen en tu cuenta: vuelves a entrar cuando quieras con tu usuario (<b>${esc(pnSt && pnSt.login || '')}</b>) y tu contraseña.</p><div class="actions">${btn('Cerrar sesión', 'meLogout2', 1, 'log-out')}${btn('Cancelar', 'close', 0)}</div>`);
+  if (k === 'meLogout2') { closeOv(); const r = await api.pnLogout(); if (r.error) return pnErr(r); pnSt = r; pnData = null; sound('toggle'); toast('Sesión cerrada en este PC'); render(); meChip(); }
 }
 const steps3 = (a, b, c) => `<div class="steps"><div><b>1</b><span>${a}</span></div><div><b>2</b><span>${b}</span></div><div><b>3</b><span>${c}</span></div></div>`;
 async function meWeb() {
@@ -3291,7 +3481,9 @@ async function meWeb() {
 function pnMe() {
   overlay(`<div class="frHead"><img class="frAv" src="${esc(pnPic({ id: pnData && pnData.me ? pnData.me.id : 'me', name: pnSt.name, avatar: pnSt.avatar }))}" alt=""><div><div class="kicker">Amigos de Playnido · Tu código</div><h2 class="bigCode">${esc(pnSt.code)}</h2><p class="info">Te verán como ${esc(pnSt.name)}.</p></div></div>
     <p>Dáselo a quien quieras para que te agregue. Tus amigos ven tus horas, tus logros, a qué juegas y tus últimos juegos.</p>
-    <div class="actions">${btn('Cerrar', 'close', 1)}${btn('Editar mi avatar', 'avOpen', 0, 'sparkles')}${btn('Cambiar mi nombre', 'pnName', 0, 'keyboard')}${btn('Mis amigos', 'meFriends', 0, 'users')}${btn('Desactivar y borrar mis datos', 'pnOff', 0, 'trash-2')}</div>`);
+    ${pnSt.login ? `<p class="info accOk">${I('shield-check')} Tu cuenta: <b>${esc(pnSt.login)}</b>, protegida con contraseña.</p>`
+      : `<p class="info accWarn">${I('shield-alert')} Tu perfil aún no tiene contraseña. Ponle usuario y contraseña para protegerlo y poder entrar en él desde otro PC.</p>`}
+    <div class="actions wrap">${pnSt.login ? btn('Cerrar', 'close', 1) : btn('Proteger con contraseña', 'meAcc|protect', 1, 'shield-check') + btn('Cerrar', 'close', 0)}${btn('Editar mi avatar', 'avOpen', 0, 'sparkles')}${btn('Cambiar mi nombre', 'pnName', 0, 'keyboard')}${btn('Mis amigos', 'meFriends', 0, 'users')}${pnSt.login ? btn('Cambiar la contraseña', 'meAcc|pass', 0, 'key-round') + btn('Cerrar sesión en este PC', 'meLogout', 0, 'log-out') : ''}${btn('Borrar mi cuenta', 'pnOff', 0, 'trash-2')}</div>`);
 }
 function pnProgress(id) {
   const f = pnFind(id); if (!f) return;
@@ -3308,7 +3500,8 @@ function pnProgress(id) {
 }
 async function pnAct(k, v, w) {
   const after = async (msg, focus) => { if (msg) { sound('toggle'); toast(msg); } pnSt = await api.pnState(); await pnLoad(); render(); const b = focus && $('rail').querySelector(`[data-k="${focus}"]`); b && b.focus(); };
-  if (k === 'pnOn') keyboard('Tu nombre en Playnido', 'Así te verán tus amigos. Lo puedes cambiar cuando quieras.', async n => {
+  if (k === 'pnOn') return meOpen();   // (los perfiles nuevos, siempre con cuenta y contraseña)
+  if (k === 'pnOnOld') keyboard('Tu nombre en Playnido', 'Así te verán tus amigos. Lo puedes cambiar cuando quieras.', async n => {
     n = String(n || '').trim(); if (!n) return pnErr({ error: 'name' });
     const r = await api.pnEnable(n); if (r.error) return pnErr(r);
     pnSt = r; pnSyncSoon(); after('Amigos de Playnido activado', 'pn:_me');
@@ -3491,7 +3684,7 @@ document.addEventListener('keydown', e => {
   const kbOpen = $('ov').classList.contains('show') && $('kbf');
   if (kbOpen && e.ctrlKey && e.key.toLowerCase() === 'v') { e.preventDefault(); kbKey('PASTE'); return; }
   if (kbOpen && e.key === 'Enter') { e.preventDefault(); kbKey('OK'); return; }
-  if (kbOpen && e.key.length === 1 && !e.ctrlKey) { e.preventDefault(); kb.text += e.key; $('kbf').textContent = kb.text; return; }
+  if (kbOpen && e.key.length === 1 && !e.ctrlKey) { e.preventDefault(); kb.text += e.key; $('kbf').textContent = kbTxt(); return; }
   if (kbOpen && e.key === 'Backspace') { e.preventDefault(); kbKey('DEL'); return; }
   if (d) { e.preventDefault(); move(d); }
   else if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); back(); }
@@ -3502,10 +3695,34 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'F11') { e.preventDefault(); if (desk()) api.toggleFs(); }
 });
 
+// ---------- gráficas modestas: Intel y AMD integradas, o cualquiera que no llegue ----------
+// (el usuario: «sigue optimizando para AMD e Intel») los difuminados de fondo (backdrop-filter) y los desenfoques grandes son lo que más
+// cuesta en una gráfica integrada a 1440p / 4K. Con una integrada, o si la interfaz va a menos de 40 fps, se quitan (body.lowfx): la misma
+// interfaz, con fondos lisos. Se puede forzar con localStorage.fx = 'low' | 'high'
+const gpuName = (() => { try { const c = document.createElement('canvas').getContext('webgl'), x = c && c.getExtension('WEBGL_debug_renderer_info'); const n = x ? c.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; const l = c && c.getExtension('WEBGL_lose_context'); l && l.loseContext(); return String(n || ''); } catch { return ''; } })();
+const isIgpu = n => /intel/i.test(n) ? !/arc(\(tm\))?\s*[ab]\d{3}/i.test(n) : /amd|radeon|ati\b/i.test(n) && /radeon(\(tm\))?\s*(graphics|\d{3}m\b)|vega\s*\d+\s*graphics/i.test(n);
+function fxLow(on, why) { if (document.body.classList.contains('lowfx') === on) return; document.body.classList.toggle('lowfx', on); console.log('[efectos]', on ? 'ligeros' : 'completos', '·', why); }
+const fxM = { last: 0, n: 0, sum: 0, secs: [], done: false };
+(() => { const f = localStorage.fx; if (f === 'low' || f === 'high') { fxM.done = true; fxLow(f === 'low', 'a mano'); } else if (isIgpu(gpuName)) { fxM.done = true; fxLow(true, 'gráfica integrada: ' + gpuName); } })();
+// (midiendo: un minuto de fotogramas con Playnido delante, a partir de los 20 s -la biblioteca cargando no cuenta-; la mediana)
+function fxMeter(t) {
+  if (fxM.done || performance.now() < 20000) return;
+  if (document.visibilityState !== 'visible' || !document.hasFocus() || resting) { fxM.last = 0; return; }
+  if (fxM.last) { const d = t - fxM.last; if (d > 0 && d < 250) { fxM.sum += d; fxM.n++; } }
+  fxM.last = t;
+  if (fxM.sum < 1000) return;
+  fxM.secs.push(fxM.n * 1000 / fxM.sum); fxM.sum = 0; fxM.n = 0;
+  if (fxM.secs.length < 60) return;
+  const s = fxM.secs.slice().sort((a, b) => a - b), med = s[s.length >> 1];
+  fxM.done = true;
+  if (med < 40) fxLow(true, `la interfaz iba a ${Math.round(med)} fps (${gpuName || 'gráfica ?'})`);
+}
+
 // ---------- mando ----------
 let prev = [], held = null, next = 0;
 let padFwd = false;   // (diálogo de instalar de Steam delante: el mando lo maneja desde aquí)
 function poll(t) {
+  fxMeter(t);
   const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
   if (resting) {   // (en reposo: cualquier botón o palanca lo quita, y no hace nada más)
     if (gp) { const any = gp.buttons.some((b, i) => b.pressed && !prev[i]) || gp.axes.some(a => Math.abs(a) > 0.6); if (any) restEnd(); prev = gp.buttons.map(b => b.pressed); }
@@ -3531,7 +3748,7 @@ function poll(t) {
       if (ed(2)) { kbKey('DEL'); poll.bs = t + 420; sound('move'); } else if (p(2) && t > (poll.bs || 0)) { kbKey('DEL'); poll.bs = t + 70; }
       if (ed(3)) { kbKey('SP'); sound('move'); }
       if (ed(6)) kbKey('SHIFT');
-      if (ed(8)) kbKey('PASTE');
+      if (ed(8)) kbKey(kb.secret ? 'SHOW' : 'PASTE');
       if (ed(9) || ed(7)) { sound('select'); kbKey('OK'); prev = gp.buttons.map(b => b.pressed); requestAnimationFrame(poll); return; }
       if (ed(0) && document.activeElement.dataset.act) act(document.activeElement.dataset.act);
       if (ed(1)) back();
@@ -3550,7 +3767,9 @@ function poll(t) {
     if (ed(6)) cycleSec(-1);
     if (ed(7)) cycleSec(1);
     if (ed(9)) options();   // (Options / Menú / Start)
-    if (ed(3) && !launchingNow && (tab === 'tienda' || conOK())) act(tab === 'tienda' ? 'search' : 'cePlay');
+    // (el usuario: «que el chip de crear perfil se pueda elegir con el mando: dándole a un botón se abre, y al lado, el icono de ese botón»)
+    // Y abre tu perfil (crearlo, entrar o verlo) desde cualquier sitio; la consola tiene su pestaña y la búsqueda de la tienda, su botón
+    if (ed(3) && !launchingNow && !$('ov').classList.contains('show') && !desk()) { sound('select'); meOpen(); }
     const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
     const d = p(14) || ax < -0.5 ? 'l' : p(15) || ax > 0.5 ? 'r' : p(12) || ay < -0.5 ? 'u' : p(13) || ay > 0.5 ? 'd' : null;
     if (d) { if (held !== d || t > next) { move(d); next = t + (held === d ? 110 : 320); held = d; } } else held = null;
@@ -3792,7 +4011,19 @@ function tabsScroll() {
   setTimeout(tabsEdge, 400);
 }
 // (y un difuminado en el borde por el que quedan más secciones, para que se vea que hay más)
-function tabsEdge() { const w = $('tabs'); if (!w) return; w.classList.toggle('mL', w.scrollLeft > 2); w.classList.toggle('mR', w.scrollLeft + w.clientWidth < w.scrollWidth - 2); }
+function tabsEdge() {
+  const w = $('tabs'); if (!w) return;
+  const l = w.scrollLeft > 2, r = w.scrollLeft + w.clientWidth < w.scrollWidth - 2;
+  w.classList.toggle('mL', l); w.classList.toggle('mR', r);
+  // (y una flecha con cuántas secciones quedan por ese lado, con sus nombres al pasar el ratón)
+  const wr = w.getBoundingClientRect(), tabs = [...w.querySelectorAll('.tab')];
+  const hidR = tabs.filter(t => t.getBoundingClientRect().right > wr.right - 8), hidL = tabs.filter(t => t.getBoundingClientRect().left < wr.left + 8);
+  const put = (id, on, list, html) => { const e = $(id); if (!e) return; const was = e.classList.contains('on'); e.classList.toggle('on', on); if (on) { e.innerHTML = html; e.title = list.map(t => t.textContent.trim()).join(' · '); } else if (was) e.innerHTML = ''; };
+  put('tabMoreR', r && hidR.length > 0, hidR, `+${hidR.length}${I('chevron-right')}`);
+  put('tabMoreL', l && hidL.length > 0, hidL, `${I('chevron-left')}+${hidL.length}`);
+}
+for (const [id, dx] of [['tabMoreR', 1], ['tabMoreL', -1]]) { const e = $(id); if (e) e.onclick = () => { const w = $('tabs'); if (w) w.scrollLeft += dx * w.clientWidth * 0.6; }; }
+$('tabs') && $('tabs').addEventListener('scroll', () => { clearTimeout(tabsEdge.t); tabsEdge.t = setTimeout(tabsEdge, 60); }, { passive: true });
 
 // (el usuario: «arregla en la tienda que lo de buscar no cabe en la pantalla») si la barra de filtros no cabe, los botones se quedan
 // solo con su icono: primero los de plataformas / consolas y, si aún no cabe, todos menos el elegido (con pantallas o escalas pequeñas)

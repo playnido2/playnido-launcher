@@ -3,3 +3,4 @@ release/
 *.log
 native/*/err.txt
 native/setup/bin/
+server/.wrangler/

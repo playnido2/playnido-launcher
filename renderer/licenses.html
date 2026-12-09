@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Playnido · Licencias y avisos</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0d1016; color: #e8ecf3; font: 20px/1.6 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 48px 40px 120px; }
+  h1 { font-size: 40px; margin: 0 0 6px; }
+  h2 { font-size: 28px; margin: 44px 0 10px; }
+  p, li, td { color: #c9d1de; }
+  a { color: #7cc4ff; }
+  code { background: #1b212c; padding: 1px 7px; border-radius: 6px; font-size: .9em; }
+  pre { white-space: pre-wrap; background: #151a23; padding: 16px 20px; border-radius: 12px; font-size: 15px; line-height: 1.45; color: #b7c0cf; }
+  .muted { color: #8d97a8; }
+  table { border-collapse: collapse; width: 100%; font-size: 18px; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid #232b38; }
+  th { color: #fff; }
+</style>
+</head>
+<body><main>
+<h1>Licencias y avisos</h1>
+<p class="muted">Playnido · actualizado el 9 de diciembre de 2026 · <a href="#en">English below</a></p>
+
+<h2>Playnido</h2>
+<p>Playnido es un launcher gratuito para Windows de un desarrollador independiente. Su uso se rige por los
+<a href="https://playnido2.github.io/playnido/terms.html">términos de uso</a> y la
+<a href="https://playnido2.github.io/playnido/privacy.html">política de privacidad</a>. El código propio de Playnido es de su autor;
+los componentes de terceros de esta página mantienen su propia licencia.</p>
+
+<h2>Marcas</h2>
+<p>Playnido no está afiliado, patrocinado ni respaldado por Sony Interactive Entertainment, Microsoft, Nintendo, Valve, Epic Games,
+CD PROJEKT (GOG), Riot Games, NVIDIA, AMD, Intel ni ninguna otra empresa cuyos servicios o productos aparecen en la app.
+PlayStation, PS5, DualSense, Xbox, Nintendo Switch, Steam y las demás marcas, nombres y logotipos pertenecen a sus dueños y solo se
+usan para identificar sus servicios. Las carátulas, imágenes, tráilers, precios y noticias son de sus dueños: Playnido los carga
+directamente desde su origen (tiendas, Wikipedia, YouTube, medios) y enlaza a él.</p>
+
+<h2>Componentes de Playnido</h2>
+<table>
+<tr><th>Componente</th><th>Licencia</th><th>Dónde</th></tr>
+<tr><td>Electron 45 (con Chromium y Node.js)</td><td>MIT; Chromium, varias licencias libres</td><td><code>LICENSE</code> y <code>LICENSES.chromium.html</code>, en la carpeta de Playnido</td></tr>
+<tr><td>psn-api 2.18 (Wes Copeland)</td><td>MIT</td><td>texto abajo</td></tr>
+<tr><td>Phosphor Icons 2.1 (iconos)</td><td>MIT</td><td>texto abajo</td></tr>
+<tr><td>Simple Icons 16 (logotipos)</td><td>CC0 1.0</td><td>cada logotipo es una marca de su dueño</td></tr>
+<tr><td>Fuente Saira (The Saira Project Authors)</td><td>SIL Open Font License 1.1</td><td><code>renderer/fonts/LICENSE-saira.txt</code></td></tr>
+</table>
+
+<h2>Playnido Capture (carpeta <code>capture</code>)</h2>
+<ul>
+<li><b>ConsoleEnhancer</b>, el motor de la capturadora, es un programa aparte bajo la <b>GPL-3.0</b>, con un permiso adicional
+(sección 7) para usarlo con las librerías oficiales de NVIDIA, AMD, Intel y Microsoft. Código fuente:
+<a href="https://github.com/IanRog29/ConsoleEnhancer">github.com/IanRog29/ConsoleEnhancer</a>. Playnido pone encima su propia
+compilación de <code>ConsoleEnhancer.exe</code> y <code>ConsoleEnhancerEngine.exe</code> (con arreglos para Playnido); el código fuente
+completo de esa compilación está en
+<a href="https://github.com/playnido2/playnido-launcher">github.com/playnido2/playnido-launcher</a> (<code>native/capfix/fuente-ce</code>).
+Las licencias completas de todo lo que lleva están en <code>capture\licenses</code> (empieza por <code>THIRD-PARTY.md</code>).</li>
+<li><b>CePuentePs5.exe</b> (Remote Play de PS5, <code>capture\puente</code>) va bajo la <b>AGPL-3.0-only</b>, porque enlaza libchiaki
+de <a href="https://github.com/streetpea/chiaki-ng">chiaki-ng</a> (AGPL-3.0-only con excepción de OpenSSL). Su código fuente completo,
+el de la versión que va con Playnido, está en <code>capture\puente\fuente</code> y en
+<a href="https://github.com/playnido2/playnido-launcher">github.com/playnido2/playnido-launcher</a> (<code>native/capfix/fuente-puente</code>).
+Lleva enlazadas opus (BSD-3-Clause), nanopb (zlib), jerasure y gf-complete (BSD), json-c (MIT), libevent (BSD-3-Clause),
+miniupnpc (BSD-3-Clause), curl (licencia curl) y OpenSSL (Apache-2.0).</li>
+<li><b>NVIDIA DLSS, NVIDIA Reflex y NVIDIA Streamline</b>: las DLL oficiales de NVIDIA, sin cambios, según sus licencias
+(<code>capture\licenses\streamline</code> y <code>capture\licenses\NVIDIA-NOTICE.txt</code>). NVIDIA no patrocina ni respalda Playnido.</li>
+<li><b>Intel XeSS</b> (Intel Simplified Software License, <code>capture\xess</code>) y <b>AMD FidelityFX FSR</b> (licencia de AMD,
+<code>capture\fsr</code>), sin cambios.</li>
+<li>Desde Playnido 1.1, el paquete <b>no</b> incluye las piezas experimentales «DLSS 5» de ConsoleEnhancer (<code>PrismaNr</code> y su
+runtime para AMD) ni las DLL de AMD modificadas de FSR4Fast, ni ningún otro archivo de NVIDIA, AMD o Intel modificado: los suyos que lleva
+son los originales, con la firma de su fabricante. Sin esas piezas, el motor usa el FSR oficial de AMD. Más detalles en
+<code>capture\licenses\LEEME-Playnido.txt</code>.</li>
+</ul>
+
+<h2>Datos que muestra la app</h2>
+<ul>
+<li>Precios de PC: <a href="https://www.cheapshark.com">CheapShark</a>. Precios de consola y de Steam: cada tienda.</li>
+<li>Cambio de moneda: <a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a> y
+<a href="https://frankfurter.dev">Frankfurter</a> (tipos del Banco Central Europeo).</li>
+<li>Información de juegos y algunas carátulas: Wikipedia y Wikidata (los textos y datos, con sus licencias libres; las imágenes, de sus dueños).</li>
+<li>Tráilers: Steam, Nintendo y YouTube. Noticias: cada medio (titular y un extracto, con enlace a la noticia en su web).</li>
+</ul>
+
+<h2>Texto de la licencia MIT de psn-api</h2>
+<pre>MIT License
+
+Copyright (c) 2021 Wes Copeland.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.</pre>
+
+<h2>Texto de la licencia MIT de Phosphor Icons</h2>
+<pre>MIT License
+
+Copyright (c) 2023 Phosphor Icons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+
+<h2 id="en">English</h2>
+<p>Playnido is a free Windows game launcher by an independent developer, used under its
+<a href="https://playnido2.github.io/playnido/terms.html">terms of use</a> and
+<a href="https://playnido2.github.io/playnido/privacy.html">privacy policy</a>. It is not affiliated with, sponsored or endorsed by
+Sony Interactive Entertainment, Microsoft, Nintendo, Valve, Epic Games, CD PROJEKT (GOG), Riot Games, NVIDIA, AMD, Intel or any other
+company whose services or products appear in the app. All trademarks, names and logos belong to their owners and are only used to
+identify their services. Artwork, trailers, prices and news belong to their owners and are loaded straight from their source.</p>
+<p>Third-party components: Electron (MIT; Chromium licences in <code>LICENSES.chromium.html</code>), psn-api (MIT), Phosphor Icons (MIT),
+Simple Icons (CC0 1.0), Saira font (SIL OFL 1.1). Playnido Capture is ConsoleEnhancer, a separate GPL-3.0 program (with a section 7
+linking permission; source at github.com/IanRog29/ConsoleEnhancer). Playnido installs its own build of <code>ConsoleEnhancer.exe</code>
+and <code>ConsoleEnhancerEngine.exe</code>; the complete source of that build is in github.com/playnido2/playnido-launcher
+(<code>native/capfix/fuente-ce</code>). <code>CePuentePs5.exe</code> is AGPL-3.0-only because it links
+libchiaki from chiaki-ng; its complete source for the version shipped with Playnido is in <code>capture\puente\fuente</code> and in
+github.com/playnido2/playnido-launcher (<code>native/capfix/fuente-puente</code>). NVIDIA DLSS, Reflex and Streamline, Intel XeSS and
+AMD FidelityFX FSR are the vendors' unmodified files under their licences (<code>capture\licenses</code>); NVIDIA does not sponsor or
+endorse Playnido. Since Playnido 1.1, the package does not include ConsoleEnhancer's experimental "DLSS 5" pieces (<code>PrismaNr</code>
+and its AMD runtime), the community-modified AMD DLLs of FSR4Fast, or any other modified NVIDIA, AMD or Intel file: the vendor files it
+carries are the originals, signed by their vendor. Without those pieces the engine uses AMD's official FSR
+(<code>capture\licenses\LEEME-Playnido.txt</code>). Exchange rates:
+<a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a> and Frankfurter (European Central Bank).
+PC prices: CheapShark.</p>
+</main></body>
+</html>

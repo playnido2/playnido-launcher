@@ -1,0 +1,17 @@
+Playnido build (2026-12-09): CePuentePs5.cpp reads the video bitrate (kbps) from its command line ("bitrate", 5000-50000;
+default 30000) so Remote Play is sharper. This folder is the complete source of the CePuentePs5.exe shipped with Playnido;
+the same files are in https://github.com/playnido2/playnido-launcher (native/capfix/fuente-puente).
+Version de Playnido (09-12-2026): CePuentePs5.cpp lee la tasa de bits del video de su linea de ordenes. Esta carpeta es el
+codigo fuente completo del CePuentePs5.exe que va con Playnido (tambien en el repositorio de arriba).
+
+CePuentePs5.exe - Remote Play PS5 bridge of ConsoleEnhancer 2.3 (EXPERIMENTAL) / puente de Remote Play PS5 (EXPERIMENTAL)
+
+This helper is distributed as a whole under AGPL-3.0-only (it links libchiaki from chiaki-ng). This folder is its complete source:
+  src\CePuente\        CePuentePs5.cpp, PuenteAv.cpp (own code)
+  build_puente.bat     builds puente\CePuentePs5.exe (Visual Studio 2022 C++)
+  scripts\build_libchiaki.bat  builds libchiaki from chiaki-ng https://github.com/streetpea/chiaki-ng
+                       commit 43728af2e639fecb8a7af1cd68c29820a40de973 with parches\chiaki-ng-msvc.patch
+  scripts\build_opus.bat       libopus 1.5.2 (BSD-3-Clause), static
+Same files in the repository: https://github.com/IanRog29/ConsoleEnhancer (tag v2.3). Licences: ..\..\licenses\chiaki-ng, ..\..\licenses\opus.
+
+Este auxiliar va entero bajo la AGPL-3.0-only (enlaza libchiaki de chiaki-ng). Esta carpeta es su codigo fuente completo (ver arriba).

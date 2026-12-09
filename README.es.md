@@ -46,5 +46,6 @@ Playnido convierte tu PC con Windows en una consola: todas tus bibliotecas de PC
 ## Notas
 
 - **Conexiones no oficiales:** Sony y Nintendo no ofrecen una forma oficial de que otras apps lean tu biblioteca. Esas conexiones son opcionales, solo leen, usan tu propia cuenta y lo explican antes de conectar.
-- **Neural Rendering:** esta mejora opcional de la capturadora necesita un archivo que Playnido no incluye ni descarga; solo se usa si añades el tuyo.
+- **Archivos de NVIDIA, AMD e Intel:** el motor de la capturadora lleva los originales de cada fabricante, sin cambios y firmados, bajo sus licencias. Playnido no incluye ni descarga ningún archivo modificado de un fabricante ni nada que se salte sus comprobaciones.
+- **Código fuente:** las compilaciones de Playnido Capture de `native/capfix/bin` salen del código completo de `native/capfix/fuente-ce` (ConsoleEnhancer, GPL-3.0) y `native/capfix/fuente-puente` (puente de la PS5, AGPL-3.0).
 - **Marcas:** Playnido es un proyecto independiente, sin relación con Sony, Microsoft, Nintendo, Valve, Epic Games, NVIDIA ni ninguna otra empresa mencionada. Las marcas pertenecen a sus dueños.

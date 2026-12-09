@@ -1,0 +1,4 @@
+# Código fuente de Playnido Capture (GPL-3.0 / AGPL-3.0): se guarda tal cual, sin cambiar los finales de línea,
+# para que sea exactamente el que se usó para compilar native/capfix/bin
+native/capfix/fuente-ce/** -text
+native/capfix/fuente-puente/** -text

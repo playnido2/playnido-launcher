@@ -1,13 +1,13 @@
 {
   "name": "playnido",
   "productName": "Playnido",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Launcher tipo consola para todos tus juegos de PC",
   "main": "main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "pack": "node scripts/build-icons.js && electron-packager . Playnido --platform=win32 --arch=x64 --out=release --overwrite --ignore=^/release --ignore=^/scripts --ignore=^/native/setup --ignore=^/server --asar.unpack=**/native/*/bin/*.exe"
+    "pack": "node scripts/build-icons.js && electron-packager . Playnido --platform=win32 --arch=x64 --out=release --overwrite --icon=assets/icon.ico --ignore=^/release --ignore=^/scripts --ignore=^/native/setup --ignore=^/native/capfix/fuente-ce --ignore=^/server --ignore=[.]bak- --ignore=[.]antes- --asar.unpack=**/native/*/bin/*.exe && node scripts/post-pack.js"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",

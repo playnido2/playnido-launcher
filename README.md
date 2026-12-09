@@ -111,12 +111,12 @@ npm start        # run it
 npm run pack     # build release/Playnido-win32-x64
 ```
 
-The helpers in `native/*/bin` are built with each folder's `build.bat`, using the C# compiler that ships with Windows (.NET Framework 4.8).
+The helpers in `native/*/bin` are built with each folder's `build.bat`, using the C# compiler that ships with Windows (.NET Framework 4.8). Playnido Capture's builds in `native/capfix/bin` come from the complete source in `native/capfix/fuente-ce` (ConsoleEnhancer, GPL-3.0) and `native/capfix/fuente-puente` (PS5 bridge, AGPL-3.0).
 
 ## Notes
 
 - **Unofficial connections.** Sony and Nintendo don't offer an official way for other apps to read your library. Those connections are optional, read-only, use your own account and explain this before you connect.
-- **Neural Rendering.** This optional capture enhancement needs a file that Playnido doesn't include or download; it's only used if you add your own.
+- **NVIDIA, AMD and Intel files.** The capture engine carries each vendor's original files, unmodified and signed, under their licences. Playnido doesn't include or download any modified vendor file, or anything that bypasses a vendor's checks.
 - **Trademarks.** Playnido is an independent project, not affiliated with, endorsed or sponsored by Sony, Microsoft, Nintendo, Valve, Epic Games, NVIDIA or any other company mentioned. All trademarks belong to their owners and are used only to identify platforms and stores.
 - **Credits.** Brand logos from [Simple Icons](https://simpleicons.org) (CC0), icons from [Phosphor](https://phosphoricons.com) (MIT), [Saira](https://fonts.google.com/specimen/Saira) font (OFL). Price data from [CheapShark](https://www.cheapshark.com); genres from [Wikidata](https://www.wikidata.org). Playnido Capture is built on [ConsoleEnhancer](https://github.com/IanRog29/ConsoleEnhancer) (GPL-3.0; licenses included in its download).
 

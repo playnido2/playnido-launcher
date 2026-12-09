@@ -2,6 +2,7 @@
 #  - Playnido-win32-x64.zip: Playnido completo, con Playnido Capture de serie (carpeta «capture»). El que se descarga la primera vez.
 #  - PlaynidoSetup.exe: el instalador de la web (descarga el completo, lo instala y crea los accesos directos).
 #  - Playnido-update.zip: solo Playnido (sin «capture», que no cambia). El que baja el actualizador de dentro de la app.
+#  - playnido-capture.zip (+ .sha256): solo Playnido Capture, ya limpio y con los arreglos. Lo baja la app si falta la carpeta «capture».
 # La versión sale de package.json: la 1.0.0 se publica como «Playnido 1.0» (si se vuelve a subir la misma versión, se actualiza esa release).
 name: Release
 on:
@@ -26,12 +27,60 @@ jobs:
         run: 7z a -tzip -mx=5 Playnido-update.zip ./release/Playnido-win32-x64/*
       - name: Añadir Playnido Capture
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          Invoke-WebRequest https://github.com/playnido2/playnido-launcher/releases/download/capture-engine/playnido-capture.zip -OutFile capture.zip
-          $h = (Get-FileHash capture.zip -Algorithm SHA256).Hash.ToLower()
-          if ($h -ne '60c75607f5b3d1306b4f20e7182e8a1d69844a1efd170dd66b5aa76d2ed54a5d') { throw "capture.zip no coincide: $h" }
-          7z x capture.zip -orelease/Playnido-win32-x64/capture -y
-          New-Item -ItemType Directory -Force release/Playnido-win32-x64/capture/extras | Out-Null
+          # De dónde sale: el playnido-capture.zip de la última versión publicada (comprobado con la huella que da GitHub) o, si aún no
+          # lo hay, el de «capture-engine» con su huella fija. Luego se limpia y se le ponen los arreglos de native/capfix.
+          $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+          $ok = $false
+          try {
+            $hd = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'playnido-release' }
+            $rel = Invoke-RestMethod -Headers $hd "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/latest"
+            $a = $rel.assets | Where-Object { $_.name -eq 'playnido-capture.zip' } | Select-Object -First 1
+            if ($a -and $a.digest -match '^sha256:([0-9a-f]{64})$') {
+              $want = $Matches[1]
+              Invoke-WebRequest $a.browser_download_url -OutFile capture.zip
+              if ((Get-FileHash capture.zip -Algorithm SHA256).Hash.ToLower() -eq $want) { $ok = $true; "Base: playnido-capture.zip de $($rel.tag_name)" }
+              else { Write-Warning 'El playnido-capture.zip de la última versión no coincide con su huella' }
+            }
+          } catch { Write-Warning "Sin el playnido-capture.zip de la última versión: $_" }
+          if (-not $ok) {
+            Invoke-WebRequest https://github.com/playnido2/playnido-launcher/releases/download/capture-engine/playnido-capture.zip -OutFile capture.zip
+            $h = (Get-FileHash capture.zip -Algorithm SHA256).Hash.ToLower()
+            if ($h -ne '60c75607f5b3d1306b4f20e7182e8a1d69844a1efd170dd66b5aa76d2ed54a5d') { throw "capture.zip no coincide: $h" }
+            'Base: capture-engine'
+          }
+          $c = 'release/Playnido-win32-x64/capture'
+          7z x capture.zip "-o$c" -y | Out-Null
+          if ($LASTEXITCODE) { throw 'No se ha podido abrir capture.zip' }
+          Remove-Item capture.zip
+          # Lo que Playnido no reparte (lo mismo que quita lib/capinstall.js): las piezas que se saltan la comprobación de NVIDIA
+          # («DLSS 5»: PrismaNr y su runtime de AMD) y las DLL de AMD modificadas (FSR4Fast), con sus licencias
+          $fuera = 'engine/PrismaNr.dll', 'engine/PrismaNrAmd.dll', 'engine/amd', 'engine/fsr4fast'
+          foreach ($p in $fuera) { if (Test-Path "$c/$p") { Remove-Item -Recurse -Force "$c/$p" } }
+          if (Test-Path "$c/licenses/amd") {
+            Get-ChildItem "$c/licenses/amd" -File | Where-Object { $_.Name -match '^(FSR4Fast-|LICENSE-DLSSNR-|LICENSE-lmxxf|README-DLSS5)' } | Remove-Item -Force
+          }
+          # Los arreglos de Playnido (lo mismo que pone lib/capinstall.js al abrir la capturadora), el código del puente (AGPL) y la nota
+          Copy-Item native/capfix/bin/ConsoleEnhancer.exe "$c/" -Force
+          Copy-Item native/capfix/bin/ConsoleEnhancerEngine.exe "$c/engine/" -Force
+          Copy-Item native/capfix/bin/CePuentePs5.exe "$c/puente/" -Force
+          if (Test-Path "$c/puente/fuente") { Remove-Item -Recurse -Force "$c/puente/fuente" }
+          Copy-Item native/capfix/fuente-puente "$c/puente/fuente" -Recurse -Force
+          New-Item -ItemType Directory -Force "$c/licenses", "$c/extras" | Out-Null
+          Copy-Item native/capfix/LEEME-Playnido.txt "$c/licenses/" -Force
+          # (comprobaciones: que esté lo que tiene que estar y no lo que no)
+          foreach ($p in 'ConsoleEnhancer.exe', 'engine/ConsoleEnhancerEngine.exe', 'puente/CePuentePs5.exe', 'puente/fuente/src') { if (-not (Test-Path "$c/$p")) { throw "Falta $p" } }
+          foreach ($p in $fuera) { if (Test-Path "$c/$p") { throw "Sigue $p" } }
+          foreach ($p in 'ConsoleEnhancer.exe', 'engine/ConsoleEnhancerEngine.exe', 'puente/CePuentePs5.exe') {
+            $f = Split-Path $p -Leaf
+            if ((Get-FileHash "$c/$p").Hash -ne (Get-FileHash "native/capfix/bin/$f").Hash) { throw "$p no es el de native/capfix/bin" }
+          }
+          7z a -tzip -mx=5 playnido-capture.zip "./$c/*" | Out-Null
+          if ($LASTEXITCODE) { throw 'No se ha podido crear playnido-capture.zip' }
+          (Get-FileHash playnido-capture.zip -Algorithm SHA256).Hash.ToLower() | Set-Content -NoNewline -Encoding ascii playnido-capture.zip.sha256
+          "playnido-capture.zip: $([math]::Round((Get-Item playnido-capture.zip).Length / 1MB)) MB, $(Get-Content playnido-capture.zip.sha256)"
       - name: Comprimir el completo
         shell: pwsh
         run: 7z a -tzip -mx=5 Playnido-win32-x64.zip ./release/Playnido-win32-x64/*
@@ -57,8 +106,11 @@ jobs:
 
             If Windows shows "Windows protected your PC", click **More info › Run anyway** (Playnido isn't signed yet).
 
-            *Playnido-update.zip is used by the built-in updater; you don't need to download it.*
+            *Playnido-update.zip and playnido-capture.zip are used by Playnido itself (the updater, and the capture engine if it's missing); you don't need to download them.*
+            *Playnido Capture's builds come from the complete source in [native/capfix](https://github.com/playnido2/playnido-launcher/tree/main/native/capfix) (GPL-3.0 / AGPL-3.0).*
           files: |
             Playnido-win32-x64.zip
             Playnido-update.zip
+            playnido-capture.zip
+            playnido-capture.zip.sha256
             native/setup/bin/PlaynidoSetup.exe

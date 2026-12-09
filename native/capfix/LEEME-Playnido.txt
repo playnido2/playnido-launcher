@@ -1,0 +1,30 @@
+Playnido Capture en Playnido
+============================
+
+Esta copia de Playnido Capture (ConsoleEnhancer) viene con Playnido y tiene estas diferencias:
+
+- ConsoleEnhancer.exe, engine\ConsoleEnhancerEngine.exe y puente\CePuentePs5.exe son las versiones de Playnido.
+  Su código fuente completo está en https://github.com/playnido2/playnido-launcher
+  (native/capfix/fuente-ce y native/capfix/fuente-puente). El del puente también está en puente\fuente.
+- No incluye las piezas experimentales «DLSS 5» de ConsoleEnhancer (engine\PrismaNr.dll, engine\PrismaNrAmd.dll,
+  engine\amd\) ni las DLL de AMD modificadas de FSR4Fast (engine\fsr4fast\). Sin ellas, el motor usa el FSR oficial de AMD.
+- Las DLL de NVIDIA, AMD e Intel que lleva (engine\, fsr\, xess\) son las originales, sin cambios y con la firma de su
+  fabricante, bajo sus licencias (en esta carpeta licenses).
+
+THIRD-PARTY.md describe la versión completa de ConsoleEnhancer: lo que dice de las piezas de arriba no se aplica a esta copia.
+
+
+Playnido Capture in Playnido
+============================
+
+This copy of Playnido Capture (ConsoleEnhancer) ships with Playnido and differs as follows:
+
+- ConsoleEnhancer.exe, engine\ConsoleEnhancerEngine.exe and puente\CePuentePs5.exe are Playnido's builds.
+  Their complete source code is at https://github.com/playnido2/playnido-launcher
+  (native/capfix/fuente-ce and native/capfix/fuente-puente). The bridge's source is also in puente\fuente.
+- It does not include ConsoleEnhancer's experimental "DLSS 5" pieces (engine\PrismaNr.dll, engine\PrismaNrAmd.dll,
+  engine\amd\) or the modified AMD DLLs of FSR4Fast (engine\fsr4fast\). Without them, the engine uses AMD's official FSR.
+- The NVIDIA, AMD and Intel DLLs it carries (engine\, fsr\, xess\) are the originals, unmodified and signed by their
+  vendor, under their licences (in this licenses folder).
+
+THIRD-PARTY.md describes the full ConsoleEnhancer release: what it says about the pieces above does not apply to this copy.

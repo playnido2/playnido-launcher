@@ -850,9 +850,47 @@ body[data-tab=noticias] #rail{display:block;overflow-x:hidden;overflow-y:auto;ma
 .nList{flex:1;min-width:0;display:flex;gap:1vw;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:1.2vh .6vw;scroll-behavior:smooth}
 .nList::-webkit-scrollbar{display:none}
 .nList>.tile.wide{width:clamp(150px,12vw,250px)}
-.tabs.mR{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 4vw),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 4vw),transparent)}
-.tabs.mL{-webkit-mask-image:linear-gradient(90deg,transparent,#000 4vw);mask-image:linear-gradient(90deg,transparent,#000 4vw)}
-.tabs.mL.mR{-webkit-mask-image:linear-gradient(90deg,transparent,#000 4vw,#000 calc(100% - 4vw),transparent);mask-image:linear-gradient(90deg,transparent,#000 4vw,#000 calc(100% - 4vw),transparent)}
+.tabs.mR{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 6vw),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 6vw),transparent)}
+.tabs.mL{-webkit-mask-image:linear-gradient(90deg,transparent,#000 6vw);mask-image:linear-gradient(90deg,transparent,#000 6vw)}
+.tabs.mL.mR{-webkit-mask-image:linear-gradient(90deg,transparent,#000 6vw,#000 calc(100% - 6vw),transparent);mask-image:linear-gradient(90deg,transparent,#000 6vw,#000 calc(100% - 6vw),transparent)}
+/* (el usuario: «que al desplazarse por las pestañas se vea que hay más cosas a la derecha, como Ajustes») una flecha con cuántas quedan */
+.tabMore{display:none;cursor:pointer;align-items:center;gap:.25vw;flex:none;white-space:nowrap;padding:.55vh .6vw;border-radius:99px;background:rgba(122,162,255,.2);color:#fff;font-weight:800;font-size:clamp(12px,.95vw,18px);line-height:1}
+.tabMore.on{display:inline-flex;animation:tmPulse 1.4s ease-in-out 2}
+.tabMore svg{width:1.15em;height:1.15em}
+.tabMore.R svg{animation:tmNudge 1.6s ease-in-out infinite}
+.tabMore.L svg{animation:tmNudgeL 1.6s ease-in-out infinite}
+@keyframes tmPulse{50%{background:rgba(122,162,255,.55)}}
+@keyframes tmNudge{50%{transform:translateX(.25vw)}}
+@keyframes tmNudgeL{50%{transform:translateX(-.25vw)}}
+@media (prefers-reduced-motion:reduce){.tabMore.on,.tabMore svg{animation:none!important}}
+/* efectos ligeros (gráficas integradas Intel / AMD, o si la interfaz no llega a 40 fps): sin difuminados de fondo ni desenfoques grandes */
+body.lowfx #ov{backdrop-filter:none;background:rgba(3,5,9,.94)}
+body.lowfx #launch::before{backdrop-filter:none;background:radial-gradient(ellipse at center,rgba(5,7,11,.72) 0%,rgba(5,7,11,.96) 70%)}
+body.lowfx .homeCC .ccBadge,body.lowfx .bgrp,body.lowfx .sbox{backdrop-filter:none}
+body.lowfx .homeCC .ccBadge{background:rgba(5,7,11,.82)}
+body.lowfx .sbox{background:rgba(10,14,22,.86)}
+body.lowfx .tile.pnt .gart{filter:saturate(1.2);opacity:.3}
+body.lowfx.bootGo #bootFx .bfLogo{animation-name:bfLogoLite}
+@keyframes bfLogoLite{0%{opacity:0;transform:translate(-50%,-50%) scale(.94)}30%{opacity:1;transform:translate(-50%,-50%) scale(1)}58%{opacity:1;transform:translate(-50%,-50%) scale(1.03)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.45)}}
+/* la cuenta de Playnido (crear, entrar, proteger, contraseña): filas que se eligen con el mando */
+.accForm{display:flex;flex-direction:column;gap:1vh;margin:2.2vh 0 1vh}
+.accField{display:grid;grid-template-columns:minmax(14vw,auto) 1fr auto;align-items:center;gap:1.4vw;padding:1.6vh 1.4vw;border:2px solid rgba(255,255,255,.08);border-radius:1.4vh;background:rgba(255,255,255,.05);color:#fff;font:inherit;font-size:clamp(14px,1.15vw,21px);text-align:left;cursor:pointer}
+.accField:focus,.accField:hover{outline:none;border-color:#fff;background:rgba(255,255,255,.12)}
+.accField .al{color:#9fb2d8;font-weight:700}
+.accField .av{font-weight:700;letter-spacing:.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.accField .av.ph{color:#6d7a96;font-weight:500;letter-spacing:0}
+.accField .ok,.accField .bad{display:inline-flex;align-items:center;gap:.3vw;font-weight:700;font-size:.9em}
+.accField .ok{color:var(--good)}.accField .bad{color:#ff7a7a}
+.accField svg{width:1.1em;height:1.1em}
+.accErr,#panel .accErr{min-height:2.8vh;margin:.4vh 0 1vh;color:#ff8a8a;font-weight:700}
+.accErr .spin{display:inline-flex;vertical-align:middle}
+.accOk,.accWarn{display:flex;align-items:center;gap:.6vw}
+.accOk svg,.accWarn svg{width:1.4em;height:1.4em;flex:none}
+.accOk svg{color:var(--good)}.accWarn{color:#ffd27a}
+#kbf.secret{letter-spacing:.18em}
+/* Y abre tu perfil: su botón, al lado */
+.meChip .meY{width:2.6vh;height:2.6vh;font-size:1.4vh;margin:0 0 0 .1vw;background:#ffd23f;flex:none}
+.meChip .meN{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* (titulares largos: más pequeños y como mucho 3 líneas, para que no se metan en las filas) */
 body[data-tab=noticias] .hero h1.sm{font-size:clamp(24px,2.6vw,52px);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 body[data-tab=noticias] .hero .info{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
