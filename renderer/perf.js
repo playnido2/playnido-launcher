@@ -5,7 +5,8 @@ const heat = v => v == null ? '' : v >= 85 ? 'bad' : v >= 75 ? 'mid' : 'good';
 const gb = mb => (mb / 1024).toFixed(1);
 window.perf.on(({ mode, s }) => {
   if (!s || mode === 'off') { b.innerHTML = ''; return; }
-  const fps = s.fps != null ? `<span class="fps">${Math.round(s.fps)}</span>` : `<span class="v" style="font-size:12px">${s.rtss ? 'Sin datos' : 'Abre RivaTuner'}</span>`;
+  // (sin FPS: sin permiso de Windows para contarlos —se pide en el menú rápido— o el juego aún no ha pintado nada)
+  const fps = s.fps != null ? `<span class="fps">${Math.round(s.fps)}</span>` : `<span class="v" style="font-size:12px">${s.etw === 'denied' && !s.rtss ? 'Sin permiso' : '—'}</span>`;
   let h = `<div class="r"><span class="k">FPS</span>${fps}</div>`;
   if (mode === 'full') {
     h += `<div class="r"><span class="k">CPU</span><span class="v">${s.cpu == null ? '—' : s.cpu + ' %'}${s.cpuTemp != null ? ` · <span class="${heat(s.cpuTemp)}">${t(s.cpuTemp)}</span>` : ''}</span></div>`;

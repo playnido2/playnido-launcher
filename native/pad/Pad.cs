@@ -186,9 +186,26 @@ static class PadMain {
     else if (realFg != IntPtr.Zero && IsWindow(realFg) && f0 != win) lastFg = realFg;
     steamGuardBack = f0 == win && win != IntPtr.Zero ? win : lastFg; steamGuardUntil = DateTime.UtcNow.AddMilliseconds(2500);
   }
+  // (el usuario: «he entrado en la consola por capturadora, he mantenido el botón del centro para volver al launcher y vuelve, pero al
+  // de nada vuelve a entrar en la capturadora») la consola (o un juego) también ve el botón y a los 1-2 s se vuelve a poner delante sola.
+  // Durante 5 s después de mantener, si lo de antes se pone delante sin que se haya pedido volver («back»), Playnido otra vez delante
+  static DateTime homeGuardUntil = DateTime.MinValue; static IntPtr homeGuardFrom = IntPtr.Zero; static int homeGuardN;
+  static void HomeGuard() {
+    if (DateTime.UtcNow > homeGuardUntil || win == IntPtr.Zero) return;
+    IntPtr fg = GetForegroundWindow();
+    if (fg == IntPtr.Zero || fg == win || fg == qcWin) return;
+    uint pid; string n = NameOf(fg, out pid);
+    if (IsSteam(n) || IsShell(n) || pid == myPid) return;
+    IntPtr root = GetAncestor(fg, 2);
+    if (!(fg == homeGuardFrom || (root != IntPtr.Zero && root == homeGuardFrom) || IsCe(fg, n))) return;
+    if (++homeGuardN > 12) { homeGuardUntil = DateTime.MinValue; Log("vuelta a Playnido: " + n + " se pone delante una y otra vez: se deja"); return; }
+    ToFront(win);
+    if (homeGuardN <= 2) Log("vuelta a Playnido: " + n + " se había vuelto a poner delante sola (sin pedirlo): Playnido otra vez delante");
+  }
   static void Home() {
     if (Interlocked.Exchange(ref homeBusy, 1) == 1) return;
     if (GetForegroundWindow() != qcWin) Remember();
+    homeGuardFrom = lastFg; homeGuardN = 0; homeGuardUntil = DateTime.UtcNow.AddMilliseconds(5000);
     int q0 = Quns();
     AllowSetForegroundWindow(-1); Say("home");
     steamGuardUntil = DateTime.MinValue;   // (vuelve Playnido: lo de Steam ya no importa)
@@ -216,6 +233,7 @@ static class PadMain {
   }
   // «back»: vuelve al juego (o a la consola o la app) que había delante al pulsar el botón central
   static void Back() {
+    homeGuardUntil = DateTime.MinValue;   // (se ha pedido volver: ya no se impide)
     IntPtr h = lastFg;
     if (h == IntPtr.Zero || !IsWindow(h)) h = realFg;
     if (h == IntPtr.Zero || !IsWindow(h) || !IsWindowVisible(h)) { Say("back no"); return; }
@@ -331,7 +349,7 @@ static class PadMain {
       bool g = (s.Buttons & PadBtn.Guide) != 0;
       try { AppMode.Feed(s, g || prev); } catch { }
       DateTime now = DateTime.UtcNow;
-      if ((now - sampleAt).TotalMilliseconds >= 50) { sampleAt = now; try { Sample(); SteamGuard(); } catch { } }
+      if ((now - sampleAt).TotalMilliseconds >= 50) { sampleAt = now; try { Sample(); SteamGuard(); HomeGuard(); } catch { } }
       if (g && !prev) {
         at = now; fired = false; ce = CeDelante();
         Log("botón central: pulsado (delante: " + fgName + ")" + (ce ? " — la consola: un toque es su menú; mantenido, Playnido" : ""));

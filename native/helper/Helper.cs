@@ -44,6 +44,7 @@ static class NxHelper {
           case "list": r = NxW.List(); break;
           case "listx": r = NxW.ListX(); break;
           case "hide": NxW.Hide(long.Parse(p[2])); break;
+          case "mon": r = NxW.Mon(long.Parse(p[2])); break;
           case "min": NxW.Min(long.Parse(p[2])); break;
           case "close": NxW.Close(long.Parse(p[2])); break;
           case "max": NxW.Max(long.Parse(p[2])); break;
@@ -59,6 +60,17 @@ static class NxHelper {
   [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint a, bool i, int pid);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int f, StringBuilder s, ref int n);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  delegate bool EnumP(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumP f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [StructLayout(LayoutKind.Sequential)] struct RCT { public int L, T, R, B; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RCT r);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+  // Cada 4 s (antes 10: al cerrar un juego, Playnido tardaba en enterarse): las rutas de los programas abiertos y, tras un tabulador,
+  // las de los que tienen una ventana a la vista (el usuario: «he cerrado Expedition 33 y se piensa que sigo en el juego»: muchos juegos
+  // dejan procesos de fondo un rato -informes de errores, ayudantes-; sin ninguna ventana del juego, Playnido lo da por cerrado)
   static int Procs() {
     var o = Out();
     var paths = new Dictionary<int, string>();   // (la ruta de cada proceso, una vez)
@@ -79,8 +91,20 @@ static class NxHelper {
         if (p.Length > 0) set.Add(p);
       }
       foreach (int id in new List<int>(paths.Keys)) if (!alive.Contains(id)) paths.Remove(id);
-      try { o.WriteLine(string.Join("|", set)); } catch { return 0; }
-      Thread.Sleep(10000);
+      var withWin = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+      try {
+        EnumWindows((hw, l) => {
+          if (!IsWindowVisible(hw)) return true;
+          int ck; if (DwmGetWindowAttribute(hw, 14, out ck, 4) == 0 && ck != 0) return true;   // (escondidas por Windows)
+          RCT r; GetWindowRect(hw, out r);
+          if (!IsIconic(hw) && (r.R - r.L < 160 || r.B - r.T < 120)) return true;
+          uint pid; GetWindowThreadProcessId(hw, out pid);
+          string wp; if (paths.TryGetValue((int)pid, out wp) && wp.Length > 0) withWin.Add(wp);
+          return true;
+        }, IntPtr.Zero);
+      } catch { }
+      try { o.WriteLine(string.Join("|", set) + "\t" + string.Join("|", withWin)); } catch { return 0; }
+      Thread.Sleep(4000);
     }
   }
 }

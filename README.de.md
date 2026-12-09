@@ -38,7 +38,7 @@ Playnido macht deinen Windows-PC zur Konsole: alle PC-Bibliotheken und deine Kon
 ## ❓ Fragen
 
 - **Kostet es etwas?** Nein. Manche Links im Preisvergleich sind Affiliate-Links: Wenn du kaufst, erhält Playnido eine kleine Provision, ohne Mehrkosten für dich. Abschaltbar unter **Einstellungen › Affiliate-Links**.
-- **Und meine Daten?** Sie bleiben auf deinem PC. Playnido hat keine Server und sammelt nichts. [Datenschutz](https://playnido2.github.io/playnido/privacy.html).
+- **Und meine Daten?** Sie bleiben auf deinem PC. Nur Playnido-Freunde und Ideen & Probleme nutzen den Playnido-Server; sonst wird nichts gesammelt. [Datenschutz](https://playnido2.github.io/playnido/privacy.html).
 - **Muss ich Konten verbinden?** Nein. Installierte Spiele erscheinen von selbst; verbundene Konten fügen den Rest deiner Bibliothek, Spielzeit, Erfolge und Freunde hinzu.
 - **Was brauche ich für die Capture-Karte?** Nur die Karte: die Capture-Engine, **Playnido Capture**, ist schon dabei.
 - **Wie wird es aktualisiert?** Von selbst: Gibt es eine neue Version, sagt Playnido Bescheid und installiert sie in einer Minute. Auch unter **Einstellungen › Updates**.

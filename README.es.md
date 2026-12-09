@@ -38,7 +38,7 @@ Playnido convierte tu PC con Windows en una consola: todas tus bibliotecas de PC
 ## ❓ Preguntas
 
 - **¿Cuesta algo?** No. Algunos enlaces del comparador son de afiliado: si compras, la tienda da una pequeña comisión a Playnido, sin coste para ti. Se desactivan en **Ajustes › Enlaces de afiliado**.
-- **¿Y mis datos?** Se quedan en tu PC. Playnido no tiene servidores ni recoge nada. [Política de privacidad](https://playnido2.github.io/playnido/privacy.html).
+- **¿Y mis datos?** Se quedan en tu PC. Solo los amigos de Playnido e Ideas y problemas usan su servidor; no se recoge nada más. [Política de privacidad](https://playnido2.github.io/playnido/privacy.html).
 - **¿Tengo que conectar mis cuentas?** No. Los juegos instalados salen solos; conectar las cuentas añade el resto de tu biblioteca, horas, logros y amigos.
 - **¿Qué necesito para la capturadora?** Solo la capturadora: el motor de captura, **Playnido Capture**, viene de serie.
 - **¿Cómo se actualiza?** Sola: cuando hay versión nueva, Playnido te avisa y se instala en un minuto. También en **Ajustes › Actualizaciones**.

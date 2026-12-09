@@ -76,7 +76,7 @@ No. Playnido is free, with no ads and no account. Some store links in the price 
 <details>
 <summary><b>What about my data?</b></summary>
 
-It stays on your PC. Playnido has no servers and collects nothing. Connected accounts are stored encrypted on your computer and can be disconnected at any time. [Privacy policy](https://playnido2.github.io/playnido/privacy.html).
+It stays on your PC. Only Playnido friends and Ideas & problems use Playnido's server; nothing else is collected. Connected accounts are stored encrypted on your computer and can be disconnected at any time. [Privacy policy](https://playnido2.github.io/playnido/privacy.html).
 </details>
 
 <details>

@@ -559,7 +559,9 @@ const capOn = () => prefs.capture === true;
 // Remote Play (PS5 y Xbox Series): la consola por la red, sin capturadora. Lo mismo que con la capturadora (imagen mejorada,
 // menú del botón central, perfiles…), solo que la imagen llega por la red. Cada uno es un icono de la pestaña Consola.
 let rpInfo = null;   // { ps5: { available, paired, nick, host }, xbox: { available } }
-const rpOn = k => !!(prefs.rp && prefs.rp[k]);
+// (el usuario: «si he puesto que no tengo Xbox o Play, quita la opción del Remote de esa consola») solo las de Mis consolas
+const rpOwned = k => myGroups().includes(k === 'ps5' ? 'ps' : 'xbox');
+const rpOn = k => !!(prefs.rp && prefs.rp[k]) && rpOwned(k);
 const rpAny = () => rpOn('ps5') || rpOn('xbox');
 const conOK = () => capOn() || rpAny();   // (alguna forma de jugar a la consola desde el PC)
 const SRC = {
@@ -579,7 +581,7 @@ const srcList = () => srcsFor(null);
 // (el usuario: "si tengo puesto que no tengo capturadora, que dé la opción de jugar con Remote Play al pulsar en los juegos") los de
 // PlayStation y Xbox sin ninguna forma de jugar preparada: se ofrece Remote Play (se prepara en el momento, como en Ajustes)
 const rpFor = cp => cp === 'ps5' || cp === 'ps4' ? 'ps5' : cp === 'xbox' ? 'xbox' : null;
-const rpOffer = cp => !srcsFor(cp).length && !capOn() && !!rpFor(cp) && !(ceInfo && !ceInfo.path);
+const rpOffer = cp => !srcsFor(cp).length && !capOn() && !!rpFor(cp) && !prefs.rpHide && rpOwned(rpFor(cp)) && !(ceInfo && !ceInfo.path);
 const canPlayCon = cp => srcsFor(cp).length > 0 || rpOffer(cp);
 const ceLive = m => !!(ceInfo && ceInfo.running && (ceInfo.mode || 'cap') === m);
 const tabList = () => TABS.filter(t => (t[0] !== 'consola' || conOK()) && (t[0] !== 'energia' || !desk()));   // (Apagar, solo en modo consola)
@@ -743,8 +745,8 @@ function capStep2() {
 // Playnido Capture (el programa de la capturadora): viene con Playnido, pero se descarga e instala solo al decir que tienes capturadora
 // (lib/capinstall.js; unos 400 MB, una vez). En los primeros pasos, en su ventana; en Ajustes, en la ficha de la capturadora.
 let capInst = null;
-const capInstTxt = () => !capInst ? '' : capInst.error ? `No se ha podido instalar: ${esc(capInst.error)}`
-  : capInst.stage === 'install' ? 'Instalando…' : `Descargando… ${capInst.pct || 0} %`;
+const capInstTxt = () => !capInst ? '' : capInst.error ? `No se ha podido instalar: ${esc(capInst.error)}${capInst.auto ? ' (se vuelve a probar sola)' : ''}`
+  : capInst.stage === 'install' ? 'Instalando…' : `${capInst.auto ? 'Se está instalando sola (viene con Playnido)… ' : 'Descargando… '}${capInst.pct || 0} %`;
 function capInstOv() {
   overlay(`<div class="kicker" data-setup>${I('download')} Configuración · Capturadora</div><h2>Instalando Playnido Capture</h2>
     <p>El programa que pone tu consola en pantalla. Se instala solo, una vez (unos 400 MB).</p>
@@ -761,7 +763,15 @@ async function capInstallRun(inSetup) {
   const ovOpen = $('ov').classList.contains('show') && $('panel').querySelector('#capInstPct');
   if (ovOpen) { ovStack.pop(); capStep2(); } else if (tab === 'ajustes') { render(); hero('capture'); }
 }
-api.on('capInstall', p => { if (p && p.stage === 'done') { capInst = null; loadCe(); if (tab === 'ajustes') render(); return; } if (!capInst) capInst = {}; Object.assign(capInst, p); const e = document.getElementById('capInstPct'); if (e) e.textContent = capInstTxt(); });
+api.on('capInstall', p => {
+  if (p && p.stage === 'done') { capInst = null; loadCe(); if (tab === 'ajustes') render(); return; }
+  const fresh = !capInst;
+  if (p && p.stage === 'auto-error') { capInst = { error: p.error || 'sin conexión', auto: true }; }
+  else { if (!capInst) capInst = { auto: true }; Object.assign(capInst, p); }
+  const e = document.getElementById('capInstPct');
+  if (e) e.textContent = capInstTxt();
+  else if ((fresh || (p && p.stage === 'auto-error')) && tab === 'ajustes' && lastKey.ajustes === 'capture') hero('capture');   // (antes decía «Falta instalar» hasta volver a entrar)
+});
 function consoleOf(g) {
   const n = norm(g.title), U = unified();
   const e = U.find(x => x.pcKey === g.key && mainCon(x)) || U.find(x => norm(x.title) === n && mainCon(x));
@@ -1016,11 +1026,22 @@ api.on('appCover', d => {
   if (d) {
     launchingNow = '_vfg'; trKill(); musicLevel();
     el.style.backgroundImage = '';
-    el.innerHTML = `<div class="lbox"><div class="lring"></div><div class="kicker">${I('tv')} Mejorando la imagen</div><h1>${esc(d.name || '')}</h1></div>`;
+    el.innerHTML = `<div class="lbox"><div class="lring"></div><div class="kicker">${I('tv')} ${esc(d.kicker || 'Mejorando la imagen')}</div><h1>${esc(d.name || '')}</h1></div>`;
     el.classList.add('show');
   } else if (launchingNow === '_vfg') launchDone();
 });
 api.on('ceOff', what => { if (what === 'reposo') restStart(); else if (what === 'suspender') api.power('suspender'); });
+// (el usuario, en su otro PC: «el Remote Play pone que está iniciando, se cierra y vuelve al launcher») la consola se ha cerrado nada
+// más abrirse: se dice, con el porqué si la consola lo apuntó (main.js ceEarlyClose; el detalle va a error.log)
+api.on('ceFail', d => {
+  if (!d) return;
+  const m = SRC[d.mode] ? d.mode : 'cap';
+  sound('error'); launchDone();
+  overlay(`<div class="kicker">${I(SRC[m].icon)} ${esc(SRC[m].kicker)}</div><h2>La consola se ha cerrado al abrirse</h2>
+    <p>${d.reason ? esc(d.reason) : m === 'cap' ? '¿Está la capturadora conectada y libre (sin OBS ni otro programa usándola)?' : m === 'ps5' ? '¿Está la PS5 encendida (o en reposo con conexión a Internet) y en la misma red?' : 'Hace falta una Xbox con las funciones remotas activadas y tu cuenta de Microsoft.'}</p>
+    <p class="muted">Los detalles quedan en el registro de Playnido (error.log) por si hay que mirarlo.</p>
+    <div class="actions pick">${btn('Probar otra vez', 'cePlay|' + m, 1, 'refresh-cw')}${m !== 'cap' ? btn('Ajustes de Remote Play', 'rpCfg', 0, 'settings') : ''}${btn('Cerrar', 'close', 0)}</div>`);
+});
 api.on('catsReady', () => { gCatsSig = ''; const l = gameItems(); if (l) askCats(l); });
 // Demos y versiones de prueba: van aparte (filtro Demos), no con el resto de juegos
 const isDemo = t => /(^|[^a-z0-9])(demo|trial|prueba gratuita|versi[oó]n de prueba)(?![a-z0-9])/i.test(String(t || ''));
@@ -1354,7 +1375,9 @@ const R = {
         <span class="ceText"><em>${esc(sc.n)}</em><b>${live ? 'Volver' : 'Jugar'}</b><small>${live ? 'Sigue en marcha' : esc(sc.sub)}</small></span></button>`;
       };
       const srcs = !ceInfo.path ? tile('ceMissing', 'noop', { wide: 1, title: 'Consola no disponible', icon: I('triangle-alert'), grad: '#151a24' })
-        : srcList().map(card).join('') + (!rpAny() ? tile('rpAdd', 'rpAdd', { title: 'Remote Play', sub: 'Añadir PS5 o Xbox', icon: I('plus'), grad: 'linear-gradient(135deg,#0b1a33,#2a5bd7)' }) : '');
+        // (el usuario: «da opción de quitar el Remote Play si tengo capturadora») la tarjeta de añadirlo se quita en Ajustes › Remote Play
+        // (prefs.rpHide; se sigue pudiendo añadir desde allí); y solo sale con las consolas que tienes
+        : srcList().map(card).join('') + (!rpAny() && !prefs.rpHide && ['ps5', 'xbox'].some(rpOwned) ? tile('rpAdd', 'rpAdd', { title: 'Remote Play', sub: ['ps5', 'xbox'].filter(rpOwned).map(k => k === 'ps5' ? 'PS5' : 'Xbox').join(' o ') + ' por la red', icon: I('plus'), grad: 'linear-gradient(135deg,#0b1a33,#2a5bd7)' }) : '');
       return srcs + (C.length ? C.map(e => tile('cg:' + e.key, 'conAsk|cg:' + e.key, { img: e.img, title: e.title, plats: platIcons(Object.keys(e.plats).filter(p => p !== 'pc' && conOn(p))), grad: '#151a24' })).join('')
         : tile('_noCon', 'tab|cuentas', { wide: 1, title: 'Sin juegos de consola', sub: 'Conecta tus cuentas', icon: I('log-in'), grad: '#151a24' }));
     },
@@ -1364,7 +1387,8 @@ const R = {
       if (k === '_load') return `<div class="kicker">Consola</div><h1>Preparando la consola…</h1>`;
       if (k === 'ceMissing') return `<div class="kicker">${I('tv')} Consola</div><h1>Falta el programa de la consola</h1><p class="info">Sin él no se puede poner la consola en pantalla, ni con capturadora ni con Remote Play. Instálalo en este PC.</p>`;
       if (k === '_noCon') return `<div class="kicker">${I('tv')} Consola</div><h1>Aún no hay juegos de consola</h1><p class="info">Conecta PlayStation, Xbox o Nintendo en <b>Cuentas</b> y aparecerán aquí, del último que jugaste al primero.</p>`;
-      if (k === 'rpAdd') return `<div class="kicker">${I('wifi')} Remote Play</div><h1>Tu consola, por la red</h1><p class="info">La <b>PS5</b> o la <b>Xbox Series</b> en este PC sin capturadora, con el mismo mando y el mismo menú. Se prepara una vez y ya.</p>`;
+      if (k === 'rpAdd') return `<div class="kicker">${I('wifi')} Remote Play</div><h1>Tu consola, por la red</h1><p class="info">${['ps5', 'xbox'].filter(rpOwned).map(x => x === 'ps5' ? 'La <b>PS5</b>' : 'La <b>Xbox Series</b>').join(' o ')} en este PC sin capturadora, con el mismo mando y el mismo menú. Se prepara una vez y ya.</p>
+        <p class="info muted">¿No lo quieres? Quita esta tarjeta en <b>Ajustes › Remote Play</b>.</p>`;
       const m = k.startsWith('src:') ? k.slice(4) : 'cap', on = ceLive(m), n = consoleGames().length;
       const what = m === 'cap' ? 'A pantalla completa, casi sin retraso y con la imagen afinada por la gráfica del PC.'
         : m === 'ps5' ? (rpInfo && rpInfo.ps5 && !rpInfo.ps5.paired ? 'Falta vincularla con este PC. Pulsa <b>A</b>: son dos pasos y solo se hace una vez.' : `${rpInfo && rpInfo.ps5 && rpInfo.ps5.nick ? `<b>${esc(rpInfo.ps5.nick)}</b>, por` : 'Por'} la red de casa. Si está en reposo, entra en cuanto la enciendas.`)
@@ -1457,7 +1481,7 @@ const R = {
         tile('shops', 'focusHero', { wide: 1, title: 'Tiendas del comparador', sub: shopCount(), icon: I('store'), grad: 'linear-gradient(135deg,#0f2a1c,#2f9a5c)' }) +
         tile('cons', 'focusHero', { wide: 1, title: 'Mis consolas', sub: CON_GROUPS.filter(g => myGroups().includes(g[0])).map(g => g[1]).join(' · ') || 'Ninguna', icon: I('gamepad-2'), grad: 'linear-gradient(135deg,#0d1f3a,#2f6fd9)' }) +
         tile('cuentas', 'tab|cuentas', { wide: 1, title: 'Cuentas', sub: `${Object.keys(ACC_INFO).filter(k => accounts[k]).length} de ${Object.keys(ACC_INFO).length} conectadas`, icon: I('log-in'), grad: 'linear-gradient(135deg,#132036,#3a6ad9)' }) +
-        tile('capture', 'focusHero', { wide: 1, title: 'Capturadora', sub: !capOn() ? 'No tengo' : ceInfo && !ceInfo.path ? 'Falta el programa de captura' : 'Tengo capturadora', icon: I('tv'), grad: 'linear-gradient(135deg,#1a1030,#6a3fd0)' }) +
+        tile('capture', 'focusHero', { wide: 1, title: 'Capturadora', sub: !capOn() ? 'No tengo' : ceInfo && !ceInfo.path ? (capInst && !capInst.error ? 'Instalándose…' : 'Falta el programa de captura') : 'Tengo capturadora', icon: I('tv'), grad: 'linear-gradient(135deg,#1a1030,#6a3fd0)' }) +
         tile('remote', 'focusHero', { wide: 1, title: 'Remote Play', sub: rpAny() ? ['ps5', 'xbox'].filter(rpOn).map(k => k === 'ps5' ? 'PS5' : 'Xbox').join(' · ') : 'Sin añadir', icon: I('wifi'), grad: 'linear-gradient(135deg,#0b1a33,#2a5bd7)' }) +
         tile('bt', 'focusHero', { wide: 1, title: 'Bluetooth', sub: btSub(), icon: I('bluetooth'), grad: 'linear-gradient(135deg,#0a1a3a,#1f5fd0)' }) +
         // (el usuario: "añade Wi‑Fi, sonido… a los ajustes del launcher") se abren en el menú de Playnido, sin ventanas de Windows
@@ -1762,6 +1786,8 @@ async function loadConsP(id, title, want, year) {
 }
 async function loadCe() {
   ceInfo = await api.ceInfo(); ceButton();
+  // (Playnido Capture instalándose sola en segundo plano: Ajustes lo dice, en vez de «Falta instalar» con su botón)
+  if (ceInfo && ceInfo.capAuto && ceInfo.capAuto.busy && !capInst) capInst = { pct: ceInfo.capAuto.pct || 0, stage: ceInfo.capAuto.stage || 'download', auto: true };
   // (la pestaña Consola, pintada antes de tener los datos de la consola, se quedaba para siempre en «Preparando la consola…»)
   if (tab === 'consola' && $('rail').querySelector('[data-k="_load"]')) render();
 }
@@ -1792,21 +1818,27 @@ async function showAch(key) {
 }
 
 // ---------- teclado en pantalla del launcher ----------
-let kb = { text: '', onDone: null };
-const KB_ROWS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKLÑ', 'ZXCVBNM-_.', 'abcdef@:/+'];
+// (el usuario: «hay teclados en la app donde sigue sin haber atajos con los botones del mando, y que aparezca con qué botón se hacen»)
+// como en las consolas: Ⓧ borrar (mantener: sigue borrando) · Ⓨ espacio · LT mayúsculas · Vista pegar · Start / RT aceptar · Ⓑ cerrar.
+// Antes solo había mayúsculas y seis minúsculas (a-f): ahora todas, con la tecla ⇧ (o LT)
+let kb = { text: '', onDone: null, upper: false };
+const KB_ROWS = ['1234567890', 'qwertyuiop', 'asdfghjklñ', 'zxcvbnm-_.', '@#:/+&?!*='];
+const kbCase = c => kb.upper ? c.toUpperCase() : c;
 function keyboard(title, help, onDone, initial) {
-  kb = { text: initial || '', onDone };
+  kb = { text: initial || '', onDone, upper: false };
   overlay(`<h2>${esc(title)}</h2><p>${help}</p><div class="field" id="kbf">${esc(kb.text) || '&nbsp;'}</div>
-    <div class="kb">${KB_ROWS.join('').split('').map(c => `<button class="key f" data-act="key|${c}">${c}</button>`).join('')}
-    <button class="key f span2" data-act="key|SP">Espacio</button><button class="key f span2" data-act="key|PASTE">Pegar</button><button class="key f span3" data-act="key|DEL">Borrar</button><button class="key f span3 ok" data-act="key|OK">Aceptar</button></div>`);
+    <div class="kb">${KB_ROWS.join('').split('').map(c => `<button class="key f" data-act="key|${esc(c)}">${esc(kbCase(c))}</button>`).join('')}
+    <button class="key f span2" data-act="key|SHIFT">⇧ Mayús</button><button class="key f span2" data-act="key|SP">Espacio</button><button class="key f span2" data-act="key|PASTE">Pegar</button><button class="key f span2" data-act="key|DEL">Borrar</button><button class="key f span2 ok" data-act="key|OK">Aceptar</button></div>
+    <p class="hint kbhint"><b>Ⓧ</b> borrar · <b>Ⓨ</b> espacio · <b>LT</b> mayúsculas · <b>Vista</b> pegar · <b>Start</b> / <b>RT</b> aceptar · <b>Ⓑ</b> cerrar</p>`);
 }
 async function kbKey(v) {
   if (v === 'DEL') kb.text = kb.text.slice(0, -1);
   else if (v === 'SP') kb.text += ' ';
+  else if (v === 'SHIFT') { kb.upper = !kb.upper; document.querySelectorAll('.kb .key[data-act^="key|"]').forEach(b => { const c = b.dataset.act.slice(4); if (c.length === 1) b.textContent = kbCase(c); }); sound('toggle'); return; }
   else if (v === 'PASTE') kb.text += (await api.clipboard()) || '';
   else if (v === 'OK') { const t = kb.text, cb = kb.onDone; closeOv(); cb && cb(t); return; }
-  else kb.text += v;
-  $('kbf').textContent = kb.text || ' ';
+  else kb.text += kbCase(v);
+  $('kbf').textContent = kb.text || ' ';
 }
 
 // ---------- Bluetooth: emparejar mandos, auriculares, teclados… (gestor nativo native/bt, ver main.js) ----------
@@ -1864,11 +1896,18 @@ api.on('bt', st => {
 function rpHtml() {
   const p = rpInfo && rpInfo.ps5, noCe = ceInfo && !ceInfo.path;
   const ps5St = !p ? 'Comprobando…' : !p.available ? 'No disponible en esta versión del programa de la consola' : p.paired ? `Vinculada: <b>${esc(p.nick || 'PS5')}</b>${p.host ? ` (${esc(p.host)})` : ''}` : 'Sin vincular';
+  // (el usuario: «da opción de quitar el Remote Play si tengo capturadora, y si he puesto que no tengo Xbox o Play, quita la opción del
+  // remote de esa consola») solo las consolas de Mis consolas; cada una se quita con «Quitar», y todo Remote Play con el último botón
+  const ownPs = rpOwned('ps5'), ownXb = rpOwned('xbox');
+  const ps5G = !ownPs ? '' : `<div class="cfgGroup"><div class="cfgLab">${B('playstation')} PlayStation 5 · ${ps5St}</div><div class="actions cfg">${rpOn('ps5') ? btn('En Consola', 'rpTog|ps5', 1, 'check') + (p && p.available ? btn(p.paired ? 'Volver a vincular' : 'Vincular la PS5', 'rpPair', !p.paired, 'link') : '') + btn('Quitar', 'rpTog|ps5', 0, 'x') : btn('Añadir a Consola', 'rpAdd|ps5', 0, 'plus')}</div></div>`;
+  const xbG = !ownXb ? '' : `<div class="cfgGroup"><div class="cfgLab">${B('xbox')} Xbox Series · vía xbox.com/play</div><div class="actions cfg">${rpOn('xbox') ? btn('En Consola', 'rpTog|xbox', 1, 'check') + btn('Quitar', 'rpTog|xbox', 0, 'x') : btn('Añadir a Consola', 'rpAdd|xbox', 0, 'plus')}</div></div>`;
+  const none = !ownPs && !ownXb ? `<p class="info">En <b>Mis consolas</b> no tienes PlayStation ni Xbox: Remote Play es para PS5 y Xbox Series.</p>` : '';
+  const hideAll = rpAny() || !prefs.rpHide ? `<div class="cfgGroup"><div class="cfgLab">${I('eye-off')} No uso Remote Play</div><div class="actions cfg">${btn('Quitar Remote Play de Consola', 'rpHideAll', 0, 'x')}</div></div>`
+    : `<div class="cfgGroup"><div class="cfgLab">${I('eye-off')} Remote Play quitado de Consola</div><div class="actions cfg">${btn('Volver a enseñarlo', 'rpShowAll', 0, 'eye')}</div></div>`;
   return `<div class="kicker">Ajustes · Consola</div><h1 class="sm">Remote Play</h1>
-    <p class="info">La <b>PS5</b> o la <b>Xbox Series</b> en este PC por la red de casa, sin capturadora. Cada una sale en la pestaña <b>Consola</b>.${noCe ? '<br><b>Falta el programa de la consola en este PC.</b>' : ''}</p>
-    <div class="cfgGroup"><div class="cfgLab">${B('playstation')} PlayStation 5 · ${ps5St}</div><div class="actions cfg">${rpOn('ps5') ? btn('En Consola', 'rpTog|ps5', 1, 'check') + (p && p.available ? btn(p.paired ? 'Volver a vincular' : 'Vincular la PS5', 'rpPair', !p.paired, 'link') : '') : btn('Añadir a Consola', 'rpAdd|ps5', 0, 'plus')}</div></div>
-    <div class="cfgGroup"><div class="cfgLab">${B('xbox')} Xbox Series · vía xbox.com/play</div><div class="actions cfg">${rpOn('xbox') ? btn('En Consola', 'rpTog|xbox', 1, 'check') : btn('Añadir a Consola', 'rpAdd|xbox', 0, 'plus')}</div></div>
-    <p class="info muted">Por la red hay algo más de retraso que con capturadora. Con cable de red en la consola y en el PC va mucho mejor.${rpAny() ? ' Para quitar una, pulsa <b>En Consola</b>.' : ''}</p>`;
+    <p class="info">${ownPs && ownXb ? 'La <b>PS5</b> o la <b>Xbox Series</b>' : ownXb ? 'La <b>Xbox Series</b>' : 'La <b>PS5</b>'} en este PC por la red de casa, sin capturadora. Sale en la pestaña <b>Consola</b>.${noCe ? '<br><b>Falta el programa de la consola en este PC.</b>' : ''}</p>
+    ${none}${ps5G}${xbG}${ownPs || ownXb ? hideAll : ''}
+    <p class="info muted">Por la red hay algo más de retraso que con capturadora. Con cable de red en la consola y en el PC va mucho mejor.</p>`;
 }
 async function loadRp() { rpInfo = await api.rpInfo(); if (tab === 'ajustes' && lastKey.ajustes === 'remote') { const was = document.activeElement && document.activeElement.dataset.act; hero('remote'); const b = was && [...$('hero').querySelectorAll('.f')].find(e => e.dataset.act === was); b && b.focus(); } }
 // Emparejar la PS5: 1) su IP (se busca en tu red; si no sale, se escribe), 2) el PIN de 8 cifras que da la PS5. El ID de cuenta sale
@@ -2568,6 +2607,17 @@ async function act(a) {
     swapOk = false;
     if (!m) { sound('error'); toast('Activa la capturadora o Remote Play en Ajustes'); return; }
     if (m === 'ps5' && !ceLive('ps5')) { if (!rpInfo) rpInfo = await api.rpInfo(); if (rpInfo && rpInfo.ps5 && !rpInfo.ps5.paired) { closeOv(); rpPairStart(); return; } }
+    // (el usuario: «en Xbox ni siquiera tengo la consola ni he vinculado ninguna, y al clicar en el remote de Xbox pasa lo mismo») la
+    // Xbox no se vincula desde Playnido (lo hace xbox.com/play con tu cuenta): la primera vez se dice qué hace falta antes de abrirla
+    if (m === 'xbox' && !ceLive('xbox') && !prefs.xboxRpOk) {
+      if (w !== 'ya') {
+        overlay(`<div class="kicker">${B('xbox')} Remote Play</div><h2>¿Tienes tu Xbox preparada?</h2>
+          <p>Se juega a través de <b>xbox.com/play</b>: hace falta una <b>Xbox Series o One</b> con las <b>características remotas</b> activadas (Configuración → Dispositivos y conexiones → Características remotas), encendida o en suspensión, y tu cuenta de Microsoft. Sin Xbox, esto no sirve.</p>
+          <div class="actions pick">${btn('Sí, abrirla', 'cePlay|xbox|ya', 1, 'play')}${btn('No tengo Xbox: quitarla', 'rpTog|xbox', 0, 'x')}${btn('Cancelar', 'close', 0)}</div>`);
+        return;
+      }
+      prefs = await api.prefs({ xboxRpOk: true });
+    }
     // La PS5, antes de abrir: ¿está en la red? (si no, la consola se quedaba cargando sin decir nada). w = 'ya': abrir igualmente
     if (m === 'ps5' && !ceLive('ps5') && w !== 'ya') {
       closeOv(); toast('Buscando tu PS5…');
@@ -2589,6 +2639,12 @@ async function act(a) {
     // (con un juego de consola también «Abriendo la consola…»: lo que se abre es la consola, el juego se elige en ella)
     const title = ceLive(m) ? 'Volviendo a la consola…' : 'Abriendo la consola…';
     const r = await api.ceLaunch(m, title, SRC[m].kicker);
+    if (r && r.error) {
+      sound('error');
+      overlay(`<div class="kicker">${I(SRC[m].icon)} ${esc(SRC[m].kicker)}</div><h2>No se ha podido abrir</h2><p>${esc(r.error)}</p>
+        <div class="actions pick">${btn('Probar otra vez', 'cePlay|' + m, 1, 'refresh-cw')}${btn('Cerrar', 'close', 0)}</div>`);
+      return;
+    }
     if (r && r.busy) {
       sound('error');
       overlay(`<div class="kicker">${I('gamepad-2')} Consola</div><h2>La consola ya está abierta</h2><p>Está abierta con <b>${esc(SRC[r.busy].n)}</b>. ¿La cierro y la abro con <b>${esc(SRC[m].n)}</b>?</p>
@@ -2600,7 +2656,14 @@ async function act(a) {
   }
   else if (k === 'ceSwap') { closeOv(); toast('Cerrando la consola…'); await api.closeCe(); await loadCe(); act('cePlay|' + v); }
   else if (k === 'rpCfg') { closeOv(); tab = 'ajustes'; lastKey.ajustes = 'remote'; sound('tab'); render(); loadRp(); const b = $('hero').querySelector('.btn'); b && b.focus(); }
+  else if (k === 'rpHideAll' || k === 'rpShowAll') {
+    const hide = k === 'rpHideAll';
+    prefs = await api.prefs(hide ? { rp: { ps5: false, xbox: false }, rpHide: true } : { rpHide: false }); sound('toggle'); render();
+    if (tab === 'ajustes') { hero('remote'); const b = $('hero').querySelector(`[data-act="${hide ? 'rpShowAll' : 'rpHideAll'}"]`); b && b.focus(); }
+    toast(hide ? 'Remote Play quitado de Consola' : 'Remote Play vuelve a salir en Consola');
+  }
   else if (k === 'rpTog') {
+    if ($('ov').classList.contains('show')) closeOv();   // (también desde el aviso de la Xbox: «No tengo Xbox: quitarla»)
     const rp = Object.assign({}, prefs.rp || {}); rp[v] = !rp[v];
     prefs = await api.prefs({ rp }); sound('toggle'); render();
     if (tab === 'ajustes') { hero('remote'); const b = $('hero').querySelector(`[data-act="rpTog|${v}"]`); b && b.focus(); }
@@ -2610,7 +2673,10 @@ async function act(a) {
   // Añadir una consola por Remote Play (desde la pestaña Consola o Ajustes): se elige cuál y, la PS5, se vincula en el momento
   else if (k === 'rpAdd') {
     // (siempre se pregunta cuál: antes, con una ya añadida, se añadía la otra sin preguntar)
-    const m = v;
+    // (solo las consolas que tienes, Ajustes › Mis consolas; con una sola, esa directamente)
+    const own = ['ps5', 'xbox'].filter(rpOwned);
+    const m = v || (own.length === 1 ? own[0] : null);
+    if (!m && !own.length) { sound('error'); toast('Remote Play es para PS5 y Xbox: añádelas en Ajustes › Mis consolas'); return; }
     if (!m) {
       overlay(`<div class="kicker">${I('wifi')} Remote Play</div><h2>¿Qué consola añades?</h2><p>Se juega por la red de casa, sin capturadora. Lo mejor: la consola con cable de red.</p>
         <div class="actions pick">${btn('PlayStation 5', 'rpAdd|ps5', 1, 'gamepad-2')}${btn('Xbox Series', 'rpAdd|xbox', 0, 'gamepad-2')}${btn('Cancelar', 'close', 0)}</div>`);
@@ -2620,7 +2686,7 @@ async function act(a) {
   }
   else if (k === 'rpAddOk') {
     closeOv();
-    prefs = await api.prefs({ rp: Object.assign({}, prefs.rp || {}, { [v]: true }) }); sound('toggle'); render();
+    prefs = await api.prefs({ rp: Object.assign({}, prefs.rp || {}, { [v]: true }), rpHide: false, ...(v === 'xbox' ? { xboxRpOk: true } : {}) }); sound('toggle'); render();
     if (tab === 'ajustes') hero('remote');
     toast(`${v === 'ps5' ? 'PS5' : 'Xbox'} añadida: está en la pestaña Consola`);
   }
@@ -2725,7 +2791,9 @@ async function act(a) {
     if (todo.ceNext) swapOk = true;
     act(todo.next);
   }
-  else if (k === 'resume') { closeOv(); sound('start'); api.resumeGame(); }
+  // (recién salido el menú de vuelta, un «aceptar» que ya venía de antes -una pulsación del mando o de otro programa que lo convierte en
+  // teclas, como Joyxoff- no vuelve a meter en la consola o el juego)
+  else if (k === 'resume') { if (Date.now() - homeShownAt < 500) return; closeOv(); sound('start'); api.resumeGame(); }
   else if (k === 'closeG' || k === 'closeCe') {
     const name = k === 'closeCe' ? 'la consola' : gameName(v);
     $('panel').querySelectorAll('.btn').forEach(b => b.disabled = true);
@@ -2762,6 +2830,8 @@ function launchDone() {
 }
 function back() {
   if (launchingNow) { if (launchingNow !== '_ce') { api.cancelLaunch(); starting = null; } launchDone(); sound('back'); return; }
+  // (en el creador de avatar, B primero vuelve a la columna de partes; desde ahí, sale)
+  if (avOn() && document.activeElement.closest('.avRight, .avBtns')) { const c = $('panel').querySelector('.avCat.on'); if (c) { c.focus(); sound('back'); return; } }
   if (closeOv()) { sound('back'); return; }
   if (!document.activeElement.closest('#rail')) { sound('back'); backToRail(); }
 }
@@ -2826,9 +2896,11 @@ const FR_BR = { psn: 'playstation', steam: 'steam', xbox: 'xbox', switch: 'switc
 const frSorted = () => (friends || []).slice().sort((a, b) => FR_ORDER[a.state] - FR_ORDER[b.state] || (b.last || 0) - (a.last || 0) || a.name.localeCompare(b.name));
 async function loadFriends() {
   clearTimeout(frTimer);
-  if (accounts.psn || accounts.steam || accounts.xbox) {
+  if (accounts.psn || accounts.steam || accounts.xbox || accounts.nsf) {
     try {
       const r = await api.friends();
+      // (los de Switch fallaban sin decir nada: se avisa una vez, mirando Amigos)
+      if (r.errors && r.errors.nsf && tab === 'amigos' && loadFriends.nsfErr !== r.errors.nsf) { loadFriends.nsfErr = r.errors.nsf; toast('Amigos de Switch: ' + r.errors.nsf); }
       const https = u => u ? String(u).replace(/^http:/, 'https:') : u;
       for (const f of r.list) { f.avatar = https(f.avatar); f.gameImg = https(f.gameImg); }
       const now = new Map(r.list.filter(f => f.state === 'playing').map(f => [frKey(f), f]));
@@ -3044,19 +3116,25 @@ function pnPings() {
 // cada cosa (pieles reales, pelo natural y de fantasía…) y una barra de luz para afinar el color. Al pasar por una opción ya se ve puesta.
 const AV_N = {
   head: ['Redonda', 'Ovalada', 'Cuadrada', 'Ancha', 'Corazón'],
-  mark: ['Nada', 'Colorete', 'Pecas', 'Cicatriz', 'Lunar', 'Pintura', 'Estrellas'],
-  eyes: ['Puntos', 'Grandes', 'Felices', 'Dormilones', 'Guiño', 'Anime', 'Enfadados', 'Estrellas', 'Corazones', 'Cerrados', 'Píxel'],
+  mark: ['Nada', 'Colorete', 'Pecas', 'Cicatriz', 'Lunar', 'Pintura', 'Estrellas', 'Tirita', 'Pecas en la nariz'],
+  eyes: ['Puntos', 'Grandes', 'Felices', 'Dormilones', 'Guiño', 'Anime', 'Enfadados', 'Estrellas', 'Corazones', 'Cerrados', 'Píxel', 'Pestañas', 'Decididos', 'Cansados'],
   eyeS: ['Pequeños', 'Normales', 'Grandes'], eyeD: ['Juntos', 'Normal', 'Separados'],
+  eyeY: ['Muy arriba', 'Arriba', 'En su sitio', 'Abajo', 'Muy abajo'], mouthY: ['Muy arriba', 'Arriba', 'En su sitio', 'Abajo', 'Muy abajo'],
   brows: ['Sin cejas', 'Rectas', 'Arqueadas', 'Enfadadas', 'Preocupadas', 'Gruesas', 'Una arriba'],
   nose: ['Sin nariz', 'Botón', 'Perfil', 'Redonda', 'Pequeña'],
-  mouth: ['Sonrisa', 'Dientes', 'Sorpresa', 'Seria', 'Pícara', 'Lengua', 'Triste', 'Gatuna', 'Carcajada', 'Apretada', 'Colmillos'],
-  hair: ['Calvo', 'Corto', 'Rapado', 'De punta', 'Raya al lado', 'Rizos', 'Afro', 'Moño', 'Melena', 'Coleta', 'Cresta', 'Media melena', 'Flequillo', 'Coletas', 'Despeinado', 'Muy largo'],
-  beard: ['Sin barba', 'Sombra', 'Bigote', 'Perilla', 'Barba', 'Patillas'],
-  hat: ['Nada', 'Gorra', 'Gorro', 'Cascos', 'Corona', 'Cinta', 'Orejas de gato', 'Cuernos', 'Aureola', 'Mago'],
-  glass: ['Sin gafas', 'Redondas', 'Cuadradas', 'De sol', 'Visera', 'Corazón', 'Parche'],
-  top: ['Camiseta', 'Sudadera', 'Camisa', 'Cuello de pico', 'Jersey', 'Chaqueta', 'Con dibujo'],
-  ear: ['Sin pendientes', 'Botón', 'Aros', 'Colgantes'],
-  bgP: ['Liso', 'Círculo', 'Lunares', 'Rayas', 'Ondas', 'Horizonte'],
+  mouth: ['Sonrisa', 'Dientes', 'Sorpresa', 'Seria', 'Pícara', 'Lengua', 'Triste', 'Gatuna', 'Carcajada', 'Apretada', 'Colmillos', 'Nerviosa', 'Silbando', 'Contenta'],
+  hair: ['Calvo', 'Corto', 'Rapado', 'De punta', 'Raya al lado', 'Rizos', 'Afro', 'Moño', 'Melena', 'Coleta', 'Cresta', 'Media melena', 'Flequillo', 'Coletas', 'Despeinado', 'Muy largo', 'Tupé', 'Mullet', 'Bob', 'Trenzas', 'Moños', 'Rapado a los lados'],
+  beard: ['Sin barba', 'Sombra', 'Bigote', 'Perilla', 'Barba', 'Patillas', 'Bigotón', 'Barba larga'],
+  hat: ['Nada', 'Gorra', 'Gorro', 'Cascos', 'Corona', 'Cinta', 'Orejas de gato', 'Cuernos', 'Aureola', 'Mago', 'Pañuelo', 'Sombrero', 'Gorra al revés', 'Flor'],
+  glass: ['Sin gafas', 'Redondas', 'Cuadradas', 'De sol', 'Visera', 'Corazón', 'Parche', 'Monóculo', 'De pasta'],
+  top: ['Camiseta', 'Sudadera', 'Camisa', 'Cuello de pico', 'Jersey', 'Chaqueta', 'Con dibujo', 'Peto', 'De equipo', 'Cuello alto', 'Tirantes'],
+  build: ['Delgado', 'Normal', 'Ancho'],
+  acc: ['Nada', 'Bufanda', 'Pajarita', 'Collar', 'Cascos al cuello', 'Pañuelo', 'Mochila'],
+  ear: ['Sin pendientes', 'Botón', 'Aros', 'Colgantes'], earS: ['Normales', 'Pequeñas', 'De elfo', 'Grandes'],
+  blush: ['Sin colorete', 'Con colorete'],
+  bgP: ['Liso', 'Círculo', 'Lunares', 'Rayas', 'Ondas', 'Horizonte', 'Cuadros', 'Confeti', 'Trama'],
+  // (el usuario: «que parezca menos IA») cómo se dibuja: a mano (trazo que tiembla y grano de papel), limpio o como pegatina
+  style: ['A mano', 'Limpio', 'Pegatina'], tilt: ['Muy ladeada', 'Ladeada', 'Recta', 'Ladeada', 'Muy ladeada'],
 };
 // Paletas: cada cosa con sus colores
 const AV_PALS = {
@@ -3067,17 +3145,19 @@ const AV_PALS = {
   any: ['f4efe6', 'd9cfbf', '8f8a82', '45434a', '24232a', 'c8453c', 'e3784d', 'eba13a', 'e9cf6b', '9cb86a', '4f9573', '4f9fa3', '4d79a8', '33507a', '6d5a9c', 'a95f8c', 'e7a5a0', 'a8754a'],
 };
 const AV_CATS = [
-  ['cara', 'Cara', 'smile', [['head', 'Forma'], ['skin', 'Piel', 'skin'], ['mark', 'Marcas'], ['markC', 'Color de las marcas', 'any'], ['ear', 'Pendientes'], ['earC', 'Color de los pendientes', 'any']]],
-  ['ojos', 'Ojos', 'eye', [['eyes', 'Ojos'], ['eyeC', 'Color', 'eye'], ['eyeS', 'Tamaño'], ['eyeD', 'Separación'], ['brows', 'Cejas']]],
-  ['boca', 'Boca', 'message-circle', [['mouth', 'Boca'], ['nose', 'Nariz']]],
+  ['cara', 'Cara', 'smile', [['head', 'Forma'], ['skin', 'Piel', 'skin'], ['earS', 'Orejas'], ['blush', 'Colorete'], ['mark', 'Marcas'], ['markC', 'Color de las marcas', 'any'], ['ear', 'Pendientes'], ['earC', 'Color de los pendientes', 'any']]],
+  ['ojos', 'Ojos', 'eye', [['eyes', 'Ojos'], ['eyeC', 'Color', 'eye'], ['eyeS', 'Tamaño'], ['eyeD', 'Separación'], ['eyeY', 'Altura'], ['brows', 'Cejas']]],
+  ['boca', 'Boca', 'message-circle', [['mouth', 'Boca'], ['mouthY', 'Altura'], ['nose', 'Nariz']]],
   ['pelo', 'Pelo', 'scissors', [['hair', 'Peinado'], ['hairC', 'Color', 'hair'], ['beard', 'Barba'], ['beardC', 'Color de la barba', 'hair']]],
-  ['ropa', 'Ropa', 'shirt', [['top', 'Prenda'], ['topC', 'Color', 'any'], ['top2', 'Detalles', 'any']]],
+  ['ropa', 'Ropa', 'shirt', [['top', 'Prenda'], ['topC', 'Color', 'any'], ['top2', 'Detalles', 'any'], ['build', 'Cuerpo'], ['acc', 'Cuello'], ['accC', 'Color del cuello', 'any']]],
   ['extras', 'Complementos', 'crown', [['hat', 'Cabeza'], ['hatC', 'Color', 'any'], ['glass', 'Gafas'], ['glassC', 'Color de las gafas', 'any']]],
   ['fondo', 'Fondo', 'image', [['bgP', 'Estilo'], ['bg', 'Color', 'any'], ['bg2', 'Segundo color', 'any']]],
+  ['dibujo', 'Dibujo', 'sparkles', [['style', 'Trazo'], ['tilt', 'Postura']]],
 ];
 let avEd = null;
 // (las miniaturas, de cerca: la parte que se está cambiando)
-const AV_VB = { eyes: '52 62 96 60', eyeS: '52 62 96 60', eyeD: '52 62 96 60', brows: '52 56 96 60', glass: '46 60 104 65', mouth: '64 96 72 45', nose: '68 84 64 40', beard: '30 72 140 88', hair: '0 -6 200 125', hat: '0 -34 200 125', head: '0 22 200 125', mark: '44 72 112 70', ear: '18 64 164 102', top: '0 80 200 125' };
+const AV_VB = { eyes: '52 62 96 60', eyeS: '52 62 96 60', eyeD: '52 62 96 60', brows: '52 56 96 60', glass: '46 60 104 65', mouth: '64 96 72 45', nose: '68 84 64 40', beard: '30 72 140 88', hair: '0 -6 200 125', hat: '0 -34 200 125', head: '0 22 200 125', mark: '44 72 112 70', ear: '18 64 164 102', top: '0 80 200 125',
+  eyeY: '36 44 128 80', mouthY: '40 60 120 75', earS: '10 40 180 112', blush: '44 72 112 70', build: '0 80 200 125', acc: '20 112 160 100', tilt: '0 10 200 125' };
 function avOpen() {
   const cur = pnSt && pnSt.avatar && PNAV.valid(pnSt.avatar) ? PNAV.decode(pnSt.avatar) : PNAV.random();
   avEd = { o: cur, cat: 'cara', sub: 0, undo: [] };
@@ -3105,7 +3185,8 @@ function avRender(focus) {
       <div class="avBtns">${btn('Al azar', 'avRnd', 0, 'shuffle')}${btn('Deshacer', 'avUndo', 0, 'undo-2')}${btn('Guardar', 'avSave', 1, 'check')}</div></div>
     <div class="avCats">${AV_CATS.map(([k2, t, ic]) => `<button class="avCat f ${k2 === cat ? 'on' : ''}" data-act="avCat|${k2}">${I(ic)}<span>${t}</span></button>`).join('')}</div>
     <div class="avRight"><div class="avSubs">${c[3].map(([, t], i) => `<button class="avSub f ${i === avEd.sub ? 'on' : ''}" data-act="avSub|${i}">${t}</button>`).join('')}</div>
-      <div class="avBody">${avPanel()}</div></div></div>`;
+      <div class="avBody">${avPanel()}</div>
+      <div class="avPadHints"><span><span class="lb">LB</span><span class="lb">RB</span> Parte</span><span><span class="lb">LT</span><span class="lb">RT</span> Pestaña</span><span><span class="g gx">X</span>Al azar</span><span><span class="g gy">Y</span>Deshacer</span><span><span class="lb">☰</span> Guardar</span><span><span class="g gb">B</span>Atrás</span></div></div></div>`;
   const f = focus && p.querySelector(`[data-act="${focus}"]`) || p.querySelector('.avBody .on') || p.querySelector(`[data-act="avCat|${cat}"]`);
   f && f.focus({ preventScroll: true }); f && f.scrollIntoView && f.closest('.avBody') && f.scrollIntoView({ block: 'nearest' });
   // al pasar por una opción, se ve puesta en el avatar grande (con A se queda)
@@ -3121,10 +3202,21 @@ function avAct(k, v, w) {
   if (k === 'avCat') { avEd.cat = v; avEd.sub = 0; return avRender('avCat|' + v); }
   if (k === 'avSub') { avEd.sub = +v; return avRender('avSub|' + v); }
   if (k === 'avSet') { push(); avEd.o[v] = avIsCol(v) && /^[0-9a-f]{6}$/.test(w) ? w : +w; sound('toggle'); return avRender(avIsCol(v) ? `avSet|${v}|${avEd.o[v]}` : a); }
-  if (k === 'avRnd') { push(); avEd.o = PNAV.random(); return avRender('avRnd'); }
+  if (k === 'avRnd') { push(); avEd.o = { ...PNAV.random(), style: avEd.o.style }; sound('toggle'); return avRender(document.activeElement && document.activeElement.closest('.avBody') ? null : 'avRnd'); }
   if (k === 'avUndo') { if (avEd.undo.length) avEd.o = avEd.undo.pop(); return avRender('avUndo'); }
   if (k === 'avSave') return (async () => { const r = await api.pnAvatar(PNAV.encode(avEd.o)); if (r.error) return pnErr(r);
     avEd = null; closeOv(); sound('toggle'); toast('Avatar guardado'); pnSt = await api.pnState(); await pnLoad(); render(); })();
+}
+// ¿Está abierto el creador de avatar? Y sus botones del mando (LB/RB parte, LT/RT pestaña, X al azar, Y deshacer, Menú guardar)
+const avOn = () => !!(avEd && $('ov').classList.contains('show') && $('panel').querySelector('.avEd'));
+function avPad(ed) {
+  if (ed(2)) return avAct('avRnd');
+  if (ed(3)) { sound('back'); return avAct('avUndo'); }
+  if (ed(9)) return avAct('avSave');
+  if (ed(4) || ed(5)) { const n = AV_CATS.length, i = AV_CATS.findIndex(x => x[0] === avEd.cat); sound(ed(5) ? 'tabR' : 'tabL');
+    avEd.cat = AV_CATS[(i + (ed(5) ? 1 : -1) + n) % n][0]; avEd.sub = 0; return avRender(); }
+  if (ed(6) || ed(7)) { const c = AV_CATS.find(x => x[0] === avEd.cat), n = c[3].length; sound(ed(7) ? 'tabR' : 'tabL');
+    avEd.sub = (avEd.sub + (ed(7) ? 1 : -1) + n) % n; return avRender(); }
 }
 const pnHead = (f, kicker, st) => `<div class="frHead"><img class="frAv" src="${esc(pnPic(f))}" alt=""><div><div class="kicker">${kicker}</div><h1>${esc(f.name)}</h1>${st || ''}</div></div>`;
 function pnHero(k) {
@@ -3404,6 +3496,7 @@ document.addEventListener('keydown', e => {
   if (d) { e.preventDefault(); move(d); }
   else if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); back(); }
   else if (e.key === 'o' || e.key === 'O' || e.key === 'ContextMenu') { e.preventDefault(); options(); }
+  else if (avOn() && /^[qe]$/i.test(e.key)) avPad(i => i === (/q/i.test(e.key) ? 4 : 5));   // (en el creador de avatar: cambia de parte)
   else if (e.key === 'q' || e.key === 'Q') cycle(-1);
   else if (e.key === 'e' || e.key === 'E') cycle(1);
   else if (e.key === 'F11') { e.preventDefault(); if (desk()) api.toggleFs(); }
@@ -3433,6 +3526,22 @@ function poll(t) {
     if (gp.buttons.some((b, i) => b.pressed && !prev[i]) || gp.axes.some(a => Math.abs(a) > 0.5)) curHide();   // (con el mando, sin cursor)
     // (el tráiler a pantalla completa: cualquier botón o palanca lo quita, y no hace nada más)
     if (trView) { if (gp.buttons.some((b, i) => b.pressed && !prev[i] && i !== 16) || gp.axes.some(a => Math.abs(a) > 0.6)) { trViewOff(); sound('back'); } prev = gp.buttons.map(b => b.pressed); requestAnimationFrame(poll); return; }
+    // Teclado en pantalla abierto: sus atajos (y nada más de los botones X, Y, LT, RT, Vista y Start)
+    if ($('ov').classList.contains('show') && $('kbf')) {
+      if (ed(2)) { kbKey('DEL'); poll.bs = t + 420; sound('move'); } else if (p(2) && t > (poll.bs || 0)) { kbKey('DEL'); poll.bs = t + 70; }
+      if (ed(3)) { kbKey('SP'); sound('move'); }
+      if (ed(6)) kbKey('SHIFT');
+      if (ed(8)) kbKey('PASTE');
+      if (ed(9) || ed(7)) { sound('select'); kbKey('OK'); prev = gp.buttons.map(b => b.pressed); requestAnimationFrame(poll); return; }
+      if (ed(0) && document.activeElement.dataset.act) act(document.activeElement.dataset.act);
+      if (ed(1)) back();
+      const kx = gp.axes[0] || 0, ky = gp.axes[1] || 0;
+      const kd = p(14) || kx < -0.5 ? 'l' : p(15) || kx > 0.5 ? 'r' : p(12) || ky < -0.5 ? 'u' : p(13) || ky > 0.5 ? 'd' : null;
+      if (kd) { if (held !== kd || t > next) { move(kd); next = t + (held === kd ? 110 : 320); held = kd; } } else held = null;
+      prev = gp.buttons.map(b => b.pressed); requestAnimationFrame(poll); return;
+    }
+    // (en el creador de avatar los botones son suyos: LB/RB parte, LT/RT pestaña, X al azar, Y deshacer, Menú guardar)
+    if (avOn() && [2, 3, 4, 5, 6, 7, 9].some(ed)) { avPad(ed); prev = gp.buttons.map(b => b.pressed); requestAnimationFrame(poll); return; }
     if (ed(2) && !launchingNow && ['juegos', 'consola', 'amigos', 'horas', 'tienda'].includes(tab)) trViewOn();
     if (ed(0) && !launchingNow && document.activeElement.dataset.act) act(document.activeElement.dataset.act);
     if (ed(1)) back();
@@ -3572,6 +3681,7 @@ function homeAnimGo() {
 // El menú rápido del botón central (como el centro de control de una consola): lo que sigue abierto, con su imagen y el tiempo de
 // esta sesión, y volver o cerrarlo. Otro toque del botón central con el menú delante vuelve al juego (como en PS5).
 const runStart = {};   // (cuándo empezó cada juego abierto: el tiempo de esta sesión)
+let homeShownAt = 0;
 const homeOpen = () => $('ov').classList.contains('show') && !!$('panel').querySelector('[data-home]');
 const sessTime = t => { const m = Math.max(1, Math.round((Date.now() - t) / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60 ? (m % 60) + ' min' : ''}`.trim(); };
 function homeMenu(d) {
@@ -3581,7 +3691,7 @@ function homeMenu(d) {
   const open = [...(d.games || []).map(k => ({ k, n: gameName(k), g: (lib() || []).find(x => x.key === k) })), ...(d.ce ? [{ ce: 1, n: d.ceMode && d.ceMode !== 'cap' ? SRC[d.ceMode].n : 'La consola' }] : [])];
   if (!open.length) return;
   while (closeOv()) {}
-  sound('tab');
+  sound('tab'); homeShownAt = Date.now();
   const o0 = open[0], img = o0.g ? (o0.g.hero || o0.g.tile) : null;
   overlay(`<div class="homeCC" data-home>
     <div class="ccArt ${img ? '' : 'noimg src-' + (o0.ce ? d.ceMode || 'cap' : 'pc')}" ${img ? `style='background-image:${cssUrl(img)}'` : ''}>${img ? '' : `<span class="ccBig">${o0.ce ? (d.ceMode === 'ps5' ? B('playstation') : d.ceMode === 'xbox' ? B('xbox') : I('tv')) : I('gamepad-2')}</span>`}<span class="ccBadge">${o0.ce ? I(d.ceMode && d.ceMode !== 'cap' ? 'wifi' : 'tv') : I('gamepad-2')}</span></div>
@@ -3604,7 +3714,8 @@ api.on('returned', async () => {
   sound('start');
   if (document.body.classList.contains('homing') || document.body.classList.contains('homeGo')) { await homeSettled(); await new Promise(r => setTimeout(r, 300)); }   // (lo pesado, después de la animación de vuelta)
   launchDone(); pt = (await api.playtime()) || pt; loadCe(); refreshHero(); });
-api.on('browser-closed', () => { sound('back'); backToRail(); });
+// (si Playnido estaba en negro esperando la animación de vuelta -tras «Volver a la app»-, al cerrar la web entra ya: nunca en negro)
+api.on('browser-closed', () => { sound('back'); backToRail(); if (document.body.classList.contains('homing')) { homeWaiting = false; homeAnimGo(); } });
 // (un ajuste cambiado desde el menú rápido: la mejora de imagen de las apps)
 api.on('prefsChanged', p => { Object.assign(prefs, p || {}); if (tab === 'ajustes') hero(lastKey.ajustes); });
 api.on('account', d => {

@@ -91,6 +91,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05070b;color:var(--in
 .key{background:rgba(255,255,255,.1);border:0;border-radius:10px;color:var(--ink);font-family:inherit;font-weight:700;font-size:clamp(14px,1.2vw,20px);padding:1.3vh 0;cursor:pointer;min-height:44px}
 .key.f:focus{background:var(--ink);color:#05070b;transform:scale(1.08)}
 .key.span3{grid-column:span 3}.key.span4{grid-column:span 4}
+.kbhint{margin:1.6vh 0 0;color:var(--mute);font-size:clamp(12px,.9vw,16px);text-align:center}.kbhint b{color:var(--ink);font-weight:800}
 .key.ok{background:var(--good);color:#05070b}
 .field{background:rgba(0,0,0,.4);border:1px solid var(--line);border-radius:12px;padding:1.6vh 1vw;font-size:clamp(16px,1.4vw,24px);font-weight:700;min-height:1.6em;overflow-wrap:anywhere;font-family:Consolas,monospace}
 
@@ -807,6 +808,15 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipSep{align-self:center;hei
 .avLt{height:6vh;border:0;background:var(--c);cursor:pointer;transition:transform .12s}
 .avLt:first-child{border-radius:12px 0 0 12px}.avLt:last-child{border-radius:0 12px 12px 0}
 .avLt.on{box-shadow:0 0 0 3px #0c1018,0 0 0 6px #6f9bff;z-index:1;position:relative}
+/* (los botones del mando en el creador: qué hace cada uno) */
+.avPadHints{display:flex;flex-wrap:wrap;gap:.6vh 1.4vw;padding-top:1.4vh;margin-top:.6vh;border-top:1px solid rgba(255,255,255,.07);font-size:1.5vh;font-weight:600;color:#9aa5b8}
+.avPadHints>span{display:inline-flex;align-items:center;gap:.3vw}
+.avPadHints .lb{padding:1px 6px;font-size:1.3vh}
+.avPadHints .g{width:2.3vh;height:2.3vh;font-size:1.2vh;margin-right:.2vw}
+.avPadHints .gy{background:#ffd23f}
+/* (el avatar grande, como un cromo: un poco ladeado y con el borde de papel; sigue moviéndose suave) */
+.avBig{border-radius:28%;box-shadow:0 26px 50px rgba(0,0,0,.5),0 0 0 7px #f4efe6,0 0 0 9px rgba(0,0,0,.25);transform:rotate(-2deg)}
+@keyframes avBob{0%,100%{transform:rotate(-2deg)}50%{transform:translateY(-1.2vh) rotate(-1deg)}}
 .hero:has(> .frHead){max-width:80vw}
 
 /* sin conexión */

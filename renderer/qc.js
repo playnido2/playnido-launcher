@@ -57,6 +57,9 @@ function enterPanel() {
   f[0].focus();
 }
 
+// (el usuario: «sigue controlándose por ratón Discord y así: haz que sea opcional, que se pueda activar o desactivar en el menú rápido»)
+// el mando como ratón y teclado en Discord, Spotify y las apps abiertas desde Playnido: sí / no (lo mismo que en Ajustes)
+const padMouseRow = () => `<div class="row">${btn(ctx.appPad !== false ? 'Mando como ratón: Sí' : 'Mando como ratón: No', 'appPad', ctx.appPad !== false ? '' : 'p', 'mouse')}</div>`;
 // ---------- lo de cada tarjeta ----------
 const btn = (txt, act, cls, ico) => `<button class="b f ${cls || ''}" data-a="${esc(act)}">${ico ? I(ico) : ''}${txt}</button>`;
 function showPanel(keepFocus) {
@@ -68,7 +71,7 @@ function showPanel(keepFocus) {
     h = `<h2>${esc(c.g.title)}</h2><div class="sub">Jugando ahora</div><div class="row">${btn('Volver al juego', 'resume|' + c.g.key, 'p', 'play')}` +
       (confirmClose === c.g.key ? btn('Pulsa otra vez para cerrarlo', 'closeGame|' + c.g.key, 'bad', 'x') : btn('Cerrar el juego', 'askClose|' + c.g.key, '', 'x')) + '</div>' + perfBody(c.g.key);
   } else if (c.kind === 'ce' && ctx.ceMode === 'web') {
-    h = `<h2>Imagen mejorada</h2><div class="sub">La consola le pone a la app su generación de fotogramas (VFG) y su escalado</div><div class="row">${btn('Volver a la app', 'close', 'p', 'play')}${btn('Quitar la mejora', 'closeCe', '', 'x')}</div>` +
+    h = `<h2>Imagen mejorada</h2><div class="sub">La consola le pone a la app su generación de fotogramas y su escalado (los que tu gráfica puede usar)</div><div class="row">${btn('Volver a la app', 'close', 'p', 'play')}${btn('Quitar la mejora', 'closeCe', '', 'x')}</div>` +
       `<p class="muted">Los modos de VFG y el escalado se cambian en el menú de la consola (toque corto del botón central).</p>`;
   } else if (c.kind === 'webvfg') {
     const on = !!ctx.ce && ctx.ceMode === 'web', app = ctx.vfg && ctx.vfg.app, v = ctx.vfg || {};
@@ -85,12 +88,15 @@ function showPanel(keepFocus) {
     h = `<h2>${BR('spotify')} Música</h2><div class="sub">${!quick ? 'Mirando…' : sp.song ? `Suena: <b>${esc(sp.song)}</b>` : sp.running ? 'Spotify está abierto' : 'Spotify no está abierto'}</div>` +
       `<div class="row">${btn('', 'key|prev', 'round', 'skip-back')}${btn('', 'key|play', 'round p', 'play-pause')}${btn('', 'key|next', 'round', 'skip-forward')}` +
       `${btn(sp && sp.running ? 'Ir a Spotify' : 'Abrir Spotify', 'app|spotify', '', 'music')}${sp && sp.running ? btn('Cerrar Spotify', 'closeApp|spotify', '', 'x') : ''}</div>` +
+      padMouseRow() +
       `<p class="muted">Los botones de música también van con YouTube, el navegador y otras apps que estén sonando.</p>`;
   } else if (c.kind === 'discord') {
     const on = quick && quick.discord.running;
     h = `<h2>${BR('discord')} Discord</h2><div class="sub">${!quick ? 'Mirando…' : on ? 'Abierto' : 'Cerrado (se abre en un momento)'}</div><div class="row">` +
       `${btn(on ? 'Ir a Discord' : 'Abrir Discord', 'app|discord', 'p', 'chat')}${on ? btn('Cerrar Discord', 'closeApp|discord', '', 'x') : ''}</div>` +
-      `<p class="muted">Con el mando, en Discord: stick izquierdo = ratón · Ⓐ clic · Ⓨ teclado · Ⓑ atrás. Botón central: vuelve aquí.</p>`;
+      padMouseRow() +
+      (ctx.appPad !== false ? `<p class="muted">Con el mando, en Discord: stick izquierdo = ratón · Ⓐ clic · Ⓨ teclado · Ⓑ atrás. Botón central: vuelve aquí.</p>`
+        : `<p class="muted">El mando no mueve el ratón en las apps: úsalas con ratón y teclado, o con los controles que traiga cada una.</p>`);
   } else if (c.kind === 'friends') {
     // (el usuario: "que salgan todos, a qué están jugando y dónde, primero los que están en línea") todos: jugando, conectados y desconectados
     const rank = f => f.state === 'playing' ? 0 : f.state === 'offline' ? 2 : 1;
@@ -172,11 +178,16 @@ function perfBody(key) {
   if (!p.ok) return '';
   const s = p.s, lim = p.limit;
   const st = s ? [s.fps != null ? `<b>${Math.round(s.fps)} FPS</b>` : null, s.cpu != null ? `CPU ${s.cpu} %` : null, s.gpu != null ? `GPU ${s.gpu} %${s.gpuTemp != null ? ' · ' + s.gpuTemp + ' °C' : ''}` : null, s.ramUsed != null ? `RAM ${(s.ramUsed / 1024).toFixed(1)} / ${(s.ramTotal / 1024).toFixed(1)} GB` : null].filter(Boolean).join(' · ') : '';
-  const noLim = p.nvidia === false;
+  // (el límite sale solo si este PC tiene con qué ponerlo: driver de NVIDIA o de AMD, o RivaTuner; si no, no aparece)
+  const noLim = !p.lim;
+  // (los FPS los cuenta Windows con un permiso que la Game Bar también pide: si falta y no hay RivaTuner, se ofrece pedirlo una vez)
+  const noPerm = p.etw === 'denied' && !p.rtss && (!s || s.fps == null);
+  const permTxt = noPerm ? (p.permAt ? 'Los FPS se verán después de reiniciar el PC (Windows aplica el permiso al volver a iniciar sesión). ' : 'Para contar los FPS, Windows necesita un permiso (el mismo que pide su Game Bar): se pide una vez. ') : '';
   return `<div class="sub" style="margin-top:2.2vh">Rendimiento${st ? ' · ' + st : ''}</div><div class="row">` +
     (noLim ? '' : btn('', 'perfLim|' + key + '|-1', 'round', 'minus') + `<span class="pfv">Límite de FPS: <b>${lim ? lim : 'sin límite'}</b></span>` + btn('', 'perfLim|' + key + '|1', 'round', 'plus')) +
-    btn('Contador: ' + HUD_N[p.hud], 'perfHud', p.hud !== 'off' ? 'p' : '', 'gauge') + '</div>' +
-    `<p class="muted">${noLim ? 'El límite de FPS va con las gráficas NVIDIA. ' : ''}${p.hud !== 'off' && p.rtss === false ? 'Para ver los FPS, abre RivaTuner Statistics Server (gratis); lo demás sale igual. ' : ''}${p.err ? esc(p.err) : ''}</p>`;
+    btn('Contador: ' + HUD_N[p.hud], 'perfHud', p.hud !== 'off' ? 'p' : '', 'gauge') +
+    (noPerm && !p.permAt ? btn('Permitir contar FPS', 'perfPerm', '', 'key') : '') + '</div>' +
+    `<p class="muted">${permTxt}${p.err ? esc(p.err) : ''}</p>`;
 }
 async function perfLoad(key) {
   const r = await call('perf', key); if (r) { pf = Object.assign({}, r, { err: pf && pf.err }); redraw('game'); }
@@ -290,7 +301,8 @@ async function act(a, el) {
   else if (k === 'webVfg') call('webVfg');
   else if (k === 'ask') { ctx.ask = null; call('askAnswer', v); }
   else if (k === 'key') call('key', v);
-  else if (k === 'perfLim') { const r = await call('perfLimit', { key: v, dir: +w }); if (pf) pf.err = r && r.r && r.r !== 'ok' ? (r.r === 'nonvidia' ? 'Este PC no tiene una gráfica NVIDIA: el límite de FPS no se puede poner desde aquí.' : r.r === 'noadmin' ? 'Windows no ha dejado guardar el límite.' : 'No se ha podido poner el límite.') : ''; await perfLoad(v); }
+  else if (k === 'perfLim') { const r = await call('perfLimit', { key: v, dir: +w }); if (pf) pf.err = r && r.r && r.r !== 'ok' ? (r.r === 'none' || r.r === 'nonvidia' ? 'La gráfica de este PC no deja poner un límite de FPS desde Playnido.' : r.r === 'noadmin' ? 'Windows no ha dejado guardar el límite (hace falta abrir Playnido como administrador).' : 'No se ha podido poner el límite.') : ''; await perfLoad(v); }
+  else if (k === 'perfPerm') { if (pf) { pf.err = 'Windows te pedirá permiso…'; redraw('game'); } const r = await call('perfPerm'); if (pf) pf.err = r && (r.r === 'ok' || r.r === 'already') ? 'Hecho. Los FPS se verán después de reiniciar el PC.' : r && r.r === 'cancel' ? 'Has dicho que no: los FPS no se pueden contar sin ese permiso.' : 'No se ha podido dar el permiso.'; await perfLoad(cards[cur] && cards[cur].g ? cards[cur].g.key : ''); }
   else if (k === 'perfHud') { await call('perfHud'); await perfLoad(cards[cur] && cards[cur].g ? cards[cur].g.key : ''); }
   else if (k === 'vol') { const r = await call('vol', v); if (r) { vol = r; redraw('sound'); } }
   else if (k === 'app') {
@@ -316,7 +328,13 @@ async function act(a, el) {
     scFlow = { step: 'vfg', url, n }; showPanel(); enterFirst();
   });
   else if (k === 'scSave') { const s = scFlow; scFlow = null; if (!s) return; await call('scAdd', { n: s.n, url: s.url, vfg: v === '1' }); appsList = await call('apps'); showPanel(); enterFirst(); }
-  else if (k === 'closeApp') { await call('closeApp', v); quick = await call('quick'); redraw(); }
+  // (el usuario: «doy a cerrar Spotify y se cierra, pero el menú rápido tarda demasiado en saberlo») se marca cerrada al momento; lo de
+  // verdad llega después
+  else if (k === 'closeApp') {
+    if (quick) { if (v === 'spotify' && quick.spotify) quick.spotify = { running: false, song: null }; if (v === 'discord' && quick.discord) quick.discord = { running: false }; redraw(); }
+    await call('closeApp', v); quick = await call('quick'); redraw();
+  }
+  else if (k === 'appPad') { const r = await call('appPad', ctx.appPad === false); if (r != null) ctx.appPad = r; redraw(); }
   else if (k === 'bt') call('bt', v);
   else if (k === 'btDo') call('bt', v === 'emparejar' ? 'empareja ' + w : v === 'conectar' ? `conecta ${w} 1` : `conecta ${w} 0`);
   else if (k === 'btOut') call('bt', 'salida ' + a.slice(6));

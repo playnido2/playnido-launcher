@@ -45,17 +45,33 @@ public static class NxW {
   // (modo consola, esconder lo que sale solo: también las ventanitas sin título o de herramientas -avisos de Fan Control y similares-;
   // no las capas transparentes que no reciben clics, como los overlays de NVIDIA o de Steam, ni las ocultas por Windows)
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+  // (el usuario: «se siguen abriendo ventanas pequeñas como la de Fan Control») los avisos de esos programas suelen ser ventanas que no
+  // cogen el foco (WS_EX_NOACTIVATE) y se saltaban: ahora también salen, con su estilo y posición, para que Playnido decida
+  // (tool|estilo extendido en hex|x|y + la info de siempre)
   public static string ListX() {
     var o = new List<string>();
     EnumWindows((h, l) => {
       if (!IsWindowVisible(h)) return true;
       int ex = GetWindowLong(h, -20); int ck; if (DwmGetWindowAttribute(h, 14, out ck, 4) == 0 && ck != 0) return true;
-      if ((ex & 0x20) != 0 || (ex & 0x8000000) != 0) return true;   // (WS_EX_TRANSPARENT, WS_EX_NOACTIVATE)
+      if ((ex & 0x20) != 0) return true;   // (WS_EX_TRANSPARENT: capas que no reciben clics, como los overlays)
       bool tool = (ex & 0x80) != 0 || !GetWindowTextLengthOk(h);
-      o.Add((tool ? "1" : "0") + "\t" + Info(h));
+      RC r; GetWindowRect(h, out r);
+      o.Add((tool ? "1" : "0") + "|" + ex.ToString("x") + "|" + r.L + "|" + r.T + "\t" + Info(h));
       return true;
     }, IntPtr.Zero);
     return string.Join("\u001e", o);
+  }
+  // En qué pantalla está una ventana: su número contando de izquierda a derecha (como main.js sortedDisplays y pad.exe place)
+  delegate bool MonEnum(IntPtr m, IntPtr dc, ref RC r, IntPtr d);
+  [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonEnum f, IntPtr d);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+  public static string Mon(long v) {
+    var mons = new List<KeyValuePair<IntPtr, RC>>();
+    EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr m, IntPtr dc, ref RC r, IntPtr d) => { mons.Add(new KeyValuePair<IntPtr, RC>(m, r)); return true; }, IntPtr.Zero);
+    mons.Sort((a, b) => a.Value.L != b.Value.L ? a.Value.L.CompareTo(b.Value.L) : a.Value.T.CompareTo(b.Value.T));
+    IntPtr cur = MonitorFromWindow(new IntPtr(v), 2);
+    for (int i = 0; i < mons.Count; i++) if (mons[i].Key == cur) return i.ToString();
+    return "";
   }
   public static void Hide(long h) { ShowWindow(new IntPtr(h), 0); }
   static bool GetWindowTextLengthOk(IntPtr h) { var sb = new StringBuilder(2); return GetWindowText(h, sb, 2) > 0; }
