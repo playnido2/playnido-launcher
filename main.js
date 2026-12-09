@@ -464,7 +464,15 @@ ipcMain.on('bootMark', (e, what) => bootMark(String(what)));
 app.whenReady().then(() => {
   bootMark('electron');
   // (tráilers de YouTube: su reproductor para webs pide saber qué web lo usa; Playnido se presenta con su propia web)
-  try { require('electron').session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://www.youtube-nocookie.com/embed/*'] }, (d, cb) => { d.requestHeaders.Referer = 'https://playnido2.github.io/'; cb({ requestHeaders: d.requestHeaders }); }); } catch {}
+  // (y los de la eShop de Nintendo: su servidor no los da -404- si el navegador se presenta como Electron / Playnido; se piden como Chrome)
+  // (Electron solo admite uno de estos por sesión: los dos van en el mismo)
+  try { require('electron').session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://www.youtube-nocookie.com/embed/*', 'https://assets.nintendo.com/video/*'] }, (d, cb) => {
+    if (d.url.startsWith('https://assets.nintendo.com/')) d.requestHeaders['User-Agent'] = String(d.requestHeaders['User-Agent'] || '').replace(/\s(Playnido|Electron)\/\S+/g, '');
+    else d.requestHeaders.Referer = 'https://playnido2.github.io/';
+    cb({ requestHeaders: d.requestHeaders }); }); } catch {}
+  // (tráilers de la eShop de Nintendo, ver lib/trailers.js) su servidor los manda como «video/mp4;codecs=avc1», sin el perfil del códec, y
+  // Chromium no los reproduce («Format error»): a esos vídeos se les deja el tipo en «video/mp4»
+  try { require('electron').session.defaultSession.webRequest.onHeadersReceived({ urls: ['https://assets.nintendo.com/video/*'] }, (d, cb) => { const h = d.responseHeaders || {}; for (const k of Object.keys(h)) if (k.toLowerCase() === 'content-type') h[k] = ['video/mp4']; cb({ responseHeaders: h }); }); } catch {}
   fs.mkdirSync(app.getPath('userData'), { recursive: true });
   // (bajado de Internet y descomprimido con Windows, cada archivo lleva la marca «de Internet»: con ella, Windows puede pedir permiso o
   // frenar los ayudantes de Playnido —mando, barra de tareas, capturadora— en otros PC. Son de Playnido: se les quita)
@@ -1567,7 +1575,7 @@ async function pickProgram() {
 }
 ipcMain.handle('pickProgram', () => pickProgram());
 // Noticias: de videojuegos y de actualidad (lib/news.js), y abrir una entera en el navegador de Playnido
-ipcMain.handle('news', (e, kind) => require('./lib/news').list(kind, uiLang()).catch(() => []));
+ipcMain.handle('news', (e, kind) => require('./lib/news').list(kind, uiLang(), region.cc()).catch(() => []));
 // Amigos de Playnido e «Ideas y problemas» (lib/pnserver.js): los errores vuelven como { error } para enseñarlos
 const pns = () => require('./lib/pnserver');
 const pnsWrap = f => async (e, ...a) => { try { return await f(...a); } catch (err) { return { error: err.code || err.message || 'error', status: err.status }; } };

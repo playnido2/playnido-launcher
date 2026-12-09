@@ -831,7 +831,12 @@ function trailer(q) {
     if (trWant !== k || !document.hasFocus()) return;
     if (!u) {   // (no está en Steam: se busca en YouTube)
       const id = q.title && !q.id ? await api.ytTrailer(q.title) : null;
-      if (id && trWant === k && document.hasFocus() && !fullTr) ytShow(id, k, false);
+      if (!id || trWant !== k || !document.hasFocus() || fullTr) return;
+      if (!/^https:/.test(id)) { ytShow(id, k, false); return; }
+      v.muted = true; v.loop = false;   // (el vídeo de la eShop de Nintendo: un .mp4, como los de Steam)
+      v.onended = () => { if (trWant === k && !fullTr) { v.classList.remove('on'); trEnded = { k, full: false }; } };
+      v.src = id; v.currentTime = 0;
+      v.play().then(() => { if (trWant === k) v.classList.add('on'); }).catch(() => {});
       return;
     }
     // Al terminar se para y queda el fondo del juego (no vuelve a empezar hasta que te muevas)
@@ -882,6 +887,13 @@ async function trailerFull(hover) {
     const id = q.title && !q.id ? (yt && yt.k === k ? yt.id : await api.ytTrailer(q.title)) : null;
     if (st.dead || !id || !here()) { if (fullTr === st) stopFull(); return; }
     clearTimeout(trTimer); $('bgVid').classList.remove('on'); $('bgVid').pause();
+    if (/^https:/.test(id)) {   // (el de la eShop de Nintendo: entero y con sonido en el mismo reproductor que los de Steam)
+      const v = $('bgVid'); v.loop = false; v.muted = false; v.volume = trVol(); v.src = id;
+      v.onended = () => { if (fullTr === st) { stopFull(); trWant = k; trEnded = { k, full: true }; trViewOff(); } };
+      v.play().then(() => { if (!st.dead) { v.classList.add('on'); trSound = true; musicLevel(); } })
+        .catch(() => { if (st.dead) return; v.muted = true; v.play().then(() => { if (!st.dead) v.classList.add('on'); }).catch(() => {}); });
+      return;
+    }
     st.yt = true; ytShow(id, k, true);
     return;
   }
@@ -1399,7 +1411,7 @@ const R = {
     },
     hero(k) {
       k = String(k || '');
-      if (k.startsWith('nv:') || k.startsWith('nl:')) { setBg(null, 'noticias'); const c = NEWS_CATS.find(x => x[0] === k.slice(3)) || NEWS_CATS[0];
+      if (k.startsWith('nv:') || k.startsWith('nl:')) { setBg(null, 'noticias'); const c = newsCat(k.slice(3));
         return `<div class="kicker">${I('list')} Noticias</div><h1>${c[1]}</h1><p class="info">${c[2]}</p><p class="info muted">De medios de tu idioma. Muévete a la derecha para ver sus noticias y pulsa una para leerla entera en su web.</p>`; }
       const [, v, i] = k.split(':'), n = (newsList[v] || [])[+i];
       if (!n) { setBg(null, 'noticias'); return '<div class="kicker">Noticias</div><h1>Noticias</h1>'; }
@@ -2363,6 +2375,7 @@ async function act(a) {
     // (otra región: los precios y claves ya buscados eran de la de antes; se vuelven a pedir)
     if (v !== regionInfo.cur) {
       const r = await api.setRegion(v); regionInfo.cur = (r && r.cur) || v; regionInfo.currency = (r && r.currency) || regionInfo.currency;
+      for (const c of Object.keys(newsList)) { delete newsList[c]; delete newsBusy[c]; }   // (las noticias, de los medios de la nueva región)
       api.usdEur().then(x => { if (x > 0) usdRate = x; });
       for (const o of [keyP, consP, details]) for (const id in o) delete o[id];
       gifts = null;
@@ -3690,6 +3703,8 @@ addEventListener('resize', () => { try { subFit(); tabsScroll(); } catch {} });
 const NEWS_CATS = [
   ['games', 'Videojuegos', 'Lanzamientos, análisis y rumores', 'gamepad-2', '#1d3f7a,#4a7ce0'],
   ['world', 'Actualidad', 'Lo que pasa en el mundo', 'globe', '#16454a,#2f9aa3'],
+  // (si tu región no tiene medios propios en tu idioma: las noticias sobre tu país, en tu idioma; lib/news.js dice si sale)
+  ['local', 'Tu región', 'Noticias sobre tu país', 'map-pin', '#3a2a12,#b07a2c'],
   ['sport', 'Deportes', 'Fútbol, baloncesto, motor y más', 'trophy', '#1f4a24,#3fa34d'],
   ['politics', 'Política', 'Gobierno, elecciones y leyes', 'landmark', '#4a1f2a,#b0445c'],
   ['economy', 'Economía', 'Empresas, mercados y tu bolsillo', 'trending-up', '#4a3a16,#c4932f'],
@@ -3704,8 +3719,15 @@ function newsItems(v) {
   return l.map((n, i) => tile(`n:${v}:${i}`, `newsOpen|${v}:${i}`, n.img ? { wide: 1, img: n.img, title: n.title, sub: n.src + ' · ' + newsAgo(n.when), cls: 'news' }
     : { wide: 1, title: n.title, sub: n.src + ' · ' + newsAgo(n.when), grad: 'linear-gradient(135deg,#1b2440,#3b4f8f)', cls: 'news' })).join('');
 }
+// (la fila de tu país lleva su nombre: «China»)
+function newsCat(v) {
+  const c = NEWS_CATS.find(x => x[0] === v) || NEWS_CATS[0];
+  if (v !== 'local') return c;
+  let n = ''; try { n = new Intl.DisplayNames([i18n.lang()], { type: 'region' }).of(regionInfo.cur); } catch {}
+  return n ? [c[0], n, c[2], c[3], c[4]] : c;
+}
 function newsRow(v) {
-  const c = NEWS_CATS.find(x => x[0] === v);
+  const c = newsCat(v);
   newsFill(v, true);
   return `<div class="nRow" data-v="${v}">${tile('nv:' + v, 'newsReload|' + v, { title: c[1], sub: c[2], icon: I(c[3]), grad: `linear-gradient(135deg,${c[4]})`, cls: 'nCat' })}<div class="nList">${newsItems(v)}</div></div>`;
 }
