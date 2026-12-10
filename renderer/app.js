@@ -735,6 +735,22 @@ let nrInfo = { ce: false, has: false };
 // (el usuario: «quita lo de "(de momento solo Switch 2, Series y PS5)" de dentro de la app de capturadora y ponlo fuera, en Playnido»)
 const NR_ONLY = 'De momento solo funciona con Switch 2, PS5 y Xbox Series.';
 const NR_TXT = 'Puede afinar la imagen de la consola con <b>Neural Rendering</b>, pero necesita un archivo que <b>no viene con Playnido</b> y que Playnido no descarga. Ponlo solo si lo tienes de forma legal. <span class="nrOnly">' + NR_ONLY + '</span>';
+// (el usuario: «que sea como si fuera una consola, que ni se vea nada de Windows y sea full controlable con mando») el archivo se elige de
+// una lista: los que tengan su nombre en Descargas, Escritorio y Documentos. La ventana de archivos de Windows, solo en modo escritorio
+async function nrPicker(from) {
+  const found = await api.nrFind().catch(() => []);
+  if ($('ov').classList.contains('show')) closeOv();
+  const day = t => new Date(t).toLocaleDateString(i18n.loc(), { day: 'numeric', month: 'short', year: 'numeric' });
+  const rows = found.map((f, i) => `<button class="ach got f" data-act="nrUse|${from}|${i}"><span class="noimg">${I('file')}</span>
+    <span class="at"><b><span>${esc(f.root)}</span>${f.rel ? `<span data-noi18n> › ${esc(f.rel.replace(/\\/g, ' › '))}</span>` : ''}</b><small data-noi18n>${day(f.at)} · ${(f.size / 1048576).toFixed(1)} MB</small></span><span class="am">${I('chevron-right')}</span></button>`).join('');
+  overlay(`<div class="kicker">${I('sparkles')} Neural Rendering</div><h2>${found.length ? 'Elige tu archivo' : 'No se encuentra el archivo'}</h2>
+    <p>${found.length ? 'Estos son los que hay en tus carpetas Descargas, Escritorio y Documentos.' : 'Pon tu archivo en Descargas, en el Escritorio o en Documentos y vuelve a buscar.'}</p>
+    <p class="muted" data-noi18n>${esc(NR_FILE)}</p>
+    ${rows ? `<div class="alist progList">${rows}</div>` : ''}
+    <div class="actions wrap">${found.length ? '' : btn('Volver a buscar', 'nrPick|' + from, 1, 'refresh-cw')}${desk() ? btn('Buscar en el PC', `nrUse|${from}|pc`, 0, 'folder-open') : ''}${from === 'setup' ? btn('Volver', 'nrBack', 0, 'chevron-left') : btn('Cancelar', 'close', 0, 'x')}</div>`);
+  $('panel').classList.add('progPanel');
+}
+const NR_FILE = 'nvngx_dlssnr.dll';
 function nrSetup() {
   overlay(`<div class="kicker" data-setup>${I('sparkles')} Primeros pasos${stepLabel('nr')}</div><h2>¿Tienes el archivo de Neural Rendering?</h2>
     <p>${NR_TXT}</p>
@@ -1570,8 +1586,8 @@ const R = {
         <p class="info muted">Los precios salen en la moneda de ese país. El idioma de Playnido va aparte, en <b>Idioma</b>.</p>`;
       if (k === 'appsCfg') return `<div class="kicker">Ajustes · Apps</div><h1>Apps</h1><p class="info">Spotify, Discord, Netflix… gastan memoria aunque no las uses. Si no están delante ni suenan en 10 minutos (Discord en una llamada sí suena), se cierran solas. Lo mismo mientras juegas: más memoria para el juego.</p>
         <div class="actions wrap">${btn('Cerrar las que no uso', 'prefSet|appsIdle|1', prefs.appsIdle !== false, prefs.appsIdle !== false ? 'check' : '')}${btn('No cerrarlas', 'prefSet|appsIdle|0', prefs.appsIdle === false, prefs.appsIdle === false ? 'check' : '')}</div>
-        <p class="info">Mando como ratón y teclado en las apps (Spotify, Discord, Netflix en el navegador…):</p>
-        <div class="actions wrap">${btn('Activado', 'prefSet|appPad|1', prefs.appPad !== false, prefs.appPad !== false ? 'check' : '')}${btn('Desactivado', 'prefSet|appPad|0', prefs.appPad === false, prefs.appPad === false ? 'check' : '')}</div>
+        <p class="info">El mando en las apps (Spotify, Discord, Netflix en el navegador…): como ratón y teclado, o sin ratón: la cruceta mueve un recuadro por los botones, como en una consola.</p>
+        <div class="actions wrap">${btn('Como ratón', 'prefSet|appPad|1', prefs.appPad !== false, prefs.appPad !== false ? 'check' : 'mouse')}${btn('Sin ratón', 'prefSet|appPad|0', prefs.appPad === false, prefs.appPad === false ? 'check' : 'gamepad-2')}</div>
         <p class="info">Imagen mejorada en las apps de vídeo (Netflix, YouTube, DAZN…): más fluida y nítida. Desactivada, salvo que la actives aquí o en la tarjeta «Imagen» del menú rápido.</p>
         <div class="actions wrap">${btn('Activada', 'prefSet|webVfg|1', prefs.webVfg === true, prefs.webVfg === true ? 'check' : '')}${btn('Desactivada', 'prefSet|webVfg|0', prefs.webVfg !== true, prefs.webVfg !== true ? 'check' : '')}</div>`;
       if (k === 'affil') return `<div class="kicker">Ajustes · Tienda</div><h1>Enlaces de afiliado</h1><p class="info">Cuando abres una tienda desde Playnido (el comparador o las webs de claves) y esa tienda tiene programa de afiliados, el enlace lleva el código de Playnido: si compras, la tienda le da una pequeña comisión a Playnido. <b>A ti no te cuesta nada más</b> y el precio es el mismo. Nunca se cambia el código de otro ni las páginas que visitas por tu cuenta.</p>
@@ -2304,6 +2320,61 @@ function closeOv() {
   return true;
 }
 
+// ---------- elegir un programa de este PC (Añadir un juego / Añadir un programa) ----------
+// (el usuario: «que sea como si fuera una consola, que ni se vea nada de Windows y sea full controlable con mando») una lista de Playnido
+// con los programas del menú Inicio y del escritorio, con buscador; la ventana de archivos de Windows, solo en modo escritorio (es de ratón)
+let progPick = null;
+const progHead = k => `<div class="kicker">${I('app-window')} ${k === 'scProg' ? 'Añadir un programa' : 'Añadir un juego'}</div><h2>Elige el programa</h2>`;
+async function progPicker(k) {
+  const P = progPick = { k, list: null, q: '' };
+  overlay(`${progHead(k)}<p class="info muted">Cargando…</p><div class="actions">${btn('Cancelar', 'close', 1, 'x')}</div>`);
+  $('panel').classList.add('progPanel');
+  const list = await api.progList().catch(() => []);
+  if (progPick !== P || !$('ov').classList.contains('show') || !$('panel').classList.contains('progPanel')) return;   // (ya se cerró)
+  P.list = list || [];
+  progShow();
+}
+function progReopen() { if (!progPick || !progPick.list) return; overlay('', true); $('panel').classList.add('progPanel'); progShow(); }
+function progShow(focusIdx) {
+  const P = progPick; if (!P || !P.list) return;
+  const q = P.q.trim().toLowerCase();
+  const idx = P.list.map((p, i) => i).filter(i => !q || P.list[i].n.toLowerCase().includes(q));
+  const where = p => p.where === 'desk' ? 'Escritorio' : p.where ? `<span data-noi18n>${esc(p.where)}</span>` : 'Menú Inicio';
+  const rows = idx.map(i => { const p = P.list[i]; return `<button class="ach got f" data-act="progPick|${i}">${p.icon ? `<img src="${esc(p.icon)}" alt="">` : `<span class="noimg pi" data-pi="${i}">${I('app-window')}</span>`}
+    <span class="at"><b data-noi18n>${esc(p.n)}</b><small>${where(p)}</small></span><span class="am">${I('chevron-right')}</span></button>`; }).join('');
+  $('panel').innerHTML = `${progHead(P.k)}
+    <p class="info muted">${P.list.length ? 'Los programas del menú Inicio y del escritorio de este PC.' : 'No hay programas en el menú Inicio ni en el escritorio de este PC.'}</p>
+    ${q ? `<p class="info progQ">${I('search')}<b data-noi18n>${esc(P.q.trim())}</b>${idx.length ? '' : '<span>No hay ningún programa que se llame así.</span>'}</p>` : ''}
+    ${rows ? `<div class="alist progList">${rows}</div>` : ''}
+    <div class="actions wrap">${P.list.length ? btn(q ? 'Cambiar la búsqueda' : 'Buscar', 'progFind', !rows, 'search') : ''}${q ? btn('Ver todos', 'progAll', 0, 'list') : ''}${desk() ? btn('Buscar en el PC', 'progPickPC', 0, 'folder-open') : ''}${btn('Cancelar', 'close', 0, 'x')}</div>`;
+  const f = (focusIdx != null && $('panel').querySelector(`[data-act="progPick|${focusIdx}"]`)) || $('panel').querySelector('.f'); f && f.focus();
+  progIconsLoad(P);
+}
+async function progIconsLoad(P) {
+  for (const el of [...$('panel').querySelectorAll('.pi[data-pi]')]) {
+    if (progPick !== P || !document.body.contains(el)) return;
+    const p = P.list[+el.dataset.pi]; if (!p) continue;
+    if (p.icon === undefined) p.icon = await api.progIcon(p.file).catch(() => null);
+    if (p.icon && document.body.contains(el)) { const img = document.createElement('img'); img.src = p.icon; img.alt = ''; el.replaceWith(img); }
+  }
+}
+function progAdd(k, p) {
+  keyboard(k !== 'scProg' ? 'Nombre del juego' : 'Nombre de la app', 'Cómo quieres que se llame en Playnido.', async n => {
+    n = String(n || '').trim() || p.n;
+    if (k !== 'scProg') {
+      const r = await api.customGameAdd({ file: p.file, args: p.args, cwd: p.cwd, n, noCount: k === 'addGameNC' });
+      if (r && r.error) { sound('error'); toast(r.error); return; }
+      sound('toggle'); toast(`Añadido a tu biblioteca: ${n}`);
+      games = await api.scan(); render();
+    } else {
+      const r = await api.scAdd({ file: p.file, args: p.args, n });
+      if (r && r.error) { sound('error'); toast(r.error); return; }
+      sound('toggle'); toast(`Acceso directo añadido: ${n}`);
+      appsList = await api.apps(); appsView = 'sc'; render();
+    }
+  }, p.n);
+}
+
 // ---------- acciones ----------
 async function act(a) {
   const [k, v, w] = a.split('|');
@@ -2437,13 +2508,16 @@ async function act(a) {
   }
   else if (k === 'capInst') capInstallRun(v === 'setup');
   else if (k === 'capDone') { closeOv(); await loadNr(); if (nrInfo.ce && !prefs.nrAsked) nrSetup(); else if (!prefs.accAsked) accSetup(); }
-  else if (k === 'nrPick') {
-    const r = await api.nrAdd(); await loadNr();
-    if (r && r.error) { toast(r.error); return; }
-    if (r && r.ok) { sound('toggle'); toast('Neural Rendering listo: actívalo con la consola abierta, desde su menú'); }
-    if (v === 'setup') { if (!(r && r.ok)) return; prefs = await api.prefs({ nrAsked: true }); closeOv(); render(); if (!firstSetup() && !prefs.accAsked) accSetup(); return; }
-    render();
+  else if (k === 'nrPick') nrPicker(v);
+  else if (k === 'nrUse') {
+    const r = await api.nrAdd(w === 'pc' ? { pc: true } : { i: +w }); await loadNr();
+    if (r && r.error) { sound('error'); toast(r.error); return; }
+    if (!(r && r.ok)) return;   // (cerró la ventana de Windows sin elegir)
+    sound('toggle'); toast('Neural Rendering listo: actívalo con la consola abierta, desde su menú');
+    if (v === 'setup') { prefs = await api.prefs({ nrAsked: true }); closeOv(); render(); if (!firstSetup() && !prefs.accAsked) accSetup(); return; }
+    closeOv(); render();
   }
+  else if (k === 'nrBack') { closeOv(); nrSetup(); }
   else if (k === 'nrNo') { prefs = await api.prefs({ nrAsked: true }); closeOv(); render(); if (!firstSetup() && !prefs.accAsked) accSetup(); }
   else if (k === 'nrDel') { await api.nrRemove(); await loadNr(); sound('toggle'); toast('Archivo de Neural Rendering quitado'); render(); }
   else if (k === 'accDone') { accInSetup = false; prefs = await api.prefs({ accAsked: true }); closeOv(); render(); toast('Todo listo. ¡A jugar!'); if (rebootLater) rebootHint(); }
@@ -2534,7 +2608,7 @@ async function act(a) {
   else if (/^pn[A-Z]/.test(k)) pnAct(k, v, w);
   else if (k === 'meOpen') meOpen();
   else if (k === 'meWeb') meWeb();
-  else if (k === 'meAcc' || k === 'meField' || k === 'meGo' || k === 'meFormX' || k === 'meLogout' || k === 'meLogout2' || k === 'meNews' || k === 'meEmail' || k === 'meEmLater' || k === 'meNewsT') meAct(k, v);
+  else if (k === 'meAcc' || k === 'meField' || k === 'meGo' || k === 'meFormX' || k === 'meLogout' || k === 'meLogout2' || k === 'meNews' || k === 'meEmail' || k === 'meEmLater' || k === 'meNewsT' || k === 'meWebLib' || k === 'mePlats' || k === 'mePlatOn' || k === 'mePlatOff' || k === 'mePlatOff2' || k === 'meBack') meAct(k, v);
   else if (/^goo[A-Z]/.test(k)) gooAct(k, v);
   else if (k === 'meCancel') { clearInterval(meWait); closeOv(); }
   else if (k === 'meFriends') { closeOv(); frSrc = 'pn'; tab = 'amigos'; render(); }
@@ -2571,23 +2645,16 @@ async function act(a) {
   else if (k === 'addGame' || k === 'scProg' || k === 'addGameNC') {
     if (k === 'addGameNC' && v === 'off') prefs = await api.prefs({ ncWarnOff: true });
     if ($('ov').classList.contains('show')) closeOv();
-    const noCount = k === 'addGameNC';
+    progPicker(k);
+  }
+  else if (k === 'progPick') { const P = progPick, p = P && P.list && P.list[+v]; if (!p) return; closeOv(); progPick = null; progAdd(P.k, p); }
+  else if (k === 'progFind') { const P = progPick; if (!P) return; keyboard('Buscar un programa', 'Escribe parte de su nombre.', q => { P.q = String(q || ''); progReopen(); }, P.q, { back: progReopen }); }
+  else if (k === 'progAll') { if (progPick) { progPick.q = ''; progShow(); } }
+  else if (k === 'progPickPC') {
+    const P = progPick; if (!P) return; closeOv(); progPick = null;
     const p = await api.pickProgram(); if (!p || p.canceled) return;
     if (p.error) { sound('error'); toast(p.error); return; }
-    keyboard(k !== 'scProg' ? 'Nombre del juego' : 'Nombre de la app', 'Cómo quieres que se llame en Playnido.', async n => {
-      n = String(n || '').trim() || p.n;
-      if (k !== 'scProg') {
-        const r = await api.customGameAdd({ file: p.file, args: p.args, cwd: p.cwd, n, noCount });
-        if (r && r.error) { sound('error'); toast(r.error); return; }
-        sound('toggle'); toast(`Añadido a tu biblioteca: ${n}`);
-        games = await api.scan(); render();
-      } else {
-        const r = await api.scAdd({ file: p.file, args: p.args, n });
-        if (r && r.error) { sound('error'); toast(r.error); return; }
-        sound('toggle'); toast(`Acceso directo añadido: ${n}`);
-        appsList = await api.apps(); appsView = 'sc'; render();
-      }
-    }, p.n);
+    progAdd(P.k, p);
   }
   else if (k === 'customDel') { await api.customGameDel(v); sound('toggle'); toast('Quitado de Playnido'); games = await api.scan(); render(); }
   else if (k === 'scDel') { await api.scDel(v); appsList = await api.apps(); sound('toggle'); toast('Acceso directo quitado'); render(); }
@@ -2963,10 +3030,13 @@ function move(dir) {
   let best = null, bd = Infinity;
   // (el usuario: «estaba en el selector de región y no me dejaba salirme e ir hacia la izquierda») en una lista que se desplaza, los botones
   // que han quedado fuera de la vista no cuentan, salvo para subir o bajar dentro de la misma lista (entonces se desplaza a ellos)
-  const curBox = cur.closest('.regionList');
+  // (el usuario: «en lo del avatar hay algún desplazamiento que es de ratón en vez de con mando») lo mismo en cualquier lista que se
+  // desplaza dentro de una ventana (las opciones del avatar, tu perfil, las ofertas…), no solo en la de regiones
+  const boxOf = e => { if (sc === document) return e.closest('.regionList'); for (let b = e.parentElement; b && b !== sc.parentElement; b = b.parentElement) if (b.scrollHeight > b.clientHeight + 2 && /(auto|scroll)/.test(getComputedStyle(b).overflowY)) return b; return null; };
+  const curBox = boxOf(cur);
   // (Noticias: la elegida se levanta un poco y la de al lado parecía «más abajo») arriba / abajo cambian de fila; los lados, dentro de la fila
   const curRow = cur.closest('.nRow'), vert = dir === 'u' || dir === 'd';
-  const hidden = e => { const b = e.closest('.regionList'); if (!b) return false; const a = b.getBoundingClientRect(), q = e.getBoundingClientRect(); return q.bottom < a.top + 2 || q.top > a.bottom - 2; };
+  const boxes = new Map(), hidden = e => { if (!boxes.has(e)) boxes.set(e, boxOf(e)); const b = boxes.get(e); if (!b) return false; const a = b.getBoundingClientRect(), q = e.getBoundingClientRect(); return q.bottom < a.top + 2 || q.top > a.bottom - 2; };
   // (como en una consola: a los lados no se sale de la fila, de las pestañas, de los filtros ni de la ficha; al final no pasa nada, solo un rebote.
   // Antes, en una fila corta -Amigos con una tarjeta-, → saltaba a los filtros de arriba y de ahí iba recorriendo las pestañas)
   // (solo en el modo consola: en el escritorio la cuadrícula y el menú de la izquierda están uno al lado del otro)
@@ -2974,7 +3044,7 @@ function move(dir) {
   for (const e of els) {
     if (e === cur) continue;
     if (lane && !lane.contains(e)) continue;
-    if (hidden(e) && !(curBox && curBox === e.closest('.regionList') && (dir === 'u' || dir === 'd'))) continue;
+    if (hidden(e) && !(curBox && curBox === boxes.get(e) && (dir === 'u' || dir === 'd'))) continue;
     if (curRow && (vert ? e.closest('.nRow') === curRow : e.closest('.nRow') !== curRow)) continue;
     const q = e.getBoundingClientRect(), dx = q.left + q.width / 2 - cx, dy = q.top + q.height / 2 - cy;
     if (!{ l: dx < -4, r: dx > 4, u: dy < -4, d: dy > 4 }[dir]) continue;
@@ -2998,7 +3068,33 @@ function move(dir) {
   const rl = best.closest('.regionList');
   if (rl) boxReveal(rl, best);
   if (best.closest('#dGrid') || best.closest('#dFilt')) best.scrollIntoView({ block: 'nearest' });
-  else if (best.closest('#hero')) heroReveal(best);
+  else { padReveal(best); if (best.closest('#hero')) heroReveal(best); }
+}
+// Las listas que se desplazan por dentro (en una ventana o en la ficha) siguen a lo elegido con el mando: se desplazan ellas solas
+function padReveal(el) {
+  for (let b = el.parentElement; b && b !== document.body && b.id !== 'hero' && b.id !== 'rail'; b = b.parentElement) {
+    if (b.scrollHeight > b.clientHeight + 2 && /(auto|scroll)/.test(getComputedStyle(b).overflowY)) boxReveal(b, el);
+    if (b.scrollWidth > b.clientWidth + 2 && /(auto|scroll)/.test(getComputedStyle(b).overflowX)) {
+      const a = b.getBoundingClientRect(), q = el.getBoundingClientRect(), m = 12;
+      if (q.right > a.right - m) b.scrollLeft += q.right - a.right + m; else if (q.left < a.left + m) b.scrollLeft -= a.left + m - q.left;
+    }
+  }
+}
+// (el usuario: «que sea full controlable con mando») el stick derecho desplaza lo que se está leyendo: la lista o el texto en el que está
+// lo elegido, la ventana abierta o la ficha. Si lo elegido se queda fuera de la vista, pasa a lo primero que se ve
+function padScroll(dy) {
+  const ovOn = $('ov').classList.contains('show'), a = document.activeElement;
+  const ok = b => b && b.scrollHeight > b.clientHeight + 2 && /(auto|scroll)/.test(getComputedStyle(b).overflowY);
+  let box = null;
+  for (let b = a && a !== document.body ? a.parentElement : null; b && b !== document.body; b = b.parentElement) { if (ok(b)) { box = b; break; } if (b.id === 'panel') break; }
+  if (!box && ovOn) box = [$('panel'), ...$('panel').querySelectorAll('*')].find(ok) || null;
+  if (!box && !ovOn && ok($('hero')) && !desk()) box = $('hero');
+  if (!box) return;
+  box.scrollTop += dy;
+  if (a && box.contains(a)) {
+    const r = box.getBoundingClientRect(), q = a.getBoundingClientRect();
+    if (q.bottom < r.top || q.top > r.bottom) { const v = [...box.querySelectorAll('.f')].find(e => { const z = e.getBoundingClientRect(); return e.offsetParent && z.top >= r.top && z.bottom <= r.bottom; }); if (v) v.focus({ preventScroll: true }); }
+  }
 }
 // Al final de una fila (o sin nada hacia ese lado) lo elegido da un pequeño rebote hacia allí, en vez de no hacer nada. Con el botón
 // mantenido no se reinicia a medias (temblaría): un rebote detrás de otro
@@ -3112,8 +3208,77 @@ async function pnMineLoad() {
   try { const r = await api.myPlatIds(), links = {}, names = {};
     for (const p of ['psn', 'steam', 'xbox']) if (r[p]) { links[p] = await pnHash(p, r[p]); if (r.names && r.names[p]) names[p] = String(r.names[p]).slice(0, 40); }
     const ids = {}; if (/^\d{17}$/.test(String(r.steam || ''))) ids.steam = String(r.steam); if (/^\d{10,20}$/.test(String(r.xbox || ''))) ids.xbox = String(r.xbox);
-    pnMine = { links: Object.keys(links).length ? links : null, names: Object.keys(names).length ? names : null, ids: Object.keys(ids).length ? ids : null };
+    pnMine = { links: Object.keys(links).length ? links : null, names: Object.keys(names).length ? names : null, ids: Object.keys(ids).length ? ids : null, t: Date.now() };
   } catch {}
+}
+// ---------- cuentas de PlayStation, Steam y Xbox vinculadas a tu cuenta de Playnido ----------
+// (el usuario: «la cuenta de Playnido tiene que vincularse a las cuentas y que no se puedan vincular a otra cuenta de Playnido») al
+// conectarlas en un PC se vinculan solas a tu cuenta (solo la huella del ID y tu nombre; la sesión se queda en el PC). Cada una, a una sola
+// cuenta de Playnido. Así tus amigos las ven aunque uses un PC en el que no estén, y en un PC nuevo se avisa de conectarlas.
+const PLAT3 = ['psn', 'steam', 'xbox'];
+let pnPlats = null, pnPlatNote = null;
+const pnPlatTaken = new Set();   // (plataforma:huella que ya son de otra cuenta de Playnido)
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } }, lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+async function pnPlatSync() {
+  if (!pnPlats) return;
+  const L = pnMine.links || {}, N = pnMine.names || {}, D = pnMine.ids || {};
+  for (const p of PLAT3) {
+    const h = L[p], sv = pnPlats[p];
+    if (!h || (sv && sv.h === h)) continue;
+    if (sv) { pnPlatNote = pnPlatNote || { p, kind: 'other', name: sv.name || '', mine: N[p] || '' }; continue; }
+    if (lsGet('pnPlatNo:' + p + ':' + h) || pnPlatTaken.has(p + ':' + h)) continue;   // (la desvinculaste a propósito en este PC, o ya se vio que es de otra cuenta)
+    const r = await api.pnPlatLink(p, h, N[p] || '', D[p] || '');
+    if (r && r.ok) { pnPlats = r.plats || pnPlats; continue; }
+    if (r && r.error === 'plattaken') { pnPlatTaken.add(p + ':' + h); pnPlatNote = pnPlatNote || { p, kind: 'taken', mine: N[p] || '' }; }
+  }
+}
+const platLine = (l, n) => n ? `<p class="info accOk">${I('link')}<span>${l}</span><b data-noi18n>${esc(n)}</b></p>` : '';
+const platConnect = p => p === 'xbox' ? btn('Abrir xbl.io', 'xblSite', 1, 'log-in') + btn('Escribir clave', 'xblKey', 0, 'keyboard') : btn('Conectar', 'connect|' + p, 1, 'log-in');
+// (un aviso como mucho cada vez que se abre Playnido, sin interrumpir: una cuenta que es de otra cuenta de Playnido, o una de tu cuenta
+// que no está conectada en este PC -«Ahora no»: 30 días-)
+function platAsk() {
+  if (platAsk.done || !pnPlats || !pnSt || !pnSt.on || running.size || $('ov').classList.contains('show')) return false;
+  const n = pnPlatNote;
+  if (n) {
+    const k = 'pnPlatSeen:' + n.kind + ':' + n.p + ':' + ((pnMine.links || {})[n.p] || '');
+    if (!lsGet(k)) {
+      platAsk.done = true; lsSet(k, '1');
+      overlay(n.kind === 'taken' ? `<div class="kicker">${platIco(PN_PI[n.p])} ${PN_PN[n.p]}</div><h2>Esta cuenta es de otra cuenta de Playnido</h2>
+        <p>La cuenta de ${PN_PN[n.p]} de este PC ya está vinculada a otra cuenta de Playnido, y cada una solo puede estar en una. Aquí la puedes seguir usando para tus juegos, pero no saldrá en tu perfil de Playnido.</p>${platLine('En este PC', n.mine)}
+        <div class="actions">${btn('Entendido', 'close', 1, 'check')}${btn('Ver mis cuentas', 'mePlats', 0, 'link')}</div>`
+        : `<div class="kicker">${platIco(PN_PI[n.p])} ${PN_PN[n.p]}</div><h2>Tu cuenta ya tiene otra cuenta de ${PN_PN[n.p]}</h2>
+        <p>Tu cuenta de Playnido ya tiene vinculada otra cuenta de ${PN_PN[n.p]}, así que la de este PC no se vincula. Si quieres cambiarla, desvincula la otra en tu perfil.</p>${platLine('Vinculada', n.name)}${platLine('En este PC', n.mine)}
+        <div class="actions">${btn('Entendido', 'close', 1, 'check')}${btn('Ver mis cuentas', 'mePlats', 0, 'link')}</div>`);
+      return true;
+    }
+  }
+  for (const p of PLAT3) {
+    const sv = pnPlats[p]; if (!sv || (pnMine.links || {})[p] || accounts[p]) continue;
+    const k = 'pnPlatHere:' + p + ':' + sv.h; if (Date.now() < (+lsGet(k) || 0)) continue;
+    platAsk.done = true; lsSet(k, String(Date.now() + 30 * 864e5));
+    overlay(`<div class="kicker">${platIco(PN_PI[p])} Tu cuenta de Playnido</div><h2>Conecta ${PN_PN[p]} en este PC</h2>
+      <p>Tu cuenta de Playnido tiene vinculada tu cuenta de ${PN_PN[p]}. Conéctala también en este PC para ver aquí tus juegos, tus horas y tus amigos.</p>${platLine('Vinculada', sv.name)}
+      <div class="actions">${platConnect(p)}${btn('Ahora no', 'close', 0, 'x')}</div>`);
+    return true;
+  }
+  return false;
+}
+// Tus cuentas vinculadas (desde tu perfil)
+function mePlats(focus) {
+  const L = pnMine.links || {}, N = pnMine.names || {};
+  const rows = PLAT3.map(p => {
+    const sv = (pnPlats || {})[p], lab = `<span class="al">${platIco(PN_PI[p])}${PN_PN[p]}</span>`;
+    if (sv) return `<button class="accField meRow f" data-act="mePlatOff|${p}">${lab}<span class="av"><span data-noi18n>${esc(sv.name || '—')}</span></span><span class="mr">Desvincular${I('chevron-right')}</span></button>`;
+    if (L[p] && pnPlatTaken.has(p + ':' + L[p])) return `<div class="accField meRow static">${lab}<span class="av"><span data-noi18n>${esc(N[p] || '')}</span><small class="warn">es de otra cuenta de Playnido</small></span><span class="mr"></span></div>`;
+    if (L[p]) return `<button class="accField meRow f" data-act="mePlatOn|${p}">${lab}<span class="av"><span data-noi18n>${esc(N[p] || '')}</span><small class="dim">en este PC</small></span><span class="mr">Vincular${I('chevron-right')}</span></button>`;
+    return `<div class="accField meRow static">${lab}<span class="av"><span>Sin vincular</span></span><span class="mr"></span></div>`;
+  }).join('');
+  overlay(`<div class="kicker">${I('link')} Tu perfil de Playnido</div><h2>Tus cuentas vinculadas</h2>
+    <p>Al conectar tu cuenta de PlayStation, Steam o Xbox en Playnido, se vincula sola a tu cuenta de Playnido: tus amigos la ven aunque uses otro PC. Cada una solo puede estar vinculada a una cuenta de Playnido. Tus sesiones se quedan en cada PC.</p>
+    <div class="accForm meList">${rows}</div>
+    <div class="actions">${btn('Volver', 'meBack', 1, 'chevron-left')}</div>`);
+  $('panel').classList.add('mePanel');
+  const f = focus && $('panel').querySelector(`[data-act="${CSS.escape(focus)}"]`); f && f.focus();
 }
 // Amigos de plataforma que son también amigos de Playnido: frKey → id de Playnido
 let pnLinkMap = new Map();
@@ -3148,6 +3313,7 @@ const PN_ERR = { offline: 'No hay conexión con el servidor de Playnido. Intént
   emailtaken: 'Ya hay una cuenta de Playnido con ese correo. Si es tuya, entra con él.',
   gemailtaken: 'Ya hay una cuenta de Playnido con el correo de esa cuenta de Google. Entra con tu correo y tu contraseña, y vincula Google desde tu perfil.',
   fixed: 'Tu usuario ya está elegido y no se puede cambiar.',
+  plattaken: 'Esa cuenta ya está vinculada a otra cuenta de Playnido.', platother: 'Tu cuenta de Playnido ya tiene otra cuenta de esa plataforma. Desvincúlala antes.', plat: 'No se ha podido vincular.',
   oldneeded: 'Ha pasado demasiado tiempo desde que entraste con Google. Vuelve a entrar con Google para cambiarla.' };
 const pnErr = r => { sound('error'); toast(PN_ERR[r.error] || 'No se ha podido. Inténtalo otra vez.'); };
 // Lo que compartes: horas por plataforma, logros, a qué juegas y tus últimos juegos (solo imágenes de internet, nada de tu PC)
@@ -3168,30 +3334,72 @@ function pnStatus() {
   });
   return { v: 1, links: pnMine.links, names: pnMine.names, ids: pnMine.ids, hours, ach: { cur: al.reduce((s, a) => s + (a.cur || 0), 0), games: al.length }, psn: ts ? { level: ts.level, earned: ts.earned || {} } : null, playing, recent };
 }
+// (el usuario: «que en la web se pueda ver nuestro progreso, trofeos y todos los juegos que tenemos») tu biblioteca resumida -cada juego: nombre,
+// portada de internet, plataformas, horas, última vez, logros y trofeos-, para verla en la web con tu cuenta. Solo se sube si has entrado en
+// la web (el servidor lo dice: me.web) y no lo has quitado en tu perfil; sin los juegos ocultos ni los «Sin que cuente». Nada de tu PC
+function pnLibData() {
+  const out = [], seen = new Set(), L = lib() || [];
+  for (const e of unified()) {
+    const pg = e.pcKey && L.find(x => x.key === e.pcKey);
+    if (pg ? (pg.noCount || isHidden(pg.key)) : isHidden('cg:' + e.key)) continue;
+    seen.add(norm(e.title));
+    const a = achFor(e)[0], g = { n: e.title, p: Object.keys(e.plats), m: e.total || 0 };
+    const img = pnHttps(e.img); if (img) g.i = img;
+    if (e.last) g.l = e.last;
+    if (a && a.total) g.a = [a.cur || 0, a.total];
+    if (a && a.kind === 'psn' && a.earned) g.t = a.earned;
+    if (pg && pg.store) g.s = pg.store;
+    out.push(g);
+  }
+  // (los de PC aún sin horas -instalados o no-: también son tuyos)
+  for (const x of L) {
+    if (isApp(x) || x.noCount || isHidden(x.key) || seen.has(norm(x.title))) continue;
+    seen.add(norm(x.title));
+    const a = achFor({ title: x.title })[0], g = { n: x.title, p: ['pc'], m: 0 };
+    const img = pnHttps(x.tile) || pnHttps(x.hero); if (img) g.i = img;
+    if (a && a.total) g.a = [a.cur || 0, a.total];
+    if (x.store) g.s = x.store;
+    out.push(g);
+  }
+  // (el servidor acepta hasta 512 KB: si no cabe, sin las portadas de los que no tienen horas y, si aun así no, los primeros)
+  let d = { v: 1, games: out };
+  if (JSON.stringify(d).length > 480000) { for (const g of out) if (!g.m) delete g.i; while (out.length > 50 && JSON.stringify(d).length > 480000) out.splice(-Math.ceil(out.length / 10)); }
+  return d;
+}
+function pnLibSend(now) {
+  if (!(pnSt && pnSt.on && games && pnData && pnData.me && pnData.me.web) || prefs.webLib === false) return;
+  if (!now && Date.now() - (pnLibSend.at || 0) < 5 * 60e3) return;
+  pnLibSend.at = Date.now();
+  api.pnLib(pnLibData()).catch(() => {});
+}
 // (la política de privacidad promete avisar en la app de los cambios importantes) una sola vez, a quien tiene cuenta de Playnido. Si cambia
 // otra vez, se sube POLICY_V con la fecha nueva y el texto
-const POLICY_V = '2026-12-10b';   // (b: entrar con el correo y el usuario fijo, Playnido 1.0.2)
+const POLICY_V = '2026-12-10c';   // (b: entrar con el correo y el usuario fijo, Playnido 1.0.2; c: cuentas vinculadas y tu cuenta en la web, 1.0.3)
 function policyNotice() {
   if (!pnSt || !pnSt.on || running.size || $('ov').classList.contains('show')) return false;
   let seen = ''; try { seen = localStorage.getItem('pnPolicy') || ''; } catch {}
   if (seen >= POLICY_V) return false;
   try { localStorage.setItem('pnPolicy', POLICY_V); } catch {}
+  const old = seen < '2026-12-10b';   // (lo de la 1.0.2, solo a quien no lo vio)
   overlay(`<div class="kicker">${I('shield-check')} Privacidad</div><h2>Cambios en tu cuenta</h2>
-    <p>Ahora entras con tu correo electrónico y tu contraseña, o con Google. Tu usuario es lo que ven tus amigos y ya no se cambia.</p>
-    <p>Tu correo solo se usa para escribirte sobre tu cuenta y, si lo pides, para las novedades de Playnido. Tus amigos no lo ven.</p>
+    ${old ? `<p>Ahora entras con tu correo electrónico y tu contraseña, o con Google. Tu usuario es lo que ven tus amigos y ya no se cambia.</p>
+    <p>Tu correo solo se usa para escribirte sobre tu cuenta y, si lo pides, para las novedades de Playnido. Tus amigos no lo ven.</p>` : ''}
+    <p>Tus cuentas de PlayStation, Steam y Xbox conectadas en Playnido se vinculan a tu cuenta de Playnido, y cada una solo puede estar en una cuenta.</p>
+    <p>También puedes ver tu cuenta en la web de Playnido. Si entras allí, tu app sube un resumen de tu biblioteca para que lo veas (solo tú). Se puede quitar en tu perfil.</p>
     <div class="actions">${btn('Entendido', 'close', 1, 'check')}${btn('Ver la privacidad', 'openDoc|privacy', 0, 'file-text')}</div>`);
   return true;
 }
 // (el usuario: «no podría mandar correos a la gente si no ponen uno») las cuentas de antes del correo: se les pide una vez cada vez que se abre
 // Playnido, sin interrumpir (solo si no hay nada abierto ni un juego en marcha); «Ahora no» lo deja 7 días
 function emAsk() {
-  if (emAsk.done || !pnSt || !pnSt.on || pnSt.email !== '' || running.size || $('ov').classList.contains('show')) return;
+  if (emAsk.done || !pnSt || !pnSt.on || pnSt.email !== '' || running.size || $('ov').classList.contains('show')) return false;
   let later = 0; try { later = +localStorage.getItem('pnEmLater') || 0; } catch {}
-  if (Date.now() < later) return;
+  if (Date.now() < later) return false;
   emAsk.done = true;
   overlay(`<div class="kicker">${I('mail')} Tu cuenta de Playnido</div><h2>Añade tu correo electrónico</h2>
     <p>Así podremos avisarte de lo importante de tu cuenta. Tus amigos no lo ven, y las novedades solo te llegan si las pides.</p>
     <div class="actions">${btn('Poner mi correo', 'meEmail|ask', 1, 'mail')}${btn('Ahora no', 'meEmLater', 0, 'x')}</div>`);
+  return true;
 }
 // (el usuario: «en Play y así el usuario es lo que se ve y no se puede cambiar») las cuentas que aún no tienen usuario (las de Google de antes)
 function userAsk() {
@@ -3207,8 +3415,9 @@ async function pnLoad() {
   try {
     if (!pnSt) pnSt = await api.pnState();
     if (pnSt.on) {
-      if (!pnMine.links) await pnMineLoad();
+      if (!pnMine.t || Date.now() - pnMine.t > 60e3) await pnMineLoad();   // (cada minuto como mucho: por si conectas una cuenta)
       if (games) api.pnSync(pnStatus());
+      pnLibSend();
       const r = await api.pnList();
       if (r && r.error === 'offline') { pnOffline = true; if (!pnData) { const c = pnCacheLoad(); if (c) { pnData = c.r; pnData.cachedAt = c.t; await pnLinkUpdate(); } } }
       if (r && !r.error) {
@@ -3221,7 +3430,8 @@ async function pnLoad() {
           pnSt.haspw = r.me.haspw; pnSt.login = r.me.login || ''; if (r.me.name) pnSt.name = r.me.name;
           if (ch) meChip();
         }
-        if (r.me && typeof r.me.email === 'string') { pnSt.email = r.me.email; pnSt.eok = !!r.me.eok; pnSt.news = !!r.me.news; if (!policyNotice() && !userAsk()) emAsk(); }
+        if (r.me && r.me.plats && typeof r.me.plats === 'object') { pnPlats = r.me.plats; await pnPlatSync(); }
+        if (r.me && typeof r.me.email === 'string') { pnSt.email = r.me.email; pnSt.eok = !!r.me.eok; pnSt.news = !!r.me.news; if (!policyNotice() && !userAsk() && !emAsk()) platAsk(); }
         // (aviso cuando un amigo de Playnido se pone a jugar, como con los de PlayStation y Steam)
         const now = new Map(r.friends.filter(pnPlaying).map(f => [f.id, pnPlaying(f).title]));
         pnData = r; await pnLinkUpdate();
@@ -3567,7 +3777,35 @@ async function meAct(k, v) {
     if (has && !pnSt.haspw && pnSt.google) return gooOpen('reauth');
     meFormOpen(pnSt && pnSt.haspw ? 'email2' : 'email', { email: (pnSt && pnSt.email) || '', news: !!(pnSt && pnSt.news), back: v !== 'ask' }); return;
   }
+  if (k === 'mePlats') { closeOv(); return mePlats(v); }
+  if (k === 'meBack') { closeOv(); return pnMe('mePlats'); }
+  if (k === 'mePlatOff') {
+    const sv = (pnPlats || {})[v]; if (!sv) return;
+    closeOv();
+    return overlay(`<h2>¿Desvincular tu cuenta de ${PN_PN[v]}?</h2><p>Dejará de estar en tu cuenta de Playnido y tus amigos ya no la verán en tu perfil. Si está conectada en este PC, aquí no se volverá a vincular sola.</p>${platLine('Vinculada', sv.name)}
+      <div class="actions">${btn('Desvincular', 'mePlatOff2|' + v, 1, 'unlink')}${btn('Cancelar', 'mePlats', 0, 'x')}</div>`);
+  }
+  if (k === 'mePlatOff2' || k === 'mePlatOn') {
+    const p = String(v).split('|')[0], h = (pnMine.links || {})[p], was = ((pnPlats || {})[p] || {}).h;
+    closeOv();
+    let r;
+    // (si la que desvinculas es la de este PC, aquí no se vuelve a vincular sola; si es otra, la de este PC se queda para «Vincular»)
+    if (k === 'mePlatOff2') { r = await api.pnPlatOff(p); if (r && r.ok && h && h === was) lsSet('pnPlatNo:' + p + ':' + h, '1'); }
+    else { if (h) try { localStorage.removeItem('pnPlatNo:' + p + ':' + h); } catch {} r = h ? await api.pnPlatLink(p, h, (pnMine.names || {})[p] || '', (pnMine.ids || {})[p] || '') : { error: 'plat' }; }
+    if (!r || !r.ok) { if (r && r.error === 'plattaken' && h) pnPlatTaken.add(p + ':' + h); pnErr(r || {}); return mePlats(); }
+    pnPlats = r.plats || pnPlats; sound('toggle'); toast(k === 'mePlatOn' ? `Cuenta de ${PN_PN[p]} vinculada` : `Cuenta de ${PN_PN[p]} desvinculada`);
+    return mePlats((k === 'mePlatOn' ? 'mePlatOff|' : 'mePlatOn|') + p);
+  }
   if (k === 'meEmLater') { try { localStorage.setItem('pnEmLater', String(Date.now() + 7 * 864e5)); } catch {} closeOv(); sound('back'); return; }
+  // (tu biblioteca en la web: con «No», el servidor la borra y la app deja de subirla)
+  if (k === 'meWebLib') {
+    const on = prefs.webLib === false;
+    if (!on) { const r = await api.pnLib(null, true); if (r && r.error) return pnErr(r); }
+    prefs = await api.prefs({ webLib: on }); sound('toggle');
+    toast(on ? 'Verás tu biblioteca en la web al entrar con tu cuenta' : 'Tu biblioteca ya no está en la web');
+    if (on) pnLibSend(true);
+    closeOv(); return pnMe('meWebLib');
+  }
   if (k === 'meNewsT') {
     const r = await api.pnEmail(null, !(pnSt && pnSt.news)); if (!r || r.error) return pnErr(r || {});
     pnSt = r; sound('toggle'); toast(r.news ? 'Te escribiremos con las novedades de Playnido' : 'Ya no te llegarán novedades por correo'); closeOv(); return pnMe('meNewsT');
@@ -3631,6 +3869,8 @@ async function meAct(k, v) {
     if (isEm(m)) { toast('Correo guardado'); if (m.back) pnMe(); return; }
     if (m.mode === 'protect') { toast('Tu perfil ya está protegido con tu contraseña'); pnMe(); return; }
     if (m.mode === 'user') { toast(`Listo: tu usuario es ${r.name}`); pnData = null; pnLoad(); return; }
+    // (una cuenta nueva acaba de aceptar la política de ahora: no se le avisa de «cambios»)
+    if (m.mode === 'new' || m.mode === 'gnew') try { localStorage.setItem('pnPolicy', POLICY_V); } catch {}
     toast(m.mode === 'new' || m.mode === 'gnew' ? `¡Hola, ${r.name}! Tu cuenta está lista` : `¡Hola de nuevo, ${r.name}!`);
     pnSyncSoon(); await pnLoad(); render(); meChip();
     if (m.mode === 'new') { if (gooCan()) gooAsk(); else avOpen(); }   // (¿vinculas tu cuenta de Google? y luego, su avatar)
@@ -3680,6 +3920,9 @@ function pnMe(focus) {
     if (s.email) rows.push(`<button class="accField meRow f" data-act="meNewsT"><span class="al">${I('bell')}Novedades por correo</span><span class="av"></span><span class="mr chk${s.news ? ' on' : ''}">${I(s.news ? 'square-check' : 'square')}</span></button>`);
   }
   // (Google: en las cuentas con contraseña, vincular o desvincular; en las creadas con Google, ya sale en «Cuenta» y no se puede quitar)
+  if (pnPlats) { const ls = PLAT3.filter(p => pnPlats[p]).map(p => PN_PN[p]); rows.push(row('mePlats', 'link', 'Cuentas vinculadas', ls.length ? `<span data-noi18n>${ls.join(' · ')}</span>` : '<span>Ninguna</span>', 'Ver')); }
+  // (el usuario: «que en la web se pueda ver nuestro progreso, trofeos y todos los juegos que tenemos»)
+  rows.push(`<button class="accField meRow f" data-act="meWebLib"><span class="al">${I('globe')}Tu biblioteca en la web</span><span class="av"><small class="dim">Solo la ves tú, al entrar con tu cuenta</small></span><span class="mr chk${prefs.webLib !== false ? ' on' : ''}">${I(prefs.webLib !== false ? 'square-check' : 'square')}</span></button>`);
   if (s.haspw && (s.google || gooCan())) rows.push(s.google ? row('gooOff', 'smartphone', 'Google', s.gmail ? `<span data-noi18n>${esc(s.gmail)}</span>` : '<span>Vinculada</span>', 'Desvincular')
     : row('gooLink', 'smartphone', 'Google', '<span>Sin vincular</span>', 'Vincular'));
   overlay(`<div class="meHead"><img class="frAv" src="${pic}" alt=""><div><div class="kicker">Tu perfil de Playnido</div><h2 data-noi18n>${esc(s.name)}</h2>
@@ -4113,6 +4356,8 @@ function poll(t) {
     const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
     const d = p(14) || ax < -0.5 ? 'l' : p(15) || ax > 0.5 ? 'r' : p(12) || ay < -0.5 ? 'u' : p(13) || ay > 0.5 ? 'd' : null;
     if (d) { if (held !== d || t > next) { move(d); next = t + (held === d ? 110 : 320); held = d; } } else held = null;
+    const ry = gp.axes[3] || 0;
+    if (Math.abs(ry) > 0.25 && !launchingNow) padScroll(Math.sign(ry) * Math.pow(Math.abs(ry), 1.6) * 26);
     prev = gp.buttons.map(b => b.pressed);
   } else if (gp) prev = gp.buttons.map(b => b.pressed);
   requestAnimationFrame(poll);

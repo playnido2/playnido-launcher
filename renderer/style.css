@@ -9,6 +9,14 @@
 :root{--ink:#f3f6fb;--mute:rgba(235,240,250,.7);--line:rgba(255,255,255,.14);--acc:#7aa2ff;--good:#3ddc84;
   --steam:#3d6fc4;--epic:#5d6470;--gog:#8a45c7;--xbox:#2fa84f;--ce:#e0563a}
 *{box-sizing:border-box}
+/* (el usuario: «que sea como una consola, que no se vea nada de Windows») sin las barras de desplazamiento de Windows, con sus flechas:
+   una línea fina y redondeada, como en las consolas (se ve que hay más, sin parecer un programa de escritorio) */
+::-webkit-scrollbar{width:6px;height:6px;background:transparent}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2);border-radius:6px}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.35)}
+::-webkit-scrollbar-button{display:none;width:0;height:0}
+/* (sin scrollbar-width:thin ni scrollbar-color en ningún sitio: con ellos, Chromium ignora estas reglas y pinta la barra de Windows, con flechas) */
 html,body{margin:0;height:100%;overflow:hidden;background:#05070b;color:var(--ink);font-family:var(--font);user-select:none;cursor:default}
 #bg{position:fixed;inset:0;transition:background .5s}
 #bgImg{position:fixed;inset:0;background-size:cover;background-position:center top;transition:opacity .5s;opacity:0}
@@ -111,7 +119,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05070b;color:var(--in
 .tro i,.am i{display:inline-block;width:.8em;height:.8em;border-radius:50%;margin-right:.4em;vertical-align:-1px}
 .tro b{color:var(--ink)}
 .panel{max-height:88vh;display:flex;flex-direction:column}
-.alist{overflow-y:auto;display:grid;gap:8px;padding:4px;margin-top:1vh;scrollbar-width:thin;overscroll-behavior:contain}
+.alist{overflow-y:auto;display:grid;gap:8px;padding:4px;margin-top:1vh;overscroll-behavior:contain}
 .alist .ach{transition:transform .22s cubic-bezier(.2,.8,.2,1),background .22s,opacity .22s,box-shadow .22s}
 .ach{display:grid;grid-template-columns:56px 1fr auto;gap:14px;align-items:center;text-align:left;background:rgba(255,255,255,.05);border:0;border-radius:12px;padding:8px 12px;color:var(--mute);font-family:inherit;cursor:default;opacity:.6}
 .ach.got{opacity:1;color:var(--ink)}
@@ -412,14 +420,14 @@ body.desk .btn:hover,body.desk .chip:hover{filter:brightness(1.15)}
 .dIco.on{background:var(--ink);color:#05070b}
 .dIco.f:focus-visible{box-shadow:0 0 0 2px var(--acc)}
 .dBody{flex:1;display:grid;grid-template-columns:200px minmax(0,1fr) minmax(300px,30%);min-height:0}
-.dFilt{overflow-y:auto;padding:12px 8px;border-right:1px solid var(--line);scrollbar-width:thin}
+.dFilt{overflow-y:auto;padding:12px 8px;border-right:1px solid var(--line)}
 .dGrp{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);padding:12px 10px 4px;opacity:.7}
 .dFi{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;background:none;border:0;color:var(--mute);font-family:inherit;font-weight:600;font-size:13px;padding:7px 10px;border-radius:6px;cursor:pointer;text-align:left}
 .dFi small{opacity:.6;font-weight:700}
 .dFi:hover{background:rgba(255,255,255,.06);color:var(--ink)}
 .dFi.on{background:rgba(122,162,255,.16);color:var(--ink)}
 .dFi.f:focus-visible{box-shadow:inset 0 0 0 2px var(--acc)}
-.dGrid{overflow-y:auto;padding:16px 18px;scrollbar-width:thin;align-content:start}
+.dGrid{overflow-y:auto;padding:16px 18px;align-content:start}
 .dGrid.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--dcw,140px),1fr));gap:14px}
 .dGrid.list{display:flex;flex-direction:column;gap:2px}
 .dMsg{color:var(--mute);padding:30px;font-size:14px;display:flex;gap:8px;align-items:center;grid-column:1/-1}
@@ -443,7 +451,7 @@ body.desk .btn:hover,body.desk .chip:hover{filter:brightness(1.15)}
 .dT .run{font-size:10px;font-weight:800;background:var(--good);color:#05070b;padding:1px 6px;border-radius:5px}
 .dSrc{display:flex;align-items:center;gap:6px;color:var(--mute)}.dSrc .pl{display:flex;gap:3px}
 .dM{color:var(--mute);text-align:right;white-space:nowrap}
-.dDet{border-left:1px solid var(--line);overflow-y:auto;display:flex;flex-direction:column;scrollbar-width:thin;background:#0d1118}
+.dDet{border-left:1px solid var(--line);overflow-y:auto;display:flex;flex-direction:column;background:#0d1118}
 .dHero{aspect-ratio:16/9;flex:none;background-size:cover;background-position:center;position:relative}
 .dHero::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#0d1118 0%,rgba(13,17,24,0) 60%)}
 .dInfo{padding:0 20px 20px;margin-top:-24px;position:relative}
@@ -876,7 +884,7 @@ body.lowfx .st{backdrop-filter:none;background:rgba(30,36,48,.92)}
 body.lowfx.bootGo #bootFx .bfLogo{animation-name:bfLogoLite}
 @keyframes bfLogoLite{0%{opacity:0;transform:translate(-50%,-50%) scale(.94)}30%{opacity:1;transform:translate(-50%,-50%) scale(1)}58%{opacity:1;transform:translate(-50%,-50%) scale(1.03)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.45)}}
 /* la cuenta de Playnido (crear, entrar, proteger, contraseña): filas que se eligen con el mando */
-.accForm{display:flex;flex-direction:column;gap:1vh;margin:2.2vh 0 1vh;flex:0 1 auto;min-height:0;overflow-y:auto;padding:3px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent;overscroll-behavior:contain}
+.accForm{display:flex;flex-direction:column;gap:1vh;margin:2.2vh 0 1vh;flex:0 1 auto;min-height:0;overflow-y:auto;padding:3px;overscroll-behavior:contain}
 /* (en pantallas bajas, con correo y la casilla de novedades, los campos se desplazan dentro y los botones quedan siempre a la vista) */
 .panel>.accErr,.panel>.actions,.panel>.info,.panel>.kicker,.panel>h2,.panel>p{flex-shrink:0}
 .accField{display:grid;grid-template-columns:minmax(14vw,auto) 1fr auto;align-items:center;gap:1.4vw;padding:1.6vh 1.4vw;border:2px solid rgba(255,255,255,.08);border-radius:1.4vh;background:rgba(255,255,255,.05);color:#fff;font:inherit;font-size:clamp(14px,1.15vw,21px);text-align:left;cursor:pointer}
@@ -927,6 +935,16 @@ body[data-tab=noticias] .hero h1:not(.sm){margin-bottom:1.5vh}
 .accOk b,.accWarn b{font-weight:700;color:#fff}
 /* Tu perfil: quién eres arriba y una lista de filas como en Ajustes; abajo, lo de salir */
 .mePanel{width:min(980px,94vw)}
+/* (elegir un programa de este PC: lista de Playnido en vez de la ventana de archivos de Windows) */
+.progPanel{width:min(1240px,94vw)}
+.progList{grid-template-columns:repeat(auto-fill,minmax(min(440px,100%),1fr));margin-bottom:1.4vh}
+.progList .ach{grid-template-columns:44px 1fr auto;padding:8px 14px}
+.progList .ach img,.progList .ach .noimg{width:44px;height:44px;object-fit:contain;background:none;border-radius:8px}
+.progList .ach .noimg{display:grid;place-items:center;background:rgba(255,255,255,.06)}
+.progList .ach .noimg svg{width:22px;height:22px;opacity:.6}
+.progList .ach .at b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.progList .ach .am svg{width:18px;height:18px;opacity:.5}
+.progQ{display:flex;align-items:center;gap:.6em;flex-wrap:wrap}.progQ svg{width:1.1em;height:1.1em;opacity:.7}.progQ b{color:var(--ink)}
 .meHead{display:flex;align-items:center;gap:1.6vw}
 .meHead h2{margin:.2vh 0 .3vh}
 .meHead .info{margin:0}

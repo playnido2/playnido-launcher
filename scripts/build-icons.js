@@ -22,7 +22,7 @@ const UI = {
   'x': ['x', 'bold'], 'house': 'house', 'library': 'books', 'layout-grid': 'squares-four', 'list': ['list', 'bold'], 'users': 'users',
   'wifi': ['wifi-high', 'bold'], 'cast': 'screencast', 'memory-stick': 'memory', 'timer': 'timer', 'rotate-ccw': ['arrow-counter-clockwise', 'bold'],
   'music': 'music-notes', 'pause': 'pause', 'play-pause': 'play-pause', 'skip-forward': 'skip-forward', 'skip-back': 'skip-back', 'volume-1': 'speaker-low',
-  'chat': 'chat', 'key': 'key', 'ticket': 'ticket', 'app-window': 'app-window', 'film': 'film-slate', 'x-circle': 'x-circle', 'lock': 'lock',
+  'chat': 'chat', 'key': 'key', 'ticket': 'ticket', 'app-window': 'app-window', 'file': 'file', 'folder-open': 'folder-open', 'film': 'film-slate', 'x-circle': 'x-circle', 'lock': 'lock',
   'arrow-back': ['arrow-u-up-left', 'bold'], 'wallet': 'wallet', 'shield-check': 'shield-check', 'shield-alert': 'shield-warning', 'key-round': 'key',
   'chevron-left': ['caret-left', 'bold'], 'info': 'info', 'scale': 'scales', 'file-text': 'file-text',
   'mail': 'envelope-simple', 'square': ['square', 'bold'], 'square-check': 'check-square',

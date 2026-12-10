@@ -5,6 +5,12 @@ const { ipcRenderer, webFrame } = require('electron');
 let I18N = null;
 try { const r = ipcRenderer.sendSync('i18nDict'); I18N = r && r.lang !== 'es' ? r.dict : null; } catch {}
 const tt = s => (I18N && I18N[s]) || s;
+// En una ventana de Playnido con una app dentro (Discord) solo se maneja la página con el mando con «Mando como ratón: No»; con «Sí» el
+// mando hace de ratón (pad.exe) y aquí no se hace nada. Si se cambia el ajuste con la app abierta, llega al momento. En la tienda, siempre
+let APP = null;
+try { APP = ipcRenderer.sendSync('pad:mode'); } catch {}
+ipcRenderer.on('pad:mode', (e, m) => { APP = m; });
+const padOn = () => !APP || !APP.app || !!APP.on;
 
 // Las "claves de acceso" (passkeys) abren una ventana de Windows que no se maneja con mando.
 // Se desactivan en estas webs para que ofrezcan usuario y contraseña, que sí se escriben con el teclado en pantalla.
@@ -66,7 +72,7 @@ function build() {
   // Hoja construida por código: la política de seguridad (CSP) de las tiendas no la bloquea, a diferencia de un <style>.
   const sheet = new CSSStyleSheet(); sheet.replaceSync(css); ui.adoptedStyleSheets = [sheet];
   ui.innerHTML = `<div class="ring"></div><div class="cur"></div><div class="osk"></div>
-  <div class="hint"><span><b class="bb">B</b>${tt('Volver a Playnido')}</span><span><b class="bx">X</b>${tt('Página anterior')}</span><span><b class="by">Y</b>${tt('Teclado')}</span><span><b class="bs">L</b>${tt('Cursor')}</span><span><b class="bs">R</b>${tt('Desplazar')}</span></div>`;
+  <div class="hint"><span><b class="bb">B</b>${APP && APP.app ? tt('Cerrar') : tt('Volver a Playnido')}</span><span><b class="bx">X</b>${tt('Página anterior')}</span><span><b class="by">Y</b>${tt('Teclado')}</span><span><b class="bs">L</b>${tt('Cursor')}</span><span><b class="bs">R</b>${tt('Desplazar')}</span></div>`;
   ring = ui.querySelector('.ring'); cursor = ui.querySelector('.cur'); osk = ui.querySelector('.osk'); hint = ui.querySelector('.hint');
   document.documentElement.appendChild(host);
   setTimeout(() => { hint.style.opacity = '.35'; }, 6000);
@@ -358,7 +364,16 @@ function tvPad(gp, t) {
 
 function loop(t) {
   if (TV) { tvPad([...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), t); requestAnimationFrame(loop); return; }
+  // (app de Playnido con el mando como ratón: nada a la vista y el mando no se lee aquí -lo lleva pad.exe-; se mira cada cuarto de segundo)
+  if (!padOn()) {
+    if (host && host.style.display !== 'none') { if (oskOn) openOsk(false); if (pressing) release(); host.style.display = 'none'; }
+    const g = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
+    prev = g ? g.buttons.map(b => b.pressed) : [];
+    setTimeout(() => requestAnimationFrame(loop), 250);
+    return;
+  }
   build();
+  if (host.style.display === 'none') { host.style.display = ''; hint.style.opacity = '1'; setTimeout(() => { hint.style.opacity = '.35'; }, 6000); }
   const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
   if (gp && gp.buttons.some(b => b.pressed)) padAt = t;
   if (gp && document.hasFocus()) {
@@ -443,7 +458,7 @@ requestAnimationFrame(loop);
   const noOsk = e => { if (isText(e) && e.inputMode !== 'none') e.inputMode = 'none'; };
   const all = root => { try { root.querySelectorAll('input,textarea,[contenteditable=""],[contenteditable="true"]').forEach(noOsk); } catch {} };
   // Al llegar a un campo de texto usando el mando (al pulsar en él, o porque la web lo enfoca), se abre el teclado
-  document.addEventListener('focusin', e => { noOsk(e.target); if (isText(e.target) && !oskOn && host && performance.now() - padAt < 1500) setTimeout(() => { if (document.activeElement === e.target && !oskOn) openOsk(true); }, 120); }, true);
+  document.addEventListener('focusin', e => { noOsk(e.target); if (isText(e.target) && !oskOn && host && padOn() && performance.now() - padAt < 1500) setTimeout(() => { if (document.activeElement === e.target && !oskOn) openOsk(true); }, 120); }, true);
   document.addEventListener('pointerdown', e => noOsk(e.target), true);
   const start = () => {
     all(document);
@@ -455,4 +470,4 @@ requestAnimationFrame(loop);
 })();
 
 // Gancho de pruebas (solo en el mundo aislado de este script; la web no lo ve)
-globalThis.__pad = { open: e => { if (e) { e.focus(); cur = e; } openOsk(true); }, key: (r, c) => { oskR = r; oskC = c; oskPress(); }, state: () => ({ oskOn, top: osk && osk.classList.contains('top'), lift, act: document.activeElement && (document.activeElement.type || document.activeElement.tagName) }) };
+globalThis.__pad = { open: e => { if (e) { e.focus(); cur = e; } openOsk(true); }, key: (r, c) => { oskR = r; oskC = c; oskPress(); }, state: () => ({ oskOn, top: osk && osk.classList.contains('top'), lift, act: document.activeElement && (document.activeElement.type || document.activeElement.tagName), mode: APP, on: padOn(), shown: !!host && host.style.display !== 'none', cur: cur ? (cur.getAttribute('aria-label') || cur.textContent || cur.tagName).trim().slice(0, 40) : null }), move: d => move(d) };

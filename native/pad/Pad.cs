@@ -221,9 +221,41 @@ static class PadMain {
     } catch { return "no"; }
     finally { if (old != IntPtr.Zero) try { SetThreadDpiAwarenessContext(old); } catch { } }
   }
+  // «cover <hwnd>» (modo consola): una app de escritorio -Spotify, las de la Microsoft Store…- tapando toda su pantalla, también la franja
+  // de la barra de tareas (maximizada, Windows le deja esa franja y la barra se veía debajo). Restaurada y del tamaño del monitor, contando
+  // los bordes invisibles de Windows 10/11 (la diferencia entre su rectángulo y el que se ve)
+  [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out WRC r, int n);
+  static void Cover(IntPtr h) {
+    new Thread(() => {
+      try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
+      try {
+        for (int i = 0; i < 2 && IsWindow(h); i++) {
+          if (IsZoomed(h)) { ShowWindow(h, 9); Thread.Sleep(150); }   // SW_RESTORE
+          var m = System.Windows.Forms.Screen.FromHandle(h).Bounds;
+          WRC w, f; if (!GetWindowRect(h, out w)) return;
+          int l = 0, t = 0, r = 0, b = 0;
+          if (DwmGetWindowAttribute(h, 9, out f, 16) == 0 && f.R > f.L) { l = Math.Max(0, f.L - w.L); t = Math.Max(0, f.T - w.T); r = Math.Max(0, w.R - f.R); b = Math.Max(0, w.B - f.B); }
+          SetWindowPos(h, IntPtr.Zero, m.X - l, m.Y - t, m.Width + l + r, m.Height + t + b, 0x0014);   // NOZORDER | NOACTIVATE
+          Thread.Sleep(200);
+          WRC g; if (DwmGetWindowAttribute(h, 9, out g, 16) == 0 && Math.Abs(g.L - m.X) <= 2 && Math.Abs(g.T - m.Y) <= 2 && Math.Abs(g.R - m.Right) <= 2 && Math.Abs(g.B - m.Bottom) <= 2) {
+            Log("app tapando toda su pantalla (" + m.Width + "x" + m.Height + ")"); return;
+          }
+        }
+        Log("la app no ha querido tapar toda su pantalla");
+      } catch (Exception e) { Log("cover: " + e.Message); }
+    }) { IsBackground = true }.Start();
+  }
+  // (por monitor: con una escala distinta en cada pantalla, el centro de verdad. Con «Mando como ratón: No» el cursor no va en medio de
+  // la app -marcaría lo que tenga debajo-: a un borde de su pantalla)
   static void CenterOn(IntPtr h) {
     FrontSure(h, "app de otra pantalla delante");
-    new Thread(() => { Thread.Sleep(250); WRC r; if (GetWindowRect(h, out r)) SetCursorPos((r.L + r.R) / 2, (r.T + r.B) / 2); }) { IsBackground = true }.Start();
+    new Thread(() => {
+      Thread.Sleep(250);
+      if (!AppMode.Enabled) { AppMode.ParkOn(h); return; }
+      try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
+      WRC r; if (GetWindowRect(h, out r)) SetCursorPos((r.L + r.R) / 2, (r.T + r.B) / 2);
+    }) { IsBackground = true }.Start();
   }
 
   // ---------- vuelta a Playnido (mantener) ----------
@@ -341,6 +373,39 @@ static class PadMain {
   const int LONG_MS = 600;
 
   static void Main(string[] args) {
+    // (un fallo en una de sus ventanas -la pista, el teclado, el recuadro- no saca el cuadro de error de Windows: al registro)
+    try {
+      System.Windows.Forms.Application.SetUnhandledExceptionMode(System.Windows.Forms.UnhandledExceptionMode.CatchException);
+      System.Windows.Forms.Application.ThreadException += (o, e) => Log("error en una ventana: " + e.Exception.GetType().Name + " " + e.Exception.Message);
+    } catch { }
+    if (args.Length > 1 && args[0] == "--navtest") {   // (prueba sin mando del modo sin ratón: pad.exe --navtest <hwnd> d d r a s- w …)
+      long th; if (!long.TryParse(args[1], out th)) return;
+      Nav.Log = m => Console.WriteLine("log: " + m);
+      var rest = new string[args.Length - 2]; Array.Copy(args, 2, rest, 0, rest.Length);
+      Nav.Test(new IntPtr(th), rest); return;
+    }
+    if (args.Length > 1 && args[0] == "--apptest") {   // (prueba sin mando del modo de las apps, con pulsaciones de mentira: pad.exe --apptest <hwnd> d r rs …)
+      long th; if (!long.TryParse(args[1], out th)) return;
+      Action<string> pr = m => Console.WriteLine("log: " + m);
+      AppMode.Log = pr; Nav.Log = pr;
+      AppMode.Enabled = false; AppMode.ConsoleUi = true; AppMode.Hwnd("+" + th);
+      Nav.TestFront(new IntPtr(th));
+      Func<uint, PadSnapshot> snap = b => new PadSnapshot { Buttons = b, Count = 1 };
+      for (int i = 0; i < 90; i++) { AppMode.Feed(snap(0), false); Thread.Sleep(10); }
+      Console.WriteLine("empieza: " + Nav.TestDesc());
+      for (int k = 2; k < args.Length; k++) {
+        string c = args[k];
+        uint b = c == "d" ? PadBtn.Down : c == "u" ? PadBtn.Up : c == "l" ? PadBtn.Left : c == "r" ? PadBtn.Right : c == "rb" ? PadBtn.RB : c == "b" ? PadBtn.B : 0;
+        if (c == "rs" || c == "rs+") { for (int i = 0; i < 60; i++) { var sn = snap(0); sn.RY = (short)(c == "rs" ? -30000 : 30000); AppMode.Feed(sn, false); Thread.Sleep(10); } }
+        else if (c == "wait") { for (int i = 0; i < 400; i++) { AppMode.Feed(snap(0), false); Thread.Sleep(10); } }
+        else if (c == "held") { for (int i = 0; i < 120; i++) { AppMode.Feed(snap(PadBtn.Down), false); Thread.Sleep(10); } }
+        else for (int i = 0; i < 5; i++) { AppMode.Feed(snap(b), false); Thread.Sleep(10); }
+        for (int i = 0; i < 70; i++) { AppMode.Feed(snap(0), false); Thread.Sleep(10); }
+        Console.WriteLine(c + " -> " + Nav.TestDesc());
+      }
+      return;
+    }
+    if (args.Length > 1 && args[0] == "--covertest") { long ch; if (long.TryParse(args[1], out ch)) { logFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "playnido-covertest.log"); try { System.IO.File.Delete(logFile); } catch { } Cover(new IntPtr(ch)); Thread.Sleep(1500); try { Console.Write(System.IO.File.ReadAllText(logFile)); } catch { Console.WriteLine("(sin log)"); } } return; }   // (prueba: pad.exe --covertest <hwnd>)
     if (args.Length > 0 && args[0] == "--notv") { NoTaskView(); return; }   // (prueba: cierra la vista de tareas si está delante)
     if (args.Length > 0 && args[0] == "--lista") {   // (diagnóstico: los mandos que ve)
       PadHub.Shared.Start(); Thread.Sleep(1500); PadSnapshot q; PadHub.Shared.Poll(out q);
@@ -365,11 +430,17 @@ static class PadMain {
           else if (l.StartsWith("fronth ") && long.TryParse(l.Substring(7), out n)) FrontSure(new IntPtr(n), "menú rápido delante");
           else if (l.StartsWith("key ")) { int vk; if (int.TryParse(l.Substring(4), out vk) && vk > 0 && vk < 256) { keybd_event((byte)vk, 0, 0, Inj.Mark); keybd_event((byte)vk, 0, 2, Inj.Mark); } }
           else if (l.StartsWith("appmode ")) AppMode.Enabled = l.EndsWith("1");
+          else if (l.StartsWith("uimode ")) AppMode.ConsoleUi = l.EndsWith("1");   // (modo consola o escritorio)
+          else if (l.StartsWith("txt ")) Tx.Set(l.Substring(4));                     // (los textos que se ven, en el idioma de Playnido)
+          // (una ventanita que no se deja esconder -va como administrador- ha salido encima de la app de delante: la app, otra vez encima,
+          // sin cambiar el foco)
+          else if (l.StartsWith("raise ") && long.TryParse(l.Substring(6), out n)) { IntPtr rh = new IntPtr(n); if (IsWindow(rh)) SetWindowPos(rh, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); }
           else if (l.StartsWith("noshrink ")) NoJoy.NoShrink = l.EndsWith("1");
           else if (l.StartsWith("cemode")) ceMode = l.Length > 7 ? l.Substring(7).Trim() : "";   // (con qué está abierta la consola: cap, ps5, xbox, web)
           else if (l.StartsWith("appnames")) AppMode.SetNames(l.Length > 9 ? l.Substring(9) : "");
           else if (l.StartsWith("apphwnd ")) AppMode.Hwnd(l.Substring(8).Trim());
           else if (l.StartsWith("apptv ")) AppMode.Tv(l.Substring(6).Trim());
+          else if (l.StartsWith("appown ")) AppMode.Own(l.Substring(7).Trim());
           else if (l.StartsWith("webtop ")) WebTop.Set(l.Substring(7));
           else if (l == "audio") new Thread(() => Say("audio " + Audio.ActivePids())) { IsBackground = true }.Start();
           else if (l.StartsWith("mute ")) { string a = l.Substring(5); new Thread(() => Audio.Mute(a)) { IsBackground = true }.Start(); }
@@ -378,6 +449,7 @@ static class PadMain {
           else if (l.StartsWith("url ") && long.TryParse(l.Substring(4), out n)) { IntPtr uh = new IntPtr(n); new Thread(() => Say("url " + Playnido.PageUrl.Get(uh))) { IsBackground = true }.Start(); }
           else if (l == "mixer" || l.StartsWith("mixer ")) { string a = l.Length > 6 ? l.Substring(6) : ""; new Thread(() => Say(Audio.Mixer(a))) { IsBackground = true }.Start(); }
           else if (l.StartsWith("center ") && long.TryParse(l.Substring(7), out n)) CenterOn(new IntPtr(n));
+          else if (l.StartsWith("cover ") && long.TryParse(l.Substring(6), out n)) Cover(new IntPtr(n));
           // (un juego a pantalla completa exclusiva tiene que soltar la pantalla antes de pausarlo: en pausa a medio cambio, la pantalla se
           // quedaba en negro y el juego mal al volver -Dark Souls III-. Se espera hasta 2 s a que Windows lo saque de ese modo; si no, no se pausa)
           else if (l.StartsWith("freeze ")) {
@@ -404,7 +476,7 @@ static class PadMain {
     if (!string.IsNullOrEmpty(dir)) logFile = System.IO.Path.Combine(dir, "pad.log");
     if (!string.IsNullOrEmpty(dir)) { Freeze.File = System.IO.Path.Combine(dir, "frozen.txt"); Freeze.Recover(); }
     Freeze.Log = Log;
-    AutoPlay.Say = Say; AutoPlay.Log = Log; AppMode.Log = Log; WebTop.Log = Log; NoJoy.Log = Log; NoJoy.Start();
+    AutoPlay.Say = Say; AutoPlay.Log = Log; AppMode.Log = Log; WebTop.Log = Log; NoJoy.Log = Log; Nav.Log = Log; NoJoy.Start();
     SteamHookStart();
     PadHub hub = PadHub.Shared;
     hub.Start();

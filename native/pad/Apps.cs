@@ -49,7 +49,7 @@ static class NoJoy {
     }) { IsBackground = true, Name = "nojoy" };
     th.SetApartmentState(ApartmentState.STA); th.Start();
   }
-  static bool On { get { return (AppMode.Active && AppMode.Enabled) || WebTop.AppFg; } }   // (también la ventana con la mejora de imagen: YouTube dentro de Playnido)
+  static bool On { get { return AppMode.Active || WebTop.AppFg; } }   // (con el mando manejando la app -como ratón o sin él- y con la mejora de imagen: YouTube dentro de Playnido)
   static void Count() {
     swallowed++;
     if ((DateTime.UtcNow - lastLog).TotalSeconds > 30) { lastLog = DateTime.UtcNow; Log("app delante: teclas o clics de otro programa (Joyxoff) bloqueados (" + swallowed + ")"); swallowed = 0; }
@@ -100,9 +100,21 @@ static class AppMode {
   [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, int d, UIntPtr e);
   [DllImport("user32.dll")] static extern bool GetCursorPos(out Pt p);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RC r);
+  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+  delegate bool MonEnum(IntPtr m, IntPtr dc, ref RC r, IntPtr d);
+  [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonEnum f, IntPtr d);
   [StructLayout(LayoutKind.Sequential)] struct Pt { public int X, Y; }
+  [StructLayout(LayoutKind.Sequential)] struct RC { public int L, T, R, B; }
 
+  // «appmode 1»: el mando hace de ratón en las apps. «appmode 0» (Ajustes › Mando como ratón: No): sin ratón, un recuadro que se mueve
+  // por los botones de la app con la cruceta (Nav.cs). (el usuario: «en Spotify con 2 o más monitores y en Discord el modo no ratón no
+  // funciona, no deja mover nada») antes, con «No», el mando no hacía nada en las apps.
   public static volatile bool Enabled;
+  // «uimode 1»: Playnido en modo consola: el mando maneja la app en cuanto se pone delante. En modo escritorio (como un launcher más),
+  // solo cuando se toca el mando con la app delante: con el teclado y el ratón la app va como siempre (sin pista ni cursor apartado)
+  public static volatile bool ConsoleUi = true;
   // (el usuario: «al abrir apps con el mando en el menú rápido sigue yendo con el ratón en vez de ir con el mando») con el menú rápido
   // abierto encima de una app, el mando es del menú, aunque Windows no le haya dado el foco: aquí nada («qcopen 1/0»; 10 min como mucho)
   public static DateTime QcUntil = DateTime.MinValue;
@@ -112,6 +124,8 @@ static class AppMode {
   static readonly HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
   static readonly HashSet<long> hwnds = new HashSet<long>();
   static readonly HashSet<long> tvs = new HashSet<long>();
+  // («appown +<hwnd>»: una ventana de Playnido con una app dentro -Discord-: sin ratón, el mando lo lleva su página -browserpad.js-)
+  static readonly HashSet<long> owns = new HashSet<long>();
   static readonly Dictionary<uint, string> pidName = new Dictionary<uint, string>();
 
   public static void SetNames(string csv) {
@@ -121,13 +135,16 @@ static class AppMode {
     if (string.IsNullOrEmpty(arg)) return;
     long h; bool add = arg[0] != '-';
     if (!long.TryParse(arg.TrimStart('+', '-'), out h)) return;
-    lock (sync) { if (add) hwnds.Add(h); else { hwnds.Remove(h); tvs.Remove(h); } }
+    lock (sync) { if (add) hwnds.Add(h); else { hwnds.Remove(h); tvs.Remove(h); owns.Remove(h); } }
+  }
+  public static void Own(string arg) {
+    Hwnd(arg);
+    long h; if (!string.IsNullOrEmpty(arg) && arg[0] != '-' && long.TryParse(arg.TrimStart('+'), out h)) lock (sync) owns.Add(h);
   }
   public static void Tv(string arg) {
     Hwnd(arg);
     long h; if (!string.IsNullOrEmpty(arg) && arg[0] != '-' && long.TryParse(arg.TrimStart('+'), out h)) lock (sync) tvs.Add(h);
   }
-  public static volatile bool TvFront;
   static string NameOf(uint pid) {
     string n;
     lock (sync) if (pidName.TryGetValue(pid, out n)) return n;
@@ -135,13 +152,16 @@ static class AppMode {
     lock (sync) { if (pidName.Count > 400) pidName.Clear(); pidName[pid] = n; }
     return n;
   }
-  // ¿La ventana de delante es de una app de Playnido?
-  static bool AppFront() {
+  // ¿La ventana de delante es de una app de Playnido? (root: su ventana principal; tv: de una web para teles)
+  static bool AppFront(out IntPtr root, out bool tv, out bool own) {
+    root = IntPtr.Zero; tv = false; own = false;
     IntPtr fg = GetForegroundWindow();
     if (fg == IntPtr.Zero) return false;
-    IntPtr root = GetAncestor(fg, 2);   // GA_ROOT
+    root = GetAncestor(fg, 2);   // GA_ROOT
+    if (root == IntPtr.Zero) root = fg;
     lock (sync) {
-      TvFront = tvs.Contains(fg.ToInt64()) || tvs.Contains(root.ToInt64());
+      tv = tvs.Contains(fg.ToInt64()) || tvs.Contains(root.ToInt64());
+      own = owns.Contains(fg.ToInt64()) || owns.Contains(root.ToInt64());
       if (hwnds.Contains(fg.ToInt64()) || hwnds.Contains(root.ToInt64())) return true; if (names.Count == 0) return false;
     }
     uint pid; GetWindowThreadProcessId(fg, out pid);
@@ -149,9 +169,16 @@ static class AppMode {
     lock (sync) return n.Length > 0 && names.Contains(n);
   }
 
-  static uint prev; static bool active, lDown, rDown; static DateTime nextCheck = DateTime.MinValue, rep = DateTime.MinValue;
+  // Lo que hace el mando en la app de delante: nada · ratón · tele (flechas e Intro: webs para teles) · sin ratón (el recuadro, Nav.cs) ·
+  // página (sin ratón en una ventana de Playnido: lo lleva su página; aquí nada, pero Joyxoff sigue sin llegar)
+  const int NONE = 0, MOUSE = 1, TV = 2, NAV = 3, PAGE = 4;
+  static int mode, want; static IntPtr modeWin, wantWin;
+  static Rectangle monB;   // (la pantalla de la app, en píxeles de verdad)
+  public static bool Active { get { return mode != NONE; } }
+  static bool TvFront { get { return mode == TV; } }
+
+  static uint prev; static bool lDown, rDown; static DateTime nextCheck = DateTime.MinValue, rep = DateTime.MinValue;
   static uint held; static double mx, my, wy, wx;
-  public static bool Active { get { return active; } }
 
   static void Key(byte vk, bool ext = false) { uint f = ext ? 1u : 0u; keybd_event(vk, 0, f, Inj.Mark); keybd_event(vk, 0, f | 2, Inj.Mark); }
   static void Combo(byte mod, byte vk, bool ext = false) { keybd_event(mod, 0, 0, Inj.Mark); Key(vk, ext); keybd_event(mod, 0, 2, Inj.Mark); }
@@ -159,23 +186,43 @@ static class AppMode {
     if (lDown) { mouse_event(0x0004, 0, 0, 0, Inj.Mark); lDown = false; }
     if (rDown) { mouse_event(0x0010, 0, 0, 0, Inj.Mark); rDown = false; }
   }
+  // (¿se ha tocado el mando? -modo escritorio-)
+  static bool Touched(PadSnapshot s) {
+    const int D = 11000;
+    return (s.Buttons & ~PadBtn.Guide) != 0 || Math.Abs((int)s.LX) > D || Math.Abs((int)s.LY) > D || Math.Abs((int)s.RX) > D || Math.Abs((int)s.RY) > D || s.LT > 120 || s.RT > 120;
+  }
 
-  // En cada lectura del mando (cada 10 ms). guideHeld: con el botón central pulsado no se hace nada (es el de Playnido)
+  // En cada lectura del mando (cada 10 ms). guideHeld: con el botón central pulsado no se hace nada (es el de Playnido).
+  // (con 2 o más pantallas, cada una con su escala: el cursor y las pantallas se miran «por monitor», con sus coordenadas de verdad)
   public static void Feed(PadSnapshot s, bool guideHeld) {
+    IntPtr old = IntPtr.Zero; try { old = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
+    try { Feed2(s, guideHeld); }
+    finally { if (old != IntPtr.Zero) try { SetThreadDpiAwarenessContext(old); } catch { } }
+  }
+  static void Feed2(PadSnapshot s, bool guideHeld) {
     DateTime now = DateTime.UtcNow;
-    if (QcOpen && active) { ReleaseAll(); active = false; }
-    if (!Enabled || Osk.On || guideHeld || QcOpen) { if (active && !Enabled) { ReleaseAll(); active = false; } prev = s.Buttons; parked = false; seenOk = false; return; }
+    if (QcOpen) { if (mode != NONE) SetMode(NONE, IntPtr.Zero, s); want = NONE; prev = s.Buttons; return; }
     if (now >= nextCheck) {
       nextCheck = now.AddMilliseconds(150);
-      bool a = false; try { a = AppFront(); } catch { }
-      if (a != active) {
-        active = a;
-        parked = false; seenOk = false; idleFrom = now;
-        if (!a) ReleaseAll(); else { Log(TvFront ? "mando como en una tele en una app" : "mando como ratón en una app"); Pista.Mostrar(TvFront); }
-        prev = s.Buttons;
+      IntPtr root = IntPtr.Zero; bool tv = false, own = false, a = false;
+      try { a = AppFront(out root, out tv, out own); } catch { }
+      want = !a ? NONE : tv ? TV : Enabled ? MOUSE : own ? PAGE : NAV; wantWin = a ? root : IntPtr.Zero;
+      if (mode != NONE && want == mode && wantWin == modeWin) {
+        if (mode == NAV) Nav.Tick();
+        // (la app se ha ido a otra pantalla -menú rápido › Pasar a la otra pantalla-: el cursor va con ella y ya no se sale de la nueva)
+        Rectangle nb = Rectangle.Empty; try { nb = Screen.FromHandle(modeWin).Bounds; } catch { }
+        if (!nb.IsEmpty && nb != monB) {
+          bool moved = !monB.IsEmpty; monB = nb;
+          Pt p; RC r;
+          if (moved && mode == MOUSE && GetCursorPos(out p) && !nb.Contains(p.X, p.Y) && GetWindowRect(modeWin, out r)) { parked = false; SetCursorPos((r.L + r.R) / 2, (r.T + r.B) / 2); }
+        }
       }
     }
-    if (!active) { prev = s.Buttons; return; }
+    if (want != mode || (want != NONE && wantWin != modeWin)) {
+      if (want == NONE || mode != NONE || ConsoleUi || (!guideHeld && Touched(s))) { SetMode(want, wantWin, s); prev = s.Buttons; return; }
+    }
+    if (mode == NONE || mode == PAGE || Osk.On || guideHeld) { prev = s.Buttons; if (mode == MOUSE && (Osk.On || guideHeld)) { parked = false; seenOk = false; } return; }
+    if (mode == NAV) { FeedNav(s, now); return; }
     uint b = s.Buttons;
     // (web para teles: el stick izquierdo, como la cruceta)
     if (TvFront) {
@@ -188,7 +235,7 @@ static class AppMode {
     // de aquí. El movimiento doble era Joyxoff, que ahora no llega: NoJoy)
     bool mouseUse = !TvFront && (Math.Abs(s.LX) > 0.16 * 32768 || Math.Abs(s.LY) > 0.16 * 32768 || Math.Abs(s.RY) > 0.2 * 32768 || Math.Abs(s.RX) > 0.35 * 32768
       || (b & PadBtn.A) != 0 || (b & PadBtn.View) != 0);
-    Cursor(now, mouseUse);
+    if (!TvFront) Cursor(now, mouseUse);
     // cruceta = flechas (con repetición)
     uint dir = b & PadBtn.Dpad;
     if ((down & PadBtn.Dpad) != 0) { held = dir; rep = now.AddMilliseconds(380); Dir(down); }
@@ -198,7 +245,7 @@ static class AppMode {
     if (TvFront) { if ((down & PadBtn.A) != 0) Key(0x0D); }   // (web para teles: A = Intro)
     else if ((down & PadBtn.A) != 0 && !lDown) { mouse_event(0x0002, 0, 0, 0, Inj.Mark); lDown = true; }
     if ((up & PadBtn.A) != 0 && lDown) { mouse_event(0x0004, 0, 0, 0, Inj.Mark); lDown = false; }
-    if ((down & PadBtn.View) != 0 && !rDown) { mouse_event(0x0008, 0, 0, 0, Inj.Mark); rDown = true; }
+    if (!TvFront && (down & PadBtn.View) != 0 && !rDown) { mouse_event(0x0008, 0, 0, 0, Inj.Mark); rDown = true; }
     if ((up & PadBtn.View) != 0 && rDown) { mouse_event(0x0010, 0, 0, 0, Inj.Mark); rDown = false; }
     if ((down & PadBtn.B) != 0) Key(0x1B);                       // Esc
     if ((down & PadBtn.X) != 0) Key(0x20);                       // espacio
@@ -211,26 +258,90 @@ static class AppMode {
     if (lt && !Trig(0x0400)) Combo(0x12, 0x25, true);            // Alt+← atrás
     if (rt && !Trig(0x0800)) Combo(0x12, 0x27, true);            // Alt+→ adelante
     trig = (lt ? 0x0400u : 0) | (rt ? 0x0800u : 0);
-    // stick izquierdo = ratón (acelerado)
+    // stick izquierdo = ratón (acelerado), sin salirse de la pantalla de la app (con 2 o más pantallas se iba a la de Playnido y un clic
+    // allí dejaba la app detrás)
     double ax = s.LX / 32768.0, ay = -s.LY / 32768.0, m = Math.Sqrt(ax * ax + ay * ay);
     if (m > 0.16 && !TvFront) {
-      double k = (m - 0.16) / (1 - 0.16), sp = (3 + 26 * k * k) * Screen.PrimaryScreen.Bounds.Height / 1080.0;
+      double k = (m - 0.16) / (1 - 0.16), sp = (3 + 26 * k * k) * (monB.Height > 0 ? monB.Height : 1080) / 1080.0;
       mx += ax / m * k * sp; my += ay / m * k * sp;
       int dx = (int)mx, dy = (int)my; mx -= dx; my -= dy;
-      if (dx != 0 || dy != 0) { Pt p; GetCursorPos(out p); SetCursorPos(p.X + dx, p.Y + dy); }
+      if (dx != 0 || dy != 0) {
+        Pt p; GetCursorPos(out p);
+        int x = p.X + dx, y = p.Y + dy;
+        if (!monB.IsEmpty) {
+          if (!monB.Contains(p.X, p.Y)) { RC r; if (GetWindowRect(modeWin, out r)) { x = (r.L + r.R) / 2; y = (r.T + r.B) / 2; } }   // (estaba en otra pantalla: a la app)
+          x = Math.Max(monB.Left, Math.Min(monB.Right - 1, x)); y = Math.Max(monB.Top, Math.Min(monB.Bottom - 1, y));
+        }
+        SetCursorPos(x, y);
+      }
     }
     // stick derecho = rueda
     double ry = s.RY / 32768.0, rx = s.RX / 32768.0;
-    if (Math.Abs(ry) > 0.2) { wy += Math.Sign(ry) * Math.Pow(Math.Abs(ry), 2) * 30; int n = (int)wy; if (n != 0) { mouse_event(0x0800, 0, 0, n, Inj.Mark); wy -= n; } } else wy = 0;
-    if (Math.Abs(rx) > 0.35) { wx += Math.Sign(rx) * Math.Pow(Math.Abs(rx), 2) * 24; int n = (int)wx; if (n != 0) { mouse_event(0x01000, 0, 0, n, Inj.Mark); wx -= n; } } else wx = 0;
+    if (!TvFront && Math.Abs(ry) > 0.2) { wy += Math.Sign(ry) * Math.Pow(Math.Abs(ry), 2) * 30; int n = (int)wy; if (n != 0) { mouse_event(0x0800, 0, 0, n, Inj.Mark); wy -= n; } } else wy = 0;
+    if (!TvFront && Math.Abs(rx) > 0.35) { wx += Math.Sign(rx) * Math.Pow(Math.Abs(rx), 2) * 24; int n = (int)wx; if (n != 0) { mouse_event(0x01000, 0, 0, n, Inj.Mark); wx -= n; } } else wx = 0;
     prev = b;
   }
   static uint trig;
   static bool Trig(uint bit) { return (trig & bit) != 0; }
 
+  static void SetMode(int m, IntPtr root, PadSnapshot s) {
+    int was = mode; IntPtr wasWin = modeWin;
+    if (was == MOUSE) ReleaseAll();
+    if (was == NAV && (m != NAV || root != wasWin)) Nav.Leave();
+    mode = m; modeWin = m == NONE ? IntPtr.Zero : root;
+    parked = false; seenOk = false; idleFrom = DateTime.UtcNow; held = 0; navHeld = 0; wy = wx = 0; navScroll = 0; navScrolling = false;
+    trig = (s.LT > 140 ? 0x0400u : 0) | (s.RT > 140 ? 0x0800u : 0);   // (un gatillo que ya estaba apretado no cuenta)
+    if (m == NONE) { monB = Rectangle.Empty; return; }
+    try { monB = Screen.FromHandle(root).Bounds; } catch { monB = Rectangle.Empty; }
+    if (m == NAV) { Nav.Enter(root); ParkAway(root); }
+    if (m != was) {
+      Log(m == TV ? "mando como en una tele en una app" : m == MOUSE ? "mando como ratón en una app" : m == PAGE ? "mando sin ratón en una app de Playnido: lo lleva su página" : "mando sin ratón en una app: un recuadro por sus botones");
+      if (m != PAGE) Pista.Mostrar(m, root);
+    }
+  }
+
+  // ---------- sin ratón (Nav.cs) ----------
+  //   cruceta o stick izquierdo = moverse · A = pulsar · B = Esc (cerrar) · X = reproducir / pausa · Y = teclado · Vista = su menú
+  //   LB / RB = Mayús+Tab / Tab · LT / RT = atrás / adelante · Menú = Intro · R3 = pantalla completa · stick derecho = desplazar
+  static uint navHeld; static DateTime navRep = DateTime.MinValue, navScrollAt = DateTime.MinValue; static double navScroll; static bool navScrolling;
+  static void FeedNav(PadSnapshot s, DateTime now) {
+    uint b = s.Buttons;
+    double sx = s.LX / 32768.0, sy = s.LY / 32768.0;
+    if (Math.Max(Math.Abs(sx), Math.Abs(sy)) > 0.6) b |= Math.Abs(sx) > Math.Abs(sy) ? (sx > 0 ? PadBtn.Right : PadBtn.Left) : (sy > 0 ? PadBtn.Up : PadBtn.Down);
+    uint down = b & ~prev;
+    uint dir = b & PadBtn.Dpad;
+    if ((down & PadBtn.Dpad) != 0) { navHeld = dir; navRep = now.AddMilliseconds(420); NavDir(down); }
+    else if (dir != 0 && dir == navHeld && now >= navRep) { navRep = now.AddMilliseconds(150); NavDir(dir); }
+    else if (dir == 0) navHeld = 0;
+    if ((down & PadBtn.A) != 0) Nav.Press();
+    if ((down & PadBtn.B) != 0) Nav.KeyFollow(0, 0x1B, false);           // Esc (cierra menús y diálogos)
+    if ((down & PadBtn.X) != 0) Key(0xB3);                       // reproducir / pausa (la tecla multimedia: va a lo que suena)
+    if ((down & PadBtn.Y) != 0) Osk.Show(IntPtr.Zero);
+    if ((down & PadBtn.Start) != 0) Key(0x0D);
+    if ((down & PadBtn.View) != 0) Nav.Menu();
+    if ((down & PadBtn.LB) != 0) Nav.KeyFollow(0x10, 0x09, false);       // Mayús+Tab
+    if ((down & PadBtn.RB) != 0) Nav.KeyFollow(0, 0x09, false);          // Tab
+    if ((down & PadBtn.R3) != 0) Key(0x7A);
+    bool lt = s.LT > 140, rt = s.RT > 140;
+    if (lt && !Trig(0x0400)) Nav.KeyFollow(0x12, 0x25, true);            // Alt+← atrás
+    if (rt && !Trig(0x0800)) Nav.KeyFollow(0x12, 0x27, true);            // Alt+→ adelante
+    trig = (lt ? 0x0400u : 0) | (rt ? 0x0800u : 0);
+    // stick derecho = desplazar lo que hay bajo el recuadro (la rueda, mandada a la ventana: sin cursor). Al soltarlo, el recuadro vuelve
+    double ry = s.RY / 32768.0;
+    if (Math.Abs(ry) > 0.25) {
+      navScroll += Math.Sign(ry) * Math.Pow(Math.Abs(ry), 1.6) * 30;
+      if (now >= navScrollAt && Math.Abs(navScroll) >= 30) { int n = (int)navScroll; navScroll -= n; navScrollAt = now.AddMilliseconds(40); Nav.Scroll(n); navScrolling = true; }
+    } else { navScroll = 0; if (navScrolling) { navScrolling = false; Nav.Settle(); } }
+    prev = b;
+  }
+  static void NavDir(uint d) {
+    if ((d & PadBtn.Up) != 0) Nav.Move('u'); else if ((d & PadBtn.Down) != 0) Nav.Move('d');
+    else if ((d & PadBtn.Left) != 0) Nav.Move('l'); else if ((d & PadBtn.Right) != 0) Nav.Move('r');
+  }
+
   // (el usuario: "en las apps de navegador si no se está utilizando el ratón quita el cursor") a los 3 s sin usar el ratón (ni el del
-  // mando ni uno de verdad) el cursor se aparta al borde derecho de la pantalla, donde no se ve ni deja botones de la web a la vista; al
-  // volver a usarlo, vuelve donde estaba
+  // mando ni uno de verdad) el cursor se aparta a un borde de la pantalla de la app, donde no se ve ni deja botones de la web a la vista;
+  // al volver a usarlo, vuelve donde estaba
   static bool parked, seenOk; static Pt saved, parkAt, seen; static DateTime idleFrom = DateTime.MinValue;
   static void Cursor(DateTime now, bool use) {
     Pt p; if (!GetCursorPos(out p)) return;
@@ -238,11 +349,39 @@ static class AppMode {
     if (parked && use) { SetCursorPos(saved.X, saved.Y); parked = false; idleFrom = now; GetCursorPos(out p); }
     if (!parked && (use || !seenOk || p.X != seen.X || p.Y != seen.Y)) idleFrom = now;
     if (!parked && (now - idleFrom).TotalMilliseconds > 3000) {
-      var sc = Screen.PrimaryScreen.Bounds;
-      saved = p; SetCursorPos(sc.Right - 1, sc.Top + sc.Height / 2);
+      saved = p; Point a = ParkPoint(monB.IsEmpty ? Screen.FromPoint(new Point(p.X, p.Y)).Bounds : monB);
+      SetCursorPos(a.X, a.Y);
       GetCursorPos(out parkAt); parked = true;
     }
     if (!parked) { GetCursorPos(out seen); seenOk = true; }
+  }
+  // Dónde se aparta el cursor: un borde de esa pantalla que no dé a otra (si no, la flecha se vería en la de al lado)
+  static Point ParkPoint(Rectangle b) {
+    var mons = new List<Rectangle>();
+    try { EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr m, IntPtr dc, ref RC r, IntPtr d) => { mons.Add(Rectangle.FromLTRB(r.L, r.T, r.R, r.B)); return true; }, IntPtr.Zero); } catch { }
+    int u = Math.Max(48, b.Height / 22);   // (lo que ocupa la flecha, con la escala que tenga)
+    Point[] cand = { new Point(b.Right - 1, b.Top + b.Height / 2), new Point(b.Left + b.Width / 2, b.Bottom - 1), new Point(b.Right - 1, b.Bottom - 1), new Point(b.Left + b.Width / 2, b.Top) };
+    foreach (var c in cand) {
+      var arrow = new Rectangle(c.X, c.Y, u, u); bool clash = false;
+      foreach (var o in mons) if (o != b && o.IntersectsWith(arrow)) { clash = true; break; }
+      if (!clash) return c;
+    }
+    return cand[0];
+  }
+  // Sin ratón: el cursor, fuera de la app (encima de ella marcaba cosas al pasar por encima); y «center» con «Mando como ratón: No»
+  static void ParkAway(IntPtr h) {
+    Pt p; RC r;
+    if (!GetCursorPos(out p) || !GetWindowRect(h, out r)) return;
+    var w = Rectangle.FromLTRB(r.L, r.T, r.R, r.B);
+    if (!w.Contains(p.X, p.Y)) return;
+    Point a = ParkPoint(Screen.FromHandle(h).Bounds);
+    SetCursorPos(a.X, a.Y);
+  }
+  public static void ParkOn(IntPtr h) {
+    IntPtr old = IntPtr.Zero; try { old = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
+    try { if (IsWindow(h)) { Point a = ParkPoint(Screen.FromHandle(h).Bounds); SetCursorPos(a.X, a.Y); } }
+    catch { }
+    finally { if (old != IntPtr.Zero) try { SetThreadDpiAwarenessContext(old); } catch { } }
   }
   static void Dir(uint d) {
     if ((d & PadBtn.Up) != 0) Key(0x26, true); else if ((d & PadBtn.Down) != 0) Key(0x28, true);
@@ -332,25 +471,28 @@ static class WebTop {
   }
 }
 
-// La pista de los botones, arriba, unos segundos al entrar en una app (sin quitar el foco)
+// La pista de los botones, arriba, unos segundos al entrar en una app (sin quitar el foco). En la pantalla de la app (con 2 o más
+// pantallas salía siempre en la principal) y nítida con cualquier escala (por monitor). Los textos, en el idioma de Playnido (Tx)
 sealed class Pista : Form {
-  static Pista me; static Thread ui; static DateTime hasta; static bool tv;
-  public static void Mostrar(bool tele = false) {
-    tv = tele;
+  static Pista me; static Thread ui; static DateTime hasta; static int modo; static IntPtr target;
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  public static void Mostrar(int m, IntPtr t) {
+    modo = m; target = t;
     try {
       if (ui == null) {
-        ui = new Thread(() => { me = new Pista(); Application.Run(me); }) { IsBackground = true };
+        ui = new Thread(() => { try { Nav.SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { } me = new Pista(); Application.Run(me); }) { IsBackground = true };
         ui.SetApartmentState(ApartmentState.STA); ui.Start();
         for (int i = 0; i < 100 && (me == null || !me.IsHandleCreated); i++) Thread.Sleep(20);
       }
-      hasta = DateTime.UtcNow.AddSeconds(5);
-      me.BeginInvoke((Action)(() => { me.Place(); me.Visible = true; me.Invalidate(); me.t.Start(); }));
+      hasta = DateTime.UtcNow.AddSeconds(modo == 3 ? 7 : 5);
+      me.BeginInvoke((Action)(() => { try { me.Place(); me.Visible = true; me.Invalidate(); me.t.Start(); } catch { } }));
     } catch { }
   }
   readonly System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 250 };
+  float px = 17;
   Pista() {
     FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual;
-    BackColor = Color.FromArgb(14, 18, 28); Opacity = 0.94; DoubleBuffered = true;
+    BackColor = Color.FromArgb(14, 18, 28); Opacity = 0.97; DoubleBuffered = true;
     Load += (s, e) => { Visible = false; };
     t.Tick += (s, e) => { if (DateTime.UtcNow > hasta) { t.Stop(); Visible = false; } };
     var h = Handle;
@@ -359,22 +501,23 @@ sealed class Pista : Form {
   protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x00000008 | 0x00000080 | 0x00000020; return p; } }   // NOACTIVATE, TOPMOST, TOOLWINDOW, TRANSPARENT
   const string TxtPc = "Mando como ratón  ·  A clic  ·  B atrás  ·  X pausa  ·  Y teclado  ·  Stick derecho: desplazar  ·  Botón central: menú rápido";
   const string TxtTv = "Cruceta: moverte  ·  A elegir  ·  B atrás  ·  X pausa  ·  Y teclado  ·  Botón central: menú rápido";
-  static string Txt { get { return tv ? TxtTv : TxtPc; } }
+  const string TxtNav = "Cruceta: moverte  ·  A elegir  ·  B cerrar  ·  LT atrás  ·  X pausa  ·  Y teclado  ·  Stick derecho: desplazar  ·  Botón central: menú rápido";
+  static string Txt { get { return modo == 2 ? Tx.T("pista.tv", TxtTv) : modo == 3 ? Tx.T("pista.nav", TxtNav) : Tx.T("pista.pc", TxtPc); } }
   void Place() {
-    var sc = Screen.PrimaryScreen.Bounds;
-    float px = sc.Height / 1080f * 17;
+    IntPtr w = target != IntPtr.Zero ? target : GetForegroundWindow();
+    var sc = (w != IntPtr.Zero ? Screen.FromHandle(w) : Screen.FromPoint(new Point(0, 0))).Bounds;
+    px = sc.Height / 1080f * 17;
     using (var f = new Font("Segoe UI Semibold", px, GraphicsUnit.Pixel)) {
       Size sz = TextRenderer.MeasureText(Txt, f);
-      int w = sz.Width + (int)(px * 2.4), h = (int)(px * 2.6);
-      Bounds = new Rectangle(sc.Left + (sc.Width - w) / 2, sc.Top + (int)(px * 1.5), w, h);
-      using (var gp = new System.Drawing.Drawing2D.GraphicsPath()) { int d = h; gp.AddArc(0, 0, d, d, 90, 180); gp.AddArc(w - d, 0, d, d, 270, 180); gp.CloseFigure(); Region = new Region(gp); }
+      int wd = Math.Min(sz.Width + (int)(px * 2.4), sc.Width - (int)(px * 2)), h = (int)(px * 2.6);
+      Bounds = new Rectangle(sc.Left + (sc.Width - wd) / 2, sc.Top + (int)(px * 1.5), wd, h);
+      using (var gp = new System.Drawing.Drawing2D.GraphicsPath()) { int d = h; gp.AddArc(0, 0, d, d, 90, 180); gp.AddArc(wd - d, 0, d, d, 270, 180); gp.CloseFigure(); Region = new Region(gp); }
     }
   }
   protected override void OnPaint(PaintEventArgs e) {
-    float px = Screen.PrimaryScreen.Bounds.Height / 1080f * 17;
     e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
     using (var f = new Font("Segoe UI Semibold", px, GraphicsUnit.Pixel))
-      TextRenderer.DrawText(e.Graphics, Txt, f, ClientRectangle, Color.FromArgb(243, 246, 251), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+      TextRenderer.DrawText(e.Graphics, Txt, f, ClientRectangle, Color.FromArgb(243, 246, 251), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
   }
 }
 

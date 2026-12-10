@@ -271,14 +271,18 @@ sealed class Osk : Form {
     new[] { ".com","espacio","Tab ⇥","Ocultar" } };
   static int r, c; static bool shift, sym;
 
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  // (en la pantalla de la ventana en la que se escribe: con 2 o más pantallas salía siempre en la principal. Por monitor: nítido con
+  // cualquier escala)
   public static void Show(IntPtr target) {
     if (ui == null) {
-      ui = new Thread(() => { me = new Osk(); Application.Run(me); }) { IsBackground = true };
+      ui = new Thread(() => { try { Nav.SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { } me = new Osk(); Application.Run(me); }) { IsBackground = true };
       ui.SetApartmentState(ApartmentState.STA); ui.Start();
       for (int i = 0; i < 100 && (me == null || !me.IsHandleCreated); i++) Thread.Sleep(20);
     }
     on = true; r = 1; c = 0;
-    try { me.BeginInvoke((Action)(() => { me.Place(); me.Visible = true; me.Invalidate(); })); } catch { }
+    IntPtr w = target != IntPtr.Zero ? target : GetForegroundWindow();
+    try { me.BeginInvoke((Action)(() => { try { me.Place(w); me.Visible = true; me.Invalidate(); } catch { } })); } catch { }
   }
   public static void Ocultar() {
     on = false;
@@ -293,8 +297,8 @@ sealed class Osk : Form {
   }
   protected override bool ShowWithoutActivation { get { return true; } }
   protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x00000008 | 0x00000080; return p; } }   // NOACTIVATE, TOPMOST, TOOLWINDOW
-  void Place() {
-    var sc = Screen.PrimaryScreen.Bounds;
+  void Place(IntPtr hw) {
+    var sc = (hw != IntPtr.Zero ? Screen.FromHandle(hw) : Screen.FromPoint(new Point(0, 0))).Bounds;
     int w = Math.Min(sc.Width - 40, (int)(sc.Width * 0.62)), h = (int)(w * 0.40);
     Bounds = new Rectangle(sc.Left + (sc.Width - w) / 2, sc.Bottom - h - (int)(sc.Height * 0.04), w, h);
     using (var gp = new System.Drawing.Drawing2D.GraphicsPath()) {
@@ -306,6 +310,8 @@ sealed class Osk : Form {
   }
   static string[][] Keys { get { return sym ? SYM : LOW; } }
   static string Label(string k) { return k.Length == 1 && shift && !sym ? k.ToUpperInvariant() : k; }
+  // (lo que se lee en las teclas: «espacio» y «Ocultar», en el idioma de Playnido)
+  static string Cap(string k) { return k == "espacio" ? Tx.T("osk.space", k) : k == "Ocultar" ? Tx.T("osk.hide", k) : Label(k); }
 
   protected override void OnPaint(PaintEventArgs e) {
     var g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
@@ -325,12 +331,12 @@ sealed class Osk : Form {
           bool sel = i == r && j == c, act = (ks[i][j] == "⇧" && shift);
           using (var gp = Round(rc, rowH / 5)) g.FillPath(sel ? sb : act ? new SolidBrush(Color.FromArgb(70, 90, 140)) : kb, gp);
           var sfm = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-          g.DrawString(Label(ks[i][j]), f, sel ? tk : tw, rc, sfm);
+          g.DrawString(Cap(ks[i][j]), f, sel ? tk : tw, rc, sfm);
           x += kw * span;
         }
       }
       var hr = new Rectangle(pad, H - hintH - pad / 2, W - pad * 2, hintH);
-      g.DrawString("A escribir · X borrar · Y espacio · LB / RB mover · LT mayús. · RT símbolos · Start Intro · B cerrar · Stick izq. + L3: ratón", fs, mu, hr, new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center });
+      g.DrawString(Tx.T("osk.hint", "A escribir · X borrar · Y espacio · LB / RB mover · LT mayús. · RT símbolos · Start Intro · B cerrar · Stick izq. + L3: ratón"), fs, mu, hr, new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center });
     }
   }
   static System.Drawing.Drawing2D.GraphicsPath Round(Rectangle b, int rad) {

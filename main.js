@@ -173,8 +173,10 @@ function bringBack(noAnim) {
   send('returned');
   if (!noAnim) send('homeAnim', 'go');   // (si estaba preparado, entra con la animación; si no, nada. Con el botón central la lanza «ready»)
 }
-function launchDetached(exe, args, cwd, env) {
-  extAllow();   // (lo que abre Playnido no se esconde)
+// (quiet: lo que se abre de fondo -la consola precargada, Steam en silencio- no abre el rato en el que se dejan ver las ventanas nuevas: con
+// la precarga de la consola al arrancar Windows, la ventana de Fan Control que sale en ese rato se quedaba a la vista)
+function launchDetached(exe, args, cwd, env, quiet) {
+  if (!quiet) extAllow();   // (lo que abre Playnido no se esconde)
   const p = spawn(exe, args || [], { cwd, detached: true, stdio: 'ignore', env: env ? { ...process.env, ...env } : process.env });
   p.on('error', () => {});
   p.unref();
@@ -230,7 +232,7 @@ async function steamGuideOff(opt) {
   if (was) {
     // (jugando, aunque sea un juego de Steam abierto fuera de Playnido: su menú gameoverlayui está cargado): luego
     if ((tracker && tracker.running.size) || await procRunning('gameoverlayui64.exe') || await procRunning('gameoverlayui.exe')) { logErr('[steam] botón central: jugando, se pone luego'); return; }
-    launchDetached(exe, ['-shutdown'], path.dirname(exe));
+    launchDetached(exe, ['-shutdown'], path.dirname(exe), null, true);
     for (let i = 0; i < 90 && await procRunning('steam.exe'); i++) await sleep(1000);
     if (await procRunning('steam.exe')) { logErr('[steam] botón central: Steam no se ha cerrado, se pone luego'); return; }
     try { txt = fs.readFileSync(cfg, 'utf8'); } catch { return; }
@@ -246,7 +248,7 @@ async function steamGuideOff(opt) {
   for (const f of locals()) {
     try { const t = fs.readFileSync(f, 'utf8'), n = steamInputPatch(t, ids); if (n) { if (!fs.existsSync(f + '.antes-playnido')) fs.copyFileSync(f, f + '.antes-playnido'); fs.writeFileSync(f, n); } } catch (err) { logErr(err); }
   }
-  if (was) launchDetached(exe, ['-silent'], path.dirname(exe));
+  if (was) launchDetached(exe, ['-silent'], path.dirname(exe), null, true);
   try { logErr('[steam] botón central: ' + (done(fs.readFileSync(cfg, 'utf8')) ? 'quitado de Steam' : 'no se ha podido escribir config.vdf')); } catch {}
 }
 // localconfig.vdf con Steam Input y el menú de Steam dentro del juego quitados a esos juegos (null si ya lo están): en su bloque
@@ -622,7 +624,7 @@ app.whenReady().then(() => {
   try { ce.padOff(false); } catch {}   // (si la mejora de una app no terminó bien la última vez)
   { const c = readJ('config.json', {}); langApply(uiLang()); affiliate.setEnabled(c.affiliate !== false); regionInit(); }
   gamecats.init(app.getPath('userData'), { findId: t => require('./lib/trailers').findId(t), onNew: () => send('catsReady') });
-  apps.init({ ww, padSend, audioPids, browser, getWin: () => win, bringBack, extAllow: () => extAllow(), shortcuts: () => readJ('config.json', {}).shortcuts || [], placeWin: (h, m) => placeWin(h, m), consola: () => uiMode() === 'consola', quiet: () => dormant, log: m => logErr(new Error(m)), enabled: () => readJ('config.json', {}).appsIdle !== false, affiliate: u => affiliate.apply(u), webVfg: { can: () => !!cePath, wanted: webVfgWanted, start: (h, n) => webVfgStart(h, n), cover: n => vfgCover(n), uncover: () => vfgUncover(), self: selfHwnd } });
+  apps.init({ ww, padSend, audioPids, browser, getWin: () => win, bringBack, extAllow: loose => extAllow(45000, loose), shortcuts: () => readJ('config.json', {}).shortcuts || [], placeWin: (h, m) => placeWin(h, m), consola: () => uiMode() === 'consola', quiet: () => dormant, log: m => logErr(new Error(m)), enabled: () => readJ('config.json', {}).appsIdle !== false, affiliate: u => affiliate.apply(u), webVfg: { can: () => !!cePath, wanted: webVfgWanted, start: (h, n) => webVfgStart(h, n), cover: n => vfgCover(n), uncover: () => vfgUncover(), self: selfHwnd } });
   apps.startIdle();
   tracker = new Tracker(ud('playtime.json'));
   tracker.onChange = (running, ended, started) => {
@@ -1119,7 +1121,7 @@ async function preStart() {
   if (pre || !preWanted() || await ceRunning()) return;
   await ceEnsureIni();
   try { ce.setRemote('no'); } catch {}   // (la precarga es la de la capturadora)
-  const p = launchDetached(cePath, ['--precarga'], path.dirname(cePath), { CE_SIN_MARCA: '1' });
+  const p = launchDetached(cePath, ['--precarga'], path.dirname(cePath), { CE_SIN_MARCA: '1' }, true);
   if (!p || !p.pid) return;
   const me = { pid: p.pid, shown: false, at: Date.now() };
   pre = me;
@@ -1443,11 +1445,36 @@ ipcMain.handle('capInstall', async () => {
 });
 // Neural Rendering: el archivo lo pone el usuario (Playnido no lo trae ni lo descarga): elegirlo, ver si está y quitarlo
 ipcMain.handle('nrInfo', () => ({ ce: !!cePath && ce.nrMotor(), has: ce.nrHas() }));
-ipcMain.handle('nrAdd', async () => {
-  const { dialog } = require('electron');
-  const r = await dialog.showOpenDialog(win, { title: 'Tu archivo de Neural Rendering (' + ce.NR_DLL + ')', properties: ['openFile'], filters: [{ name: ce.NR_DLL, extensions: ['dll'] }] });
-  if (r.canceled || !r.filePaths[0]) return { canceled: true };
-  try { ce.nrAdd(r.filePaths[0]); return { ok: true }; } catch (err) { return { error: err.message }; }
+// (con el mando no se puede usar la ventana de archivos de Windows: Playnido busca el archivo por su nombre en Descargas, Escritorio y
+// Documentos y se elige de una lista. La ventana de Windows, solo si se pide -en modo escritorio-)
+let nrFound = [];
+ipcMain.handle('nrFind', async () => {
+  const roots = [['downloads', 'Descargas'], ['desktop', 'Escritorio'], ['documents', 'Documentos']].map(([k, n]) => { try { return [app.getPath(k), n]; } catch { return null; } }).filter(Boolean);
+  const name = ce.NR_DLL.toLowerCase(), out = [], t0 = Date.now(); let dirs = 0;
+  const walk = async (d, depth, rel, root) => {
+    if (out.length >= 12 || dirs++ > 4000 || Date.now() - t0 > 4000) return;
+    let es; try { es = await fs.promises.readdir(d, { withFileTypes: true }); } catch { return; }
+    for (const e of es) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) { if (depth < 4 && !/^(node_modules|\.git|\$recycle\.bin)$/i.test(e.name)) await walk(f, depth + 1, rel ? rel + '\\' + e.name : e.name, root); }
+      else if (e.name.toLowerCase() === name) { try { const st = await fs.promises.stat(f); if (st.size > 1024) out.push({ file: f, root, rel, size: st.size, at: st.mtimeMs }); } catch {} }
+    }
+  };
+  for (const [d, n] of roots) await walk(d, 0, '', n);
+  out.sort((a, b) => b.at - a.at);
+  nrFound = out;
+  return out.map(({ root, rel, size, at }) => ({ root, rel, size, at }));
+});
+ipcMain.handle('nrAdd', async (e, o) => {
+  let src = null;
+  if (o && Number.isInteger(o.i)) { const f = nrFound[o.i]; if (!f) return { error: tx('Vuelve a buscar el archivo') }; src = f.file; }
+  else {
+    const { dialog } = require('electron');
+    const r = await dialog.showOpenDialog(win, { title: tx('Tu archivo de Neural Rendering') + ' (' + ce.NR_DLL + ')', properties: ['openFile'], filters: [{ name: ce.NR_DLL, extensions: ['dll'] }] });
+    if (r.canceled || !r.filePaths[0]) return { canceled: true };
+    src = r.filePaths[0];
+  }
+  try { ce.nrAdd(src); return { ok: true }; } catch (err) { return { error: tx(err.message) }; }
 });
 ipcMain.handle('nrRemove', () => { try { ce.nrRemove(); return { ok: true }; } catch (err) { return { error: err.message }; } });
 ipcMain.handle('ceCycle', async (e, id) => {
@@ -1528,7 +1555,7 @@ ipcMain.handle('toggleFs', () => { win.setFullScreen(!win.isFullScreen()); retur
 // Cambiar entre modo consola y modo escritorio (sin cerrar Playnido). Sin argumento, dice cuál hay.
 ipcMain.handle('uiMode', (e, m, anchor) => {
   // (anchor: false = modo consola libre, true = anclado; sin decirlo, como estaba)
-  if (m === 'consola' || m === 'escritorio') { const c = readJ('config.json', {}); c.uiMode = m; if (typeof anchor === 'boolean') c.anchor = anchor; writeJ('config.json', c); applyUiMode(); padSend('noshrink ' + (anchored() ? 1 : 0)); syncTaskbar(); if (!anchored()) extCoverOff(); if (m === 'consola') steamGuideOff().catch(() => {}); if (m === 'consola') preLater(5000); else preStop(); }
+  if (m === 'consola' || m === 'escritorio') { const c = readJ('config.json', {}); c.uiMode = m; if (typeof anchor === 'boolean') c.anchor = anchor; writeJ('config.json', c); applyUiMode(); padSend('noshrink ' + (anchored() ? 1 : 0)); padSend('uimode ' + (uiMode() === 'consola' ? 1 : 0)); syncTaskbar(); if (!anchored()) extCoverOff(); if (m === 'consola') steamGuideOff().catch(() => {}); if (m === 'consola') preLater(5000); else preStop(); }
   return { mode: uiMode(), forced: startup.isShell(), anchor: anchored() };
 });
 // Iniciar con Windows y modo consola (Playnido en lugar del escritorio)
@@ -1621,9 +1648,19 @@ function padStart() {
   const tell = () => { try { if (win && !win.isDestroyed()) p.stdin.write('hwnd ' + win.getNativeWindowHandle().readBigUInt64LE(0) + '\n'); else setTimeout(tell, 1000); } catch {} };
   tell();
   // El mando como ratón y teclado en Spotify, Discord y las apps abiertas desde Playnido (y el menú rápido, si ya existe)
-  try { p.stdin.write('appnames ' + apps.names() + '\nappmode ' + (readJ('config.json', {}).appPad === false ? 0 : 1) + '\nnoshrink ' + (anchored() ? 1 : 0) + '\ncemode ' + (ceMode || '') + '\n'); } catch {}
+  try { p.stdin.write('appnames ' + apps.names() + '\nappmode ' + (readJ('config.json', {}).appPad === false ? 0 : 1) + '\nuimode ' + (uiMode() === 'consola' ? 1 : 0) + '\nnoshrink ' + (anchored() ? 1 : 0) + '\ncemode ' + (ceMode || '') + '\n' + padTexts() + '\n'); } catch {}
   try { if (qcWin && !qcWin.isDestroyed()) p.stdin.write('qchwnd ' + qcWin.getNativeWindowHandle().readBigUInt64LE(0) + '\n'); } catch {}
 }
+// Los textos que enseña pad.exe (la pista de los botones al entrar en una app y el teclado en pantalla), en el idioma de Playnido
+const PAD_TXT = {
+  'pista.pc': 'Mando como ratón  ·  A clic  ·  B atrás  ·  X pausa  ·  Y teclado  ·  Stick derecho: desplazar  ·  Botón central: menú rápido',
+  'pista.tv': 'Cruceta: moverte  ·  A elegir  ·  B atrás  ·  X pausa  ·  Y teclado  ·  Botón central: menú rápido',
+  'pista.nav': 'Cruceta: moverte  ·  A elegir  ·  B cerrar  ·  LT atrás  ·  X pausa  ·  Y teclado  ·  Stick derecho: desplazar  ·  Botón central: menú rápido',
+  'osk.hint': 'A escribir · X borrar · Y espacio · LB / RB mover · LT mayús. · RT símbolos · Start Intro · B cerrar · Stick izq. + L3: ratón',
+  'osk.space': 'espacio',
+  'osk.hide': 'Ocultar',
+};
+const padTexts = () => Object.entries(PAD_TXT).map(([k, s]) => 'txt ' + k + ' ' + Buffer.from(tx(s), 'utf8').toString('base64')).join('\n');
 // Vuelta como en las consolas: la ventana aparece con un fundido sobre el juego mientras su contenido se acerca y se enfoca.
 let homeAnimT = null, homePending = false, backWait = null;
 async function goHome() {
@@ -1690,7 +1727,7 @@ ipcMain.handle('prefs', (e, p) => {
     Object.assign(c, p); writeJ('config.json', c);
     if ('capture' in p) { if (p.capture) preLater(3000); else preStop(); }
     if ('affiliate' in p) affiliate.setEnabled(p.affiliate !== false);
-    if ('appPad' in p) padSend('appmode ' + (p.appPad === false ? 0 : 1));
+    if ('appPad' in p) { padSend('appmode ' + (p.appPad === false ? 0 : 1)); browser.padHostsSend('pad:mode', { app: true, on: p.appPad === false }); }
   }
   return c;
 });
@@ -1731,6 +1768,13 @@ function langApply(l) {
   try { consoles.setLang(l); } catch {}
 }
 ipcMain.on('i18nDict', e => { const l = uiLang(); e.returnValue = { lang: l, dict: dictFor(l) }; });
+// (browserpad.js en una ventana de Playnido con una app -Discord-: ¿se maneja la página con el mando? Con «Mando como ratón: No». En la
+// tienda, null: siempre)
+ipcMain.on('pad:mode', e => {
+  let app = browser.isPadHost(e.sender);
+  if (!app && apps.isOwnSession(e.sender.session)) { browser.padHost(e.sender); app = true; }   // (una ventana suya que se acaba de abrir)
+  e.returnValue = app ? { app: true, on: readJ('config.json', {}).appPad === false } : null;
+});
 ipcMain.handle('setLang', (e, l, trailers) => {
   l = LANGS_UI.includes(l) ? l : 'es';
   const c = readJ('config.json', {}); const old = c.trLang || c.uiLang || 'es';
@@ -1739,6 +1783,7 @@ ipcMain.handle('setLang', (e, l, trailers) => {
   if (trailers === false) c.trLang = old; else delete c.trLang;
   writeJ('config.json', c);
   langApply(l);
+  padSend(padTexts());   // (la pista de los botones y el teclado en pantalla, en el idioma nuevo)
   const r = { lang: l, dict: dictFor(l) };
   try { if (qcWin && !qcWin.isDestroyed()) qcWin.webContents.send('qc:lang', r); } catch {}
   return r;
@@ -1835,11 +1880,69 @@ async function pickProgram() {
   return { file, args, cwd, n };
 }
 ipcMain.handle('pickProgram', () => pickProgram());
+// (el usuario: «que sea como si fuera una consola, que ni se vea nada de Windows y sea full controlable con mando») el programa se elige en
+// una lista de Playnido -los del menú Inicio y del escritorio-, no en la ventana de archivos de Windows, que con el mando no se puede usar
+let progCache = null;
+async function progList() {
+  if (progCache && Date.now() - progCache.at < 60000) return progCache.list;
+  const env = process.env, sys = (env.SystemRoot || 'C:\\Windows').toLowerCase() + '\\', me = process.execPath.toLowerCase();
+  const roots = [[path.join(env.ProgramData || 'C:\\ProgramData', 'Microsoft', 'Windows', 'Start Menu', 'Programs'), 0], [path.join(env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs'), 0],
+    [app.getPath('desktop'), 1], [path.join(env.PUBLIC || 'C:\\Users\\Public', 'Desktop'), 1]];
+  // (desinstaladores, instaladores, ayudas, webs… no son programas que se quieran abrir desde Playnido)
+  const JUNK = /uninst|desinst|\bunins\d*\b|\b(setup|repair|readme|help|ayuda|manual|license|licencia|website|release notes|support|soporte)\b|léeme/i;
+  const out = [], seen = new Set();
+  const walk = async (dir, depth, desk, sub) => {
+    let ents; try { ents = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (out.length >= 400) return;
+      const f = path.join(dir, e.name);
+      if (e.isDirectory()) { if (depth < 3 && !desk) await walk(f, depth + 1, desk, depth === 0 ? e.name : sub); continue; }
+      const ext = path.extname(e.name).toLowerCase();
+      if (ext !== '.lnk' && ext !== '.exe') continue;
+      const n = e.name.slice(0, -ext.length).trim();
+      if (!n || JUNK.test(n)) continue;
+      let file = f, args = '', cwd = '', ico = '';
+      if (ext === '.lnk') { try { const l = shell.readShortcutLink(f); if (!l.target) continue; file = l.target; args = l.args || ''; cwd = l.cwd || ''; ico = l.icon || ''; } catch { continue; } }
+      const lf = file.toLowerCase();
+      if (!lf.endsWith('.exe') || lf.startsWith(sys) || /^%(windir|systemroot)%/.test(lf) || lf === me || /^(unins\d*|setup|install(er)?)\.exe$|uninstall/.test(path.basename(lf))) continue;
+      const key = lf + '|' + args.toLowerCase();
+      if (seen.has(key) || !fs.existsSync(file)) continue;
+      seen.add(key); out.push({ file, args, cwd, n, where: desk ? 'desk' : sub, ico: /\.(ico|exe)$/i.test(ico) ? ico : '' });
+    }
+  };
+  for (const [d, desk] of roots) await walk(d, 0, !!desk, '');
+  out.sort((a, b) => a.n.localeCompare(b.n, undefined, { sensitivity: 'base' }));
+  progCache = { at: Date.now(), list: out };
+  return out;
+}
+ipcMain.handle('progList', () => progList().catch(() => []));
+// (los iconos, de uno en uno cuando ya se ve la lista: pedirlos todos a la vez a Windows tarda muchísimo. El del acceso directo si tiene
+// uno -.ico: Git, las apps de Chrome…-; si no, el del programa; y si Windows solo da el de «programa» genérico, ninguno: se ve el de Playnido)
+const progIcons = new Map();
+let progGeneric;
+ipcMain.handle('progIcon', async (e, f) => {
+  f = String(f || '');
+  if (progIcons.has(f)) return progIcons.get(f);
+  const p = progCache && progCache.list.find(x => x.file === f);
+  if (!p) return null;
+  let u = null;
+  try {
+    const { nativeImage } = require('electron');
+    let img = p.ico && /\.ico$/i.test(p.ico) && fs.existsSync(p.ico) ? nativeImage.createFromPath(p.ico) : null;
+    if (!img || img.isEmpty()) {
+      img = await app.getFileIcon(p.ico && /\.exe$/i.test(p.ico) && fs.existsSync(p.ico) ? p.ico : f, { size: 'large' });
+      if (progGeneric === undefined) progGeneric = await app.getFileIcon(path.join(app.getPath('temp'), 'playnido-sin-icono.exe'), { size: 'large' }).then(i => i.toBitmap().toString('base64')).catch(() => '');
+      if (img && progGeneric && img.toBitmap().toString('base64') === progGeneric) img = null;
+    }
+    if (img && !img.isEmpty()) u = (img.getSize().width > 64 ? img.resize({ width: 64, quality: 'best' }) : img).toDataURL();
+  } catch {}
+  progIcons.set(f, u); return u;
+});
 // Noticias: de videojuegos y de actualidad (lib/news.js), y abrir una entera en el navegador de Playnido
 ipcMain.handle('news', (e, kind) => require('./lib/news').list(kind, uiLang(), region.cc()).catch(() => []));
 // Amigos de Playnido e «Ideas y problemas» (lib/pnserver.js): los errores vuelven como { error } para enseñarlos
 const pns = () => require('./lib/pnserver');
-const pnsWrap = f => async (e, ...a) => { try { return await f(...a); } catch (err) { return { error: err.code || err.message || 'error', status: err.status, email: err.email, ticket: err.ticket }; } };
+const pnsWrap = f => async (e, ...a) => { try { return await f(...a); } catch (err) { return { error: err.code || err.message || 'error', status: err.status, email: err.email, ticket: err.ticket, name: err.name2 }; } };
 ipcMain.handle('pnState', () => pns().state());
 ipcMain.handle('pnEnable', pnsWrap(n => pns().enable(n)));
 // Cuenta con usuario y contraseña (todo desde Playnido, con el mando): crear, entrar, proteger un perfil de antes, cambiar la contraseña, salir
@@ -1886,8 +1989,12 @@ ipcMain.handle('pnPingClear', pnsWrap((from, plat) => pns().pingClear(from, plat
 ipcMain.handle('myPlatIds', async () => { const st = consoles.status(); let psn = null; try { psn = await consoles.psnAccountId(); } catch {}
   return { psn, steam: consoles.steamId ? consoles.steamId() : null, xbox: consoles.xboxXuid ? consoles.xboxXuid() : null, names: { psn: st.psn && st.psn.user, steam: st.steam && st.steam.user, xbox: st.xbox && st.xbox.user } }; });
 ipcMain.handle('pnSync', pnsWrap(s => pns().sync(s)));
+// (tu biblioteca para verla en la web: «Tu biblioteca en la web: No» en tu perfil la borra del servidor)
+ipcMain.handle('pnLib', pnsWrap((d, off) => pns().lib(off ? null : d, !!off)));
 ipcMain.handle('pnList', pnsWrap(() => pns().list()));
 ipcMain.handle('pnAdd', pnsWrap(c => pns().add(c)));
+ipcMain.handle('pnPlatLink', pnsWrap((p, h, n, id) => pns().platLink(String(p || ''), String(h || ''), String(n || '').slice(0, 40), String(id || ''))));
+ipcMain.handle('pnPlatOff', pnsWrap(p => pns().platOff(String(p || ''))));
 ipcMain.handle('pnAnswer', pnsWrap((id, a) => pns().answer(id, a)));
 ipcMain.handle('pnRemove', pnsWrap(id => pns().remove(id)));
 ipcMain.handle('pnDisable', pnsWrap(() => pns().disable()));
@@ -2187,7 +2294,7 @@ ipcMain.handle('qc', async (e, cmd, a) => {
     }
     case 'quick': return apps.quick();
     // (el mando como ratón y teclado en las apps: sí / no, también desde el menú rápido)
-    case 'appPad': { const on = !!a, c = readJ('config.json', {}); c.appPad = on; writeJ('config.json', c); padSend('appmode ' + (on ? 1 : 0)); send('prefsChanged', { appPad: on }); return on; }
+    case 'appPad': { const on = !!a, c = readJ('config.json', {}); c.appPad = on; writeJ('config.json', c); padSend('appmode ' + (on ? 1 : 0)); browser.padHostsSend('pad:mode', { app: true, on: !on }); send('prefsChanged', { appPad: on }); return on; }
     // (el usuario: «si alguien tiene más de un monitor, que se puedan pasar las aplicaciones a las otras pantallas: tener abierto Discord y
     // YouTube, por ejemplo») lo que se puede mover y a qué pantalla va cada cosa
     case 'screens': return screensList();
@@ -2323,10 +2430,16 @@ let extAllowUntil = 0, extOk = new Set(), extHid = new Map(), extT = null, extBu
 // (el usuario: «sigue pasando lo de que se ven ventanitas pequeñas como la de Fan Control») en el rato de después de abrir algo desde
 // Playnido se permitía CUALQUIER ventana nueva, para siempre: la ventanita de Fan Control que salía en ese rato se quedaba. Ahora en ese
 // rato solo valen las ventanas grandes de verdad (no las de herramientas ni las pequeñas, que son las de los programas de fondo)
-const extAllow = (ms = 45000) => { extAllowUntil = Math.max(extAllowUntil, Date.now() + ms); extCoverOff(); };
+// (loose: lo ha abierto la persona a propósito -un acceso directo a un programa de este PC-: ese rato valen también los programas de fondo)
+let extLooseUntil = 0, extLastFg = null;
+const extAllow = (ms = 45000, loose) => { extAllowUntil = Math.max(extAllowUntil, Date.now() + ms); if (loose) extLooseUntil = Date.now() + ms; extCoverOff(); };
 const extKeep = h => { extOk.add(String(h)); extStub.delete(String(h)); };   // (una ventana que el usuario ha pedido ver: «Ir» en el menú rápido)
 // (también los overlays y paneles de las gráficas, la Game Bar y los programas de grabar pantalla: no son ventanas que tapen)
 const EXT_SKIP_RX = /\\(Playnido|electron|pad|nxhelper|bt|ConsoleEnhancer[^\\]*|CePuente[^\\]*|consent|credentialuibroker|LogonUI|UserAccountControlSettings|osk|TabTip|ctfmon|dwm|csrss|winlogon|ApplicationFrameHost|SystemSettings|WindowsTerminal|SecurityHealthSystray|SecHealthUI|ShellExperienceHost|StartMenuExperienceHost|SearchHost|TextInputHost|LockApp|GameBar|GameBarFTServer|XboxGameBarWidgets|XboxPcApp|NVIDIA Overlay|nvcontainer|nvsphelper64|NVIDIA app|RadeonSoftware|AMDRSServ|AMDRSSrcExt|amdow|cncmd|IntelGraphicsSoftware|igfxEM|RTSS|EncoderServer|Magnify|ScreenClippingHost|SnippingTool|obs64|Playnido Capture[^\\]*)\.exe$/i;
+// (el usuario: «me ha vuelto a pasar lo de que se abría Fan Control en pequeño») los programas de fondo (ventiladores, luces RGB, sensores,
+// ajustes de la gráfica, sincronizar archivos…) no se enseñan nunca solos en modo consola, aunque su ventana salga justo después de abrir
+// algo desde Playnido. Si los abres tú desde Playnido (un acceso directo a un programa de este PC), sí
+const EXT_BG_RX = /\\(FanControl|MSIAfterburner|HWiNFO(32|64)?|HWMonitor(_x64|_x32)?|iCUE|ArmouryCrate|ArmourySocketServer|LightingService|AuraSync|RazerCentral|Razer Synapse[^\\]*|RazerAppEngine|lghub|lghub_agent|SignalRgb|OpenRGB|NZXT CAM|SteelSeriesGG|SteelSeriesEngine|MSI Center|MSI\.CentralServer|Dragon Center|MysticLight[^\\]*|ThrottleStop|Core Temp|AIDA64|SpeedFan|ArgusMonitor|Argus Monitor|PrecisionX[^\\]*|EVGA Precision[^\\]*|GPUTweak[^\\]*|GPU Tweak[^\\]*|RGBFusion[^\\]*|GigabyteControlCenter|AorusEngine|wallpaper32|wallpaper64|OneDrive|Dropbox|GoogleDriveFS|CCleaner(64)?|Creative Cloud|AdobeIPCBroker|ms-teams|Teams|Skype|LogiOptions[^\\]*|logioptionsplus[^\\]*|WhatsApp)\.exe$/i;
 // (el usuario: «se siguen abriendo ventanas pequeñas como la de Fan Control») Fan Control y otros van como administrador: Windows no deja
 // que Playnido (sin permisos de administrador) minimice ni esconda sus ventanas, y se quedaban encima. Las que no se dejan esconder
 // (siguen a la vista tras intentarlo dos veces) se tapan: Playnido se pone encima de todo mientras está delante sin nada abierto, y si
@@ -2370,7 +2483,7 @@ async function extTick() {
         if (!extHid.has(h)) { extHid.set(h, { n: 0, at: 0 }); logErr('[ventanas] Steam se había abierto solo: minimizado'); }
         continue;
       }
-      const allowThis = allow && !w.tool && !w.noact && w.w >= 400 && w.h >= 260;
+      const allowThis = allow && !w.tool && !w.noact && w.w >= 400 && w.h >= 260 && (!EXT_BG_RX.test(w.path) || Date.now() < extLooseUntil);
       if (allowThis || mine.has(h) || mineExe.has(exeL) || isMine(w.path) || STEAM_RX.test(w.path) || SHELLISH_RX.test(w.path) || EXT_SKIP_RX.test(w.path)
         || (cePath && exeL.startsWith(path.dirname(cePath).toLowerCase()))) { extOk.add(h); continue; }
       // (sin ruta: un proceso protegido del sistema; o uno que ya se ha cerrado. Si es una ventana normal, se deja; si es una ventanita, se intenta)
@@ -2391,16 +2504,27 @@ async function extTick() {
       if (n === 1) logErr(`[ventanas] escondida: ${path.basename(w.path || '?')} «${String(w.title).slice(0, 60)}»${w.tool ? ' (ventanita)' : ''}${w.noact ? ' (aviso)' : ''}`);
     }
     for (const h of [...extStub.keys()]) if (!seen.has(h)) extStub.delete(h);
+    // (lo último que estaba delante que no fuera una de esas ventanitas: si una le quita el foco a una app, vuelve a la app)
+    const fg = await ww.fg().catch(() => null);
+    const fgH = fg && String(fg.hwnd), stubFg = !!(fgH && extStub.has(fgH));
+    const winH = String(win.getNativeWindowHandle().readBigUInt64LE(0));
     // Las que no se dejan: Playnido encima (solo con Playnido delante o con la ventanita quitándole el foco)
     if (extStub.size && !qcOpen && !(browser.isOpen && browser.isOpen() && !browser.isTv())) {
-      const fg = await ww.fg().catch(() => null);
-      const fgH = fg && String(fg.hwnd);
-      if (win.isFocused() || (fgH && extStub.has(fgH))) {
+      const backTo = stubFg && extLastFg && extLastFg !== winH && all.some(x => String(x.hwnd) === extLastFg && !x.min) ? extLastFg : null;
+      if (backTo) { extCoverOff(); padSend('fronth ' + backTo); padSend('raise ' + backTo); }
+      else if (win.isFocused() || stubFg) {
         if (!extCover) { extCover = true; win.setAlwaysOnTop(true, 'pop-up-menu'); }
         win.moveTop();
         if (fgH && extStub.has(fgH)) padSend('front');
-      } else extCoverOff();
+      } else {
+        extCoverOff();
+        // (con una app delante -Spotify, Netflix…-: si la ventanita que no se deja esconder ha salido encima de ella, la app vuelve a ponerse
+        // encima, sin quitarle el foco a nada. La lista va de la ventana de más arriba a la de más abajo)
+        const zi = h => all.findIndex(x => String(x.hwnd) === h), fz = fgH ? zi(fgH) : -1;
+        if (fz > 0 && [...extStub.keys()].some(h => { const z = zi(h); return z >= 0 && z < fz; })) padSend('raise ' + fgH);
+      }
     } else extCoverOff();
+    if (fgH && !stubFg) extLastFg = fgH;
     if (extOk.size > 3000) extOk = new Set();
     if (extHid.size > 3000) extHid = new Map();
   } finally { extBusy = false; }
