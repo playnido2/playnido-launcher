@@ -25,6 +25,7 @@ const UI = {
   'chat': 'chat', 'key': 'key', 'ticket': 'ticket', 'app-window': 'app-window', 'film': 'film-slate', 'x-circle': 'x-circle', 'lock': 'lock',
   'arrow-back': ['arrow-u-up-left', 'bold'], 'wallet': 'wallet', 'shield-check': 'shield-check', 'shield-alert': 'shield-warning', 'key-round': 'key',
   'chevron-left': ['caret-left', 'bold'], 'info': 'info', 'scale': 'scales', 'file-text': 'file-text',
+  'mail': 'envelope-simple', 'square': ['square', 'bold'], 'square-check': 'check-square',
 };
 
 const icons = {};

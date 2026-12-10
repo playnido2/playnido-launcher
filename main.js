@@ -1839,11 +1839,13 @@ ipcMain.handle('pickProgram', () => pickProgram());
 ipcMain.handle('news', (e, kind) => require('./lib/news').list(kind, uiLang(), region.cc()).catch(() => []));
 // Amigos de Playnido e «Ideas y problemas» (lib/pnserver.js): los errores vuelven como { error } para enseñarlos
 const pns = () => require('./lib/pnserver');
-const pnsWrap = f => async (e, ...a) => { try { return await f(...a); } catch (err) { return { error: err.code || err.message || 'error', status: err.status, email: err.email }; } };
+const pnsWrap = f => async (e, ...a) => { try { return await f(...a); } catch (err) { return { error: err.code || err.message || 'error', status: err.status, email: err.email, ticket: err.ticket }; } };
 ipcMain.handle('pnState', () => pns().state());
 ipcMain.handle('pnEnable', pnsWrap(n => pns().enable(n)));
 // Cuenta con usuario y contraseña (todo desde Playnido, con el mando): crear, entrar, proteger un perfil de antes, cambiar la contraseña, salir
-ipcMain.handle('pnAccount', pnsWrap((l, p, n, av) => pns().accountCreate(String(l || ''), String(p || ''), String(n || '').slice(0, 24), String(av || ''))));
+ipcMain.handle('pnAccount', pnsWrap((l, p, n, av, em, news) => pns().accountCreate(String(l || ''), String(p || ''), String(n || '').slice(0, 24), String(av || ''), String(em || '').slice(0, 200), !!news)));
+// Tu correo (obligatorio en las cuentas nuevas; las de antes lo ponen aquí) y si quieres novedades por correo
+ipcMain.handle('pnEmail', pnsWrap((em, news) => pns().setEmail(em == null ? null : String(em).slice(0, 200), typeof news === 'boolean' ? news : undefined)));
 ipcMain.handle('pnLogin', pnsWrap((l, p) => pns().login(String(l || ''), String(p || ''))));
 ipcMain.handle('pnLoginFree', pnsWrap(l => pns().loginFree(String(l || ''))));
 ipcMain.handle('pnProtect', pnsWrap((l, p) => pns().protect(String(l || ''), String(p || ''))));
@@ -1853,6 +1855,8 @@ ipcMain.handle('pnLogout', pnsWrap(() => pns().logout()));
 ipcMain.handle('pnGoogleStart', pnsWrap(() => pns().googleStart()));
 ipcMain.handle('pnGooglePoll', pnsWrap((d, link) => pns().googlePoll(String(d || '').slice(0, 600), !!link)));
 ipcMain.handle('pnGoogleOff', pnsWrap(() => pns().googleOff()));
+// Crear la cuenta solo con Google (esa cuenta de Google aún no tenía cuenta de Playnido)
+ipcMain.handle('pnGoogleCreate', pnsWrap((t, n, av, news) => pns().googleCreate(String(t || ''), String(n || '').slice(0, 24), String(av || ''), !!news)));
 ipcMain.handle('pnReset', pnsWrap(p => pns().resetPassword(String(p || ''))));
 // (o en este PC: la página de Google en el navegador, con el código ya copiado para pegarlo)
 ipcMain.handle('pnGoogleBrowser', async (e, url, code) => {
