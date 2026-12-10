@@ -2,7 +2,9 @@
 //   - un toque: el menú rápido de Playnido (amigos, música, Discord, Bluetooth, wifi…) encima del juego o de la app. Escribe «tap».
 //     Con la consola (ConsoleEnhancer) delante, el toque es el de su menú: Playnido no hace nada.
 //   - mantenerlo (0,6 s): de vuelta a Playnido, donde lo dejaste, también desde la consola. Escribe «home».
-//     (Windows abre su vista de tareas al mantener el botón Xbox a los ~0,75 s: Playnido salta antes y, si sale, se cierra al momento)
+//     Con el Remote Play de la PS5 delante, mantenerlo es el botón PS de la PS5 (lo manda el puente de la consola): Playnido no hace nada.
+//     (Windows 11 abre su vista de tareas al mantener el botón Xbox a los ~0,75 s: en el modo consola de Playnido se le quita mientras dura
+//     -TareasXbox, Apps.cs- y, si aun así sale, se cierra al momento)
 // Lee los mandos con PadHub (el lector de ConsoleEnhancer: XInput, Raw Input HID y lo demás). Lo arranca Playnido y se cierra solo
 // cuando Playnido se cierra (su entrada estándar se acaba).
 using System;
@@ -25,28 +27,37 @@ static class PadMain {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+  [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int cmd);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern void SwitchToThisWindow(IntPtr h, bool altTab);
 
   // Windows (la Game Bar nueva) abre la vista de tareas al mantener el botón Xbox: si sale mientras se mantiene el botón central
   // (o justo al soltarlo), se cierra con Esc al instante, para que solo pase lo de Playnido.
-  static void NoTaskView() {
+  // (10-12-2026) en el modo consola Windows ya no la abre (TareasXbox, Apps.cs): esto queda para cuando no se ha podido quitar
+  static bool IsTaskView(IntPtr h) {
     var c = new System.Text.StringBuilder(64);
-    GetClassName(GetForegroundWindow(), c, 64);
+    GetClassName(h, c, 64);
     string k = c.ToString();
-    if (k == "XamlExplorerHostIslandWindow" || k == "MultitaskingViewFrame") { Log("vista de tareas de Windows abierta: se cierra"); keybd_event(0x1B, 0, 0, Inj.Mark); keybd_event(0x1B, 0, 2, Inj.Mark); Thread.Sleep(80); }
+    return k == "XamlExplorerHostIslandWindow" || k == "MultitaskingViewFrame";
+  }
+  static int tvEscN;   // (Esc seguidos a la misma vista de tareas: al registro solo el primero)
+  static int tvGen, tvVuelta = -1;   // (cada pulsación del botón central sube tvGen; tvVuelta: la última que ya ha puesto la consola delante)
+  static bool NoTaskView() {
+    if (!IsTaskView(GetForegroundWindow())) { tvEscN = 0; return false; }
+    if (tvEscN++ == 0) Log("vista de tareas de Windows abierta: se cierra");
+    keybd_event(0x1B, 0, 0, Inj.Mark); keybd_event(0x1B, 0, 2, Inj.Mark); Thread.Sleep(80);
+    return true;
   }
 
   // ---------- qué hay delante ----------
   // (la consola son varios programas: ConsoleEnhancer.exe, ConsoleEnhancerEngine.exe —la imagen de la consola—,
   // «ConsoleEnhancer Settings.exe» —sus ajustes— y CePuente*.exe: cualquiera de ellos delante cuenta; y la Xbox por Remote Play, que la
   // consola abre en xbox.com/play en una ventana de Edge)
-  static readonly System.Collections.Generic.Dictionary<uint, string> pidName = new System.Collections.Generic.Dictionary<uint, string>();
+  // (10-12-2026: el nombre caduca a los 2 s -Windows reutiliza los números de proceso-; ProcNames, Apps.cs)
   static string NameOf(IntPtr h, out uint pid) {
     GetWindowThreadProcessId(h, out pid);
-    string n;
-    lock (pidName) if (pidName.TryGetValue(pid, out n)) return n;
-    try { n = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { n = "?"; }
-    lock (pidName) { if (pidName.Count > 400) pidName.Clear(); pidName[pid] = n; }
-    return n;
+    string n = ProcNames.Of(pid);
+    return n.Length > 0 ? n : "?";
   }
   static bool IsCe(IntPtr h, string name) {
     if (name.StartsWith("ConsoleEnhancer", StringComparison.OrdinalIgnoreCase) || name.StartsWith("CePuente", StringComparison.OrdinalIgnoreCase)) return true;
@@ -83,6 +94,10 @@ static class PadMain {
       fgName = NameOf(fg, out pid);
       if (IsCe(fg, fgName)) return true;
       if (IsSteam(fgName) && (DateTime.UtcNow - ceSeen).TotalMilliseconds < 1500) { fgName += " (Steam encima de la consola)"; return true; }
+      // (10-12-2026, el usuario: «el botón del centro sigue sin ir bien para la consola») la vista de tareas de Windows (explorer) que acaba
+      // de abrir el mismo botón encima de la consola sigue siendo la consola: antes, un toque con ella aún delante abría el menú rápido de
+      // Playnido encima del Remote Play («toque: menú rápido (delante: explorer)») y luego la consola y el menú se peleaban por el primer plano
+      if (IsShell(fgName) && ceMode != "" && ceFg != IntPtr.Zero && IsWindow(ceFg) && (DateTime.UtcNow - ceSeen).TotalMilliseconds < 2000) { fgName += " (vista de tareas encima de la consola)"; return true; }
       return false;
     } catch { fgName = "?"; return false; }
   }
@@ -179,13 +194,43 @@ static class PadMain {
     SetForegroundWindow(h);
   }
   // Delante y que se quede (reintenta 3 s)
+  // (10-12-2026, el usuario: «al salir de Netflix…») mantener el botón central (Home), o un toque (Tap), cancela lo que aún se esté poniendo delante: antes,
+  // una app pedida delante justo antes (el menú rápido, «volver a la app») podía seguir reintentando y ponerse otra vez encima de Playnido
+  static int frontGen;
+  // (10-12-2026, el usuario: «he abierto Dark Souls… y se ha vuelto a buguear») un juego a pantalla completa exclusiva se minimiza solo al
+  // perder el foco (el menú rápido encima). Al volver, Windows lo ponía delante pero se quedaba minimizado (156x24, sin pintarse): se veía
+  // Playnido y el mando no hacía nada. Delante de verdad = delante y no minimizada; si está delante minimizada, se le pide que se restaure
+  // ella misma (como su botón de la barra de tareas), ya con el foco
+  // Y con su tamaño: el 10-12 Dark Souls III salió delante sin minimizar pero de 156x24 (el tamaño de una minimizada, sin pintarse).
+  // Tiny: así de pequeña (menos de 300x50 sin escalar, la barrita de una minimizada con cualquier escala; ninguna ventana de verdad)
+  static bool Tiny(IntPtr h) { WRC r; return GetWindowRect(h, out r) && r.R - r.L < 300 && r.B - r.T < 50; }
+  static bool Up(IntPtr h) { return GetForegroundWindow() == h && !IsIconic(h) && !Tiny(h); }
+  static string NotUp(IntPtr h) {
+    if (!IsWindow(h)) return "se ha cerrado";
+    if (GetForegroundWindow() != h) return "Windows no la ha dejado delante" + (IsIconic(h) ? " (minimizada)" : "");
+    WRC r; GetWindowRect(h, out r);
+    return IsIconic(h) ? "delante, pero sigue minimizada" : "delante, pero sin su tamaño (" + (r.R - r.L) + "x" + (r.B - r.T) + ")";
+  }
+  // n: intentos hechos. El primero, como siempre (ToFront); después, si sigue minimizada detrás, como Alt+Tab (la restaura y la pone delante
+  // a la vez: restaurada sin el foco, un juego a pantalla completa exclusiva se vuelve a minimizar); delante pero minimizada, que se restaure ella.
+  // Delante, sin minimizar y diminuta: está volviendo a su tamaño (se espera)
+  static void Raise(IntPtr h, ref int n) {
+    bool fg = GetForegroundWindow() == h, min = IsIconic(h);
+    if (n == 0 || (!fg && !min)) ToFront(h);
+    else if (!fg) { keybd_event(0x12, 0, 0, Inj.Mark); keybd_event(0xE8, 0, 0, Inj.Mark); keybd_event(0xE8, 0, 2, Inj.Mark); keybd_event(0x12, 0, 2, Inj.Mark); SwitchToThisWindow(h, true); }
+    else if (!min) { }
+    else if (n % 2 == 1) PostMessage(h, 0x0112, (IntPtr)0xF120, IntPtr.Zero);   // WM_SYSCOMMAND SC_RESTORE
+    else ShowWindowAsync(h, 9);   // SW_RESTORE
+    n++;
+  }
   static void FrontSure(IntPtr h, string why) {
     if (h == IntPtr.Zero) return;
     AllowSetForegroundWindow(-1);
+    int gen = frontGen;
     new Thread(() => {
-      var sw = System.Diagnostics.Stopwatch.StartNew(); long next = 0;
-      while (GetForegroundWindow() != h && sw.ElapsedMilliseconds < 3000) { if (sw.ElapsedMilliseconds >= next) { ToFront(h); next += 300; } Thread.Sleep(15); }
-      Log(why + ": " + (GetForegroundWindow() == h ? "delante a los " + sw.ElapsedMilliseconds + " ms" : "Windows no la ha dejado delante"));
+      var sw = System.Diagnostics.Stopwatch.StartNew(); long next = 0; int n = 0;
+      while (gen == frontGen && !Up(h) && sw.ElapsedMilliseconds < 3000) { if (sw.ElapsedMilliseconds >= next) { Raise(h, ref n); next += 300; } Thread.Sleep(15); }
+      Log(why + ": " + (Up(h) ? "delante a los " + sw.ElapsedMilliseconds + " ms" : gen != frontGen ? "ya no (se ha pulsado el botón central)" : NotUp(h)));
     }) { IsBackground = true }.Start();
   }
 
@@ -288,6 +333,7 @@ static class PadMain {
   }
   static void Home() {
     if (Interlocked.Exchange(ref homeBusy, 1) == 1) return;
+    Interlocked.Increment(ref frontGen);   // (lo que se estuviera poniendo delante, ya no: FrontSure)
     if (GetForegroundWindow() != qcWin) Remember();
     homeGuardFrom = lastFg; homeGuardN = 0; homeGuardUntil = DateTime.UtcNow.AddMilliseconds(5000);
     int q0 = Quns();
@@ -310,6 +356,7 @@ static class PadMain {
   }
   // Un toque: el menú rápido (lo enseña Playnido y nos pide ponerlo delante con «fronth»)
   static void Tap() {
+    Interlocked.Increment(ref frontGen);   // (10-12-2026) lo que se estuviera poniendo delante (una vuelta que reintenta), ya no: sale el menú
     IntPtr f0 = GetForegroundWindow();
     if (f0 != qcWin && f0 != win) Remember();
     if (qcWin != IntPtr.Zero) steamGuardBack = qcWin;   // (sale el menú rápido: si Steam se pone delante, vuelve el menú, no el juego)
@@ -318,14 +365,32 @@ static class PadMain {
     Log("toque: menú rápido (delante: " + fgName + ")");
   }
   // «back»: vuelve al juego (o a la consola o la app) que había delante al pulsar el botón central
+  // (10-12-2026) reintenta hasta que está delante y entera (un juego minimizado solo al salir el menú rápido -Dark Souls III-: hasta 4 s,
+  // lo que tarda en volver a su pantalla completa); antes, un solo intento. «back no» si ya no está (la app se ha cerrado) o no ha
+  // vuelto: Playnido se pone delante (main.js backFailed), nunca sin nada delante y el mando sin hacer nada
   static void Back() {
-    homeGuardUntil = DateTime.MinValue;   // (se ha pedido volver: ya no se impide)
     IntPtr h = lastFg;
     if (h == IntPtr.Zero || !IsWindow(h)) h = realFg;
-    if (h == IntPtr.Zero || !IsWindow(h) || !IsWindowVisible(h)) { Say("back no"); return; }
-    ToFront(h);
-    Say(GetForegroundWindow() == h ? "back ok" : "back no");
-    Log("vuelta (ventana " + h + "): " + (GetForegroundWindow() == h ? "delante" : "Windows no la ha dejado delante"));
+    BackTo(h);
+  }
+  // («backh <hwnd>»: lo mismo con una ventana concreta -«Volver al juego» del menú rápido, la del juego por su carpeta-)
+  static void BackTo(IntPtr h) {
+    homeGuardUntil = DateTime.MinValue;   // (se ha pedido volver: ya no se impide)
+    if (h == IntPtr.Zero || !IsWindow(h) || !IsWindowVisible(h)) { Say("back no"); Log("vuelta: lo de antes ya no está (se ha cerrado)"); return; }
+    bool min = IsIconic(h); int gen = frontGen;
+    AllowSetForegroundWindow(-1);
+    new Thread(() => {
+      var sw = System.Diagnostics.Stopwatch.StartNew(); long next = 0; int n = 0; bool slow = min;   // (minimizada o diminuta: hasta 4 s)
+      while (gen == frontGen && IsWindow(h) && !Up(h)) {
+        if (IsIconic(h) || Tiny(h)) slow = true;
+        if (sw.ElapsedMilliseconds >= (slow ? 4000 : 2000)) break;
+        if (sw.ElapsedMilliseconds >= next) { Raise(h, ref n); next = sw.ElapsedMilliseconds + 300; }
+        Thread.Sleep(15);
+      }
+      bool ok = Up(h);
+      Say(ok ? "back ok" : gen != frontGen ? "back skip" : "back no");   // (skip: se ha pulsado el botón central mientras -Playnido ya vuelve o sale el menú-)
+      Log("vuelta (ventana " + h + (min ? ", estaba minimizada" : "") + "): " + (ok ? "delante a los " + sw.ElapsedMilliseconds + " ms" + (n > 1 ? " (" + n + " intentos)" : "") : gen != frontGen ? "ya no (se ha pulsado el botón central)" : NotUp(h)));
+    }) { IsBackground = true }.Start();
   }
   // «trim <pid,pid…>»: libera memoria (vacía la memoria de trabajo de los demás programas; lo que necesiten vuelve solo, de la
   // RAM en espera) para que el juego tenga la máxima RAM libre. No se tocan los procesos de la lista (el juego), ni los del sistema,
@@ -412,6 +477,15 @@ static class PadMain {
       Console.WriteLine(PadHub.Shared.Inventory()); return;
     }
     if (args.Length > 0 && args[0] == "--audio") { Console.WriteLine(Audio.ActivePids()); return; }   // (diagnóstico: quién suena)
+    if (args.Length > 0 && args[0] == "--tareastest") { Environment.Exit(TareasXbox.Test() == 0 ? 0 : 1); }   // (prueba: el ajuste de la vista de tareas, en una clave de prueba)
+    // (10-12-2026) antes de leer la entrada -una de las primeras órdenes es «uimode»-: la vista de tareas del botón Xbox, como estaba si el
+    // pad.exe de antes se cerró de golpe con ella quitada (TareasXbox, Apps.cs); y al apagar Windows o cerrar la sesión, también como estaba
+    {
+      string d0 = Environment.GetEnvironmentVariable("PLAYNIDO_DATA");
+      if (!string.IsNullOrEmpty(d0)) { logFile = System.IO.Path.Combine(d0, "pad.log"); TareasXbox.File = System.IO.Path.Combine(d0, "tareas-xbox.txt"); }
+      TareasXbox.Log = Log; TareasXbox.Recover();
+      try { Microsoft.Win32.SystemEvents.SessionEnded += (o, e) => TareasXbox.Dejar("Windows se apaga o se cierra la sesión"); } catch { }
+    }
     // Lo que manda Playnido por la entrada (una orden por línea). Cuando se cierra la entrada (Playnido se ha cerrado), este programa también.
     new Thread(() => {
       try {
@@ -426,22 +500,23 @@ static class PadMain {
           else if (l.StartsWith("place ")) { string[] p = l.Split(' '); long ph; if (p.Length >= 3 && long.TryParse(p[1], out ph)) { string r = Place(new IntPtr(ph), p[2]); Say("place " + r); Log("ventana a otra pantalla (" + p[2] + "): " + r); } else Say("place no"); }
           else if (l == "guard") { steamGuardBack = win; steamGuardUntil = DateTime.UtcNow.AddMilliseconds(3000); }
           else if (l == "back") Back();
+          else if (l.StartsWith("backh ") && long.TryParse(l.Substring(6), out n)) BackTo(new IntPtr(n));
           else if (l == "front") FrontSure(win, "Playnido delante (al cerrar la consola)");
           else if (l.StartsWith("fronth ") && long.TryParse(l.Substring(7), out n)) FrontSure(new IntPtr(n), "menú rápido delante");
           else if (l.StartsWith("key ")) { int vk; if (int.TryParse(l.Substring(4), out vk) && vk > 0 && vk < 256) { keybd_event((byte)vk, 0, 0, Inj.Mark); keybd_event((byte)vk, 0, 2, Inj.Mark); } }
           else if (l.StartsWith("appmode ")) AppMode.Enabled = l.EndsWith("1");
-          else if (l.StartsWith("uimode ")) AppMode.ConsoleUi = l.EndsWith("1");   // (modo consola o escritorio)
+          else if (l.StartsWith("uimode ")) { AppMode.ConsoleUi = l.EndsWith("1"); TareasXbox.Consola(AppMode.ConsoleUi); }   // (modo consola o escritorio; y la vista de tareas del botón Xbox, Apps.cs)
           else if (l.StartsWith("txt ")) Tx.Set(l.Substring(4));                     // (los textos que se ven, en el idioma de Playnido)
           // (una ventanita que no se deja esconder -va como administrador- ha salido encima de la app de delante: la app, otra vez encima,
           // sin cambiar el foco)
           else if (l.StartsWith("raise ") && long.TryParse(l.Substring(6), out n)) { IntPtr rh = new IntPtr(n); if (IsWindow(rh)) SetWindowPos(rh, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); }
           else if (l.StartsWith("noshrink ")) NoJoy.NoShrink = l.EndsWith("1");
-          else if (l.StartsWith("cemode")) ceMode = l.Length > 7 ? l.Substring(7).Trim() : "";   // (con qué está abierta la consola: cap, ps5, xbox, web)
+          else if (l.StartsWith("cemode")) { ceMode = l.Length > 7 ? l.Substring(7).Trim() : ""; ProcNames.Clear(); }   // (con qué está abierta la consola: cap, ps5, xbox, web; sus ventanas son de procesos nuevos)
           else if (l.StartsWith("appnames")) AppMode.SetNames(l.Length > 9 ? l.Substring(9) : "");
           else if (l.StartsWith("apphwnd ")) AppMode.Hwnd(l.Substring(8).Trim());
           else if (l.StartsWith("apptv ")) AppMode.Tv(l.Substring(6).Trim());
           else if (l.StartsWith("appown ")) AppMode.Own(l.Substring(7).Trim());
-          else if (l.StartsWith("webtop ")) WebTop.Set(l.Substring(7));
+          else if (l.StartsWith("webtop ")) { ProcNames.Clear(); WebTop.Set(l.Substring(7)); }
           else if (l == "audio") new Thread(() => Say("audio " + Audio.ActivePids())) { IsBackground = true }.Start();
           else if (l.StartsWith("mute ")) { string a = l.Substring(5); new Thread(() => Audio.Mute(a)) { IsBackground = true }.Start(); }
           else if (l == "unmute") new Thread(Audio.Unmute) { IsBackground = true }.Start();
@@ -470,6 +545,7 @@ static class PadMain {
         }
       } catch { }
       try { Freeze.Off(); Audio.Unmute(); } catch { }   // (Playnido se ha cerrado: el juego, como estaba)
+      try { TareasXbox.Dejar("Playnido se ha cerrado"); } catch { }   // (y la vista de tareas del botón Xbox)
       Environment.Exit(0);
     }) { IsBackground = true }.Start();
     string dir = Environment.GetEnvironmentVariable("PLAYNIDO_DATA");
@@ -492,7 +568,8 @@ static class PadMain {
       if ((now - sampleAt).TotalMilliseconds >= 50) { sampleAt = now; try { Sample(); SteamGuard(); HomeGuard(); } catch { } }
       if (g && !prev) {
         at = now; fired = false; ce = CeDelante();
-        Log("botón central: pulsado (delante: " + fgName + ")" + (ce ? " — la consola: un toque es su menú; mantenido, Playnido" : ""));
+        Interlocked.Increment(ref tvGen);   // (una vuelta de la consola pendiente de la pulsación de antes ya no vale)
+        Log("botón central: pulsado (delante: " + fgName + ")" + (ce ? " — la consola: un toque es su menú; mantenido, " + (ceMode == "ps5" ? "el botón PS de la PS5" : "Playnido") : ""));
         if (ce) { steamGuardBack = ceFg != IntPtr.Zero && IsWindow(ceFg) ? ceFg : realFg; steamGuardUntil = now.AddMilliseconds(2500); }
         // (el usuario: «para salir del reposo he dado al botón del centro y se ha abierto Steam») con cualquier cosa delante -también Playnido,
         // en su reposo o en su inicio-: si Steam se pone delante con este botón, se esconde y vuelve lo que había
@@ -505,10 +582,28 @@ static class PadMain {
         Guard(fgNow != IntPtr.Zero && fgNow != qcWin && !IsSteam(fn) && !IsShell(fn) ? fgNow : IntPtr.Zero, 2500);
       }
       if (g) relAt = now;
-      if ((now - relAt).TotalMilliseconds < 600) NoTaskView();
+      // (10-12-2026, el usuario: «bloquea que en el Remote Play al mantener el botón del centro vuelva al launcher») con el Remote Play de
+      // la PS5 delante, mantener el botón es su botón PS: si Windows abre su vista de tareas, al cerrarla vuelve la imagen de la consola (antes
+      // se quedaba delante lo que hubiera detrás, Playnido)
+      // (después, el usuario: «el botón del centro sigue sin ir bien para la consola») una sola vuelta por pulsación (antes, un hilo por cada
+      // Esc: hasta cuatro), cuando la vista de tareas ya se ha ido, y solo si no ha habido otra pulsación ni está delante el menú rápido de
+      // Playnido (antes la consola se ponía encima del menú recién abierto). Si delante ha quedado Playnido, justo eso es lo que se tapa
+      if ((now - relAt).TotalMilliseconds < 600 && NoTaskView() && ce && ceMode == "ps5" && ceFg != IntPtr.Zero && IsWindow(ceFg) && tvVuelta != tvGen) {
+        tvVuelta = tvGen;
+        IntPtr back = ceFg; int gen = tvGen;
+        new Thread(() => {
+          var sw = System.Diagnostics.Stopwatch.StartNew();
+          while (sw.ElapsedMilliseconds < 1500 && IsTaskView(GetForegroundWindow())) Thread.Sleep(15);
+          Func<bool> vale = () => gen == Volatile.Read(ref tvGen) && (qcWin == IntPtr.Zero || GetForegroundWindow() != qcWin);
+          if (!vale()) { Log("vista de tareas cerrada: la consola no se pone delante (ha habido otra pulsación o está el menú rápido de Playnido)"); return; }
+          ToFront(back); Thread.Sleep(250); if (vale() && GetForegroundWindow() != back) ToFront(back);
+          Log("vista de tareas cerrada con el Remote Play de la PS5: la imagen de la consola otra vez delante (" + (GetForegroundWindow() == back ? "sí" : "Windows no la ha dejado") + ", a los " + sw.ElapsedMilliseconds + " ms)");
+        }) { IsBackground = true }.Start();
+      }
       // (el usuario: «si mantengo el botón del mando en el Remote Play, en vez de hacer la función de PS5 de ir al menú de PS5 se vuelve al
       // launcher; tiene que hacer lo de PS5») con el Remote Play de la PS5 delante, mantener el botón es el botón PS de la PS5 (el puente lo
-      // manda a partir de 1 s): Playnido no hace nada. A Playnido se vuelve desde el menú de la consola (un toque) o al cerrarla.
+      // manda desde los 0,6 s y, desde ahí, al menos 1,5 s: una pulsación larga, la que lleva a su inicio): Playnido no hace nada. A Playnido
+      // se vuelve desde el menú de la consola (un toque) o al cerrarla.
       if (g && !fired && (now - at).TotalMilliseconds >= LONG_MS) {
         fired = true;
         if (ce && ceMode == "ps5" && !fgName.Contains("Steam")) Log("mantenido con el Remote Play de la PS5 delante: es el botón PS de la PS5 (no se vuelve a Playnido)");

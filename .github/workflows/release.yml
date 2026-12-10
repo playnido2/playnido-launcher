@@ -30,8 +30,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # De dónde sale: el playnido-capture.zip de la última versión publicada (comprobado con la huella que da GitHub) o, si aún no
-          # lo hay, el de «capture-engine» con su huella fija. Luego se limpia y se le ponen los arreglos de native/capfix.
+          # De dónde sale: el playnido-capture.zip de la última versión publicada (comprobado con la huella que da GitHub). Luego se
+          # limpia y se le ponen los arreglos de native/capfix. (10-12-2026: el zip viejo de «capture-engine» se ha borrado de GitHub)
           $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
           $ok = $false
           try {
@@ -45,22 +45,18 @@ jobs:
               else { Write-Warning 'El playnido-capture.zip de la última versión no coincide con su huella' }
             }
           } catch { Write-Warning "Sin el playnido-capture.zip de la última versión: $_" }
-          if (-not $ok) {
-            Invoke-WebRequest https://github.com/playnido2/playnido-launcher/releases/download/capture-engine/playnido-capture.zip -OutFile capture.zip
-            $h = (Get-FileHash capture.zip -Algorithm SHA256).Hash.ToLower()
-            if ($h -ne '60c75607f5b3d1306b4f20e7182e8a1d69844a1efd170dd66b5aa76d2ed54a5d') { throw "capture.zip no coincide: $h" }
-            'Base: capture-engine'
-          }
+          if (-not $ok) { throw 'Sin el playnido-capture.zip de la última versión: no se publica sin él' }
           $c = 'release/Playnido-win32-x64/capture'
           7z x capture.zip "-o$c" -y | Out-Null
           if ($LASTEXITCODE) { throw 'No se ha podido abrir capture.zip' }
           Remove-Item capture.zip
-          # Lo que Playnido no reparte (lo mismo que quita lib/capinstall.js): las piezas que se saltan la comprobación de NVIDIA
-          # («DLSS 5»: PrismaNr y su runtime de AMD) y las DLL de AMD modificadas (FSR4Fast), con sus licencias
-          $fuera = 'engine/PrismaNr.dll', 'engine/PrismaNrAmd.dll', 'engine/amd', 'engine/fsr4fast'
+          # Lo que Playnido no reparte (lo mismo que quita lib/capinstall.js, NO_VAN y NO_VAN_LIC): Neural Rendering («DLSS 5»: PrismaNr,
+          # su runtime de AMD y la nvngx_dlssnr.dll de extras, una DLL de NVIDIA que no se puede usar fuera de sus juegos; «Solo de
+          # Playnido») y las DLL de AMD modificadas (FSR4Fast), con sus licencias. (La de FSR 1 se queda: el motor sigue llevando su FSR 1)
+          $fuera = 'engine/PrismaNr.dll', 'engine/PrismaNrAmd.dll', 'engine/amd', 'engine/fsr4fast', 'extras/nvngx_dlssnr.dll'
           foreach ($p in $fuera) { if (Test-Path "$c/$p") { Remove-Item -Recurse -Force "$c/$p" } }
           if (Test-Path "$c/licenses/amd") {
-            Get-ChildItem "$c/licenses/amd" -File | Where-Object { $_.Name -match '^(FSR4Fast-|LICENSE-DLSSNR-|LICENSE-lmxxf|README-DLSS5)' } | Remove-Item -Force
+            Get-ChildItem "$c/licenses/amd" -File | Where-Object { $_.Name -match '^(FSR4Fast-|LICENSE-DLSSNR-|LICENSE-lmxxf|LICENSE-RenoDX|README-DLSS5)' } | Remove-Item -Force
           }
           # Los arreglos de Playnido (lo mismo que pone lib/capinstall.js al abrir la capturadora), el código del puente (AGPL) y la nota
           Copy-Item native/capfix/bin/ConsoleEnhancer.exe "$c/" -Force

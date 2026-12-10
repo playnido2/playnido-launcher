@@ -15,10 +15,12 @@
 //    administrador; si no, RivaTuner Statistics Server si está abierto. «permfps» pide ese permiso una vez (Windows lo aplica al reiniciar).
 //  - Límite de FPS: NVIDIA (driver, NVAPI), AMD (Frame Rate Target Control del driver, ADL) o RivaTuner (si Windows deja guardar su
 //    perfil). Lo de AMD y RivaTuner va en un proceso aparte («--lim»), por si el driver falla: así no se cae el contador.
-// Órdenes por la entrada, una por línea: «stats 0|fps|full» (una línea JSON por segundo; «stats 1» = full), «fps <n> [nvidia|amd|rtss]»
-// (0 = sin límite), «getfps [..]», «caps», «permfps», «quit».
+// Órdenes por la entrada (UTF-8), una por línea: «stats 0|fps|full» (una línea JSON por segundo; «stats 1» = full), «fps <n> [nvidia|amd|rtss]»
+// (0 = sin límite), «getfps [..]», «caps», «permfps», «games <carpeta>|<carpeta o .exe>…» (los juegos de PC abiertos: solo con uno de
+// ellos delante se mide y se ve el contador), «quit».
 // Respuestas: «{...}» (los datos), «limit <ok|none|noadmin|error> <n> <quién|->», «curfps <n|-1> <quién|->», «caps {...}»,
 // «perm <ok|already|cancel|error>».
+// FPS objetivo (NvProf.cs): «perf.exe --drs caps|apply|restore|read [archivo.json]», el perfil de NVIDIA de un juego (proceso aparte).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -28,6 +30,7 @@ using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -46,6 +49,8 @@ static class Perf {
   static int Main(string[] args) {
     try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { try { SetProcessDPIAware(); } catch { } }   // (coordenadas de verdad de las pantallas)
     if (args.Length > 0 && args[0] == "--lim") return Lim.Child(args);
+    if (args.Length > 0 && args[0] == "--drs") return NvProf.Run(args);   // (FPS objetivo: el perfil de NVIDIA de un juego, NvProf.cs)
+    if (args.Length > 0 && args[0] == "--gpus") return Gpus.Run();       // (FPS objetivo: las gráficas de este PC, de cualquier marca)
     if (args.Length > 1 && args[0] == "--permfps-do") return Perm.Do(args[1]);
     if (args.Length > 0 && args[0] == "--once") { level = 2; Etw.Ensure(); Stats.Json(2); Thread.Sleep(2100); Console.WriteLine(Stats.Json(2)); Etw.Stop(); return 0; }
     if (args.Length > 0 && args[0] == "--watch") {   // (pruebas: «--watch <s>», los datos cada segundo)
@@ -58,6 +63,7 @@ static class Perf {
     if (args.Length > 1 && args[0] == "--fps") { int n; int.TryParse(args[1], out n); string by; string r = Lim.Set(n, args.Length > 2 ? args[2] : null, out by); Console.WriteLine("limit " + r + " " + n + " " + (by ?? "-")); return 0; }
     if (args.Length > 0 && args[0] == "--getfps") { string by; int n = Lim.Get(args.Length > 1 ? args[1] : null, out by); Console.WriteLine("curfps " + n + " " + (by ?? "-")); return 0; }
     AppDomain.CurrentDomain.ProcessExit += (s, e) => Etw.Stop();
+    Games.Known = true;   // (hasta que lib/perf.js diga qué juegos hay abiertos, ninguno: ni se mide ni se dibuja nada)
     new Thread(() => {
       while (true) {
         int lv = level;
@@ -67,10 +73,13 @@ static class Perf {
         Thread.Sleep(1000);
       }
     }) { IsBackground = true }.Start();
+    // (en UTF-8, como lo escribe lib/perf.js: las carpetas de los juegos pueden llevar acentos)
+    var inp = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
     string l;
-    while ((l = Console.In.ReadLine()) != null) {
+    while ((l = inp.ReadLine()) != null) {
       l = l.Trim();
-      if (l == "stats 1" || l == "stats full") level = 2;
+      if (l == "games" || l.StartsWith("games ")) { Games.Set(l.Length > 6 ? l.Substring(6) : ""); Hud.Recheck(); }
+      else if (l == "stats 1" || l == "stats full") level = 2;
       else if (l == "stats fps") level = 1;
       else if (l == "stats 0") level = 0;
       else if (l.StartsWith("hud ")) { string m = l.Substring(4).Trim(); Hud.Set(m); if (m == "full") level = 2; else if (m == "fps" && level < 1) level = 1; }
@@ -169,11 +178,10 @@ static class Stats {
     if (gTemp < 0) gTemp = NvTemp.Get();
   }
 
-  // La pantalla del juego (lo último de delante que no es Playnido ni Windows): ahí va el contador
+  // La pantalla del juego (lo último de delante que era un juego): ahí va el contador
   static IntPtr gameWin = IntPtr.Zero;
-  static int[] Mon(uint fgPid, IntPtr fg) {
-    string n = Names.Of((int)fgPid);
-    if (fg != IntPtr.Zero && !Names.NotGame(n)) gameWin = fg;
+  static int[] Mon(bool game, IntPtr fg) {
+    if (fg != IntPtr.Zero && game) gameWin = fg;
     if (gameWin == IntPtr.Zero) return null;
     IntPtr m = MonitorFromWindow(gameWin, 2);
     var mi = new MONINFO(); mi.cb = Marshal.SizeOf(typeof(MONINFO));
@@ -184,21 +192,25 @@ static class Stats {
   static string N(double v, int dec) { return v < 0 ? "null" : Math.Round(v, dec).ToString(CultureInfo.InvariantCulture); }
   public static string Json(int lv) {
     IntPtr fg = GetForegroundWindow();
-    uint fgPid = 0; try { GetWindowThreadProcessId(fg, out fgPid); } catch { }
+    int fgPid = Games.PidOf(fg);
+    // (10-12-2026) solo con un juego de PC abierto delante (Games): la capturadora, el Remote Play, las apps o Playnido delante -aunque
+    // haya un juego detrás- no se miden (ni sus FPS ni lo caro: GPU, temperaturas) y el contador no se ve
+    bool game = Games.Is(fgPid);
     string app = null, src = null; double fps = -1;
-    if (Etw.State == "ok") { fps = Etw.Fps((int)fgPid, out app); if (fps >= 0) src = "etw"; }
-    if (fps < 0) { string a2; double f2 = Rtss.Fps(fgPid, out a2); if (f2 >= 0) { fps = f2; app = a2; src = "rtss"; } }
-    else { string a3; Rtss.Fps(fgPid, out a3); }   // (solo para saber si RivaTuner está abierto)
+    if (Etw.State == "ok") { string a1; double f1 = Etw.Fps(game ? fgPid : 0, out a1); if (f1 >= 0) { fps = f1; app = a1; src = "etw"; } }
+    if (fps < 0) { string a2; double f2 = Rtss.Fps(game ? fgPid : 0, out a2); if (f2 >= 0) { fps = f2; app = a2; src = "rtss"; } }
+    else { string a3; Rtss.Fps(0, out a3); }   // (solo para saber si RivaTuner está abierto)
     var sb = new StringBuilder("{");
     sb.Append("\"fps\":").Append(N(fps, 0));
-    sb.Append(",\"etw\":\"").Append(Etw.State).Append("\",\"rtss\":").Append(Rtss.Running ? "true" : "false");
+    sb.Append(",\"etw\":\"").Append(Etw.State).Append("\",\"rtss\":").Append(Rtss.Running ? "true" : "false").Append(",\"game\":").Append(game ? "true" : "false");
     if (src != null) sb.Append(",\"src\":\"").Append(src).Append("\"");
     if (app != null) sb.Append(",\"app\":\"").Append(Perf.Esc(app)).Append("\"");
-    int[] mon = Mon(fgPid, fg);
+    int[] mon = Mon(game, fg);
     if (mon != null) sb.Append(",\"mon\":[").Append(mon[0]).Append(',').Append(mon[1]).Append(',').Append(mon[2]).Append(',').Append(mon[3]).Append(']');
     if (Lim.IsKnown) { string lim = Lim.Known(); sb.Append(",\"lim\":").Append(lim == null ? "null" : "\"" + lim + "\""); }
-    var hs = new Hud.Snap { fps = fps, etw = Etw.State, rtss = Rtss.Running, mon = mon, fg = Names.Of((int)fgPid) };
-    if (lv >= 2) {
+    var hs = new Hud.Snap { fps = fps, etw = Etw.State, rtss = Rtss.Running, mon = mon, fg = Names.Of(fgPid), game = game };
+    if (lv >= 2 && !game) pKer = 0;   // (sin juego delante no se mide la CPU: al volver, la primera cifra no es la media de todo ese rato)
+    if (lv >= 2 && game) {
       double cpu = Cpu();
       var m = new MEMX(); GlobalMemoryStatusEx(m);
       Gpu();
@@ -223,7 +235,7 @@ static class Stats {
 // dan tirones (lo mismo que pasa con Discord). Ahora es una ventana por capas de Windows de toda la vida (como los contadores que no se
 // meten en el juego): se dibuja con GDI+ una vez por segundo, solo si cambia algo, sin GPU ni Chromium. No coge el foco ni el ratón.
 static class Hud {
-  public class Snap { public double fps = -1, cpu = -1, gpu = -1, gpuTemp = -1, cpuTemp = -1, ram = -1, ramT = -1, vram = -1, vramT = -1; public string etw, fg; public bool rtss, full; public int[] mon; }
+  public class Snap { public double fps = -1, cpu = -1, gpu = -1, gpuTemp = -1, cpuTemp = -1, ram = -1, ramT = -1, vram = -1, vramT = -1; public string etw, fg; public bool rtss, full, game; public int[] mon; }
   [StructLayout(LayoutKind.Sequential)] struct PT { public int x, y; }
   [StructLayout(LayoutKind.Sequential)] struct SZ { public int cx, cy; }
   [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BLEND { public byte op, flags, alpha, fmt; }
@@ -237,6 +249,11 @@ static class Hud {
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod, WinEv cb, uint pid, uint tid, uint flags);
+  delegate void WinEv(IntPtr hook, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint ms);
+  static WinEv onFg;   // (que no se lo lleve el recolector mientras Windows la llama)
+  static System.Windows.Forms.Timer fgT; static IntPtr fgLast;
   class W : Form {
     protected override CreateParams CreateParams { get { var cp = base.CreateParams; cp.ExStyle |= 0x80000 | 0x20 | 0x80 | 0x8000000 | 0x8; return cp; } }   // LAYERED | TRANSPARENT | TOOLWINDOW | NOACTIVATE | TOPMOST
     protected override bool ShowWithoutActivation { get { return true; } }
@@ -256,6 +273,14 @@ static class Hud {
       try {
         w = new W { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, AutoScaleMode = AutoScaleMode.None, Text = "Playnido HUD" };
         IntPtr h = w.Handle;   // (la crea sin enseñarla)
+        // (otra ventana delante -la capturadora, una app, Playnido…-: si no es un juego, el contador se quita en el acto, sin esperar al
+        // segundo siguiente; al volver al juego sale con los datos de ese segundo)
+        onFg = (hk, ev, fw, o, c, t, ms) => { if (shown && !FrontIsGame()) HideNow(); };
+        SetWinEventHook(3, 3, IntPtr.Zero, onFg, 0, 0, 0);   // EVENT_SYSTEM_FOREGROUND, WINEVENT_OUTOFCONTEXT (llega a este hilo)
+        // (Windows no siempre avisa -probado: algún cambio de ventana no llega-, así que mientras se ve, también se mira lo de delante
+        // cada 150 ms: solo comparar la ventana, casi nada)
+        fgT = new System.Windows.Forms.Timer { Interval = 150 };
+        fgT.Tick += (s, e) => { IntPtr f = GetForegroundWindow(); if (f == fgLast) return; fgLast = f; if (shown && !FrontIsGame()) HideNow(); };
         ready.Set();
         Application.Run();
       } catch (Exception e) { Perf.Say("{\"hudErr\":\"" + Perf.Esc(e.Message) + "\"}"); ready.Set(); }
@@ -266,7 +291,10 @@ static class Hud {
   }
   static void Post(Action a) { var f = w; if (f == null) return; try { if (f.IsHandleCreated) f.BeginInvoke(a); } catch { } }
   public static void Feed(Snap s) { if (mode == "off" || w == null) return; Post(() => Draw(s)); }
-  static void HideNow() { try { if (w != null && shown) ShowWindow(w.Handle, 0); } catch { } shown = false; lastKey = ""; }
+  static void HideNow() { try { if (w != null && shown) ShowWindow(w.Handle, 0); if (fgT != null) fgT.Stop(); } catch { } shown = false; lastKey = ""; }
+  static bool FrontIsGame() { return Games.Is(Games.PidOf(GetForegroundWindow())); }
+  // (la lista de juegos abiertos ha cambiado -p. ej. se ha cerrado el juego-: si ya no hay uno delante, fuera ya)
+  public static void Recheck() { Post(() => { if (shown && !FrontIsGame()) HideNow(); }); }
   static readonly Color Good = Color.FromArgb(0x3d, 0xdc, 0x84), Mid = Color.FromArgb(0xff, 0xd1, 0x66), Bad = Color.FromArgb(0xff, 0x6b, 0x6b), Key = Color.FromArgb(158, 235, 240, 250);
   static Color Heat(double v) { return v >= 85 ? Bad : v >= 75 ? Mid : Good; }
   static string R(double v) { return Math.Round(v).ToString(CultureInfo.InvariantCulture); }
@@ -276,8 +304,9 @@ static class Hud {
     try {
       string m = mode;
       if (m == "off") { HideNow(); return; }
-      // (con Playnido delante -su menú rápido o el menú- no se enseña: solo encima del juego)
-      if (Names.IsPlaynido(s.fg)) { HideNow(); return; }
+      // (solo encima de un juego de PC abierto: con Playnido delante -su menú rápido o el menú-, la capturadora, el Remote Play, una app
+      // o un navegador, no se enseña; tampoco si desde ese segundo ha pasado otra ventana delante)
+      if (!s.game || Names.IsPlaynido(s.fg) || !FrontIsGame()) { HideNow(); return; }
       var rows = new List<KeyValuePair<string, List<KeyValuePair<string, Color>>>>();
       Func<string, Color, List<KeyValuePair<string, Color>>> one = (t, c) => new List<KeyValuePair<string, Color>> { new KeyValuePair<string, Color>(t, c) };
       string fps = s.fps >= 0 ? R(s.fps) : (s.etw == "denied" && !s.rtss ? "Sin permiso" : "—");
@@ -354,6 +383,7 @@ static class Hud {
       }
       SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x2 | 0x1 | 0x10 | 0x40);   // TOPMOST, sin mover ni activar, y a la vista
       shown = true;
+      if (fgT != null && !fgT.Enabled) { fgLast = GetForegroundWindow(); fgT.Start(); }
     } catch (Exception e) { Perf.Say("{\"hudErr\":\"" + Perf.Esc(e.Message) + "\"}"); }
   }
 }
@@ -376,10 +406,114 @@ static class Names {
     "", "dwm", "playnido", "electron", "perf", "explorer", "shellexperiencehost", "startmenuexperiencehost", "searchhost", "searchapp", "textinputhost",
     "applicationframehost", "lockapp", "systemsettings", "widgets", "widgetservice", "msedge", "msedgewebview2", "chrome", "firefox", "opera", "brave", "vivaldi",
     "steamwebhelper", "steam", "discord", "spotify", "gamebar", "gamebarftserver", "xboxgamebarwidgets", "xboxpcappft", "nvidia overlay", "nvcontainer",
-    "radeonsoftware", "amdrsserv", "rtss", "msiafterburner", "obs64", "code", "ms-teams", "teams", "slack", "whatsapp", "taskmgr", "ctfmon", "csrss", "pad", "nxhelper"
+    "radeonsoftware", "amdrsserv", "rtss", "msiafterburner", "obs64", "code", "ms-teams", "teams", "slack", "whatsapp", "taskmgr", "ctfmon", "csrss", "pad", "nxhelper",
+    // (10-12-2026, por si acaso -lo que manda es la lista de juegos abiertos, Games-: la capturadora y el Remote Play de Playnido, el de
+    // Sony y el de Xbox, más navegadores y apps de vídeo, el overlay y el streaming de Steam, Lossless Scaling, lo de Playnido)
+    "consoleenhancer", "consoleenhancerengine", "cepuenteps5", "remoteplay", "xboxpcapp", "xboxapp", "wwahost", "iexplore", "chromium", "librewolf",
+    "waterfox", "floorp", "thorium", "gameoverlayui", "gameoverlayui64", "steamservice", "streaming_client", "losslessscaling", "obs32", "vlc",
+    "parsecd", "moonlight", "sunshine"
   };
   public static bool NotGame(string n) { return notGame.Contains(n ?? ""); }
   public static bool IsPlaynido(string n) { return string.Equals(n, "playnido", StringComparison.OrdinalIgnoreCase) || string.Equals(n, "electron", StringComparison.OrdinalIgnoreCase); }
+}
+
+// ---------- los juegos de PC abiertos: el contador y las cifras, solo con uno de ellos delante ----------
+// (10-12-2026, el usuario: «desactiva el contador de FPS y eso de la capturadora y remote y de las aplicaciones, tiene que funcionar
+// únicamente en juegos») antes valía cualquier cosa delante que no fuera Playnido: con un juego abierto detrás, el contador salía encima
+// de la capturadora, del Remote Play o de Netflix, y medía sus FPS. Ahora lib/perf.js dice qué juegos de PC hay abiertos (sus carpetas,
+// las de la biblioteca: «games …»), y solo un proceso de dentro de una de ellas es un juego.
+static class Games {
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageNameW(IntPtr h, int flags, StringBuilder buf, ref int size);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr l);
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int cls, ref SPII info, int len, out int ret);
+  [StructLayout(LayoutKind.Sequential)] struct SPII { public IntPtr pid; public ushort len, max; public IntPtr buf; }   // SYSTEM_PROCESS_ID_INFORMATION
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int QueryDosDeviceW(string dev, StringBuilder buf, int max);
+  static volatile string[] dirs = new string[0];
+  public static volatile bool Known;   // (false: las pruebas --watch / --once, sin lista: vale todo lo que no está en Names.NotGame)
+  public static void Set(string list) {
+    var l = new List<string>();
+    foreach (string s in (list ?? "").Split('|')) { string d = s.Trim().Replace('/', '\\'); if (d.Length >= 4) l.Add(d); }
+    dirs = l.ToArray(); Known = true;
+    lock (paths) paths.Clear();
+  }
+  // La ruta del .exe de un proceso (sin administrador; otra vez a los 5 s, que Windows reutiliza los números de proceso)
+  class P { public string path; public int at; }
+  static readonly Dictionary<int, P> paths = new Dictionary<int, P>();
+  static string PathOf(int pid) {
+    int now = Environment.TickCount;
+    lock (paths) { P c; if (paths.TryGetValue(pid, out c) && unchecked(now - c.at) < 5000) return c.path; }
+    string r = "";
+    IntPtr h = OpenProcess(0x1000, false, pid);   // PROCESS_QUERY_LIMITED_INFORMATION
+    if (h != IntPtr.Zero) {
+      try { var sb = new StringBuilder(1024); int n = sb.Capacity; if (QueryFullProcessImageNameW(h, 0, sb, ref n)) r = sb.ToString(0, n); } catch { } finally { CloseHandle(h); }
+    }
+    if (r.Length == 0) r = NtPath(pid);
+    lock (paths) { if (paths.Count > 300) paths.Clear(); paths[pid] = new P { path = r, at = now }; }
+    return r;
+  }
+  // (si Windows no deja abrir el proceso -algún antitrampas cierra así el juego-: su ruta sin abrirlo, la que Windows guarda de cada
+  // proceso -SystemProcessIdInformation, «\Device\HarddiskVolumeN\…»-, pasada a «C:\…»)
+  internal static string NtPath(int pid) {
+    IntPtr b = IntPtr.Zero;
+    try {
+      int sz = 1024;
+      for (int k = 0; k < 2; k++) {
+        b = Marshal.AllocHGlobal(sz);
+        var i = new SPII { pid = new IntPtr(pid), len = 0, max = (ushort)sz, buf = b };
+        int ret, st = NtQuerySystemInformation(0x58, ref i, Marshal.SizeOf(typeof(SPII)), out ret);
+        if (st == 0) return i.len > 0 && i.len <= sz ? Dos(Marshal.PtrToStringUni(b, i.len / 2)) : "";
+        Marshal.FreeHGlobal(b); b = IntPtr.Zero;
+        if (st != unchecked((int)0xC0000004) || i.max <= sz) return "";   // (STATUS_INFO_LENGTH_MISMATCH: en max, lo que hace falta)
+        sz = i.max;
+      }
+    } catch { } finally { if (b != IntPtr.Zero) Marshal.FreeHGlobal(b); }
+    return "";
+  }
+  // «\Device\HarddiskVolumeN» → «C:» (las letras de las unidades; otra vez si no está, como mucho cada 10 s: una unidad USB nueva)
+  static volatile string[][] devs; static int devsAt;
+  static string Dos(string nt) {
+    string r = DosIn(devs, nt);
+    if (r == null && (devs == null || unchecked(Environment.TickCount - devsAt) > 10000)) {
+      var l = new List<string[]>(); var sb = new StringBuilder(1024);
+      for (char c = 'A'; c <= 'Z'; c++) { sb.Length = 0; if (QueryDosDeviceW(c + ":", sb, sb.Capacity) > 0 && sb.Length > 0) l.Add(new[] { sb.ToString(), c + ":" }); }
+      devs = l.ToArray(); devsAt = Environment.TickCount;
+      r = DosIn(devs, nt);
+    }
+    return r ?? "";
+  }
+  static string DosIn(string[][] d, string nt) {
+    if (d != null) foreach (var x in d) if (nt.StartsWith(x[0] + "\\", StringComparison.OrdinalIgnoreCase)) return x[1] + nt.Substring(x[0].Length);
+    return null;
+  }
+  // (lo que hay en la carpeta de un juego y no es el juego: informes de errores, instaladores, desinstaladores…; como lib/tracker.js)
+  static readonly Regex helper = new Regex(@"^(crashreportclient.*|crashpad_handler|.*crashhandler.*|.*crashreport.*|.*errorreport.*|unitycrashhandler(32|64)?|unrealcefsubprocess|cefsharp\.browsersubprocess|qtwebengineprocess|steamerrorreporter(64)?|easyanticheat_(eos_)?setup|vc_?redist.*|dxsetup|ue[45]?prereqsetup.*|unins\d*|.*uninstall.*|bugsplat.*|sentry.*|redprelauncher)$", RegexOptions.IgnoreCase);
+  // La carpeta del juego abierto al que pertenece el proceso (null = no es de ningún juego)
+  public static string DirOf(int pid) {
+    if (pid <= 0) return null;
+    if (!Known) return Names.NotGame(Names.Of(pid)) ? null : "";
+    var d = dirs; if (d.Length == 0) return null;
+    string p = PathOf(pid); if (p.Length == 0) return null;
+    string n; try { n = Path.GetFileNameWithoutExtension(p); } catch { return null; }
+    if (Names.NotGame(n) || helper.IsMatch(n)) return null;
+    foreach (string x in d) if (p.StartsWith(x, StringComparison.OrdinalIgnoreCase)) return x;
+    return null;
+  }
+  public static bool Is(int pid) { return DirOf(pid) != null; }
+  // El proceso de una ventana (las apps UWP: la ventana es de ApplicationFrameHost y la de dentro, del juego)
+  public static int PidOf(IntPtr w) {
+    if (w == IntPtr.Zero) return 0;
+    uint pid = 0; try { GetWindowThreadProcessId(w, out pid); } catch { }
+    if (pid > 0 && string.Equals(Names.Of((int)pid), "applicationframehost", StringComparison.OrdinalIgnoreCase)) {
+      uint inner = 0, outer = pid;
+      try { EnumChildWindows(w, (h, l) => { uint p2; GetWindowThreadProcessId(h, out p2); if (p2 != 0 && p2 != outer) { inner = p2; return false; } return true; }, IntPtr.Zero); } catch { }
+      if (inner > 0) return (int)inner;
+    }
+    return (int)pid;
+  }
 }
 
 // ---------- FPS por ETW: cuántos Present hace cada proceso (como PresentMon) ----------
@@ -539,7 +673,8 @@ static class Etw {
     if (dx >= 0) return dx;
     return Math.Max(Rate(b, now), Rate(c, now));   // (sin DirectX: lo del kernel, sin sumar Present y Flip del mismo fotograma)
   }
-  // Los FPS del juego: el de delante si pinta; si no (menú rápido delante), el que más pinta que no sea Windows, Playnido, un navegador…
+  // Los FPS del juego de delante (fgPid, ya mirado que es un juego; 0 = no hay ninguno delante: no se mide nada): los suyos si pinta él;
+  // si no, los del proceso de ESE juego que más pinta (alguno abre otro .exe de su carpeta para dibujar)
   public static double Fps(int fgPid, out string app) {
     app = null;
     long now = Stopwatch.GetTimestamp();
@@ -549,9 +684,10 @@ static class Etw {
       foreach (var kv in rings) { if (now - kv.Value.last > freq * 10) old.Add(kv.Key); else pids.Add((int)(kv.Key >> 2)); }
       foreach (long k in old) { rings.Remove(k); Names.Forget((int)(k >> 2)); }
     }
-    if (fgPid > 0 && pids.Contains(fgPid) && !Names.NotGame(Names.Of(fgPid))) { double f = PidRate(fgPid, now); if (f >= 0) { app = Names.Of(fgPid); return f; } }
+    string gd = Games.DirOf(fgPid); if (gd == null) return -1;
+    if (pids.Contains(fgPid)) { double f = PidRate(fgPid, now); if (f >= 0) { app = Names.Of(fgPid); return f; } }
     double best = -1; int bp = 0;
-    foreach (int p in pids) { if (Names.NotGame(Names.Of(p))) continue; double f = PidRate(p, now); if (f > best) { best = f; bp = p; } }
+    foreach (int p in pids) { if (p == fgPid || Games.DirOf(p) != gd) continue; double f = PidRate(p, now); if (f > best) { best = f; bp = p; } }
     if (best >= 0) app = Names.Of(bp);
     return best;
   }
@@ -658,14 +794,17 @@ static class Kmt {
 // ---------- FPS de RivaTuner Statistics Server (su memoria compartida RTSSSharedMemoryV2; solo leerla) ----------
 static class Rtss {
   public static bool Running;
-  public static double Fps(uint fgPid, out string app) {
+  // (como Etw.Fps: solo el juego de delante -fgPid, 0 = ninguno- o, si no pinta él, otro proceso de ese juego; si no, solo Running)
+  public static double Fps(int fgPid, out string app) {
     app = null; Running = false;
+    string gd = Games.DirOf(fgPid);
     try {
       using (var mm = MemoryMappedFile.OpenExisting("RTSSSharedMemoryV2", MemoryMappedFileRights.Read))
       using (var v = mm.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read)) {
         if (v.ReadUInt32(0) != 0x52545353) return -1;   // 'RTSS'
         if (v.ReadUInt32(4) < 0x00020000) return -1;
         Running = true;
+        if (gd == null) return -1;
         uint esz = v.ReadUInt32(8), off = v.ReadUInt32(12), cnt = v.ReadUInt32(16);
         double best = -1, fgFps = -1; string bestApp = null, fgApp = null; uint nowTick = (uint)Environment.TickCount;
         for (uint i = 0; i < cnt && i < 256; i++) {
@@ -677,8 +816,8 @@ static class Rtss {
           var nb = new byte[260]; v.ReadArray(b + 4, nb, 0, 260);
           string name = Encoding.Default.GetString(nb); int z = name.IndexOf('\0'); if (z >= 0) name = name.Substring(0, z);
           name = Path.GetFileNameWithoutExtension(name);
-          if (pid == fgPid) { fgFps = f; fgApp = name; }
-          if (f > best) { best = f; bestApp = name; }
+          if (pid == (uint)fgPid) { fgFps = f; fgApp = name; }
+          else if (f > best && Games.DirOf((int)pid) == gd) { best = f; bestApp = name; }
         }
         if (fgFps >= 0) { app = fgApp; return fgFps; }
         app = bestApp; return best;

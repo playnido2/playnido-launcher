@@ -66,15 +66,19 @@ miniupnpc (BSD-3-Clause), curl (licencia curl) y OpenSSL (Apache-2.0).</li>
 (<code>capture\licenses\streamline</code> y <code>capture\licenses\NVIDIA-NOTICE.txt</code>). NVIDIA no patrocina ni respalda Playnido.</li>
 <li><b>Intel XeSS</b> (Intel Simplified Software License, <code>capture\xess</code>) y <b>AMD FidelityFX FSR</b> (licencia de AMD,
 <code>capture\fsr</code>), sin cambios.</li>
-<li>Desde Playnido 1.1, el paquete <b>no</b> incluye las piezas experimentales «DLSS 5» de ConsoleEnhancer (<code>PrismaNr</code> y su
-runtime para AMD) ni las DLL de AMD modificadas de FSR4Fast, ni ningún otro archivo de NVIDIA, AMD o Intel modificado: los suyos que lleva
-son los originales, con la firma de su fabricante. Sin esas piezas, el motor usa el FSR oficial de AMD. Más detalles en
-<code>capture\licenses\LEEME-Playnido.txt</code>.</li>
+<li>El paquete <b>no</b> lleva Neural Rendering («DLSS 5»): la compilación del motor de Playnido no tiene su código ni el filtro
+adaptado de Magpie que iba con él (de Magpie no lleva nada), ni sus piezas (<code>PrismaNr</code> y su runtime para AMD). Playnido no usa,
+no busca y no pone la DLL de NVIDIA que necesitaba (<code>nvngx_dlssnr.dll</code>), que no se puede usar fuera de sus juegos; si esas
+piezas quedan de una versión anterior, al actualizarse las quita de la carpeta <code>capture</code>. Tampoco lleva las DLL de AMD
+modificadas de FSR4Fast ni ningún otro archivo de NVIDIA, AMD o Intel modificado: los suyos que lleva son los originales, con la firma de
+su fabricante. Sin esas piezas, el motor usa el FSR oficial de AMD. Más detalles en <code>capture\licenses\LEEME-Playnido.txt</code>.</li>
 </ul>
 
 <h2>Datos que muestra la app</h2>
 <ul>
-<li>Precios de PC: <a href="https://www.cheapshark.com">CheapShark</a>. Precios de consola y de Steam: cada tienda.</li>
+<li>Precios de las demás tiendas de PC: la API de <a href="https://isthereanydeal.com/">IsThereAnyDeal</a> y la de afiliados de
+<a href="https://www.fanatical.com/">Fanatical</a>, a través del servidor de Playnido. Precios de consola, de Steam y de GOG: cada tienda.
+Instant Gaming sale como enlace, sin precio.</li>
 <li>Cambio de moneda: <a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a> y
 <a href="https://frankfurter.dev">Frankfurter</a> (tipos del Banco Central Europeo).</li>
 <li>Información de juegos y algunas carátulas: Wikipedia y Wikidata (los textos y datos, con sus licencias libres; las imágenes, de sus dueños).</li>
@@ -142,11 +146,15 @@ and <code>ConsoleEnhancerEngine.exe</code>; the complete source of that build is
 libchiaki from chiaki-ng; its complete source for the version shipped with Playnido is in <code>capture\puente\fuente</code> and in
 github.com/playnido2/playnido-launcher (<code>native/capfix/fuente-puente</code>). NVIDIA DLSS, Reflex and Streamline, Intel XeSS and
 AMD FidelityFX FSR are the vendors' unmodified files under their licences (<code>capture\licenses</code>); NVIDIA does not sponsor or
-endorse Playnido. Since Playnido 1.1, the package does not include ConsoleEnhancer's experimental "DLSS 5" pieces (<code>PrismaNr</code>
-and its AMD runtime), the community-modified AMD DLLs of FSR4Fast, or any other modified NVIDIA, AMD or Intel file: the vendor files it
-carries are the originals, signed by their vendor. Without those pieces the engine uses AMD's official FSR
+endorse Playnido. The package has no Neural Rendering ("DLSS 5"): Playnido's engine build contains neither its code nor the filter
+adapted from Magpie that came with it (nothing from Magpie is included), nor its pieces (<code>PrismaNr</code> and its AMD runtime).
+Playnido does not use, look for or add the NVIDIA DLL it needed (<code>nvngx_dlssnr.dll</code>), which can't be used outside the games it
+comes with; if those pieces are left over from an earlier version, updating removes them from the <code>capture</code> folder. Nor does it
+include the community-modified AMD DLLs of FSR4Fast or any other modified NVIDIA, AMD or Intel file: the vendor files it carries are the
+originals, signed by their vendor. Without those pieces the engine uses AMD's official FSR
 (<code>capture\licenses\LEEME-Playnido.txt</code>). Exchange rates:
 <a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a> and Frankfurter (European Central Bank).
-PC prices: CheapShark.</p>
+Prices from other PC stores: the <a href="https://isthereanydeal.com/">IsThereAnyDeal</a> API and Fanatical's affiliate API, through
+Playnido's server.</p>
 </main></body>
 </html>

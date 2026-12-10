@@ -53,6 +53,325 @@ function rtxHtml() {
   if (!rtxInfo.nvidia || !rtxInfo.ce) return '';
   return `<p class="info">RTX HDR: pasa la imagen de la consola a HDR con la gráfica NVIDIA.</p><div class="actions wrap">${btn('Activado', 'rtxSet|1', rtxInfo.on, rtxInfo.on ? 'check' : 'sparkles')}${btn('Desactivado', 'rtxSet|0', !rtxInfo.on, !rtxInfo.on ? 'check' : '')}</div>`;
 }
+// ---------- Ajustes › FPS objetivo (lib/fpsobjetivo.js) y su ficha en cada juego ----------
+// (el usuario: «haz lo de que se pueda activar una opción en el launcher que haga que los juegos de pc lleguen todos a los fps que
+// seleccionemos. En mi tv pues que es 4k 120 pues que pueda poner que quiero llegar a esos fps») foInfo: lo de este PC y lo elegido;
+// foG: la ficha FPS objetivo de un juego abierta encima ({ key, r, prog, osErr })
+let foInfo = null, foBusy = false, foG = null;
+const FO_MODE = { native: 'Sin escalado', dlaa: 'DLAA', q: 'Calidad', b: 'Equilibrado', p: 'Rendimiento', up: 'Ultra rendimiento' };
+const FO_FG = { sm: 'Smooth Motion', dlssg: 'DLSS Frame Generation', os: 'OptiScaler' };
+const FO_ACTS = new Set(['foSet', 'foLink', 'foUndoAll', 'foOsDel', 'foGame', 'foG', 'foUndo', 'foReset', 'foOs', 'foDisp', 'foMore', 'foCeRtx', 'foOnHere']);
+const foRes = h => (h >= 2160 ? '4K' : h + 'p');
+function foSub() { return !foInfo ? 'Los juegos a los FPS que elijas' : foInfo.on ? `${foInfo.fps} FPS · ${foRes(foInfo.res)}` : 'Desactivado'; }
+function foLoad(force) {
+  if (foBusy || (foInfo && !force)) return;
+  foBusy = true;
+  // (y los modos de la pantalla, si aún no estaban: para avisar si admite más hercios de los que lleva puestos)
+  Promise.all([api.fpsObj('info'), dispInfo ? null : api.displayList().catch(() => null)])
+    .then(([r, l]) => { foBusy = false; if (r) foInfo = r; if (Array.isArray(l) && !dispInfo) dispInfo = l; foRefresh(); foMarks(); }).catch(() => { foBusy = false; });
+}
+// (vuelve a pintar Ajustes › FPS objetivo si es lo que se ve, con el foco donde estaba)
+function foRefresh() {
+  if (tab !== 'ajustes') return;
+  const tl = $('rail').querySelector('[data-k="fpsobj"] .lab span'); if (tl) tl.textContent = foSub();
+  if (lastKey.ajustes !== 'fpsobj' || deskLib()) return;
+  const a = document.activeElement && document.activeElement.closest && document.activeElement.closest('#hero') && document.activeElement.dataset.act;
+  hero('fpsobj'); const b = a && $('hero').querySelector(`[data-act="${CSS.escape(a)}"]`); if (b) b.focus({ preventScroll: true });
+}
+// (10-12-2026, el usuario: «mejora los menus de lo de fps objetivo») por secciones, con lo elegido resumido arriba y textos cortos.
+// (10-12-2026, el usuario: «en lugar de que haya que marcar los FPS que queremos en Ajustes, que haya que ponerlo ahí; de todos modos haz
+// que sea más fácil y entendible de usar») los FPS de cada juego se eligen en su ficha (botón FPS objetivo). Aquí: encenderlo, lo de serie
+// para los juegos sin uno propio (con − y +) y RTX HDR; lo demás, en «Más opciones». Lo que se lee va antes de sus botones: con el mando
+// solo se baja hasta la última fila de botones, y lo que quedaba debajo de ella no se llegaba a ver
+const foSec = t => `<p class="info foSec">${t}</p>`;
+const foMore = { aj: false, g: false };   // («Más opciones» abierto: en Ajustes y en la ficha del juego)
+// (un valor con − y + a los lados -con el mando, izquierda y derecha-: act|-1 y act|1. sub: de dónde sale -automático, de este juego…-)
+const foStep = (act, val, sub) => `<div class="actions foStep">${btn('', act + '|-1', 0, 'minus')}<span class="foVal"><b data-noi18n>${val}</b>${sub ? `<small>${sub}</small>` : ''}</span>${btn('', act + '|1', 0, 'plus')}</div>`;
+const HDR_NO = { nonv: 'Solo con gráficas NVIDIA RTX.', nortx: 'Solo con gráficas NVIDIA RTX (serie 20 o posterior).', driver: 'Actualiza el driver de NVIDIA para usarlo.', win: 'Hace falta Windows 11 (22H2 o posterior).', app: 'Hace falta la app de NVIDIA (gratis), con su overlay activado: es la que lo aplica.', screen: 'Tu pantalla no tiene HDR.', winhdr: 'Windows no ha dejado encender el HDR.', nogpu: 'No se ha podido mirar la gráfica de este PC.', nodisp: 'No se ha podido mirar la pantalla.', win11: 'Hace falta Windows 11.', ahdr: 'Windows no ha dejado encender el HDR automático.' };
+// (en las apps de vídeo: con AMD o Intel no hay nada que pase a HDR el vídeo del navegador)
+const APP_NO = { nonv: 'En las apps de vídeo, solo con gráficas NVIDIA RTX: con AMD o Intel no hay forma de pasar a HDR el vídeo de las apps.', driver: 'Actualiza el driver de NVIDIA (551.23 o posterior) para usarlo.' };
+function foHtml() {
+  const head = '<div class="kicker">Ajustes · FPS objetivo</div><h1 class="sm">FPS objetivo</h1>';
+  if (!foInfo) { foLoad(); return head + '<p class="info">Mirando la gráfica…</p>'; }
+  const f = foInfo, ft = f.feats || {}, g = f.gpu, hc = f.hdrCan || {};
+  const can = [ft.dlss && 'DLSS', ft.dlssg && 'DLSS Frame Generation', ft.sm && 'Smooth Motion', ft.mfg && 'Multigeneración', (ft.frl || ft.capGlobal) && 'Límite de FPS'].filter(Boolean);
+  let h = head + (f.on ? `<p class="foBig" data-noi18n>${f.fps} FPS · ${foRes(f.res)}</p>` : '') +
+    '<p class="info">Cada juego de PC llega a los FPS que elijas: Playnido pone el escalado (DLSS), la generación de fotogramas si hace falta y un límite para que vaya estable. Al cerrar el juego, todo vuelve a como estaba.</p>' +
+    `<p class="info muted"><span>Tu gráfica:</span> <b data-noi18n>${g ? esc(g.name) + (g.vram > 0 ? ' · ' + Math.round(g.vram / 1024) + ' GB' : '') + (f.driver ? ' · ' + (f.driver / 100).toFixed(2) : '') : '—'}</b> · <span>${can.length ? can.join(' · ') : 'Nada'}</span></p>` +
+    `<div class="actions wrap">${btn('Activado', 'foSet|on|1', f.on, f.on ? 'check' : 'gauge')}${btn('Desactivado', 'foSet|on|0', !f.on, !f.on ? 'check' : '')}</div>`;
+  if (f.on) {
+    // (la pantalla admite más hercios de los que lleva puestos -una tele de 120 Hz puesta a 60-: los FPS que se pueden elegir llegan
+    // hasta los hercios de ahora, así que se dice dónde subirlos)
+    const d = Array.isArray(dispInfo) ? dispInfo.find(x => x.cur[0] === f.screen.w && x.cur[1] === f.screen.h) || dispCur() : null;
+    const maxHz = d ? Math.max(0, ...d.modes.filter(m => m[0] === d.cur[0] && m[1] === d.cur[1]).map(m => m[2])) : 0;
+    h += foSec('Objetivo de serie') +
+      '<p class="info muted">Para los juegos que no tienen uno propio. El de cada juego se elige en su ficha: botón FPS objetivo.</p>' +
+      '<p class="info foLab">FPS</p>' + foStep('foSet|fpsStep', f.fps + ' FPS', f.fpsSet ? `<span>tu pantalla va a ${f.screen.hz} Hz</span>` : 'Automático: los Hz de tu pantalla') +
+      (maxHz >= f.screen.hz + 10 ? `<p class="info muted">Tu pantalla admite ${maxHz} Hz y ahora va a ${f.screen.hz}: súbela en Ajustes › Pantalla para poder elegir más FPS.</p><div class="actions wrap">${btn('Ir a Pantalla', 'foDisp', 0, 'monitor')}</div>` : '') +
+      '<p class="info foLab">Resolución</p><p class="info muted">La que tiene puesta el juego: con ella se calcula cuánto escalado hace falta.</p>' + foStep('foSet|resStep', foRes(f.res), f.resSet ? '' : 'La de tu pantalla') +
+      `<div class="actions wrap">${btn(foMore.aj ? 'Menos opciones' : 'Más opciones', 'foMore|aj', 0, 'sliders-horizontal')}</div>`;
+    if (foMore.aj) {
+      h += foSec('Generación de fotogramas') +
+        '<p class="info muted">Imágenes que crea la gráfica entre las del juego: más FPS, algo más de retraso. Solo si hace falta para llegar, y nunca en juegos competitivos u online.</p>' +
+        `<div class="actions wrap">${btn('Cuando haga falta', 'foSet|fg|1', f.fg, f.fg ? 'check' : 'sparkles')}${btn('Nunca', 'foSet|fg|0', !f.fg, !f.fg ? 'check' : '')}</div>`;
+      if (f.osAvail) h += foSec('OptiScaler') + '<p class="info muted">Generación de fotogramas y otro escalado (FSR, XeSS) para gráficas y juegos que no los tienen. Es un programa libre de otros (GPL-3.0): se descarga de su GitHub solo cuando lo pones en un juego, desde su ficha. Nunca en juegos online o con antitrampas.</p>' +
+        `<div class="actions wrap">${btn('Permitido', 'foSet|os|1', f.os, f.os ? 'check' : 'layers')}${btn('No permitido', 'foSet|os|0', !f.os, !f.os ? 'check' : '')}${btn('Código fuente', 'foLink|source', 0, 'link')}${btn('Licencia', 'foLink|license', 0, 'scale')}</div>` +
+        ((f.osGames || []).length ? `<p class="info muted">Puesto en:</p><div class="actions wrap">${f.osGames.map(x => btn(`<span>Quitar de</span> <b data-noi18n>${esc(x.title)}</b>`, 'foOsDel|' + x.key, 0, 'trash-2')).join('')}</div>` : '');
+    }
+  }
+  // RTX HDR (también sin FPS objetivo: va en el mismo perfil del driver de cada juego) y, aparte, en las apps de vídeo. Sin NVIDIA RTX, el
+  // HDR automático de Windows (hdrKind 'auto'), con la misma opción
+  const hk = f.hdrKind, rtx = !!(g && g.vendor === 'nvidia' && /^rtx/.test(g.fam || ''));
+  const hb = hk ? `<div class="actions wrap">${btn('En todos los juegos', 'foSet|hdr|1', f.hdr, f.hdr ? 'check' : 'image')}${btn('Solo los que elija', 'foSet|hdr|0', !f.hdr, !f.hdr ? 'check' : '')}</div>`
+    : `<p class="info muted">${HDR_NO[f.hdrNo] || HDR_NO[hc.why] || 'No se puede usar en este PC.'}</p>`;
+  // (una NVIDIA RTX a la que le falta algo para el RTX HDR -la app de NVIDIA, el driver al día-: el de Windows, y qué falta para el RTX HDR)
+  const RTX_FALTA = { app: 'Con la app de NVIDIA (gratis, con su overlay activado) sería RTX HDR, que se ve mejor.', driver: 'Con el driver de NVIDIA al día sería RTX HDR, que se ve mejor.', win: 'Con Windows 11 22H2 o posterior sería RTX HDR, que se ve mejor.' };
+  if (hk === 'auto' || (!hk && !rtx)) h += foSec('HDR automático de Windows') + '<p class="info muted">Pasa a HDR los juegos que no lo tienen, con el HDR automático de Windows 11: solo en juegos DirectX 11 y 12 que Windows conoce, y vale desde que abres el juego. Playnido lo enciende mientras juegas, con el HDR de Windows, y lo deja como estaba al cerrar. En los juegos con HDR propio, mejor el suyo: quítalo en su ficha.</p>' +
+    (hk === 'auto' && rtx && RTX_FALTA[hc.why] ? `<p class="info muted">${RTX_FALTA[hc.why]}</p>` : '') + hb;
+  else h += foSec('RTX HDR') + '<p class="info muted">Pasa a HDR los juegos que no lo tienen, con la gráfica NVIDIA. Playnido enciende el HDR de Windows mientras juegas y lo apaga al cerrar. En los juegos con HDR propio, mejor el suyo: quítalo en su ficha.</p>' + hb;
+  h += foAppsHtml(f);
+  if ((f.active || []).length) h += foSec('En marcha') + `<p class="info"><span>Puesto en:</span> ${f.active.map(x => x.app ? '<b>Apps de vídeo (HDR)</b>' : `<b data-noi18n>${esc(x.title)}</b>`).join(', ')}</p><div class="actions wrap">${btn('Quitarlo todo ya', 'foUndoAll', 0, 'rotate-ccw')}</div>`;
+  return h;
+}
+// (10-12-2026, el usuario: «el RTX HDR haz que se pueda activar también en las apps») YouTube, Netflix, Twitch…: el HDR de Windows mientras
+// haya una abierta (lib/fpsobjetivo.js, appSync) y, para los vídeos que no son HDR, RTX Video HDR, que se activa en la app de NVIDIA:
+// Playnido no puede (está en el registro del sistema, con administrador, y el driver solo lo lee al reiniciarse), así que mira si está
+// y dice dónde. Con la imagen mejorada de la consola, la imagen de la app la pinta la consola: ahí el HDR es su RTX HDR (foCeHtml)
+function foAppsHtml(f) {
+  const a = f.appHdr || {}, c = a.can || {}, v = a.vid, on = !!f.hdrApps;
+  let h = '<p class="info foLab">También en las apps de vídeo (YouTube, Netflix, Twitch…)</p>';
+  if (!c.ok) h += `<p class="info muted">${APP_NO[c.why] || HDR_NO[c.why] || 'No se puede usar en este PC.'}</p>`;
+  else {
+    h += '<p class="info muted">Con una abierta, el HDR de Windows encendido; al cerrar la última, apagado. Los vídeos en HDR se ven en HDR, y los demás también si tienes RTX Video HDR.</p>';
+    h += v && v.hdr ? `<p class="info accOk">${I('check')}<span>RTX Video HDR está activado en la app de NVIDIA.</span></p>`
+      : v ? `<p class="info accWarn">${I('triangle-alert')}<span>RTX Video HDR está desactivado: actívalo en la app de NVIDIA (Sistema › Vídeo › Mejoras del vídeo RTX › HDR). Playnido no puede activarlo por ti.</span></p>`
+        : '<p class="info muted">Para los vídeos que no son HDR, activa RTX Video HDR en la app de NVIDIA: Sistema › Vídeo › Mejoras del vídeo RTX › HDR.</p>';
+  }
+  if (c.ok || on) h += `<div class="actions wrap">${btn('Sí', 'foSet|hdrApps|1', on, on ? 'check' : 'image')}${btn('No', 'foSet|hdrApps|0', !on, !on ? 'check' : '')}</div>`;
+  return h + (c.ok ? foCeHtml() : '');
+}
+// (con la imagen mejorada -Ajustes › Apps-, el RTX HDR de la consola, el mismo de Ajustes › Capturadora: api.ceRtx)
+function foCeHtml() {
+  if (!(ceInfo && ceInfo.path) || prefs.webVfg !== true) return '';
+  if (!rtxInfo) { api.ceRtx().then(r => { rtxInfo = r || {}; foRefresh(); }).catch(() => {}); return ''; }
+  if (!rtxInfo.nvidia || !rtxInfo.ce) return '';
+  return '<p class="info foLab">En YouTube con la imagen mejorada (Ajustes › Apps)</p><p class="info muted">La imagen la pinta la consola: el HDR es su RTX HDR, el mismo que en Ajustes › Capturadora.</p>' +
+    `<div class="actions wrap">${btn('Activado', 'foCeRtx|1', rtxInfo.on, rtxInfo.on ? 'check' : 'sparkles')}${btn('Desactivado', 'foCeRtx|0', !rtxInfo.on, !rtxInfo.on ? 'check' : '')}</div>`;
+}
+// (10-12-2026, el usuario: «que aparezca con un tick si un juego tiene el FPS objetivo activado (pon el tick al lado de donde pone FPS
+// objetivo)») ¿FPS objetivo en ese juego? Encendido en Ajustes y no «No usar en este juego»; en los añadidos a mano, solo si se ha elegido
+// usarlo (como modeOf de lib/fpsobjetivo.js; gm: lo elegido en cada juego). Solo con RTX HDR no lleva tick: el tick es de FPS objetivo
+function foOnFor(key) {
+  if (!foInfo || !foInfo.on) return false;
+  const m = (foInfo.gm || {})[key];
+  return m ? m === 'on' : !String(key).startsWith('custom:');
+}
+const FO_TICK = () => `<span class="foTick">${I('check')}</span>`;
+// (el botón de la ficha del juego: con FPS objetivo encendido -o RTX HDR- y en juegos de PC instalados. Sin saber aún si lo está -recién
+// abierta Playnido-, un hueco que foMarks cambia por el botón al saberlo: antes no salía hasta volver a entrar en la ficha)
+function foBtn(g) {
+  if (!g || !g.installed || !STORE[g.store]) return '';
+  if (!foInfo) { foLoad(); return `<span data-fobtn="${esc(g.key)}" hidden></span>`; }
+  return foInfo.on || foInfo.hdrKind ? btn('FPS objetivo' + (foOnFor(g.key) ? FO_TICK() : ''), 'foGame|' + g.key, 0, 'gauge') : '';
+}
+// (los botones FPS objetivo ya pintados -la ficha del juego, en la consola o en el escritorio-, al día sin volver a pintar la ficha)
+function foMarks() {
+  if (!foInfo) return;
+  // (lib(): los juegos como los pinta la ficha, con «installed»; los de games, tal cual llegan, no lo llevan)
+  document.querySelectorAll('span[data-fobtn]').forEach(s => { const g = (lib() || []).find(x => x.key === s.dataset.fobtn); s.outerHTML = g ? foBtn(g) : ''; });
+  document.querySelectorAll('[data-act^="foGame|"]').forEach(b => {
+    const on = foOnFor(b.dataset.act.slice(7)), t = b.querySelector('.foTick');
+    if (on && !t) b.insertAdjacentHTML('beforeend', FO_TICK()); else if (!on && t) t.remove();
+  });
+}
+const FO_SRC = { est: 'Calculado con tu gráfica y los requisitos del juego.', est0: 'Calculado con tu gráfica, sin los requisitos del juego: se afina con lo medido al jugar.', meas: 'Corregido con lo medido en tus partidas.', learn: 'Ajustado con lo medido en tus partidas.' };
+const FO_WHY = { ac: 'antitrampas', pvp: 'JcJ online', lan: 'JcJ en red local', vac: 'Valve Anti-Cheat', mmo: 'multijugador masivo', list: 'lista de Playnido' };
+const FO_HINT = {
+  dlssInGame: 'Activa DLSS en las opciones del juego (el modo da igual: lo elige Playnido).',
+  fgInGame: 'Este juego trae DLSS Frame Generation: actívala en sus opciones para que Playnido la use.',
+  noDlss: 'Este juego no trae DLSS: Playnido no puede cambiar su escalado. Si tiene FSR o XeSS, elígelo en sus opciones.',
+  osInGame: 'Con OptiScaler: elige DLSS, FSR o XeSS en las opciones del juego y OptiScaler hace el resto (la tecla Insert abre su menú).',
+  amdFg: 'En AMD, la generación de fotogramas del driver (AFMF) se activa en AMD Software: Playnido no la cambia.',
+  noFg: 'Esta gráfica no tiene generación de fotogramas en el driver: OptiScaler puede dársela en los juegos que la admiten.',
+  compLatency: 'Competitivo: modo de baja latencia del driver activado. Si el juego tiene NVIDIA Reflex, actívalo también.',
+};
+const FO_ERR = { noexe: 'No se ha encontrado el .exe del juego: ábrelo una vez y se aprenderá.', noadmin: 'El driver de NVIDIA no ha dejado guardar el perfil del juego.', drs: 'No se ha podido poner el perfil del driver.', nothing: 'Con esta gráfica no hay nada que poner en este juego.', os: 'No se ha podido preparar OptiScaler.' };
+const FO_NOTE = { cpu: 'La gráfica no va al máximo y aun así no llega: lo que frena es el procesador o el propio juego.', cap30: 'El juego parece tener su propio tope de 30 FPS.', cap60: 'El juego parece tener su propio tope de 60 FPS.', max: 'Ya va con lo más rápido que se puede poner.' };
+const OS_NO = { ac: 'Este juego tiene antitrampas: OptiScaler podría tomarse por trampa (riesgo de baneo). No se ofrece.', comp: 'Juego competitivo u online: OptiScaler no se ofrece.', noup: 'Este juego no trae DLSS, FSR ni XeSS: OptiScaler no tiene de dónde sacar la imagen.', nodir: 'No se encuentra la carpeta del juego.' };
+const OS_ERR = { offline: 'Sin conexión: la primera vez hace falta internet para descargarlo (70 MB).', verify: 'La descarga no coincide con la oficial: no se ha usado.', download: 'No se ha podido descargar OptiScaler.', extract: 'Windows no ha podido abrir el paquete de OptiScaler. Instala 7-Zip y vuelve a probar.', perm: 'Windows no deja escribir en la carpeta del juego.', other: 'Ya hay un OptiScaler (o algo parecido) puesto a mano en este juego: no se toca.', noproxy: 'La carpeta del juego ya tiene demasiados mods.', noexe: 'No se ha encontrado el .exe del juego: ábrelo una vez y vuelve.', running: 'Cierra el juego primero.', busy: 'Hay archivos en uso: cierra el juego y vuelve a probar.', osoff: 'OptiScaler no está permitido en Ajustes › FPS objetivo.', already: 'OptiScaler ya está puesto en este juego.', copy: 'No se ha podido copiar OptiScaler al juego.', badpkg: 'El paquete de OptiScaler no es el esperado.' };
+async function foGame(key) {
+  foG = { key, r: null };
+  overlay(`<div data-fo class="kicker">FPS objetivo</div><h2>FPS objetivo</h2><p class="info">Mirando el juego…</p><div class="actions">${btn('Cerrar', 'close', 0, 'x')}</div>`);
+  const r = await api.fpsObj('game', key).catch(() => null);
+  if (!foG || foG.key !== key) return;
+  foG.r = r; foOvDraw(true);
+}
+// (vuelve a pintar la ficha FPS objetivo si sigue abierta, con el foco donde estaba o en el botón want)
+function foOvDraw(first, want) {
+  if (!foG || !$('ov').classList.contains('show') || !$('panel').querySelector('[data-fo]')) return;
+  const a = want || (!first && document.activeElement && document.activeElement.dataset && document.activeElement.dataset.act);
+  $('panel').innerHTML = foGameHtml(foG.r);
+  // (poniendo o quitando OptiScaler, su botón no está: se enseña lo que va pasando -abajo del todo- con el foco en «Cerrar»)
+  const sc = $('panel').querySelector('[data-foscroll]');
+  if (foG.prog && sc) sc.scrollTop = sc.scrollHeight;
+  const b = (a && $('panel').querySelector(`[data-act="${CSS.escape(a)}"]`)) || (foG.prog && $('panel').querySelector('[data-act="close"]')) || $('panel').querySelector('.f');
+  if (b) { b.focus({ preventScroll: true }); if (sc && sc.contains(b)) boxReveal(sc, b); }
+}
+// (debajo del título, todo se desplaza por dentro -con el mando, solo, hasta lo elegido-: con todo -competitivo, OptiScaler…- la ficha
+// no cabía en la ventana y los últimos botones se salían por debajo. «Cerrar» va también dentro: fuera, el mando saltaba a él sin pasar
+// por los botones que aún no se veían)
+const FO_SCROLL = 'flex:0 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;margin:0 -22px;padding:4px 22px 10px;overscroll-behavior:contain';
+// (10-12-2026, el usuario: los FPS de cada juego, aquí; «haz que sea más fácil y entendible de usar») arriba, lo que va a tener en grande y
+// en una línea lo que se le pone, con lo que es cada cosa; luego usarlo o no, sus FPS y su resolución (con − y +; sin elegir, los de
+// Ajustes o los de la pantalla), el HDR y, en «Más opciones», lo demás (competitivo, generación, OptiScaler, de dónde sale el cálculo)
+const FO_WHAT = {
+  dlss: 'DLSS: el juego se dibuja a menos resolución y la gráfica la sube con IA, casi sin perder nitidez.',
+  dlaa: 'DLAA: a resolución completa, con el suavizado de DLSS.',
+  fg: 'Generación de fotogramas: la gráfica crea imágenes extra entre las del juego (más FPS, algo más de retraso).',
+  cap: 'Límite: un tope de FPS para que vaya estable, sin tirones.',
+};
+function foGameHtml(r) {
+  const close = btn('Cerrar', 'close', 0, 'x');
+  if (!r || r.error) return `<div data-fo class="kicker">FPS objetivo</div><h2>FPS objetivo</h2><p class="info">No se ha podido mirar este juego.</p><div class="actions">${close}</div>`;
+  const p = r.plan, pk = p.pick, off = r.mode === 'off', on = r.on && !off, more = foMore.g;
+  let h = '';
+  if (!r.on) h += '<p class="info">FPS objetivo está desactivado: los juegos van como siempre. Al activarlo vale para todos los juegos de PC, y en cada uno se puede quitar.</p>' +
+    `<div class="actions wrap">${btn('Activar FPS objetivo', 'foOnHere', 0, 'gauge')}</div>`;
+  else {
+    h += on ? `<p class="foBig" data-noi18n>${p.T} FPS · ${foRes(p.H)}</p>` : '<p class="foBig">No se usa en este juego</p>';
+    if (on) {
+      const parts = [p.up === 'dlss' ? `DLSS <span>${FO_MODE[pk.mode]}</span>` : p.up === 'os' ? `OptiScaler <span>${FO_MODE[pk.mode]}</span>` : '<span>El escalado que elijas en el juego</span>'];
+      if (pk.fg) parts.push(`<span>${FO_FG[pk.fg]}</span> x${pk.mult}`);
+      if (p.cap) parts.push(`<span>límite</span> ${p.cap} FPS`);
+      h += `<p class="info"><span>Se le pone:</span> <b>${parts.join(' · ')}</b></p>`;
+      // (lo que es cada cosa, en una línea: sin palabras raras sin explicar)
+      const sm = pk.fg === 'sm' && p.cap && p.cap < p.T;
+      const what = [p.up && pk.mode === 'dlaa' ? FO_WHAT.dlaa : p.up && pk.mode !== 'native' ? FO_WHAT.dlss : '', pk.fg && !sm ? FO_WHAT.fg : '', p.cap && !sm ? FO_WHAT.cap : ''].filter(Boolean);
+      if (what.length) h += `<p class="info muted">${what.map(x => `<span>${x}</span>`).join(' ')}</p>`;
+      if (sm) h += `<p class="info muted">Con Smooth Motion, el juego va a ${p.cap} FPS y el driver crea una imagen entre cada dos: ${p.cap * 2} FPS en pantalla.</p>`;
+      if (r.meas) h += `<p class="info">${r.meas.gpu >= 0 ? `Última partida: ${r.meas.out} FPS, ${Math.round(r.meas.reached * 100)} % del tiempo en el objetivo, GPU al ${r.meas.gpu} %` : `Última partida: ${r.meas.out} FPS, ${Math.round(r.meas.reached * 100)} % del tiempo en el objetivo`}</p>`;
+      if (r.note && FO_NOTE[r.note]) h += `<p class="info muted">${FO_NOTE[r.note]}</p>`;
+      if (p.comp.v) h += `<p class="info">${I('shield-alert')} <span>Juego competitivo u online: sin generación de fotogramas ni OptiScaler.</span> ${p.comp.why.length ? `<span class="muted">(${p.comp.why.map(w => `<span>${FO_WHY[w] || w}</span>`).join(', ')})</span>` : '<span class="muted">(lo has marcado tú)</span>'}</p>`;
+      h += (p.hints || []).filter(x => FO_HINT[x]).map(x => `<p class="info muted">${FO_HINT[x]}</p>`).join('');
+      if (r.last && r.last.err && FO_ERR[r.last.err]) h += `<p class="info accWarn">${I('triangle-alert')}<span>${FO_ERR[r.last.err]}</span></p>`;
+      if (r.applied && r.running) h += '<p class="info muted">Está abierto: lo puesto vale para esta partida y se quita al cerrarlo.</p>';
+    }
+    h += `<div class="actions wrap">${btn('Usar en este juego', 'foG|mode|' + (r.custom ? 'on' : 'auto'), !off, !off ? 'check' : 'gauge')}${btn('No usar en este juego', 'foG|mode|off', off, off ? 'check' : '')}</div>`;
+    if (on) {
+      h += foSec('Objetivo en este juego') +
+        '<p class="info foLab">FPS</p>' + foStep('foG|fpsStep', p.T + ' FPS', r.fpsSet ? 'Elegido para este juego' : r.fpsAll ? 'Como en Ajustes' : 'Automático: los Hz de tu pantalla') +
+        '<p class="info foLab">Resolución</p><p class="info muted">La que tiene puesta el juego: con ella se calcula cuánto escalado hace falta.</p>' +
+        foStep('foG|resStep', foRes(p.H), r.resSet ? 'Elegida para este juego' : r.resAll ? 'Como en Ajustes' : 'La de tu pantalla');
+      // (cambiado con el juego abierto: en NVIDIA, el perfil del driver ya se leyó al abrirlo)
+      if (r.running && r.appliedT && r.appliedT !== p.T) h += `<p class="info muted">${r.nv ? `Ahora va a ${r.appliedT} FPS: el driver de NVIDIA solo lo lee al abrir el juego, así que el nuevo objetivo vale desde la próxima vez.` : 'El nuevo objetivo ya vale.'}</p>`;
+      if (r.fpsSet || r.resSet) h += `<div class="actions wrap">${btn('Como en Ajustes', 'foG|tgtDef|1', 0, 'rotate-ccw')}</div>`;
+    }
+  }
+  h += foHdrHtml(r);
+  // (OptiScaler puesto -o poniéndose, o con un error-: siempre a la vista, para poder quitarlo; si no, en «Más opciones»)
+  const os = foOsHtml(r), osOut = !!os && !!(r.os && r.os.installed || (foG && (foG.prog || foG.osErr)));
+  if (osOut) h += os;
+  if (on) {
+    h += `<div class="actions wrap" style="margin-top:2.4vh">${btn(more ? 'Menos opciones' : 'Más opciones', 'foMore|g', 0, 'sliders-horizontal')}</div>`;
+    if (more) {
+      h += foSec('Competitivo u online') + `<p class="info muted"><span>En ellos, nunca generación de fotogramas ni OptiScaler: solo el escalado, el límite y menos retraso.</span> <span>${FO_SRC[p.src] || ''}</span></p>` +
+        (r.req && r.req.gpu ? `<p class="info muted"><span>Requisitos (Steam):</span> <b data-noi18n>${esc(r.req.gpu)}</b></p>` : '') +
+        `<div class="actions wrap">${btn('Competitivo: automático', 'foG|comp|auto', p.comp.over === 'auto', p.comp.over === 'auto' ? 'check' : '')}${btn('Es competitivo', 'foG|comp|yes', p.comp.over === 'yes', p.comp.over === 'yes' ? 'check' : 'shield-alert')}${btn('No es competitivo', 'foG|comp|no', p.comp.over === 'no', p.comp.over === 'no' ? 'check' : '')}</div>`;
+      if (!p.comp.v) h += foSec('Generación de fotogramas') + '<p class="info muted">Imágenes que crea la gráfica entre las del juego: más FPS, algo más de retraso. Solo si hace falta para llegar, y nunca en juegos competitivos u online.</p>' +
+        `<div class="actions wrap">${btn('Generación: cuando haga falta', 'foG|fg|auto', r.fgSet !== 'no', r.fgSet !== 'no' ? 'check' : 'sparkles')}${btn('Generación: nunca', 'foG|fg|no', r.fgSet === 'no', r.fgSet === 'no' ? 'check' : '')}</div>`;
+      if (!osOut) h += os;
+      if (r.meas || (r.hist || []).length) h += foSec('Lo aprendido') + '<p class="info muted">Lo medido en tus partidas, con lo que se afina el plan de la próxima vez.</p>' + `<div class="actions wrap">${btn('Olvidar lo aprendido', 'foReset|' + r.key, 0, 'refresh-cw')}</div>`;
+    }
+  }
+  h += `<div class="actions wrap" style="margin-top:2.4vh">${r.applied ? btn('Quitar lo puesto ya', 'foUndo|' + r.key, 0, 'rotate-ccw') : ''}${close}</div>`;
+  return `<div data-fo class="kicker">FPS objetivo</div><h2 data-noi18n>${esc(r.title)}</h2><div data-foscroll style="${FO_SCROLL}">${h}</div>`;
+}
+// RTX HDR en este juego: como en Ajustes, sí o no (el usuario: «da opcion de activar rtx hdr en los juegos»). Sin NVIDIA RTX, el HDR
+// automático de Windows (lib/fpsobjetivo.js, ahdrOn)
+function foHdrHtml(r) {
+  const k = r.hdrKind;
+  if (!k && !r.hdrApplied) return '';
+  const v = r.hdrSet || 'auto', auto = k === 'auto';
+  let h = foSec(auto ? 'HDR automático de Windows' : 'RTX HDR') + `<p class="info muted"><span>${r.hdrOn ? (auto ? 'Encendido en este juego: Windows lo pone al abrirlo, si es DirectX 11 o 12 y lo conoce.' : 'Encendido en este juego: lo pone el driver de NVIDIA al abrirlo.') : 'Apagado en este juego.'}</span> <span>Si el juego tiene HDR propio, mejor el suyo.</span></p>`;
+  h += `<div class="actions wrap">${btn(r.hdrAll ? 'Como en Ajustes (sí)' : 'Como en Ajustes (no)', 'foG|hdr|auto', v === 'auto', v === 'auto' ? 'check' : '')}${btn('Sí', 'foG|hdr|yes', v === 'yes', v === 'yes' ? 'check' : 'image')}${btn('No', 'foG|hdr|no', v === 'no', v === 'no' ? 'check' : '')}</div>`;
+  const e = r.last && r.last.hdrErr;
+  if (e && HDR_NO[e]) h += `<p class="info accWarn">${I('triangle-alert')}<span>${HDR_NO[e]}</span></p>`;
+  if (r.running && r.hdrOn !== !!r.hdrApplied) h += '<p class="info muted">Se aplica la próxima vez que abras el juego.</p>';
+  return h;
+}
+// OptiScaler en este juego: ponerlo, quitarlo, o por qué no se ofrece
+function foOsHtml(r) {
+  const o = r.os; if (!o || !o.enabled) return '';
+  if (!o.installed && (!r.osOn || r.mode === 'off')) return '';   // (sin permiso en Ajustes, o sin FPS objetivo en este juego, ni se ofrece)
+  let h = foSec('OptiScaler');
+  if (foG && foG.prog) {
+    const s = foG.prog;
+    return h + `<p class="info">${s.stage === 'download' ? (s.pct != null ? `Descargando OptiScaler… ${s.pct} %` : 'Descargando OptiScaler…') : s.stage === 'extract' ? 'Abriendo el paquete…' : s.stage === 'copy' ? 'Copiando al juego…' : s.stage === 'remove' ? 'Quitando…' : 'Un momento…'}</p>`;
+  }
+  if (o.installed) h += `<p class="info">${o.broken ? 'Falta OptiScaler en la carpeta del juego (lo habrá quitado una actualización): quítalo aquí y vuelve a ponerlo.' : `OptiScaler ${o.version} puesto en este juego.`}</p><div class="actions wrap">${btn('Quitar OptiScaler', 'foOs|del|' + r.key, 0, 'trash-2')}</div>`;
+  else if (!o.eligible.ok) h += `<p class="info muted">${OS_NO[o.eligible.why[0]] || 'OptiScaler no se puede poner en este juego.'}</p>`;
+  else h += '<p class="info">OptiScaler puede darle generación de fotogramas (FSR) y otro escalado. Es un programa de otros: puede fallar en algunos juegos, y se quita con un botón dejándolo todo como estaba.</p>' +
+    (o.cached ? '' : '<p class="info muted">La primera vez se descarga de su GitHub (70 MB).</p>') + `<div class="actions wrap">${btn('Poner OptiScaler', 'foOs|add|' + r.key, 0, 'download')}</div>`;
+  if (foG && foG.osErr) h += `<p class="info accWarn">${I('triangle-alert')}<span>${OS_ERR[foG.osErr] || 'No se ha podido.'}</span></p>`;
+  return h;
+}
+async function foAct(k, v, w) {
+  if (k === 'foSet') {
+    const o = {}, step = v === 'fpsStep' || v === 'resStep', was = foInfo ? foInfo.fps + '|' + foInfo.res : '';
+    if (step) o[v] = +w;   // (− y +: un paso en la lista de la pantalla; lib/fpsobjetivo.js)
+    else if (v === 'fps') o.fps = foInfo && +w === foInfo.screen.hz ? 0 : +w;   // (los hercios de la pantalla: «0», que sigue a la pantalla si cambia)
+    else if (v === 'res') o.res = foInfo && +w === foInfo.screen.h ? 0 : +w;
+    else o[v] = w === '1';
+    const r = await api.fpsObj('set', o); if (r) foInfo = r;
+    sound(step && r && r.fps + '|' + r.res === was ? 'error' : 'toggle');   // (ya en el tope)
+    // (RTX HDR en las apps con RTX Video HDR apagado: dónde se activa, una vez al encenderlo; y también en Ajustes, en su sitio)
+    if (v === 'hdrApps' && o.hdrApps && r && r.appHdr && r.appHdr.can && r.appHdr.can.ok && !(r.appHdr.vid && r.appHdr.vid.hdr)) toast('Activa también RTX Video HDR en la app de NVIDIA: Sistema › Vídeo › Mejoras del vídeo RTX › HDR');
+    foRefresh(); foMarks(); return;
+  }
+  if (k === 'foLink') { const u = foInfo && foInfo.osLinks && foInfo.osLinks[v]; if (u) await api.openSite(u); return; }
+  if (k === 'foUndoAll') { const r = await api.fpsObj('undoAll'); if (r) foInfo = r; toast('Quitado'); foRefresh(); return; }
+  if (k === 'foOsDel') { const r = await api.fpsObj('osRemove', v); toast(r && r.error ? OS_ERR[r.error] || 'No se ha podido' : 'OptiScaler quitado'); foLoad(true); return; }
+  if (k === 'foGame') { foGame(v); return; }
+  // (Ajustes › Pantalla, con el foco ya en los hercios)
+  if (k === 'foDisp') { const t = $('rail').querySelector('[data-k="display"]'); if (!t) return; t.focus(); const b = $('hero').querySelector('[data-act^="dispHz|"]'); if (b) { b.focus(); heroReveal(b); } return; }
+  // («Más opciones»: abrir o cerrar, con el foco en el mismo botón)
+  if (k === 'foMore') { foMore[v] = !foMore[v]; sound('toggle'); if (v === 'aj') foRefresh(); else foOvDraw(); return; }
+  // (el RTX HDR de la consola, para la imagen mejorada de las apps: el mismo de Ajustes › Capturadora)
+  if (k === 'foCeRtx') { const r = await api.ceRtx(v === '1').catch(() => null); if (r) rtxInfo = r; if (r && r.error) { sound('error'); toast(r.error); } else sound('toggle'); foRefresh(); return; }
+  if (!foG) return;
+  // (desde la ficha de un juego con FPS objetivo apagado: se enciende -para todos- y la ficha, al día)
+  if (k === 'foOnHere') {
+    const key = foG.key, r = await api.fpsObj('set', { on: true }); if (r) foInfo = r;
+    sound('toggle'); foMarks();
+    const g = await api.fpsObj('game', key).catch(() => null);
+    if (foG && foG.key === key && g && !g.error) { foG.r = g; foOvDraw(true); }
+    return;
+  }
+  if (k === 'foG') {
+    const before = foG.r && foG.r.plan ? foG.r.plan.T + '|' + foG.r.plan.H : '', step = v === 'fpsStep' || v === 'resStep';
+    const r = await api.fpsObj('gameSet', v === 'tgtDef' ? { key: foG.key, fps: 0, res: 0 } : { key: foG.key, [v]: w });
+    if (r && !r.error) foG.r = r;
+    // (el tick del botón FPS objetivo de su ficha, al día: lo elegido en este juego)
+    if (v === 'mode' && r && !r.error && foInfo) { foInfo.gm = Object.assign({}, foInfo.gm, { [foG.key]: r.mode === 'off' ? 'off' : 'on' }); foMarks(); }
+    sound(step && r && r.plan && r.plan.T + '|' + r.plan.H === before ? 'error' : 'toggle');
+    foOvDraw(false, v === 'tgtDef' ? 'foG|fpsStep|1' : undefined); return;
+  }
+  if (k === 'foUndo') { const r = await api.fpsObj('undo', v); if (r && !r.error) foG.r = r; toast('Quitado'); foOvDraw(); foLoad(true); return; }
+  if (k === 'foReset') { const r = await api.fpsObj('reset', v); if (r && !r.error) foG.r = r; toast('Olvidado'); foOvDraw(); return; }
+  if (k === 'foOs') {
+    if (foG.prog) return;
+    foG.osErr = null; foG.prog = { stage: v === 'add' ? 'download' : 'remove' }; foOvDraw();
+    const r = await api.fpsObj(v === 'add' ? 'osInstall' : 'osRemove', w).catch(() => ({ error: 'copy' }));
+    if (!foG) return;
+    foG.prog = null;
+    if (r && r.error) foG.osErr = r.error; else if (r) { foG.r = r; toast(v === 'add' ? 'OptiScaler puesto' : 'OptiScaler quitado'); }
+    // (el foco, en el botón de OptiScaler que haya quedado: «Quitar» si está puesto, «Poner» si no)
+    const ok = !!r && !r.error, puesto = v === 'add' ? ok : !ok;
+    foOvDraw(false, 'foOs|' + (puesto ? 'del' : 'add') + '|' + w); foLoad(true);   // (Ajustes: la lista de juegos con OptiScaler)
+  }
+}
+// (lo que va pasando al poner OptiScaler: la descarga, abrir el paquete, copiar)
+api.on('fpsObjOs', d => { if (foG && d && foG.key === d.key && foG.prog) { foG.prog = d.stage === 'done' ? foG.prog : d; foOvDraw(); } });
 const ADD_GAME_TILE = () => tile('_addGame', 'focusHero', { title: 'Añadir un juego', sub: 'Uno de este PC', icon: I('plus'), grad: 'linear-gradient(135deg,#1b1f2a,#3a4256)' });
 // Noticias: la pestañita elegida y lo que ya se ha leído de cada una
 const newsList = {}, newsBusy = {}; let newsGen = 0;
@@ -109,9 +428,10 @@ const grad = s => `linear-gradient(160deg,hsl(${hue(s)} 45% 16%),hsl(${(hue(s) +
 const fmtH = m => m < 60 ? `${m} min` : `${(m / 60).toFixed(m < 600 ? 1 : 0).replace('.', i18n.lang() === 'es' ? ',' : '.')} h`;
 const fmtDate = s => s ? new Date(s * 1000).toLocaleDateString(i18n.loc(), { day: 'numeric', month: 'long', year: 'numeric' }) : null;
 // Precios en la moneda de tu región (Ajustes › Región), con su formato: «29,99 €», «$29.99», «¥7,980», «R$ 59,90»…
-const moneyFmt = (v, dec) => { const ri = regionInfo || {}, c = ri.currency || 'EUR'; try { return new Intl.NumberFormat(`${i18n.lang()}-${ri.cur || 'ES'}`, { style: 'currency', currency: c, ...(dec === 0 ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}) }).format(+v); } catch { return `${(+v).toFixed(dec === 0 ? 0 : 2)} ${c}`; } };
+const moneyFmt = (v, dec, cur) => { const ri = regionInfo || {}, c = cur || ri.currency || 'EUR'; try { return new Intl.NumberFormat(`${i18n.lang()}-${ri.cur || 'ES'}`, { style: 'currency', currency: c, ...(dec === 0 ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}) }).format(+v); } catch { return `${(+v).toFixed(dec === 0 ? 0 : 2)} ${c}`; } };
 const eur = v => v == null ? '' : (+v === 0 ? 'Gratis' : moneyFmt(v));
-// Tiendas del comparador de precios (las de PC son las de CheapShark, en dólares; las de consola, en euros)
+// Tiendas del comparador de precios. Los números de las de PC son los de cuando sus precios venían de CheapShark (así se respetan las que
+// cada uno eligió); hoy los da el servidor de Playnido (IsThereAnyDeal y Fanatical: lib/storeapi.js), ya en la moneda de tu región
 // (el usuario: "el comparador separado en tiendas y tiendas de CLAVES, no cuentas"; "Instant Gaming opcional") 3.er campo 'k' = web de
 // claves: te venden una clave que luego canjeas en Steam, Epic…; las demás son las tiendas oficiales (el juego va directo a tu cuenta)
 const SHOPS = [['1', 'Steam'], ['25', 'Epic Games'], ['7', 'GOG'], ['13', 'Ubisoft'], ['8', 'EA'],
@@ -119,26 +439,32 @@ const SHOPS = [['1', 'Steam'], ['25', 'Epic Games'], ['7', 'GOG'], ['13', 'Ubiso
   ['15', 'Fanatical', 'k'], ['11', 'Humble Store', 'k'], ['3', 'Green Man Gaming', 'k'], ['27', 'GamesPlanet', 'k'], ['30', 'IndieGala', 'k'],
   ['2', 'GamersGate', 'k'], ['21', 'WinGameStore', 'k'], ['23', 'GameBillet', 'k'], ['32', 'AllYouPlay', 'k'], ['35', 'DreamGame', 'k'], ['ig', 'Instant Gaming', 'k']];
 const CONSOLE_SHOPS = ['ps', 'xbox', 'nintendo'];
+// (10-12-2026) las webs de claves que salen como enlace -su búsqueda, «Ver precio»- cuando el servidor de Playnido no da sus precios
+const KEY_LINKS = ['15', '3', '11'];
 // (el usuario: «pone siempre 18/19 tiendas aunque tengamos todas seleccionadas») Instant Gaming sale siempre y no se puede quitar:
 // no cuenta en «X de Y tiendas», que son solo las que se pueden elegir
 const shopCount = () => { const L = SHOPS.filter(s => s[0] !== 'ig'); return `${L.filter(s => shopOn(s[0])).length} de ${L.length} tiendas`; };
 const OPT_SHOPS = ['ig'];   // (las que hay que elegir: apagadas mientras no las enciendas)
 // ---------- comparador: los paneles de «Comparar tiendas» y «Claves» ----------
 const SHOP_BRAND = { 11: 'humble', 1: 'steam', 25: 'epic', 7: 'gog', 13: 'ubisoft', 8: 'ea', ps: 'playstation', xbox: 'xbox', nintendo: 'switch' };
-const offerPrice = o => o.eur == null ? '' : o.eur === 0 ? 'Gratis' : `${o.approx ? '≈ ' : ''}${eur(o.eur)}${o.adj ? ' *' : ''}`;
-// Las filas de una lista de precios (la más barata, marcada, si hay alguna más cara) y su tarjeta
+// (cur: una oferta de otra tienda de PC en otra moneda sale tal cual, en la suya -las condiciones de IsThereAnyDeal no dejan cambiar sus
+// precios-; para ordenar se usa lo que vale en la tuya)
+// (10-12-2026, el usuario: «haz que haya los precios de todo») sin precio, por qué (note: «Ver precio», «Próximamente», «Sin precio aún»), no un hueco
+const offerPrice = o => o.eur == null ? esc(o.note || 'Ver precio') : o.eur === 0 ? 'Gratis' : o.cur ? moneyFmt(o.orig, null, o.cur) : `${o.approx ? '≈ ' : ''}${eur(o.eur)}${o.adj ? ' *' : ''}`;
+// Las filas de una lista de precios (la más barata, marcada, si hay alguna más cara) y su tarjeta. (10-12-2026) Con descuento, también el
+// precio de antes de la tienda (was), tachado: el de su ficha, no el de otra moneda (cur)
 function offerRows(list) {
   const priced = list.filter(o => o.eur != null);
   const best = priced.length > 1 && priced.some(o => o.eur > priced[0].eur) ? priced[0].eur : null;
   return list.map(o => {
     const cheap = best != null && o.eur === best;
     return `<button class="btn f offer ${cheap ? 'cheap' : ''}" data-act="${esc(o.act)}"><span class="ob">${B(SHOP_BRAND[o.id]) || I(o.icon)}</span><span class="on">${esc(o.name)}</span>${o.kplat ? keyBadge(o.kplat) : ''}` +
-      `${cheap ? '<span class="tag">Más barato</span>' : ''}${o.disc ? `<span class="od">−${o.disc} %</span>` : ''}<span class="op">${offerPrice(o)}</span></button>`;
+      `${cheap ? '<span class="tag">Más barato</span>' : ''}${o.disc && o.eur != null ? `<span class="od">−${o.disc} %</span>` : ''}${o.was > o.eur && o.eur > 0 && !o.cur ? `<s class="ow">${eur(o.was)}</s>` : ''}<span class="op${o.eur == null ? ' na' : ''}">${offerPrice(o)}</span></button>`;
   }).join('');
 }
 const offerCard = (list, cls, icon, title, sub) => !list.length ? '' :
   `<div class="bgrp ${cls}"><div class="bh"><span class="bhi">${I(icon)}</span><div><b>${title}</b><small>${sub}</small></div></div><div class="offers">${offerRows(list)}</div></div>`;
-// De qué es cada clave (Instant Gaming lo dice; las demás webs de claves, por CheapShark, no: «PC»)
+// De qué es cada clave (IsThereAnyDeal y Fanatical dicen dónde se activa -Steam, Epic…-; si no lo dicen, «PC»)
 const KEY_PLATS = { steam: ['Steam', 'steam'], epic: ['Epic', 'epic'], ea: ['EA App', 'ea'], ubisoft: ['Ubisoft', 'ubisoft'], gog: ['GOG', 'gog'], rockstar: ['Rockstar', 'rockstar'],
   battlenet: ['Battle.net', 'battlenet'], mspc: ['Microsoft Store', 'xbox'], pc: ['PC', null], ps: ['PlayStation', 'playstation'], xbox: ['Xbox', 'xbox'], switch: ['Switch', 'switch'] };
 const keyPlat = s => { s = String(s || '').toLowerCase();
@@ -151,31 +477,30 @@ const shopOn = id => (prefs.shops || SHOPS.map(s => s[0]).filter(x => !OPT_SHOPS
 let affAdj = {};
 const payPrice = (id, v) => { if (v == null || !+v) return v; const a = affAdj[String(id)]; return a ? +(v * (1 - (a.off || 0) / 100) + (a.fee || 0)).toFixed(2) : v; };
 const shopName = id => (SHOPS.find(s => s[0] === String(id)) || [])[1] || stores[id] || 'Otra tienda';
-const keyP = {};   // precios de las webs de claves (Instant Gaming y Eneba) por juego (id de Steam)
 // La región (Ajustes › Región): de qué país son las tiendas y qué claves salen (las que se pueden canjear allí)
 let regionInfo = { cur: 'ES', currency: 'EUR', asked: true, list: [] };
-// Tienda › Saldo: tarjetas de saldo de las consolas (PlayStation, Nintendo, Xbox) de las webs de claves, de tu región
-// (el usuario: "códigos de Play, Switch y Xbox para comprar, haz una sección en la tienda")
-let gifts = null, giftsBusy = false;
+// Tienda › Saldo: tarjetas de saldo de las consolas (PlayStation, Nintendo, Xbox)
+// (el usuario: "códigos de Play, Switch y Xbox para comprar, haz una sección en la tienda") (revisión legal, 10-12-2026: sus precios se
+// leían de la web de Instant Gaming haciéndose pasar por Chrome; ya no: cada consola abre la búsqueda de sus tarjetas en Instant Gaming,
+// con el código de afiliado si está activado, o su página de canjear)
 const GIFT = { ps: ['PlayStation', 'playstation', 'psn', 'linear-gradient(135deg,#0a1a3a,#1f5fd0)'], nintendo: ['Nintendo eShop', 'switch', 'nintendo', 'linear-gradient(135deg,#3a0a0a,#d02a2a)'],
   xbox: ['Xbox', 'xbox', 'xbox', 'linear-gradient(135deg,#0a2a10,#1f9a3a)'] };
-async function loadGifts() {
-  if (giftsBusy) return; giftsBusy = true;
-  const r = await api.giftCards().catch(() => null);
-  giftsBusy = false; gifts = r || { err: true };
-  if (tab === 'tienda' && sec === 'saldo') render();
-}
-function giftRail() {
-  if (!gifts) { loadGifts(); return loadingTile('Buscando tarjetas de saldo…'); }
-  const t = [];
-  for (const k of Object.keys(GIFT)) for (const g of (gifts[k] || []))
-    t.push(tile(`g:${k}:${g.value}`, 'focusHero', { wide: 1, title: `${GIFT[k][0]} · ${moneyFmt(g.value, 0)}`, sub: `Desde ${eur(g.offers[0].eur)}`, icon: B(GIFT[k][1]) || I('wallet'), grad: GIFT[k][3] }));
-  return t.length ? t.join('') : tile('_gerr', 'giftReload', { wide: 1, title: 'Sin tarjetas ahora mismo', sub: 'Pulsa A para buscar otra vez', icon: I('wifi-off'), grad: '#151a24' });
-}
+const giftRail = () => Object.keys(GIFT).map(k => tile('g:' + k, 'focusHero', { wide: 1, title: GIFT[k][0], sub: 'Tarjetas de saldo', icon: B(GIFT[k][1]) || I('wallet'), grad: GIFT[k][3] })).join('');
+// (revisión legal, 10-12-2026: LSSI art. 20 y Directiva Ómnibus) junto a las ofertas: cómo van ordenadas y, si Playnido pone su código de
+// afiliado, que lo pone, con el botón para quitarlo ahí mismo (lo mismo que Ajustes › Enlaces de afiliado). one: un solo enlace (Saldo)
+const affNote = one => {
+  const on = prefs.affiliate !== false && affOn;
+  const t = one ? (on ? 'Este enlace es de afiliado: Playnido puede cobrar una comisión, sin coste para ti.' : '')
+    : on ? 'Ordenado por precio. Algunos enlaces son de afiliado: Playnido puede cobrar una comisión, sin coste para ti y sin cambiar el orden.' : 'Ordenado por precio.';
+  return t ? `<div class="buyhead muted">${t}${on ? ` <a class="alink f" href="#" data-act="prefSet|affiliate|0">Desactivarlos</a>` : ''}</div>` : '';
+};
 // (el nombre de cada país, en el idioma de Playnido; la lista, por orden alfabético con el tuyo primero)
 const regionName = cc => { try { return new Intl.DisplayNames([i18n.lang()], { type: 'region' }).of(cc) || cc; } catch { return cc; } };
 const regionList = () => { const cur = regionInfo.cur, L = (regionInfo.list || []).map(r => ({ cc: r.cc, n: regionName(r.cc) })).sort((a, b) => a.n.localeCompare(b.n, i18n.lang())); return [...L.filter(r => r.cc === cur), ...L.filter(r => r.cc !== cur)]; };
 const consP = {};   // precios de consola por juego (id de Steam)
+// (la ficha espera a tener los precios de todas las tiendas para enseñarlos juntos, pero como mucho 8 s desde que la abres: priceSeen)
+const PRICE_WAIT = 8000, priceSeen = {};
+let priceWaitT = null;
 const usd = v => (+v === 0 ? 'Gratis' : `${(+v).toFixed(2)} US$`);
 const btn = (label, act, pri, icon) => `<button class="btn f ${pri ? 'pri' : ''}" data-act="${esc(act)}">${icon ? I(icon) : ''}${label}</button>`;
 const steamCap = (id, k) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/${k || 'library_600x900'}.jpg`;
@@ -612,7 +937,7 @@ function consSetup() {
 function firstSetup() {
   if (setupSteps.includes('lang') && !prefs.langAsked) langSetup();
   else if (setupSteps.includes('region') && !prefs.regionAsked) regionSetup();
-  else if (!prefs.uiAsked && !ui.forced) modeSetup(); else if (!prefs.bootAsked) bootSetup(); else if (!prefs.consAsked) consSetup(); else if (prefs.capture === undefined) capSetup(); else if (prefs.capture && setupSteps.includes('nr') && !prefs.nrAsked) nrSetup(); else if (!prefs.accAsked) accSetup(); else return false;
+  else if (!prefs.uiAsked && !ui.forced) modeSetup(); else if (!prefs.bootAsked) bootSetup(); else if (!prefs.consAsked) consSetup(); else if (prefs.capture === undefined) capSetup(); else if (!prefs.accAsked) accSetup(); else return false;
   return true;
 }
 // Primeros pasos, lo primero: el idioma (en los dos, para que se entienda sea cual sea el de Windows)
@@ -729,41 +1054,18 @@ function capCfgHtml() {
     <div class="cfgGroup"><div class="cfgLab">${I('layers')} Formato de color</div><div class="actions cfg">${pixOpts.map(v => opt('pix', v, pixLabel(v), v === pix)).join('')}</div></div>
     <div class="cfgGroup"><div class="cfgLab">${I('volume-2')} Sonido de la consola</div><div class="actions cfg">${opt('audio', 'cap', 'Por la capturadora', c.audio === 'cap')}${opt('audio', 'off', 'Sin sonido <small>(lo oyes por la tele o los cascos del mando)</small>', c.audio === 'off')}</div></div>`;
 }
-// Neural Rendering (Ajustes › Capturadora y primeros pasos): necesita un archivo del usuario, que ni Playnido ni ConsoleEnhancer
-// traen ni descargan (el usuario: «que pregunte si tengo el archivo del neural rendering para que sea totalmente legal»)
-let nrInfo = { ce: false, has: false };
-// (el usuario: «quita lo de "(de momento solo Switch 2, Series y PS5)" de dentro de la app de capturadora y ponlo fuera, en Playnido»)
-const NR_ONLY = 'De momento solo funciona con Switch 2, PS5 y Xbox Series.';
-const NR_TXT = 'Puede afinar la imagen de la consola con <b>Neural Rendering</b>, pero necesita un archivo que <b>no viene con Playnido</b> y que Playnido no descarga. Ponlo solo si lo tienes de forma legal. <span class="nrOnly">' + NR_ONLY + '</span>';
-// (el usuario: «que sea como si fuera una consola, que ni se vea nada de Windows y sea full controlable con mando») el archivo se elige de
-// una lista: los que tengan su nombre en Descargas, Escritorio y Documentos. La ventana de archivos de Windows, solo en modo escritorio
-async function nrPicker(from) {
-  const found = await api.nrFind().catch(() => []);
-  if ($('ov').classList.contains('show')) closeOv();
-  const day = t => new Date(t).toLocaleDateString(i18n.loc(), { day: 'numeric', month: 'short', year: 'numeric' });
-  const rows = found.map((f, i) => `<button class="ach got f" data-act="nrUse|${from}|${i}"><span class="noimg">${I('file')}</span>
-    <span class="at"><b><span>${esc(f.root)}</span>${f.rel ? `<span data-noi18n> › ${esc(f.rel.replace(/\\/g, ' › '))}</span>` : ''}</b><small data-noi18n>${day(f.at)} · ${(f.size / 1048576).toFixed(1)} MB</small></span><span class="am">${I('chevron-right')}</span></button>`).join('');
-  overlay(`<div class="kicker">${I('sparkles')} Neural Rendering</div><h2>${found.length ? 'Elige tu archivo' : 'No se encuentra el archivo'}</h2>
-    <p>${found.length ? 'Estos son los que hay en tus carpetas Descargas, Escritorio y Documentos.' : 'Pon tu archivo en Descargas, en el Escritorio o en Documentos y vuelve a buscar.'}</p>
-    <p class="muted" data-noi18n>${esc(NR_FILE)}</p>
-    ${rows ? `<div class="alist progList">${rows}</div>` : ''}
-    <div class="actions wrap">${found.length ? '' : btn('Volver a buscar', 'nrPick|' + from, 1, 'refresh-cw')}${desk() ? btn('Buscar en el PC', `nrUse|${from}|pc`, 0, 'folder-open') : ''}${from === 'setup' ? btn('Volver', 'nrBack', 0, 'chevron-left') : btn('Cancelar', 'close', 0, 'x')}</div>`);
-  $('panel').classList.add('progPanel');
+// (10-12-2026, el usuario: «Solo de Playnido») Neural Rendering ya no va con Playnido: ni se ofrece en Ajustes › Capturadora ni en los
+// primeros pasos. A quien lo tenía se le dice una sola vez, cuando Playnido quita sus piezas de la carpeta de la capturadora o lo apaga
+// (main.js capPatch / nrOffOnce: prefs.nrQuitado 1 = por decir, 2 = ya dicho); nunca jugando ni encima de otra ventana: entonces, más tarde
+function nrNotice() {
+  if (prefs.nrQuitado !== 1) return;
+  if (document.body.classList.contains('dormant') || $('ov').classList.contains('show') || gameOpen()) { clearTimeout(nrNotice.t); nrNotice.t = setTimeout(nrNotice, 20000); return; }
+  prefs.nrQuitado = 2; api.prefs({ nrQuitado: 2 }).catch(() => {});
+  overlay(`<div class="kicker">${I('tv')} Capturadora</div><h2>Neural Rendering</h2>
+    <p>Se ha quitado Neural Rendering: usaba una DLL de NVIDIA que no se puede usar fuera de sus juegos.</p>
+    <p class="muted">Todo lo demás de la capturadora funciona igual.</p>
+    <div class="actions">${btn('Entendido', 'close', 1, 'check')}</div>`);
 }
-const NR_FILE = 'nvngx_dlssnr.dll';
-function nrSetup() {
-  overlay(`<div class="kicker" data-setup>${I('sparkles')} Primeros pasos${stepLabel('nr')}</div><h2>¿Tienes el archivo de Neural Rendering?</h2>
-    <p>${NR_TXT}</p>
-    <div class="actions pick">${btn('Sí, elegir mi archivo', 'nrPick|setup', 1, 'download')}${btn('No lo tengo', 'nrNo', 0, 'x')}</div>
-    <p class="muted">Sin él, todo lo demás funciona igual. Se cambia cuando quieras en <b>Ajustes › Capturadora</b>.</p>`);
-}
-function nrHtml() {
-  if (!nrInfo.ce) return '';
-  return `<div class="cfgGroup"><div class="cfgLab">${I('sparkles')} Neural Rendering</div><p class="info muted">${NR_TXT}</p><div class="actions cfg">${nrInfo.has
-    ? btn('Archivo puesto', 'nrPick|cfg', 1, 'check') + btn('Quitarlo', 'nrDel', 0, 'trash-2')
-    : btn('Añadir mi archivo', 'nrPick|cfg', 0, 'plus')}</div></div>`;
-}
-const loadNr = async () => { try { nrInfo = (await api.nrInfo()) || nrInfo; } catch {} };
 let capFirst = false;
 let capHoldOk = false;   // («Jugar sin cerrar»: no se vuelve a preguntar por los programas con la capturadora hasta cerrar Playnido)
 function capSetup() {
@@ -850,7 +1152,7 @@ function consoleHero(e) {
     ${canPlayCon(e.cp) ? `<div class="actions">${btn(srcsFor(e.cp).length ? 'Jugar en la consola' : 'Jugar con Remote Play', 'conAsk|cg:' + e.key, 1, srcsFor(e.cp).length ? 'tv' : 'wifi')}</div>` : ''}${optHint('cg:' + e.key)}`;
 }
 // ---------- mini tráilers (de fondo, sin sonido; se descargan y se guardan) ----------
-let trTimer = null, trWant = null, usdRate = 0.92;
+let trTimer = null, trWant = null;
 const TR_VOLS = [0.25, 0.5, 0.75, 1];
 const trVol = () => 0.15;   // volumen de los tráilers con sonido (vienen masterizados muy altos)
 let startInfo = { mode: null, shell: false };
@@ -1066,7 +1368,10 @@ api.on('appCover', d => {
   if (d) {
     launchingNow = '_vfg'; trKill(); musicLevel();
     el.style.backgroundImage = '';
-    el.innerHTML = `<div class="lbox"><div class="lring"></div><div class="kicker">${I('tv')} ${esc(d.kicker || 'Mejorando la imagen')}</div><h1>${esc(d.name || '')}</h1></div>`;
+    // (el usuario: «al entrar a Spotify o Discord me sale mejorando imagen, para qué quiero que se mejore la imagen ahí») al abrir una
+    // app sin la mejora, «Abriendo…»; «Mejorando la imagen», solo con la mejora (main.js / lib/apps.js mandan el texto)
+    const k = d.kicker || 'Mejorando la imagen';
+    el.innerHTML = `<div class="lbox"><div class="lring"></div><div class="kicker">${k === 'Abriendo…' ? I('play') : I('tv')} ${esc(k)}</div><h1>${esc(d.name || '')}</h1></div>`;
     el.classList.add('show');
   } else if (launchingNow === '_vfg') launchDone();
 });
@@ -1211,7 +1516,7 @@ const R = {
       const con = consoleOf(g);
       return `<div class="kicker">${esc(STORE[g.store])}${con ? ' · ' + PLAT[con.cp].n : ''} · ${g.installed ? 'Instalado' : 'No instalado'}${running.has(g.key) ? ' · <span class="ok">Jugando ahora</span>' : ''}</div><h1>${esc(g.title)}</h1>
         ${lp ? `<div class="stats"><span class="st">${I('clock')}Última vez: ${lp}</span></div>` : ''}
-        <div class="actions">${g.custom ? btn('Jugar', 'play|' + g.key, 1, 'play') + btn('Quitar de Playnido', 'customDel|' + g.key, 0, 'trash-2') : g.installed ? btn('Jugar', 'play|' + g.key, 1, 'play') : btn('Instalar', 'install|' + g.key, 1, 'download') + (con && canPlayCon(con.cp) ? btn(`Jugar en ${PLAT[con.cp].n}`, 'conAsk|pc:' + g.key, 0, 'tv') : '')}</div>${optHint(g.key)}`;
+        <div class="actions">${g.custom ? btn('Jugar', 'play|' + g.key, 1, 'play') + btn('Quitar de Playnido', 'customDel|' + g.key, 0, 'trash-2') : g.installed ? btn('Jugar', 'play|' + g.key, 1, 'play') : btn('Instalar', 'install|' + g.key, 1, 'download') + (con && canPlayCon(con.cp) ? btn(`Jugar en ${PLAT[con.cp].n}`, 'conAsk|pc:' + g.key, 0, 'tv') : '')}${g.installed ? foBtn(g) : ''}</div>${optHint(g.key)}`;
     },
   },
   amigos: {
@@ -1317,7 +1622,7 @@ const R = {
       if (sec === 'buscar') {
         const s = shop['buscar:' + searchTerm];
         return tile('_search', 'search', { wide: 1, title: searchTerm ? `Buscar otra vez` : 'Buscar un juego', sub: searchTerm ? `«${searchTerm}»` : 'Con el teclado en pantalla', icon: I('search'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' }) +
-          (s ? s.map(x => tile('s:' + x.id, 'focusHero', { img: x.tile, wideArt: x.wideArt, title: x.title, badge: x.price ? eur(x.price.final) : '' })).join('') : '');
+          (s ? s.map(shopTile).join('') : '');   // (con su precio, como las demás secciones)
       }
       if (shopErr[sec]) return tile('_err', 'reloadSec', { title: 'Sin conexión', sub: 'Pulsa A para reintentar', icon: I('wifi-off'), grad: '#151a24' });
       const items = shop[sec];
@@ -1328,14 +1633,12 @@ const R = {
       if (k === '_load') { setBg(null, 'tienda'); return `<div class="kicker">Tienda</div><h1>Cargando juegos…</h1>`; }
       if (k === '_err') { setBg(null, 'err'); return `<div class="kicker">Tienda</div><h1>No se ha podido cargar</h1><p class="info">${esc(shopErr[sec] || '')}</p>`; }
       if (k === '_search') { setBg(null, 'buscar'); return `<div class="kicker">Tienda</div><h1>Busca cualquier juego</h1><p class="info">Pulsa <b>A</b> y escribe el nombre.</p>`; }
-      if (k === '_gerr') { setBg(null, 'saldo'); return `<div class="kicker">Tienda · Saldo</div><h1>Sin tarjetas ahora mismo</h1><p class="info">Las webs de claves no responden. Pulsa <b>A</b> para buscar otra vez.</p>`; }
       if (k.startsWith('g:')) {
-        const [, gk, gv] = k.split(':'), G = GIFT[gk], g = ((gifts || {})[gk] || []).find(z => String(z.value) === gv); if (!G || !g) return '';
+        const gk = k.slice(2), G = GIFT[gk]; if (!G) return '';
         setBg(null, 'saldo');
-        const rows = g.offers.map((o, i) => ({ id: o.store, name: shopName(o.store), eur: o.eur, disc: Math.round((1 - o.eur / g.value) * 100), act: `gift|${gk}|${gv}|${i}`, icon: 'store' }));
-        return `<div class="kicker">Tienda · Saldo</div><h1>${esc(G[0])} · ${moneyFmt(g.value, 0)} de saldo</h1>
-          <p class="info">Un código que se canjea en tu cuenta de ${esc(G[0])} y le suma ${moneyFmt(g.value, 0)}, para comprar juegos o lo que quieras en su tienda. Pagas menos de lo que te dan. Solo tarjetas que valen en tu región (<b>Ajustes › Región</b>): una de otro país no se puede canjear en tu cuenta.</p>
-          <div class="actions buy"><div class="bgrid">${offerCard(rows, 'keys', 'wallet', 'Dónde comprarla', 'Instant Gaming')}</div>${btn('Ya tengo un código: canjearlo', 'redeemFor|' + G[2], 0, 'key')}</div>`;
+        return `<div class="kicker">Tienda · Saldo</div><h1>Tarjetas de saldo de ${esc(G[0])}</h1>
+          <p class="info">Un código que se canjea en tu cuenta de ${esc(G[0])} y le suma saldo para comprar juegos o lo que quieras en su tienda. Compra solo tarjetas de tu región (<b>Ajustes › Región</b>): una de otro país no se puede canjear en tu cuenta.</p>
+          <div class="actions buy">${btn('Ver tarjetas en Instant Gaming', 'gift|' + gk, 1, 'store')}${btn('Ya tengo un código: canjearlo', 'redeemFor|' + G[2], 0, 'key')}${affNote(1)}</div>`;
       }
       if (k.startsWith('k:')) {
         const x = REDEEM.find(z => 'k:' + z[0] === k); if (!x) return '';
@@ -1348,59 +1651,95 @@ const R = {
       const x = all.find(i => i.id === id) || { id, title: '' };
       setBg(x.hero, x.title);
       let d = details[id];
-      if (d && d.partial && Date.now() - d.at > 3 * 60e3) d = details[id] = null;   // (sin las demás tiendas: se vuelven a pedir al volver a la ficha)
+      // (sin las demás tiendas, o con sus precios guardados de cuando no había conexión: se vuelven a pedir al volver a la ficha)
+      if (d && (d.partial || d.stale) && Date.now() - d.at > 3 * 60e3) d = details[id] = null;
       // Juegos de las tiendas de consola: la ficha ya viene con la lista (no son de Steam)
       if (!d && x.store) d = details[id] = { title: x.title, desc: x.desc, genres: x.genres, price: null, others: [], console: x.store };
-      if (!d) { loadDetails(id); }
+      // (la ficha de Steam no ha contestado en 3 intentos: sale con lo que trae la fila -su precio-, las consolas y las claves, como a medias;
+      // pasados 2 minutos se vuelve a pedir)
+      const failed = !d && detFail[id] && Date.now() - detFail[id] < 2 * 60e3;
+      if (failed) d = { title: x.title, price: null, others: [], partial: true, at: Date.now() };
+      else if (!d) loadDetails(id);
+      // (lo que se quedó a medio llegar -pending- en una ficha que dejaste y a la que vuelves: se pide otra vez, ya con prisa)
+      else if (d.pending && !detLoading[id] && Date.now() - d.at > 3000) fetchDetails(id, true, true);
+      if (!priceSeen[id]) priceSeen[id] = Date.now();   // (desde que abres la ficha: ver PRICE_WAIT)
       const owned = ownedWhere(id, (d && d.title) || x.title);
       const p = (d && d.price) || x.price;
       const buy = [];
       trailer(x.store ? { title: x.title, year: x.year } : { id });
-      let pricesPending = !d;   // (no se enseña ningún precio hasta tener los de todas las tiendas)
+      let pricesPending = !d, late = false;   // (no se enseña ningún precio hasta tener los de todas las tiendas; late: ver PRICE_WAIT)
       if (d) {
-        // Todas las ofertas en euros (las de PC vienen en dólares: se pasan a euros con el cambio del día) y ordenadas:
+        // Todas las ofertas en la moneda de tu región (lo que una tienda da en otra se pasa con el cambio del día: approx, «≈») y ordenadas:
         // la más barata va primero y marcada.
         const offers = [];
-        if (d.console) offers.push({ id: d.console, name: shopName(d.console), eur: x.price ? x.price.final : null, disc: x.price && x.price.discount, act: `buy|own|${id}`, icon: 'gamepad-2' });
-        else if (shopOn('1')) offers.push({ id: '1', name: d.free ? 'Gratis en Steam' : 'Steam', eur: d.free ? 0 : p ? p.final : null, disc: p && p.discount, act: `buy|1|${id}`, icon: 'shopping-cart' });
-        // (GOG ya viene en euros; las demás de PC en dólares; Epic sin precio si CheapShark no lo tiene: se abre su ficha)
+        // (10-12-2026, el usuario: «haz que haya los precios de todo») sin precio, por qué: aún no ha salido, la tienda no lo vende ahora o
+        // no se ha podido saber (sin conexión): note
+        const why = (soon, known) => soon ? 'Próximamente' : known ? 'Sin precio aún' : 'Ver precio';
+        if (d.console) offers.push({ id: d.console, name: shopName(d.console), eur: x.price ? x.price.final : null, disc: x.price && x.price.discount, was: x.price && x.price.initial, note: why(x.pst === 'soon', x.pst !== 'off'), act: `buy|own|${id}`, icon: 'gamepad-2' });
+        else if (shopOn('1')) offers.push({ id: '1', name: d.free ? 'Gratis en Steam' : 'Steam', eur: d.free ? 0 : p ? p.final : null, approx: !d.free && !!(p && p.approx), disc: p && p.discount, was: p && p.initial,
+          note: why(d.soon || x.pst === 'soon', (!!d.title && !d.partial) || x.pst === 'none'), act: `buy|1|${id}`, icon: 'shopping-cart' });
+        // (GOG, de su tienda; las demás de PC, del servidor de Playnido -src: de dónde viene cada oferta, para abrirla con su enlace-; Epic sin
+        // precio si IsThereAnyDeal no lo tiene: se abre su ficha, «Ver precio». La clave, de dónde es -drm: Steam, Epic…- si la tienda lo dice)
         for (const o of (d.others || []).filter(o => shopOn(o.storeID) && SHOPS.some(s => s[0] === o.storeID) && o.storeID !== d.console))
-          offers.push({ id: o.storeID, name: shopName(o.storeID) + (o.noPrice ? ' · ver precio' : ''), eur: o.eur != null ? o.eur : o.usd != null ? +(o.usd * usdRate).toFixed(2) : null,
-            approx: o.eur == null && o.usd != null, disc: o.disc, act: `buy|${o.storeID}|${id}`, icon: 'store', kplat: isKeyShop(o.storeID) ? 'pc' : null });
+          offers.push({ id: o.storeID, name: shopName(o.storeID), eur: o.eur != null ? o.eur : null, approx: !!o.approx, cur: o.cur || null, orig: o.orig, disc: o.disc, src: o.src,
+            act: `buy|${o.storeID}|${id}`, icon: 'store', kplat: isKeyShop(o.storeID) ? keyPlat(o.drm) : null });
+        // (10-12-2026) sin el servicio de precios de las webs de claves (el servidor de Playnido aún sin la clave de IsThereAnyDeal: pnOff; o sin
+        // contestar), las webs de claves que tienes elegidas salen igual, como enlace a su búsqueda de ese juego («Ver precio»), como Instant Gaming
+        if (!d.console && (d.pnOff || d.partial) && !(d.others || []).some(o => isKeyShop(o.storeID)))
+          for (const k2 of KEY_LINKS) if (shopOn(k2)) offers.push({ id: k2, name: shopName(k2), eur: null, act: `buy|${k2}|${id}`, icon: 'store', kplat: null });
         const want = CONSOLE_SHOPS.filter(s => shopOn(s) && s !== d.console);
         const c = want.length ? consP[id] : null;
         // (año del juego: para no confundir un remake con el original del mismo nombre)
         const year = x.year || (String(d.date || '').match(/(\d{4})/) || [])[1];
-        if (want.length && !c) loadConsP(id, d.title || x.title, want, year);
-        pricesPending = !!(want.length && !c);
-        if (c) for (const o of c.list.filter(o => shopOn(o.store))) offers.push({ id: o.store, name: shopName(o.store), eur: o.price, disc: o.discount, act: `buy|${o.store}|${id}`, icon: 'gamepad-2' });
-        // Webs de claves con su plataforma: Instant Gaming (siempre) y Eneba (si no la quitas en Ajustes); solo claves de tu región
-        const kp = keyP[id];
-        if (!kp) { loadKeyP(id, d.title || x.title); pricesPending = true; }
-        if (kp) kp.forEach((o, i) => { const sid = o.store || 'ig'; if (sid !== 'ig' && !shopOn(sid)) return; offers.push({ id: sid, name: shopName(sid) + (o.edition ? ` · ${o.edition}` : ''), eur: o.eur, disc: o.disc, act: `buy|${sid}|${id}|${i}`, icon: 'store', kplat: keyPlat(o.platform) }); });
-        // el precio que pagas (descuento del código de afiliado y gastos)
-        for (const o of offers) { const v = payPrice(o.id, o.eur); if (v !== o.eur) { o.eur = v; o.adj = true; } }
+        if (want.length && (!c || (c.retry && Date.now() > c.retry))) loadConsP(id, d.title || x.title, want, year);
+        pricesPending = !!(want.length && !c) || !!d.pending;
+        if (c) for (const o of c.list.filter(o => shopOn(o.store))) offers.push({ id: o.store, name: shopName(o.store), eur: o.price, disc: o.discount, was: o.initial, act: `buy|${o.store}|${id}`, icon: 'gamepad-2' });
+        // Instant Gaming: siempre, pero sin precio (revisión legal, 10-12-2026: se leía de su web haciéndose pasar por Chrome; ver
+        // lib/keyprices.js): un enlace a su búsqueda de ese juego
+        offers.push({ id: 'ig', name: shopName('ig'), eur: null, act: `buy|ig|${id}`, icon: 'store', kplat: null });
+        // el precio que pagas (descuento del código de afiliado y gastos). Nunca en las de IsThereAnyDeal: sus condiciones no dejan cambiar
+        // sus precios, y su enlace no lleva el código de Playnido
+        for (const o of offers) { if (o.src === 'itad') continue; const v = payPrice(o.id, o.eur); if (v !== o.eur) { o.eur = v; o.adj = true; } }
         offers.sort((a, b) => (a.eur == null) - (b.eur == null) || a.eur - b.eur);
+        // (el usuario: «hay veces que la tienda se buguea y en algunos juegos no pone precios de nada») todos a la vez, pero sin esperar más de
+        // PRICE_WAIT a la tienda que tarde: pasado ese tiempo salen los que hay, y los que faltan se añaden al llegar
+        const t0 = priceSeen[id];
+        late = pricesPending && Date.now() - t0 >= PRICE_WAIT;
+        if (pricesPending && !late) { clearTimeout(priceWaitT); priceWaitT = setTimeout(() => heroRefresh('s:' + id), PRICE_WAIT - (Date.now() - t0) + 50); }
         // (el usuario: "que se vea de primeras el precio en todas las tiendas, el más barato en verde, y las claves igual") las dos tarjetas en la
         // ficha: tiendas oficiales y claves (la más barata de cada plataforma), cada una con la más barata marcada
-        if (!pricesPending) {
+        if (!pricesPending || late) {
           const off = offers.filter(o => !isKeyShop(o.id));
           const kb = new Map();
           // (pedido: «sigue apareciendo solo Instant Gaming de keys»: antes, una sola por plataforma, la más barata, y casi siempre ganaba Instant Gaming) ahora, la más barata de cada tienda en cada plataforma
           for (const o of offers.filter(o => isKeyShop(o.id) && o.eur != null)) { const k = o.id + '|' + (o.kplat || 'pc'); if (!kb.has(k) || o.eur < kb.get(k).eur) kb.set(k, o); }
-          const keys = [...kb.values()].sort((a, b) => a.eur - b.eur);
+          // (las webs de claves sin precio -Instant Gaming-, detrás, como enlace)
+          const keys = [...[...kb.values()].sort((a, b) => a.eur - b.eur), ...offers.filter(o => isKeyShop(o.id) && o.eur == null)];
           const g = offerCard(off, 'shops', 'store', 'Tiendas oficiales', 'El juego va directo a tu cuenta') +
             offerCard(keys, 'keys', 'key', 'Claves', 'Se canjean en Steam, PlayStation, Xbox…: todas las webs de claves, de más barata a más cara');
-          if (g) { buy.push(`<div class="bgrid">${g}</div>`); buy.many = true; }
+          if (g) { buy.push(`<div class="bgrid">${g}</div>`, affNote()); buy.many = true; }
           if (offers.some(o => o.adj)) buy.push(`<div class="buyhead muted">* Con el descuento del código de afiliado y los gastos de la tienda</div>`);
-          if (offers.some(o => o.approx)) buy.push(`<div class="buyhead muted">Precios en dólares pasados al cambio del día · Rates By Exchange Rate API</div>`);
+          // (revisión legal, 10-12-2026: ExchangeRate-API pide «Rates By Exchange Rate API» como enlace en las páginas que usan su cambio)
+          // (y si solo se ha usado para ordenar las que vienen en otra moneda, también)
+          const rates = '<a class="alink f" href="https://www.exchangerate-api.com" data-act="openDoc|rates">Rates By Exchange Rate API</a>';
+          if (offers.some(o => o.approx && o.eur != null)) buy.push(`<div class="buyhead muted">≈ Precio pasado a tu moneda al cambio del día: ${rates}</div>`);
+          else if (offers.some(o => o.cur && o.eur != null)) buy.push(`<div class="buyhead muted">Precios en otra moneda ordenados con el cambio del día: ${rates}</div>`);
+          // (IsThereAnyDeal: «You SHOULD provide a link to IsThereAnyDeal.com or mention IsThereAnyDeal API»)
+          if (offers.some(o => o.src === 'itad')) buy.push(`<div class="buyhead muted">Precios de otras tiendas: <a class="alink f" href="https://isthereanydeal.com/" data-act="openDoc|itad">IsThereAnyDeal</a></div>`);
+          // (sin conexión, o las tiendas sin contestar al servidor: los últimos precios que había de las demás tiendas, con su fecha)
+          if (d.stale && d.pricesAt) buy.push(`<div class="buyhead muted">${I('wifi-off')} Precios de otras tiendas del ${esc(new Date(d.pricesAt).toLocaleString(i18n.loc(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}: ahora no se pueden actualizar</div>`);
+          // (10-12-2026; sin conexión) el precio de la tienda es el último guardado (el de la fila o el de su ficha), con su fecha
+          const oldAt = d.steamAt || (d.console || d.partial || failed ? shopOld[sec] || 0 : 0);
+          if (oldAt) buy.push(`<div class="buyhead muted">${I('wifi-off')} Sin conexión: precios guardados del ${esc(new Date(oldAt).toLocaleString(i18n.loc(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div>`);
           if (d.partial && !d.console) buy.push(`<div class="buyhead muted">${I('clock')} Las demás tiendas y webs de claves (Fanatical, Green Man Gaming, GamesPlanet…) no responden ahora mismo: se vuelve a mirar en unos minutos</div>`);
+          if (late) buy.push(`<div class="buyhead muted"><span class="spin">${I('refresh-cw')}</span> Aún buscando en más tiendas: se añaden al llegar</div>`);
           buy.push(btn('Elegir tiendas', 'shopPick', 0, 'sliders-horizontal'));
         }
-        if (pricesPending) buy.push(`<span class="muted"><span class="spin">${I('refresh-cw')}</span> Buscando precios en todas las tiendas…</span>`);
       }
+      // (también sin la ficha todavía: antes solo salía el nombre del juego, sin precios ni nada que dijera que se estaban buscando)
+      if (pricesPending && !late) buy.push(`<span class="muted"><span class="spin">${I('refresh-cw')}</span> Buscando precios en todas las tiendas…</span>`);
       return `<div class="kicker">${x.platform ? esc(x.platform) + (d && d.genres && d.genres.length ? ' · ' : '') : ''}${d && d.genres && d.genres.length ? esc(d.genres.slice(0, 3).join(' · ')) : x.platform ? '' : 'Tienda'}${owned.length ? ` · <span class="ok">${I('circle-check')}Ya lo tienes en ${esc(owned.join(', '))}</span>` : ''}</div><h1>${esc((d && d.title) || x.title)}</h1>
-        ${!d || buy.many ? '' : `<p class="info clamp">${p && !pricesPending ? `<span class="big">${eur(p.final)}</span>${p.discount ? ` <span class="strike">${eur(p.initial)}</span> (−${p.discount} %)` : ''}<br>` : ''}${d ? esc(d.desc || '') : 'Cargando ficha…'}</p>`}
+        ${!d || buy.many ? '' : `<p class="info clamp">${p && (!pricesPending || late) ? `<span class="big">${eur(p.final)}</span>${p.discount ? ` <span class="strike">${eur(p.initial)}</span> (−${p.discount} %)` : ''}<br>` : ''}${d ? esc(d.desc || '') : 'Cargando ficha…'}</p>`}
         <div class="actions buy">${buy.join('')}</div>`;
     },
   },
@@ -1500,12 +1839,12 @@ const R = {
     },
     hero(k) {
       setBg(null, 'apps');
-      if (k === 'scTab' || k === 'scBack') return `<div class="kicker">${I('link')} Apps</div><h1>Accesos directos</h1><p class="info">Webs guardadas como apps: se abren a pantalla completa en Chrome y se manejan con el mando. Al crear uno eliges si se abre siempre en modo mejorado.</p>`;
+      if (k === 'scTab' || k === 'scBack') return `<div class="kicker">${I('link')} Apps</div><h1>Accesos directos</h1><p class="info">Webs guardadas como apps: se abren a pantalla completa en Chrome y se manejan con el mando.</p>`;
       if (k === 'scProg') return `<div class="kicker">${I('app-window')} Accesos directos</div><h1>Añadir un programa</h1><p class="info">Cualquier app de este PC que no esté en la lista: eliges su programa (.exe o un acceso directo) y sale aquí, y se abre y se maneja con el mando como las demás.</p><div class="actions">${btn('Elegir el programa', 'scProg', 1, 'plus')}</div>`;
       if (k === 'scNew') return `<div class="kicker">${I('link')} Accesos directos</div><h1>Añadir acceso directo</h1><p class="info">Escribe la dirección de la web (twitch.tv, por ejemplo). También se puede crear desde el menú rápido (botón central › Apps) con la página que tengas abierta en Chrome.</p><div class="actions">${btn('Añadir', 'scNew', 1, 'plus')}</div>`;
       const a = (appsList || []).find(x => 'app:' + x.id === k);
       if (!a) return `<div class="kicker">Apps</div><h1>Apps</h1>`;
-      const how = a.sc ? `Se abre ${esc(a.sub.split(' · ')[0])} a pantalla completa, en Chrome${a.vfg ? ', con el modo mejorado (la generación de fotogramas y el escalado de la consola)' : ''}.`
+      const how = a.sc ? `Se abre ${esc(a.sub.split(' · ')[0])} a pantalla completa, en Chrome.`
         : a.id === 'chrome' ? 'El navegador entero, con sus pestañas y su barra de direcciones. Con el mando haces de ratón; desde el menú rápido puedes guardar la página que tengas abierta como acceso directo.'
         : a.how === 'tv' ? 'Se abre dentro de Playnido, con la versión de YouTube para teles: se maneja con la cruceta, como en una consola. <b>View</b> vuelve a Playnido.'
         : a.how === 'web' ? 'Se abre dentro de Playnido, como las tiendas.'
@@ -1529,6 +1868,8 @@ const R = {
         tile('wifi', 'qcPanel|wifi', { wide: 1, title: 'Wi‑Fi', sub: 'Redes y conexión', icon: I('wifi'), grad: 'linear-gradient(135deg,#0b1a33,#2a7ad7)' }) +
         // (el usuario: «resoluciones, hercios, HDR… de la propia app, en un apartado de pantalla»)
         tile('display', 'focusHero', { wide: 1, title: 'Pantalla', sub: dispSub(), icon: I('monitor'), grad: 'linear-gradient(135deg,#0d1a2e,#2f5fa8)' }) +
+        // (el usuario: «que pueda poner que quiero llegar a esos fps») los juegos de PC a los FPS elegidos: lib/fpsobjetivo.js
+        tile('fpsobj', 'focusHero', { wide: 1, title: 'FPS objetivo', sub: foSub(), icon: I('gauge'), grad: 'linear-gradient(135deg,#1c1030,#7a3fd0)' }) +
         tile('sound', 'qcPanel|sound', { wide: 1, title: 'Sonido', sub: 'Volumen y salida de audio', icon: I('volume-2'), grad: 'linear-gradient(135deg,#1a1030,#5a3fd0)' }) +
         tile('hidden', 'focusHero', { wide: 1, title: 'Juegos que no tengo', sub: `${Object.values(marks()).filter(m => m.s === 'hidden').length} juegos quitados`, icon: I('eye-off'), grad: 'linear-gradient(135deg,#2a1a10,#b0703a)' }) +
         (ui.forced ? '' : tile('uimode', 'uiToggle', { wide: 1, title: 'Modo de Playnido', sub: desk() ? 'Escritorio' : ui.anchor === false ? 'Consola, como una app' : 'Consola', icon: I(desk() ? 'monitor' : ui.anchor === false ? 'app-window' : 'gamepad-2'), grad: 'linear-gradient(135deg,#1a2238,#5a6fd9)' })) +
@@ -1550,15 +1891,15 @@ const R = {
         <p class="info">Launcher gratuito para Windows, de un desarrollador independiente. No está afiliado, patrocinado ni respaldado por Sony, Microsoft, Nintendo, Valve, Epic Games, GOG, Riot Games, NVIDIA, AMD, Intel ni ninguna otra empresa que salga en la app.</p>
         <p class="info muted">PlayStation, Xbox, Nintendo Switch, Steam y las demás marcas y logotipos son de sus dueños: aquí solo identifican sus servicios. Las carátulas, tráilers, precios y noticias también son de sus dueños y se cargan desde su origen.</p>
         <div class="actions wrap">${btn('Licencias y avisos', 'openLic', 1, 'scale')}${btn('Términos de uso', 'openDoc|terms', 0, 'file-text')}${btn('Privacidad', 'openDoc|privacy', 0, 'shield-check')}</div>
-        <p class="info muted">Precios de PC: CheapShark. Cambio de moneda: Rates By Exchange Rate API y el Banco Central Europeo (Frankfurter).</p>
-        <div class="actions wrap">${btn('Rates By Exchange Rate API', 'openDoc|rates', 0, 'link')}</div>`;
+        <p class="info muted">Precios de otras tiendas de PC: IsThereAnyDeal y Fanatical. Cambio de moneda: Rates By Exchange Rate API y el Banco Central Europeo (Frankfurter).</p>
+        <div class="actions wrap">${btn('IsThereAnyDeal', 'openDoc|itad', 0, 'link')}${btn('Rates By Exchange Rate API', 'openDoc|rates', 0, 'link')}</div>`;
       if (k === 'shops') return `<div class="kicker">Ajustes · Tienda</div><h1>Tiendas del comparador</h1><p class="info">Las que salen al comparar el precio de un juego.</p>
         <p class="info muted">Tiendas (el juego va directo a tu cuenta)</p>
         <div class="actions wrap">${SHOPS.filter(z => !z[2]).map(([id, n]) => btn(esc(n), `shopTog|${id}`, shopOn(id), shopOn(id) ? 'check' : 'plus')).join('')}</div>
-        <p class="info muted">Webs de CLAVES (te dan una clave para canjear en Steam, Epic…; no una cuenta). Instant Gaming sale siempre. Solo salen las claves que se pueden canjear en tu región.</p>
+        <p class="info muted">Webs de CLAVES (te dan una clave para canjear en Steam, Epic…; no una cuenta). Instant Gaming sale siempre, como enlace a su web (sin precio).</p>
         <div class="actions wrap">${SHOPS.filter(z => z[2] && z[0] !== 'ig').map(([id, n]) => btn(esc(n), `shopTog|${id}`, shopOn(id), shopOn(id) ? 'check' : 'plus')).join('')}</div>
-        <p class="info muted">Los precios de PC vienen de CheapShark, pasados de dólares a euros al cambio del día. Los de consola y los de Steam, de las tiendas de tu región (<b>Ajustes › Región</b>).</p>
-        <div class="actions wrap">${btn('Cambio: Rates By Exchange Rate API', 'openDoc|rates', 0, 'link')}</div>`;
+        <p class="info muted">Los precios de las demás tiendas de PC vienen de IsThereAnyDeal y de Fanatical, en la moneda de tu región (si una tienda no la usa, en la suya). Los de consola, Steam y GOG, de sus tiendas de tu región (<b>Ajustes › Región</b>).</p>
+        <div class="actions wrap">${btn('IsThereAnyDeal', 'openDoc|itad', 0, 'link')}${btn('Cambio: Rates By Exchange Rate API', 'openDoc|rates', 0, 'link')}</div>`;
       if (k === 'cons') return `<div class="kicker">Ajustes · Consolas</div><h1>Mis consolas</h1><p class="info">Solo salen los juegos de las que marques. Las horas y logros del resto siguen en <b>Progreso</b>.</p>
         <div class="actions wrap">${CON_GROUPS.map(([g, n]) => { const on = myGroups().includes(g); return btn(n, `consTog|${g}`, on, on ? 'check' : 'plus'); }).join('')}</div>
         <p class="info">Juegos de consola en la pestaña Juegos (junto a los del PC):</p>
@@ -1570,11 +1911,12 @@ const R = {
             : 'Cómo llegan la imagen y el sonido. FPS, HDR y generación de fotogramas se ajustan con la consola abierta.')
           : 'Sin capturadora, la consola solo se juega por Remote Play (si lo usas). Tus juegos de consola, horas y logros se siguen viendo.'}</p>
           <div class="actions wrap">${btn('Tengo capturadora', 'capSet|1', capOn(), capOn() ? 'check' : 'tv')}${btn('No tengo capturadora', 'capSet|0', !capOn(), !capOn() ? 'check' : 'power-off')}${capOn() && ceInfo && !ceInfo.path && (!capInst || capInst.error) ? btn(capInst ? 'Reintentar' : 'Instalar', 'capInst', 1, 'download') : ''}</div>
-          ${cfg}${cfg ? rtxHtml() + nrHtml() : ''}${cfg && ceInfo.running ? '<p class="info muted">Cierra la consola para cambiar esto.</p>' : ''}
+          ${cfg}${cfg ? rtxHtml() : ''}${cfg && ceInfo.running ? '<p class="info muted">Cierra la consola para cambiar esto.</p>' : ''}
           ${cfg ? '<p class="info muted">¿Se ve en negro? En la PS5, ve a Ajustes › Sistema › HDMI y quita «Activar HDCP». El cable de la consola va al HDMI IN de la capturadora y, si es USB, mejor a un puerto USB 3 del PC (los azules).</p>' : ''}`;
       }
       if (k === 'remote') return rpHtml();
       if (k === 'display') return dispHtml();
+      if (k === 'fpsobj') return foHtml();
       if (k === 'bt') return btHtml();
       if (k === 'wifi') return '<div class="kicker">Ajustes</div><h1>Wi‑Fi</h1><p class="info">Pulsa <b>A</b>: se abren las redes en el menú de Playnido, sin ventanas de Windows. Elige una y escribe la contraseña con el teclado en pantalla.</p><div class="actions">' + btn('Ver redes', 'qcPanel|wifi', 1, 'wifi') + '</div>';
       if (k === 'sound') return '<div class="kicker">Ajustes</div><h1>Sonido</h1><p class="info">Pulsa <b>A</b>: volumen del PC, silenciar y salida de audio (auriculares Bluetooth incluidos), en el menú de Playnido.</p><div class="actions">' + btn('Abrir sonido', 'qcPanel|sound', 1, 'volume-2') + '</div>';
@@ -1588,9 +1930,12 @@ const R = {
         <div class="actions wrap">${btn('Cerrar las que no uso', 'prefSet|appsIdle|1', prefs.appsIdle !== false, prefs.appsIdle !== false ? 'check' : '')}${btn('No cerrarlas', 'prefSet|appsIdle|0', prefs.appsIdle === false, prefs.appsIdle === false ? 'check' : '')}</div>
         <p class="info">El mando en las apps (Spotify, Discord, Netflix en el navegador…): como ratón y teclado, o sin ratón: la cruceta mueve un recuadro por los botones, como en una consola.</p>
         <div class="actions wrap">${btn('Como ratón', 'prefSet|appPad|1', prefs.appPad !== false, prefs.appPad !== false ? 'check' : 'mouse')}${btn('Sin ratón', 'prefSet|appPad|0', prefs.appPad === false, prefs.appPad === false ? 'check' : 'gamepad-2')}</div>
-        <p class="info">Imagen mejorada en las apps de vídeo (Netflix, YouTube, DAZN…): más fluida y nítida. Desactivada, salvo que la actives aquí o en la tarjeta «Imagen» del menú rápido.</p>
-        <div class="actions wrap">${btn('Activada', 'prefSet|webVfg|1', prefs.webVfg === true, prefs.webVfg === true ? 'check' : '')}${btn('Desactivada', 'prefSet|webVfg|0', prefs.webVfg !== true, prefs.webVfg !== true ? 'check' : '')}</div>`;
-      if (k === 'affil') return `<div class="kicker">Ajustes · Tienda</div><h1>Enlaces de afiliado</h1><p class="info">Cuando abres una tienda desde Playnido (el comparador o las webs de claves) y esa tienda tiene programa de afiliados, el enlace lleva el código de Playnido: si compras, la tienda le da una pequeña comisión a Playnido. <b>A ti no te cuesta nada más</b> y el precio es el mismo. Nunca se cambia el código de otro ni las páginas que visitas por tu cuenta.</p>
+        <p class="info">Imagen mejorada en YouTube: más fluida y nítida. Desactivada, salvo que la actives aquí o en la tarjeta «Imagen» del menú rápido (con YouTube delante).</p>
+        <div class="actions wrap">${btn('Activada', 'prefSet|webVfg|1', prefs.webVfg === true, prefs.webVfg === true ? 'check' : '')}${btn('Desactivada', 'prefSet|webVfg|0', prefs.webVfg !== true, prefs.webVfg !== true ? 'check' : '')}</div>` +
+        // (10-12-2026, el usuario: «si no estoy metido en YouTube quita que aparezca si quiero mejorar la imagen») solo YouTube la lleva
+        // (lib/apps.js sinMejora): Netflix y las demás se ven como las da el servicio; la mejora de vídeo de la gráfica, si la activas en su programa
+        '<p class="info muted">Las demás apps (Netflix, Prime Video, Disney+, Chrome…) no la llevan: en ellas mejora la imagen tu gráfica, si tiene mejora de vídeo y la activas en su programa (RTX Video, en la app de NVIDIA).</p>';
+      if (k === 'affil') return `<div class="kicker">Ajustes · Tienda</div><h1>Enlaces de afiliado</h1><p class="info">Cuando abres una tienda desde Playnido (el comparador o las webs de claves) y esa tienda tiene programa de afiliados, el enlace lleva el código de Playnido: si compras, la tienda le da una pequeña comisión a Playnido. <b>A ti no te cuesta nada más</b> y el precio es el mismo. Nunca se cambia el código de otro ni las páginas que visitas por tu cuenta: las ofertas que vienen de IsThereAnyDeal se abren con su enlace, que puede llevar su código (no el de Playnido).</p>
         <div class="actions wrap">${btn('Activados', 'prefSet|affiliate|1', prefs.affiliate !== false, prefs.affiliate !== false ? 'check' : '')}${btn('Desactivados', 'prefSet|affiliate|0', prefs.affiliate === false, prefs.affiliate === false ? 'check' : '')}</div>`;
       if (k === 'hidden') { const H = Object.entries(marks()).filter(([, m]) => m.s === 'hidden').map(([k, m]) => ({ k, t: m.t }));
         return `<div class="kicker">Ajustes · Juegos</div><h1>Juegos que no tengo</h1><p class="info">${H.length ? 'Los que quitaste con <b>No lo tengo</b>. Pulsa <b>A</b> en uno para recuperarlo.' : 'Ninguno. Para quitar uno que ya no tienes: <b>Options</b> → <b>No lo tengo</b>.'}</p>
@@ -1710,13 +2055,47 @@ async function loadGames(quick) {
   render();
 }
 const loading = {};
-async function loadSec(k) {
+// (10-12-2026; sin conexión) shopOld: la lista de esa sección es la última guardada, de esa fecha (la ficha lo dice); se vuelve a probar
+// cada 2 minutos (quiet: sin tocar nada si sigue sin conexión) y, en cuanto hay conexión, sale la de ahora
+const shopOld = {};
+async function loadSec(k, quiet) {
   if (loading[k]) return;
   loading[k] = true;
-  const r = await api.storeSection(k);
+  // (si la llamada falla del todo, la sección no se queda «cargando» para siempre: sale el error, con «Pulsa A para reintentar»)
+  const r = await api.storeSection(k).catch(e => ({ error: String((e && e.message) || e).replace(/^Error invoking remote method '\w+': (Error: )?/, '') }));
   loading[k] = false;
-  if (r.error) shopErr[k] = r.error; else { delete shopErr[k]; shop[k] = r.items; }
-  if (tab === 'tienda' && sec === k) render();
+  if (quiet && (r.error || r.stale)) { shopRetry(k); return; }
+  if (r.error) shopErr[k] = r.error;
+  else { delete shopErr[k]; shop[k] = r.items; if (r.stale) { shopOld[k] = r.at; shopRetry(k); } else { delete shopOld[k]; delete shopEnd[k]; } shopFill(k); }
+  if (tab === 'tienda' && sec === k && !(quiet && inDetail())) render();
+}
+const shopRetry = k => { clearTimeout(shopRetry[k]); shopRetry[k] = setTimeout(() => { if (shopOld[k]) loadSec(k, true); }, 120e3); };
+// (10-12-2026, el usuario: «haz que haya los precios de todo») los precios de Steam que no llegaron con la lista (Steam tardó): se piden
+// aparte (los de 40 juegos, una sola petición) y se ponen en su ficha de la fila, sin volver a pintarla entera
+const fillBusy = {};
+async function shopFill(k) {
+  const L = shop[k];
+  if (!L || fillBusy[k]) return;
+  const ids = L.filter(x => x.pst === 'wait').map(x => x.id);
+  if (!ids.length) return;
+  fillBusy[k] = true;
+  let r = null;
+  try { r = await api.storePrices(ids); } catch {} finally { fillBusy[k] = false; }
+  const asked = new Set(ids);
+  for (const x of L) if (x.pst === 'wait' && asked.has(x.id)) { const v = r && r[x.id]; if (v && v.price) { x.price = v.price; delete x.pst; } else x.pst = v && v.pst && v.pst !== 'wait' ? v.pst : 'off'; }
+  shopBadges(k);
+  if (shop[k] === L && L.some(x => x.pst === 'wait')) setTimeout(() => shopFill(k), 0);   // (los de una página que llegó mientras tanto)
+}
+// (las pastillas de precio de la fila que se ve, en su sitio: sin reconstruir la fila, las carátulas no parpadean)
+function shopBadges(k) {
+  if (tab !== 'tienda' || (sec === 'buscar' ? 'buscar:' + searchTerm : sec) !== k || !shop[k]) return;
+  const rail = $('rail');
+  for (const x of shop[k]) {
+    const t = rail.querySelector(`[data-k="s:${CSS.escape(x.id)}"]`); if (!t) continue;
+    const s = t.querySelector('small'); if (s) s.textContent = shopBadge(x);
+    t.classList.toggle('dc', !!(x.price && x.price.discount > 0));
+  }
+  if (railLast.tab === 'tienda' && railLast.n === rail.childElementCount) railLast.html = R.tienda.rail();
 }
 // Scroll infinito en las secciones de Steam (Populares, Ofertas, Novedades y los géneros): al acercarse al final de la fila se
 // pide la página siguiente y se añade al final, sin redibujar (la ficha elegida no se mueve). Las tiendas de consola traen su lista entera
@@ -1737,6 +2116,7 @@ async function moreSec(k) {
   shop[k].skipped = (shop[k].skipped || 0) + (r.items || []).length - add.length;
   if (!(r.items || []).length) { shopEnd[k] = true; return; }
   shop[k].push(...add);
+  if (add.some(x => x.pst === 'wait')) setTimeout(() => shopFill(k), 0);   // (los precios que no llegaron con la página)
   if (tab !== 'tienda' || sec !== k || inDetail() || !add.length) return;
   const rail = $('rail');
   rail.insertAdjacentHTML('beforeend', add.map(shopTile).join(''));
@@ -1746,30 +2126,55 @@ let detTimer = null;
 // (precios antes) la ficha se pide a los 120 ms de pararse en un juego (antes 300) y, a la vez, las claves con el nombre de la fila; detrás,
 // la ficha y las claves del juego de al lado, para que al pasar al siguiente ya estén
 const shopItem = id => { for (const l of Object.values(shop)) { const x = (l || []).find(i => i.id === id); if (x) return x; } return null; };
-const detLoading = {};
-async function fetchDetails(id) {
-  if (details[id] || detLoading[id]) return;
-  detLoading[id] = true;
+// (el usuario: «hay veces que la tienda se buguea y en algunos juegos no pone precios de nada»)
+// - si la precarga ya estaba pidiendo la ficha que abres, la ficha no se repintaba al llegar y se quedaba en «Cargando ficha…»: ahora hay una
+//   sola petición por juego, la ficha se repinta al llegar, venga de donde venga, y la que miras pasa delante en la cola (prio);
+// - lo que aún estaba llegando (pending: las demás tiendas -el servidor de Playnido- o GOG) se vuelve a pedir a los 2,5 s mientras miras esa ficha (Playnido ya lo tendrá
+//   guardado), 6 veces como mucho;
+// - si no contesta, se vuelve a intentar a los 4 s mientras sigas en esa ficha, 3 veces
+const detLoading = {}, detFail = {}, detTries = {};
+const lookingAt = id => tab === 'tienda' && lastKey.tienda === 's:' + id;
+function fetchDetails(id, prio, again) {
+  if (details[id] && !again) return Promise.resolve(details[id]);
   const x = shopItem(id);
-  const d = await api.storeDetails(id, x && x.title).catch(() => null);
-  detLoading[id] = false;
-  if (d) { if (d.partial) d.at = Date.now(); details[id] = d; }
-  return d;
+  if (detLoading[id]) { if (prio) api.storeDetails(id, x && x.title, true).catch(() => {}); return detLoading[id]; }
+  const p = api.storeDetails(id, x && x.title, !!prio).catch(() => null).then(d => {
+    if (detLoading[id] === p) delete detLoading[id];
+    const old = details[id];
+    if (!d) {
+      // (solo cuentan los fallos de la ficha que miras -también si la pidió la precarga y ya estás en ella-; al tercero, la ficha sale con
+      // lo que hay -ver «failed» en la ficha-)
+      if (!old && (prio || lookingAt(id))) {
+        const n = detTries[id] = (detTries[id] || 0) + 1;
+        if (n < 3) setTimeout(() => { if (!details[id] && lookingAt(id)) fetchDetails(id, true); }, 4000);
+        else { detFail[id] = Date.now(); detTries[id] = 0; heroRefresh('s:' + id); }
+      }
+      return old || null;
+    }
+    delete detFail[id]; delete detTries[id];
+    d.at = Date.now();
+    d.tries = d.pending ? ((old && old.pending && old.tries) || 0) + 1 : 0;
+    if (d.pending && d.tries > 6) { d.pending = false; d.partial = true; }   // (sale como a medias: se vuelve a mirar en unos minutos)
+    details[id] = d;
+    // (solo mientras la miras: lo de la precarga se completa al abrir esa ficha)
+    if (d.pending) setTimeout(() => { if (details[id] === d && lookingAt(id)) fetchDetails(id, true, true); }, 2500);
+    heroRefresh('s:' + id);
+    return d;
+  });
+  detLoading[id] = p;
+  return p;
 }
 function loadDetails(id) {
   clearTimeout(detTimer);
-  const x = shopItem(id);
-  if (x && x.title && !keyP[id]) loadKeyP(id, x.title);
   detTimer = setTimeout(async () => {
     if (details[id]) return;
-    await fetchDetails(id);
-    if (details[id]) heroRefresh('s:' + id);
+    await fetchDetails(id, true);
     prefetchNext(id);
   }, 120);
 }
 // (el usuario: "¿no se puede hacer que, cuando entremos en la tienda, ya hayan cargado?") a los 8 s de arrancar Playnido, por detrás y de uno
-// en uno (sin cargar la red ni la tienda de PlayStation): la lista de Populares y los precios de sus 8 primeros juegos, todas las tiendas y
-// las claves. Al entrar en la Tienda, la ficha sale ya con sus precios. Cada 25 min se repite (los precios en Playnido valen 30)
+// en uno (sin cargar la red ni la tienda de PlayStation): la lista de Populares y los precios de sus 8 primeros juegos, en todas las
+// tiendas. Al entrar en la Tienda, la ficha sale ya con sus precios. Cada 25 min se repite (los precios en Playnido valen 30)
 const WARM_N = 8;
 async function warmStore() {
   try {
@@ -1777,14 +2182,9 @@ async function warmStore() {
     if (!shop[k]) await loadSec(k);
     for (const x of (shop[k] || []).slice(0, WARM_N)) {
       if (tab === 'tienda' && sec === k && lastKey.tienda === 's:' + x.id) continue;   // (el que estás mirando ya lo pide la ficha)
-      await Promise.all([
-        keyP[x.id] ? null : loadKeyP(x.id, x.title),
-        (async () => {
-          const d = details[x.id] || await fetchDetails(x.id);
-          const want = CONSOLE_SHOPS.filter(s => shopOn(s));
-          if (d && d.title && want.length && !consP[x.id]) await loadConsP(x.id, d.title, want, (String(d.date || '').match(/(\d{4})/) || [])[1]);
-        })(),
-      ]);
+      const d = details[x.id] || await fetchDetails(x.id);
+      const want = CONSOLE_SHOPS.filter(s => shopOn(s));
+      if (d && d.title && want.length && !consP[x.id]) await loadConsP(x.id, d.title, want, (String(d.date || '').match(/(\d{4})/) || [])[1]);
     }
   } catch {}
   clearTimeout(warmStore.t); warmStore.t = setTimeout(rewarm, 25 * 60e3);
@@ -1792,7 +2192,7 @@ async function warmStore() {
 function rewarm() {
   // (lo de hace 25 min se vuelve a pedir: Playnido lo guarda en el proceso principal media hora)
   if (tab === 'tienda') { clearTimeout(warmStore.t); warmStore.t = setTimeout(rewarm, 60e3); return; }   // (mirando la Tienda: no se le cambia nada)
-  for (const x of (shop.populares || []).slice(0, WARM_N)) { delete details[x.id]; delete keyP[x.id]; delete consP[x.id]; }
+  for (const x of (shop.populares || []).slice(0, WARM_N)) { delete details[x.id]; delete consP[x.id]; }
   delete shop.populares;
   warmStore();
 }
@@ -1802,20 +2202,10 @@ function prefetchNext(id) {
   if (!nid || details[nid]) return;
   const x = shopItem(nid);
   setTimeout(async () => {
-    if (x && x.title && !keyP[nid]) loadKeyP(nid, x.title);
     const d = x && !x.store ? await fetchDetails(nid) : null;
     // (y sus precios de consola, con el año de su ficha)
     if (d && d.title) { const want = CONSOLE_SHOPS.filter(s => shopOn(s)); if (want.length && !consP[nid]) loadConsP(nid, d.title, want, (String(d.date || '').match(/(\d{4})/) || [])[1]); }
   }, 400);
-}
-const keyLoading = {};
-async function loadKeyP(id, title) {
-  if (keyLoading[id] || !title) return;
-  keyLoading[id] = true;
-  const list = await api.keyPrices(title).catch(() => []);
-  keyLoading[id] = false;
-  keyP[id] = list || [];
-  heroRefresh('s:' + id);
 }
 // (los precios que llegan tarde: la ficha se repinta aunque estés dentro de ella, en el mismo botón y a la misma altura. Antes, con el
 // foco dentro, no se repintaba y las claves no salían)
@@ -1825,14 +2215,17 @@ function heroRefresh(k) {
   hero(k); h.scrollTop = st;
   if (inHero) { const b = act && h.querySelector(`[data-act="${CSS.escape(act)}"]`) || h.querySelector('.f'); if (b) b.focus({ preventScroll: true }); else backToRail(); }
 }
+// (antes, si la consulta fallaba, se quedaba «cargando» para siempre y la ficha de ese juego no enseñaba ningún precio hasta cerrar Playnido;
+// null: alguna tienda de consola no contestó a tiempo, se vuelve a pedir pasados 2 minutos)
 const consLoading = {};
 async function loadConsP(id, title, want, year) {
   const k = id + '|' + want.join(',');
   if (consLoading[k] || !title) return;
   consLoading[k] = true;
-  const list = await api.consolePrices(title, want, year ? +year : null);
-  consLoading[k] = false;
-  consP[id] = { want: want.join(','), list: list || [] };
+  let list = null;
+  try { list = await api.consolePrices(title, want, year ? +year : null); } catch {} finally { consLoading[k] = false; }
+  const old = consP[id];
+  consP[id] = { want: want.join(','), list: list || (old && old.list) || [], retry: list ? 0 : Date.now() + 2 * 60e3 };
   heroRefresh('s:' + id);
 }
 async function loadCe() {
@@ -2074,7 +2467,7 @@ let ui = { mode: 'consola', forced: false };
 const desk = () => ui.mode === 'escritorio';
 const deskLib = () => desk() && tab === 'juegos';
 let dSel = null, dQuery = '', dMouse = false;
-const D_NAV = { juegos: ['library', 'Biblioteca'], consola: ['tv', 'Consola'], amigos: ['users', 'Amigos'], horas: ['trophy', 'Progreso'], tienda: ['store', 'Tienda'], noticias: ['list', 'Noticias'], cuentas: ['log-in', 'Cuentas'], ajustes: ['settings', 'Ajustes'] };
+const D_NAV = { juegos: ['library', 'Biblioteca'], consola: ['tv', 'Consola'], amigos: ['users', 'Amigos'], horas: ['trophy', 'Progreso'], tienda: ['store', 'Tienda'], noticias: ['list', 'Noticias'], cuentas: ['log-in', 'Cuentas'], ajustes: ['settings', 'Ajustes'], apps: ['play', 'Apps'] };   // (apps: sin ella el menú lateral ponía «apps» en minúscula)
 const D_SORTS = [['recent', 'Recientes'], ['az', 'A-Z'], ['za', 'Z-A'], ['time', 'Tiempo jugado']];
 const D_GROUPS = [['Biblioteca', k => k === 'all' || k === 'inst' || k.startsWith('m:') || k === 'demo'], ['Categorías', k => k.startsWith('cat:')], ['Tiendas', k => k.startsWith('st:')], ['Consolas', k => k.startsWith('c:')]];
 const dLazy = new IntersectionObserver(es => {
@@ -2147,7 +2540,7 @@ function deskDetail() {
   const mk = (s, on, off, ic) => m === s ? btn(on, `dMark|${x.key}|none`, 0, 'check') : btn(off, `dMark|${x.key}|${s}`, 0, ic);
   d.innerHTML = `<div class="dHero" style='background-image:${bg ? cssUrl(bg) + ',' : ''}${grad(x.title)}'></div>
     <div class="dInfo"><h2>${esc(x.title)}</h2>
-      ${main ? `<div class="actions">${main}${g && g.custom ? btn('Quitar de Playnido', 'customDel|' + g.key, 0, 'trash-2') : ''}</div>` : ''}
+      ${main ? `<div class="actions">${main}${g && g.custom ? btn('Quitar de Playnido', 'customDel|' + g.key, 0, 'trash-2') : ''}${g ? foBtn(g) : ''}</div>` : ''}
       ${g && g.noCount ? `<p class="ncTag">${I('eye-off')}Añadido a mano: no cuenta horas ni perfil</p>` : ''}
       <dl class="dFacts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
       <div class="actions sm">${mk('playing', 'Jugando', 'Lo estoy jugando', 'play')}${mk('done', 'Pasado', 'Ya me lo he pasado', 'trophy')}${btn('No lo tengo', `dMark|${x.key}|hidden`, 0, 'eye-off')}${u && u.total ? btn('Horas y logros', 'hours|' + u.key, 0, 'clock') : ''}</div>
@@ -2380,6 +2773,7 @@ async function act(a) {
   const [k, v, w] = a.split('|');
   if (k === 'noop') return;
   if (!['tab', 'key', 'sec', 'gSort', 'gFilt', 'dSel', 'dFilt', 'dSort', 'dView'].includes(k)) sound('select');
+  if (FO_ACTS.has(k)) return foAct(k, v, w);   // (FPS objetivo: Ajustes y la ficha del juego)
   // modo escritorio
   if (k === 'dSel') { const again = v === dSel; deskSelect(v, again && !dMouse); if (again && !dMouse) return; sound('move'); return; }
   if (k === 'dFilt' || k === 'dSort' || k === 'dView') {
@@ -2507,19 +2901,7 @@ async function act(a) {
     const b = (inOv ? $('panel') : $('hero')).querySelector(`[data-act="capV|${v}|${w}"]`); b && b.focus();
   }
   else if (k === 'capInst') capInstallRun(v === 'setup');
-  else if (k === 'capDone') { closeOv(); await loadNr(); if (nrInfo.ce && !prefs.nrAsked) nrSetup(); else if (!prefs.accAsked) accSetup(); }
-  else if (k === 'nrPick') nrPicker(v);
-  else if (k === 'nrUse') {
-    const r = await api.nrAdd(w === 'pc' ? { pc: true } : { i: +w }); await loadNr();
-    if (r && r.error) { sound('error'); toast(r.error); return; }
-    if (!(r && r.ok)) return;   // (cerró la ventana de Windows sin elegir)
-    sound('toggle'); toast('Neural Rendering listo: actívalo con la consola abierta, desde su menú');
-    if (v === 'setup') { prefs = await api.prefs({ nrAsked: true }); closeOv(); render(); if (!firstSetup() && !prefs.accAsked) accSetup(); return; }
-    closeOv(); render();
-  }
-  else if (k === 'nrBack') { closeOv(); nrSetup(); }
-  else if (k === 'nrNo') { prefs = await api.prefs({ nrAsked: true }); closeOv(); render(); if (!firstSetup() && !prefs.accAsked) accSetup(); }
-  else if (k === 'nrDel') { await api.nrRemove(); await loadNr(); sound('toggle'); toast('Archivo de Neural Rendering quitado'); render(); }
+  else if (k === 'capDone') { closeOv(); if (!prefs.accAsked) accSetup(); }
   else if (k === 'accDone') { accInSetup = false; prefs = await api.prefs({ accAsked: true }); closeOv(); render(); toast('Todo listo. ¡A jugar!'); if (rebootLater) rebootHint(); }
   else if (k === 'capFind') {
     toast('Buscando el programa de captura…'); await loadCe();
@@ -2532,11 +2914,9 @@ async function act(a) {
     prefs = await api.prefs({ [v]: w === '1' }); sound('toggle');
     render();
   }
-  else if (k === 'giftReload') { gifts = null; render(); }
   else if (k === 'gift') {
-    // gift|<consola>|<valor>|<cuál>: se abre esa oferta en su web (con el código de afiliado, si lo hay)
-    const g = ((gifts || {})[v] || []).find(z => String(z.value) === w), o = g && g.offers[+(a.split('|')[3] || 0)];
-    if (o) { closeOv(); toast(`Abriendo ${shopName(o.store)}…`); await api.openSite(o.url); }
+    // gift|<consola>: las tarjetas de saldo de esa consola en Instant Gaming (con el código de afiliado, si está activado)
+    if (GIFT[v]) { closeOv(); toast(`Abriendo ${shopName('ig')}…`); await api.openStore({ storeID: 'ig', gift: v }); }
   }
   else if (k === 'updCheck') {
     upd.checking = true; upd.err = null; updRefresh();
@@ -2558,9 +2938,7 @@ async function act(a) {
       const r = await api.setRegion(v); regionInfo.cur = (r && r.cur) || v; regionInfo.currency = (r && r.currency) || regionInfo.currency;
       // (las noticias, otra vez de internet y de los periódicos de la nueva región; lo que estuviera llegando de la de antes no se pone)
       newsGen++; for (const c of new Set([...Object.keys(newsList), ...Object.keys(newsBusy)])) { delete newsList[c]; delete newsBusy[c]; }
-      api.usdEur().then(x => { if (x > 0) usdRate = x; });
-      for (const o of [keyP, consP, details]) for (const id in o) delete o[id];
-      gifts = null;
+      for (const o of [consP, details]) for (const id in o) delete o[id];
       for (const s in shop) delete shop[s];
     }
     sound('toggle');
@@ -2610,24 +2988,25 @@ async function act(a) {
   else if (k === 'meWeb') meWeb();
   else if (k === 'meAcc' || k === 'meField' || k === 'meGo' || k === 'meFormX' || k === 'meLogout' || k === 'meLogout2' || k === 'meNews' || k === 'meEmail' || k === 'meEmLater' || k === 'meNewsT' || k === 'meWebLib' || k === 'mePlats' || k === 'mePlatOn' || k === 'mePlatOff' || k === 'mePlatOff2' || k === 'meBack') meAct(k, v);
   else if (/^goo[A-Z]/.test(k)) gooAct(k, v);
+  else if (/^stm[A-Z]/.test(k)) stmAct(k, v);
   else if (k === 'meCancel') { clearInterval(meWait); closeOv(); }
   else if (k === 'meFriends') { closeOv(); frSrc = 'pn'; tab = 'amigos'; render(); }
   else if (/^av[A-Z]/.test(k)) avAct(k, v, w);
   else if (/^fb[A-Z]/.test(k)) fbAct(k, v);
   else if (k === 'frPlat') { frPlat = v; render(); const b = $('rail').querySelector(`[data-k="frp:${v}"]`); b && b.focus(); }
   else if (k === 'appsView') { appsView = v === 'sc' ? 'sc' : 'main'; render(); const f = $('rail').querySelector('.tile'); f && f.focus(); }
-  // (accesos directos: la dirección con el teclado en pantalla y, antes de guardarlo, si se abre siempre en modo mejorado)
+  // (accesos directos: la dirección con el teclado en pantalla)
   else if (k === 'scNew') keyboard('Añadir acceso directo', 'Escribe la dirección de la web (twitch.tv, por ejemplo).', q => {
     q = String(q || '').trim(); if (!q) return;
     const url = /^https?:\/\//i.test(q) ? q : 'https://' + q;
     let n = q; try { n = new URL(url).hostname.replace(/^www\./, ''); } catch { sound('error'); toast('Esa dirección no vale'); return; }
-    scPending = { url, n };
-    overlay(`<div class="kicker">${I('link')} ${esc(n)}</div><h2>¿Lo abro siempre en modo mejorado?</h2><p>El modo mejorado le pone la generación de fotogramas y el escalado de la consola (vídeo más fluido y nítido). Se aplica cada vez que abras este acceso directo.</p>
-      <div class="actions wrap pick">${btn('Sí, en modo mejorado', 'scSave|1', 1, 'sparkles')}${btn('No, normal', 'scSave|0', 0, 'app-window')}${btn('Cancelar', 'ovCancel', 0, 'x')}</div>`);
+    // (10-12-2026, el usuario: «si no estoy metido en YouTube quita que aparezca si quiero mejorar la imagen») sin preguntar por el modo
+    // mejorado (la imagen mejorada es solo de YouTube): se guarda normal
+    scPending = { url, n }; act('scSave|0');
   });
   else if (k === 'scSave') {
     closeOv(); const s = scPending; scPending = null; if (!s) return;
-    const r = await api.scAdd({ url: s.url, n: s.n, vfg: v === '1' });
+    const r = await api.scAdd({ url: s.url, n: s.n, vfg: false });
     if (r && r.error) { sound('error'); toast(r.error); return; }
     sound('toggle'); toast(`Acceso directo añadido: ${s.n}`);
     appsList = await api.apps(); appsView = 'sc'; render();
@@ -2720,6 +3099,7 @@ async function act(a) {
     searchTerm = q; sec = 'buscar'; toast('Buscando…');
     const r = await api.storeSearch(q);
     shop['buscar:' + q] = r.items || [];
+    setTimeout(() => shopFill('buscar:' + q), 0);   // (10-12-2026: los precios que aún no habían llegado)
     if (r.error) toast(r.error); else if (!r.items.length) toast('No hay resultados');
     lastKey.tienda = r.items && r.items[0] ? 's:' + r.items[0].id : '_search';
     render();
@@ -2730,13 +3110,11 @@ async function act(a) {
     const all = Object.values(shop).flat(), x = all.find(i => i.id === w) || {}, d = details[w] || {};
     if (v === 'own') { toast(`Abriendo ${shopName(x.store)}…`); await api.openStore({ storeID: x.store, title: x.title, url: x.url }); return; }
     toast(`Abriendo ${shopName(v)}…`);
-    if (v === 'ig' || v === 'eneba') {
-      const L = keyP[w] || [], o = L[+(a.split('|')[3] || 0)] || L.find(z => (z.store || 'ig') === v);
-      const q = encodeURIComponent(d.title || x.title || '');
-      await api.openSite(o ? o.url : v === 'eneba' ? `https://www.eneba.com/store/all?text=${q}` : `https://www.instant-gaming.com/es/busquedas/?query=${q}`); return;
-    }
+    // (Instant Gaming: su búsqueda de ese juego, en la web de tu región: storeUrl en main.js)
+    if (v === 'ig') { await api.openStore({ storeID: 'ig', title: d.title || x.title || '' }); return; }
     const o = CONSOLE_SHOPS.includes(v) ? ((consP[w] || {}).list || []).find(z => z.store === v) : (d.others || []).find(z => z.storeID === v);
-    await api.openStore({ storeID: v, title: d.title || x.title, steamAppID: w, url: o && o.url ? o.url : null, dealID: o && o.dealID });
+    // (src: de dónde viene la oferta -las de IsThereAnyDeal se abren con su enlace tal cual-; url0: la de Fanatical sin código de afiliado)
+    await api.openStore({ storeID: v, title: d.title || x.title, steamAppID: w, url: o && o.url ? o.url : null, src: (o && o.src) || null, url0: (o && o.url0) || null });
   }
   else if (k === 'cePlay') {
     // v = cap | ps5 | xbox (sin nada: la primera que tengas)
@@ -2791,6 +3169,7 @@ async function act(a) {
     // (con un juego de consola también «Abriendo la consola…»: lo que se abre es la consola, el juego se elige en ella)
     const title = ceLive(m) ? 'Volviendo a la consola…' : 'Abriendo la consola…';
     const r = await api.ceLaunch(m, title, SRC[m].kicker);
+    if (r && r.closing) { loadCe(); return; }   // (la consola se estaba cerrando: se queda cerrada; main.js)
     if (r && r.error) {
       sound('error');
       overlay(`<div class="kicker">${I(SRC[m].icon)} ${esc(SRC[m].kicker)}</div><h2>No se ha podido abrir</h2><p>${esc(r.error)}</p>
@@ -2799,8 +3178,10 @@ async function act(a) {
     }
     if (r && r.busy) {
       sound('error');
-      overlay(`<div class="kicker">${I('gamepad-2')} Consola</div><h2>La consola ya está abierta</h2><p>Está abierta con <b>${esc(SRC[r.busy].n)}</b>. ¿La cierro y la abro con <b>${esc(SRC[m].n)}</b>?</p>
-        <div class="actions pick">${btn('Cerrar y abrir', 'ceSwap|' + m, 1, 'refresh-cw')}${btn(`Volver a ${SRC[r.busy].n}`, 'cePlay|' + r.busy, 0, 'play')}${btn('Cancelar', 'close', 0)}</div>`);
+      // (con 'web' -la imagen mejorada de una app de navegador o de YouTube- no hay fuente en SRC ni «Volver a»: antes, error y nada en pantalla)
+      const bs = SRC[r.busy], bn = bs ? bs.n : 'la imagen mejorada de una app';
+      overlay(`<div class="kicker">${I('gamepad-2')} Consola</div><h2>La consola ya está abierta</h2><p>Está abierta con <b>${esc(bn)}</b>. ¿La cierro y la abro con <b>${esc(SRC[m].n)}</b>?</p>
+        <div class="actions pick">${btn('Cerrar y abrir', 'ceSwap|' + m, 1, 'refresh-cw')}${bs ? btn(`Volver a ${bs.n}`, 'cePlay|' + r.busy, 0, 'play') : ''}${btn('Cancelar', 'close', 0)}</div>`);
       return;
     }
     if (r) { if (ceInfo) { ceInfo.running = true; ceInfo.mode = m; } sound('launch'); conLaunchScreen(SRC[m].kicker, title, pick && pick.img, m); }
@@ -2904,7 +3285,7 @@ async function act(a) {
   else if (k === 'nsfInfo') { await api.openSite('https://github.com/samuelthomas2774/nxapi-znca-api'); }
   else if (k === 'xblSite') { await api.openXblSite(); }
   else if (k === 'openLic') { await api.openLicenses(); }
-  else if (k === 'openDoc') { const u = { terms: 'https://playnido2.github.io/playnido/terms.html', privacy: 'https://playnido2.github.io/playnido/privacy.html', rates: 'https://www.exchangerate-api.com/' }[v]; if (u) await api.openSite(u); }
+  else if (k === 'openDoc') { const u = { terms: 'https://playnido2.github.io/playnido/terms.html', privacy: 'https://playnido2.github.io/playnido/privacy.html', rates: 'https://www.exchangerate-api.com/', itad: 'https://isthereanydeal.com/' }[v]; if (u) await api.openSite(u); }
   else if (k === 'xblKey') keyboard('Clave de OpenXBL', 'Escribe la clave que te da xbl.io en tu perfil (o pégala).', async key => {
     if (!key) return;
     busy.xbox = true; render(); toast('Conectando con Xbox…');
@@ -2924,7 +3305,6 @@ async function act(a) {
     if (cur.has(v)) { if (cur.size === 1) { sound('error'); toast('Deja al menos una tienda'); return; } cur.delete(v); } else cur.add(v);
     prefs = await api.prefs({ shops: SHOPS.map(s => s[0]).filter(s => cur.has(s)) });
     for (const id in consP) delete consP[id];
-    for (const id in keyP) delete keyP[id];
     sound('toggle');
     const t = $('rail').querySelector('[data-k="shops"] .lab span'); if (t) t.textContent = shopCount();
     hero('shops'); const b = $('hero').querySelector(`[data-act="shopTog|${v}"]`); if (b) { b.focus({ preventScroll: true }); heroReveal(b); }
@@ -2986,7 +3366,8 @@ async function act(a) {
     closeOv(); loadCe(); refreshHero();
   }
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) act(b.dataset.act); });
+// (los enlaces de la app -<a data-act>: el de Rates By Exchange Rate API, IsThereAnyDeal…- hacen lo suyo, sin navegar)
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { if (b.tagName === 'A') e.preventDefault(); act(b.dataset.act); } });
 
 // ---------- pantalla de "Abriendo…" (mientras se abre un juego, en vez de ver Steam) ----------
 function launchScreen(g) {
@@ -3215,16 +3596,25 @@ async function pnMineLoad() {
 // (el usuario: «la cuenta de Playnido tiene que vincularse a las cuentas y que no se puedan vincular a otra cuenta de Playnido») al
 // conectarlas en un PC se vinculan solas a tu cuenta (solo la huella del ID y tu nombre; la sesión se queda en el PC). Cada una, a una sola
 // cuenta de Playnido. Así tus amigos las ven aunque uses un PC en el que no estén, y en un PC nuevo se avisa de conectarlas.
+// (revisión de seguridad, 10-12-2026: el usuario, «Arreglar y subir») como los ID son públicos, cualquiera podía vincular la de otro y el
+// de verdad ya no podía. Ahora la de Steam se vincula demostrando que es tuya (iniciando sesión en Steam en el navegador: «vincular
+// Steam», más abajo) y entonces solo está en tu cuenta. PlayStation y Xbox, que aún no se pueden verificar, se siguen vinculando solas,
+// pero sin quitársela a nadie: si otra cuenta de Playnido pone la misma, las dos la tienen (ver server/worker.js)
 const PLAT3 = ['psn', 'steam', 'xbox'];
 let pnPlats = null, pnPlatNote = null;
-const pnPlatTaken = new Set();   // (plataforma:huella que ya son de otra cuenta de Playnido)
+const pnPlatTaken = new Set();   // (plataforma:huella que otra cuenta de Playnido ha demostrado que son suyas)
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } }, lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 async function pnPlatSync() {
   if (!pnPlats) return;
   const L = pnMine.links || {}, N = pnMine.names || {}, D = pnMine.ids || {};
+  // (el aviso de Steam, siempre según cómo está ahora: si ya la has verificado desde tus cuentas vinculadas, no se pide otra vez)
+  if (pnPlatNote && pnPlatNote.p === 'steam') pnPlatNote = null;
   for (const p of PLAT3) {
     const h = L[p], sv = pnPlats[p];
-    if (!h || (sv && sv.h === h)) continue;
+    if (!h) continue;
+    // (la de Steam de este PC, sin vincular o vinculada sin verificar -las de antes-: se propone verificarla; nunca se vincula sola)
+    if (p === 'steam' && (!sv || (sv.h === h && !sv.v))) { if (!lsGet('pnPlatNo:' + p + ':' + h)) pnPlatNote = pnPlatNote || { p, kind: sv ? 'verify' : 'steam', mine: N[p] || '' }; continue; }
+    if (sv && sv.h === h) continue;
     if (sv) { pnPlatNote = pnPlatNote || { p, kind: 'other', name: sv.name || '', mine: N[p] || '' }; continue; }
     if (lsGet('pnPlatNo:' + p + ':' + h) || pnPlatTaken.has(p + ':' + h)) continue;   // (la desvinculaste a propósito en este PC, o ya se vio que es de otra cuenta)
     const r = await api.pnPlatLink(p, h, N[p] || '', D[p] || '');
@@ -3235,16 +3625,21 @@ async function pnPlatSync() {
 const platLine = (l, n) => n ? `<p class="info accOk">${I('link')}<span>${l}</span><b data-noi18n>${esc(n)}</b></p>` : '';
 const platConnect = p => p === 'xbox' ? btn('Abrir xbl.io', 'xblSite', 1, 'log-in') + btn('Escribir clave', 'xblKey', 0, 'keyboard') : btn('Conectar', 'connect|' + p, 1, 'log-in');
 // (un aviso como mucho cada vez que se abre Playnido, sin interrumpir: una cuenta que es de otra cuenta de Playnido, o una de tu cuenta
-// que no está conectada en este PC -«Ahora no»: 30 días-)
+// que no está conectada en este PC -«Ahora no»: 30 días-. La de Steam de este PC sin verificar: vincularla o verificarla, también 30 días)
 function platAsk() {
   if (platAsk.done || !pnPlats || !pnSt || !pnSt.on || running.size || $('ov').classList.contains('show')) return false;
   const n = pnPlatNote;
   if (n) {
-    const k = 'pnPlatSeen:' + n.kind + ':' + n.p + ':' + ((pnMine.links || {})[n.p] || '');
-    if (!lsGet(k)) {
-      platAsk.done = true; lsSet(k, '1');
-      overlay(n.kind === 'taken' ? `<div class="kicker">${platIco(PN_PI[n.p])} ${PN_PN[n.p]}</div><h2>Esta cuenta es de otra cuenta de Playnido</h2>
-        <p>La cuenta de ${PN_PN[n.p]} de este PC ya está vinculada a otra cuenta de Playnido, y cada una solo puede estar en una. Aquí la puedes seguir usando para tus juegos, pero no saldrá en tu perfil de Playnido.</p>${platLine('En este PC', n.mine)}
+    const k = 'pnPlatSeen:' + n.kind + ':' + n.p + ':' + ((pnMine.links || {})[n.p] || ''), later = n.kind === 'steam' || n.kind === 'verify';
+    if (later ? Date.now() >= (+lsGet(k) || 0) : !lsGet(k)) {
+      platAsk.done = true; lsSet(k, later ? String(Date.now() + 30 * 864e5) : '1');
+      if (later) overlay(`<div class="kicker">${platIco(PN_PI.steam)} Steam</div>${n.kind === 'verify' ? `<h2>Verifica tu cuenta de Steam</h2>
+        <p>Tu cuenta de Steam está vinculada a tu cuenta de Playnido, pero sin verificar. Inicia sesión en Steam en tu navegador para demostrar que es tuya: así nadie más puede ponerla en su cuenta de Playnido.</p>${platLine('Vinculada', n.mine)}`
+        : `<h2>Vincula tu cuenta de Steam</h2>
+        <p>Para que salga en tu perfil de Playnido, demuestra que es tuya: inicia sesión en Steam en tu navegador. Así nadie más puede ponerla en su cuenta de Playnido.</p>${platLine('En este PC', n.mine)}`}
+        <div class="actions">${btn(n.kind === 'verify' ? 'Verificar con Steam' : 'Vincular con Steam', 'stmGo', 1, 'shield-check')}${btn('Ahora no', 'close', 0, 'x')}</div>`);
+      else overlay(n.kind === 'taken' ? `<div class="kicker">${platIco(PN_PI[n.p])} ${PN_PN[n.p]}</div><h2>Esta cuenta es de otra cuenta de Playnido</h2>
+        <p>La cuenta de ${PN_PN[n.p]} de este PC está vinculada a otra cuenta de Playnido, que ha demostrado que es suya. Aquí la puedes seguir usando para tus juegos, pero no saldrá en tu perfil de Playnido.</p>${platLine('En este PC', n.mine)}
         <div class="actions">${btn('Entendido', 'close', 1, 'check')}${btn('Ver mis cuentas', 'mePlats', 0, 'link')}</div>`
         : `<div class="kicker">${platIco(PN_PI[n.p])} ${PN_PN[n.p]}</div><h2>Tu cuenta ya tiene otra cuenta de ${PN_PN[n.p]}</h2>
         <p>Tu cuenta de Playnido ya tiene vinculada otra cuenta de ${PN_PN[n.p]}, así que la de este PC no se vincula. Si quieres cambiarla, desvincula la otra en tu perfil.</p>${platLine('Vinculada', n.name)}${platLine('En este PC', n.mine)}
@@ -3263,19 +3658,26 @@ function platAsk() {
   }
   return false;
 }
-// Tus cuentas vinculadas (desde tu perfil)
+// Tus cuentas vinculadas (desde tu perfil). «verificada»: se ha demostrado que es tuya y solo está en tu cuenta (Steam); «sin verificar»:
+// PlayStation y Xbox, y las de Steam de antes (esas, con «Verificar»). La de Steam se vincula siempre verificándola, esté o no en este PC
 function mePlats(focus) {
   const L = pnMine.links || {}, N = pnMine.names || {};
   const rows = PLAT3.map(p => {
     const sv = (pnPlats || {})[p], lab = `<span class="al">${platIco(PN_PI[p])}${PN_PN[p]}</span>`;
-    if (sv) return `<button class="accField meRow f" data-act="mePlatOff|${p}">${lab}<span class="av"><span data-noi18n>${esc(sv.name || '—')}</span></span><span class="mr">Desvincular${I('chevron-right')}</span></button>`;
+    if (sv) {
+      const who = `<span data-noi18n>${esc(sv.name || sv.pid || '—')}</span>${sv.v ? '<small>verificada</small>' : '<small class="dim">sin verificar</small>'}`;
+      return p === 'steam' && !sv.v ? `<button class="accField meRow f" data-act="stmAsk">${lab}<span class="av">${who}</span><span class="mr">Verificar${I('chevron-right')}</span></button>`
+        : `<button class="accField meRow f" data-act="mePlatOff|${p}">${lab}<span class="av">${who}</span><span class="mr">Desvincular${I('chevron-right')}</span></button>`;
+    }
+    if (p === 'steam') return `<button class="accField meRow f" data-act="stmGo|me">${lab}<span class="av">${N[p] ? `<span data-noi18n>${esc(N[p])}</span><small class="dim">en este PC</small>` : '<span>Sin vincular</span>'}</span><span class="mr">Vincular${I('chevron-right')}</span></button>`;
     if (L[p] && pnPlatTaken.has(p + ':' + L[p])) return `<div class="accField meRow static">${lab}<span class="av"><span data-noi18n>${esc(N[p] || '')}</span><small class="warn">es de otra cuenta de Playnido</small></span><span class="mr"></span></div>`;
     if (L[p]) return `<button class="accField meRow f" data-act="mePlatOn|${p}">${lab}<span class="av"><span data-noi18n>${esc(N[p] || '')}</span><small class="dim">en este PC</small></span><span class="mr">Vincular${I('chevron-right')}</span></button>`;
     return `<div class="accField meRow static">${lab}<span class="av"><span>Sin vincular</span></span><span class="mr"></span></div>`;
   }).join('');
   overlay(`<div class="kicker">${I('link')} Tu perfil de Playnido</div><h2>Tus cuentas vinculadas</h2>
-    <p>Al conectar tu cuenta de PlayStation, Steam o Xbox en Playnido, se vincula sola a tu cuenta de Playnido: tus amigos la ven aunque uses otro PC. Cada una solo puede estar vinculada a una cuenta de Playnido. Tus sesiones se quedan en cada PC.</p>
+    <p>Tus cuentas de PlayStation, Steam y Xbox salen en tu perfil de Playnido, y tus amigos las ven aunque uses otro PC. Tus sesiones se quedan en cada PC.</p>
     <div class="accForm meList">${rows}</div>
+    <p class="info muted">La de Steam se vincula iniciando sesión en Steam en tu navegador: así se demuestra que es tuya y solo puede estar en tu cuenta. PlayStation y Xbox se vinculan solas al conectarlas, pero aún no se pueden verificar: otra cuenta de Playnido también podría ponerlas.</p>
     <div class="actions">${btn('Volver', 'meBack', 1, 'chevron-left')}</div>`);
   $('panel').classList.add('mePanel');
   const f = focus && $('panel').querySelector(`[data-act="${CSS.escape(focus)}"]`); f && f.focus();
@@ -3313,7 +3715,8 @@ const PN_ERR = { offline: 'No hay conexión con el servidor de Playnido. Intént
   emailtaken: 'Ya hay una cuenta de Playnido con ese correo. Si es tuya, entra con él.',
   gemailtaken: 'Ya hay una cuenta de Playnido con el correo de esa cuenta de Google. Entra con tu correo y tu contraseña, y vincula Google desde tu perfil.',
   fixed: 'Tu usuario ya está elegido y no se puede cambiar.',
-  plattaken: 'Esa cuenta ya está vinculada a otra cuenta de Playnido.', platother: 'Tu cuenta de Playnido ya tiene otra cuenta de esa plataforma. Desvincúlala antes.', plat: 'No se ha podido vincular.',
+  plattaken: 'Esa cuenta ya está vinculada a otra cuenta de Playnido, que ha demostrado que es suya.', platother: 'Tu cuenta de Playnido ya tiene otra cuenta de esa plataforma. Desvincúlala antes.', plat: 'No se ha podido vincular.',
+  verify: 'La cuenta de Steam se vincula iniciando sesión en Steam: pulsa «Vincular» en tus cuentas vinculadas.',
   oldneeded: 'Ha pasado demasiado tiempo desde que entraste con Google. Vuelve a entrar con Google para cambiarla.' };
 const pnErr = r => { sound('error'); toast(PN_ERR[r.error] || 'No se ha podido. Inténtalo otra vez.'); };
 // Lo que compartes: horas por plataforma, logros, a qué juegas y tus últimos juegos (solo imágenes de internet, nada de tu PC)
@@ -3782,7 +4185,7 @@ async function meAct(k, v) {
   if (k === 'mePlatOff') {
     const sv = (pnPlats || {})[v]; if (!sv) return;
     closeOv();
-    return overlay(`<h2>¿Desvincular tu cuenta de ${PN_PN[v]}?</h2><p>Dejará de estar en tu cuenta de Playnido y tus amigos ya no la verán en tu perfil. Si está conectada en este PC, aquí no se volverá a vincular sola.</p>${platLine('Vinculada', sv.name)}
+    return overlay(`<h2>¿Desvincular tu cuenta de ${PN_PN[v]}?</h2><p>Dejará de estar en tu cuenta de Playnido y tus amigos ya no la verán en tu perfil. Si está conectada en este PC, aquí no se volverá a vincular sola.</p>${platLine('Vinculada', sv.name || sv.pid)}
       <div class="actions">${btn('Desvincular', 'mePlatOff2|' + v, 1, 'unlink')}${btn('Cancelar', 'mePlats', 0, 'x')}</div>`);
   }
   if (k === 'mePlatOff2' || k === 'mePlatOn') {
@@ -3794,7 +4197,7 @@ async function meAct(k, v) {
     else { if (h) try { localStorage.removeItem('pnPlatNo:' + p + ':' + h); } catch {} r = h ? await api.pnPlatLink(p, h, (pnMine.names || {})[p] || '', (pnMine.ids || {})[p] || '') : { error: 'plat' }; }
     if (!r || !r.ok) { if (r && r.error === 'plattaken' && h) pnPlatTaken.add(p + ':' + h); pnErr(r || {}); return mePlats(); }
     pnPlats = r.plats || pnPlats; sound('toggle'); toast(k === 'mePlatOn' ? `Cuenta de ${PN_PN[p]} vinculada` : `Cuenta de ${PN_PN[p]} desvinculada`);
-    return mePlats((k === 'mePlatOn' ? 'mePlatOff|' : 'mePlatOn|') + p);
+    return mePlats(k === 'mePlatOn' ? 'mePlatOff|' + p : p === 'steam' ? 'stmGo|me' : 'mePlatOn|' + p);   // (la de Steam se vuelve a vincular verificándola)
   }
   if (k === 'meEmLater') { try { localStorage.setItem('pnEmLater', String(Date.now() + 7 * 864e5)); } catch {} closeOv(); sound('back'); return; }
   // (tu biblioteca en la web: con «No», el servidor la borra y la app deja de subirla)
@@ -4068,6 +4471,87 @@ async function gooAct(k, v) {
   if (k === 'gooOff') return overlay(`<h2>¿Desvincular tu cuenta de Google?</h2><p>Seguirás entrando con tu usuario y tu contraseña. La puedes volver a vincular cuando quieras.</p><div class="actions">${btn('Desvincular', 'gooOff2', 1, 'unlink')}${btn('Cancelar', 'close', 0)}</div>`);
   if (k === 'gooOff2') { closeOv(); const r = await api.pnGoogleOff(); if (!r || r.error) return pnErr(r || {}); pnSt = r; sound('toggle'); toast('Cuenta de Google desvinculada'); return pnMe(); }
 }
+// ---------- vincular Steam demostrando que es tuya (server/worker.js: OpenID de Steam) ----------
+// (revisión de seguridad, 10-12-2026: el usuario, «Arreglar y subir») el ID de Steam es público: cualquiera podía vincular a su cuenta de
+// Playnido la de otro. Ahora se inicia sesión en Steam en tu navegador (no dentro de Playnido: allí se ve que es la página de Steam, y se
+// puede entrar con el QR de la app de Steam del móvil, sin teclado) y Steam le confirma al servidor qué cuenta es. Playnido pregunta cada
+// pocos segundos si ya está, como al entrar con Google; sin conexión sigue esperando. stmMe: se abrió desde tus cuentas vinculadas (al
+// acabar o cancelar, se vuelve a ellas)
+let stmF = null, stmMe = false;
+const ST_ERR = { denied: 'Has cancelado el inicio de sesión en Steam. Si quieres, prueba otra vez.', expired: 'Ha pasado demasiado tiempo. Prueba otra vez.',
+  steam: 'Steam no ha podido confirmar el inicio de sesión. Prueba otra vez dentro de unos minutos.', 'not found': 'Vincular Steam aún no está disponible. Inténtalo más adelante.' };
+const stmHere = f => stmF === f && $('ov').classList.contains('show') && !!$('panel').querySelector('.stmFlow');
+function stmStop() { if (stmF) clearTimeout(stmF.t); stmF = null; }
+function stmOpen(me) {
+  stmStop(); stmMe = !!me;
+  const f = stmF = { busy: true };
+  stmShow(f);
+  api.pnSteamStart(i18n.lang()).then(r => {
+    if (stmF !== f) return;
+    if (!r || r.error) return stmFail(f, r ? r.error : 'error');
+    Object.assign(f, { busy: false, n: String(r.n || ''), url: String(r.url || ''), until: Date.now() + Math.min(+r.expires || 900, 900) * 1000 });
+    stmShow(f, null, 'stmOpenB'); stmBrowser(f); stmPoll(f);
+  });
+}
+// (la página de este servidor que lleva a Steam, en el navegador predeterminado; las pruebas cambian esta función)
+async function stmBrowser(f) { const r = await api.pnSteamBrowser(f.url); if (!r || !r.ok) pnErr({ error: 'browser' }); }
+function stmPoll(f) {
+  clearTimeout(f.t);
+  f.t = setTimeout(async () => {
+    if (!stmHere(f)) { if (stmF === f) stmF = null; return; }
+    if (Date.now() > f.until) return stmFail(f, 'expired');
+    const r = await api.pnSteamPoll(f.n);
+    if (!stmHere(f)) { if (stmF === f) stmF = null; return; }
+    const off = !!(r && r.error === 'offline');
+    if (off !== !!f.off) { f.off = off; stmShow(f); }
+    if (off || (r && r.pending)) return stmPoll(f);
+    if (!r || r.error) return stmFail(f, r ? r.error : 'error');
+    stmDone(f, r);
+  }, 4000);
+}
+// (al salir el enlace, el botón elegido es «Abrir otra vez», no «Cancelar»: por costumbre se pulsa A y se cancelaría sin querer)
+function stmShow(f, err, want) {
+  const a = document.activeElement, keep = a && a.closest && a.closest('#panel') && a.dataset.act;
+  const top = `<div class="kicker">${platIco(PN_PI.steam)} Tu perfil de Playnido · Steam</div><h2>Vincula tu cuenta de Steam</h2>`, no = btn('Cancelar', 'stmCancel', 0, 'x');
+  let html;
+  if (err) html = `<div class="stmFlow">${top}<p class="info accWarn">${I('shield-alert')}<span>${esc(err)}</span></p><div class="actions">${btn('Probar otra vez', 'stmAgain', 1, 'refresh-cw')}${no}</div></div>`;
+  else if (f.busy) html = `<div class="stmFlow">${top}<p>Para demostrar que la cuenta de Steam es tuya, se abrirá Steam en tu navegador.</p><p class="info gooWait"><span class="spin">${I('refresh-cw')}</span><span>Preparando…</span></p><div class="actions">${no}</div></div>`;
+  else html = `<div class="stmFlow">${top}<p>Se ha abierto Steam en tu navegador. Inicia sesión allí con la cuenta que quieres vincular: así demuestras que es tuya.</p>
+    <ol class="gooSteps"><li><span>En la página de Playnido, pulsa «Continuar en Steam».</span></li><li><span>Inicia sesión en Steam (o escanea su código QR con la app de Steam del móvil).</span></li><li><span>Vuelve a Playnido: se vincula solo.</span></li></ol>
+    <p class="info muted">Tu contraseña la escribes en Steam, nunca en Playnido: Steam solo le dice a Playnido el número de tu cuenta.</p>
+    <p class="info muted gooWait"><span class="spin">${I('refresh-cw')}</span><span>${f.off ? 'Sin conexión. Sigue esperando…' : 'Esperando a Steam…'}</span></p>
+    <div class="actions">${btn('Abrir otra vez', 'stmOpenB', 1, 'globe')}${no}</div></div>`;
+  if ($('ov').classList.contains('show')) { $('panel').className = 'panel'; $('panel').innerHTML = html; } else overlay(html, true);
+  $('panel').classList.add('goo');
+  const q = k => k && $('panel').querySelector(`[data-act="${CSS.escape(k)}"]`), b = q(want) || q(keep) || $('panel').querySelector('.f'); b && b.focus();
+}
+function stmFail(f, e) {
+  if (stmF !== f) return;
+  clearTimeout(f.t); stmF = null; sound('error');
+  stmShow(f, ST_ERR[e] || PN_ERR[e] || 'No se ha podido. Inténtalo otra vez.', 'stmAgain');
+}
+function stmDone(f, r) {
+  stmF = null;
+  if (r.plats && typeof r.plats === 'object') pnPlats = r.plats;
+  // (si la desvinculaste en este PC y ahora la vuelves a vincular, ya no se queda apartada)
+  const h = (pnMine.links || {}).steam; if (h) try { localStorage.removeItem('pnPlatNo:steam:' + h); } catch {}
+  closeOv(); sound('toggle'); toast('Cuenta de Steam vinculada');
+  if (stmMe) mePlats('mePlatOff|steam');
+}
+async function stmAct(k, v) {
+  if (k === 'stmGo') { closeOv(); return stmOpen(v === 'me'); }
+  if (k === 'stmAgain') return stmOpen(stmMe);
+  if (k === 'stmOpenB') { if (stmF && stmF.url) stmBrowser(stmF); return; }
+  if (k === 'stmCancel') { stmStop(); closeOv(); sound('back'); if (stmMe) mePlats('stmGo|me'); return; }
+  // (la de Steam vinculada sin verificar -de antes-: verificarla o desvincularla)
+  if (k === 'stmAsk') {
+    const sv = (pnPlats || {}).steam; if (!sv) return;
+    closeOv();
+    overlay(`<div class="kicker">${platIco(PN_PI.steam)} Steam</div><h2>Verifica tu cuenta de Steam</h2>
+      <p>Tu cuenta de Steam está vinculada a tu cuenta de Playnido, pero sin verificar. Inicia sesión en Steam en tu navegador para demostrar que es tuya: así nadie más puede ponerla en su cuenta de Playnido.</p>${platLine('Vinculada', sv.name || sv.pid)}
+      <div class="actions">${btn('Verificar con Steam', 'stmGo|me', 1, 'shield-check')}${btn('Desvincular', 'mePlatOff|steam', 0, 'unlink')}${btn('Volver', 'mePlats|stmAsk', 0, 'chevron-left')}</div>`);
+  }
+}
 function pnProgress(id) {
   const f = pnFind(id); if (!f) return;
   const s = f.status || {}, list = s.recent || [];
@@ -4191,7 +4675,13 @@ const SEC_MAIN = [['populares', 'star'], ['ofertas', 'zap'], ['novedades', 'spar
 const SEC_PLAT = [['nintendo', 'switch'], ['playstation', 'playstation'], ['xbox', 'xbox'], ['epic', 'epic'], ['gog', 'gog']];
 const SEC_GEN = ['accion', 'aventura', 'rpg', 'shooter', 'deportes', 'carreras', 'estrategia', 'simulacion', 'terror', 'indie'];
 const secName = k => (SECS.find(x => x[0] === k) || [])[1] || k;
-const shopTile = x => tile('s:' + x.id, 'focusHero', { img: x.tile, wideArt: x.wideArt, title: x.title, badge: x.price ? (x.price.discount ? `−${x.price.discount} % · ${eur(x.price.final)}` : eur(x.price.final)) : '' });
+// (10-12-2026, el usuario: «No entiendo porque no ponen los precios en la tienda, haz que haya los precios de todo») la pastilla de cada
+// juego de la Tienda: su precio (con el descuento), «Gratis», «Próximamente» o «Sin precio aún»; nunca vacía. Y se ve en todos, no solo en
+// el elegido (style.css: .tile.pr); con descuento, en verde (.dc)
+const shopBadge = x => { const p = x.price;
+  if (p && p.final != null) return `${p.discount > 0 ? `−${p.discount} % · ` : ''}${p.approx && +p.final ? '≈ ' : ''}${eur(p.final)}`;
+  return x.pst === 'soon' ? 'Próximamente' : x.pst === 'wait' ? 'Buscando precio…' : x.pst === 'off' ? 'Ver precio' : 'Sin precio aún'; };
+const shopTile = x => tile('s:' + x.id, 'focusHero', { img: x.tile, wideArt: x.wideArt, title: x.title, badge: shopBadge(x), cls: 'pr' + (x.price && x.price.discount > 0 ? ' dc' : '') });
 // (el usuario: "mejora también la barra de filtros de los juegos, como en la tienda") una línea por grupos: lo tuyo (Todos, Jugando, Pasados,
 // Instalados) y las consolas a la vista, con icono; las tiendas y las categorías en un botón cada una que abre su lista; el orden a la derecha
 const G_ICO = { all: I('layout-grid'), 'm:playing': I('play'), 'm:done': I('circle-check'), inst: I('hard-drive'), 'c:ps': B('playstation'), 'c:xbox': B('xbox'), 'c:switch': B('switch'),
@@ -4492,7 +4982,9 @@ function homeMenu(d) {
   if (resting) { restAt = 0; restEnd(); }
   if (d && d.front && homeOpen()) { act('resume'); return; }   // (segundo toque: de vuelta al juego)
   if (d && d.wait) { d.wait = 0; homeSettled().then(() => homeMenu(d)); return; }   // (el menú, al acabar la animación)
-  const open = [...(d.games || []).map(k => ({ k, n: gameName(k), g: (lib() || []).find(x => x.key === k) })), ...(d.ce ? [{ ce: 1, n: d.ceMode && d.ceMode !== 'cap' ? SRC[d.ceMode].n : 'La consola' }] : [])];
+  // (la imagen mejorada de una app -ceMode «web»- no es «la consola abierta»: al volver de Netflix y demás no se pregunta nada; la app
+  // sigue como estaba. Antes, SRC.web no existía y el menú fallaba)
+  const open = [...(d.games || []).map(k => ({ k, n: gameName(k), g: (lib() || []).find(x => x.key === k) })), ...(d.ce && d.ceMode !== 'web' ? [{ ce: 1, n: d.ceMode && d.ceMode !== 'cap' && SRC[d.ceMode] ? SRC[d.ceMode].n : 'La consola' }] : [])];
   if (!open.length) return;
   while (closeOv()) {}
   sound('tab'); homeShownAt = Date.now();
@@ -4521,7 +5013,7 @@ api.on('returned', async () => {
 // (si Playnido estaba en negro esperando la animación de vuelta -tras «Volver a la app»-, al cerrar la web entra ya: nunca en negro)
 api.on('browser-closed', () => { sound('back'); backToRail(); if (document.body.classList.contains('homing')) { homeWaiting = false; homeAnimGo(); } });
 // (un ajuste cambiado desde el menú rápido: la mejora de imagen de las apps)
-api.on('prefsChanged', p => { Object.assign(prefs, p || {}); if (tab === 'ajustes') hero(lastKey.ajustes); });
+api.on('prefsChanged', p => { Object.assign(prefs, p || {}); if (tab === 'ajustes') hero(lastKey.ajustes); if (p && p.nrQuitado === 1) nrNotice(); });
 api.on('account', d => {
   if (d.stage === 'syncing') { busy[d.kind] = true; toast(`Dentro de ${ACC_INFO[d.kind].n}. ${ACC_INFO[d.kind].friends ? 'Buscando a tus amigos…' : 'Trayendo tus juegos…'}`); }
   if (d.stage === 'ok') {
@@ -4558,10 +5050,10 @@ $('pad').innerHTML = `${I('gamepad-2')} Sin mando`;
   if (rpAny()) loadRp();
   if (conOK()) setTimeout(() => api.ceWarm(), 15000);
   api.storeNames().then(s => { stores = s || {}; });
-  api.affiliateInfo().then(r => { affOn = !!(r && r.on && r.stores && r.stores.length); affAdj = (r && r.adj) || {}; }).catch(() => {});
+  // (affOn: hay tiendas con el código de Playnido; si está activado o no, en prefs.affiliate: se puede cambiar sin reiniciar)
+  api.affiliateInfo().then(r => { affOn = !!(r && r.stores && r.stores.length); affAdj = (r && r.adj) || {}; }).catch(() => {});
   // (el filtro de juegos también guardado aquí: si los ajustes se perdiesen al reiniciar el PC, se recupera)
   try { const gf = localStorage.getItem('gFilt'); if (!prefs.gFilt && gf) prefs = await api.prefs({ gFilt: gf }); } catch {}
-  api.usdEur().then(r => { if (r > 0) usdRate = r; });
   try { regionInfo = (await api.region()) || regionInfo; } catch {}
   api.updInfo().then(r => { if (r) { upd.version = r.version; if (r.last) upd.info = r.last; } }).catch(() => {});
   const st0 = api.startup().then(r => { startInfo = r || startInfo; if (tab === 'ajustes') render(); });
@@ -4574,12 +5066,8 @@ $('pad').innerHTML = `${I('gamepad-2')} Sin mando`;
   if (setupSteps.length && !prefs.langAsked && !prefs.uiAsked && !prefs.consAsked) setupSteps.unshift('lang');
   // (la región, justo después del idioma, también solo en una configuración nueva: quien ya usaba Playnido la tiene en Ajustes › Región)
   if (setupSteps.includes('lang') && !prefs.regionAsked && !regionInfo.asked) setupSteps.splice(1, 0, 'region');
-  // (Neural Rendering: con capturadora y ConsoleEnhancer, se pregunta una vez si tienes el archivo; también a quien ya usaba Playnido)
-  if (setupSteps.length || (prefs.capture !== false && !prefs.nrAsked)) {
-    await loadCe(); await loadNr();
-    if (prefs.capture !== false && nrInfo.ce && !prefs.nrAsked) { const i = setupSteps.indexOf('acc'); setupSteps.splice(i < 0 ? setupSteps.length : i, 0, 'nr'); }
-    if (setupSteps.length) firstSetup();
-  } else loadNr();
+  if (setupSteps.length) { await loadCe(); firstSetup(); }
+  nrNotice();   // (Neural Rendering quitado: se dice una vez; con los primeros pasos delante, al acabar)
   loadFriends();
   if (Object.values(accounts).some(Boolean)) api.accountsSync().then(r => { accounts = r; if (['horas', 'cuentas', 'logros', 'juegos'].includes(tab)) render(); });
 })();

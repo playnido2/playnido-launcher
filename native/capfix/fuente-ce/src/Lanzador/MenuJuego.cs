@@ -119,7 +119,7 @@ namespace ConsoleEnhancer
                 DesdeBandeja("menu de ajustes", false, delegate { OnUi(delegate { AjustesPedir("bandeja"); }); }); // (22-11, 1.2.2: AjustesGuia.cs)
             });
             panel.ShortcutKeyDisplayString = Tx.T("Botón central / Esc / Ctrl+O", "Guide button / Esc / Ctrl+O");
-            ToolStripItem[] todo = { panel, fg, tipo, modo, cap, d5, esc, tram, est };
+            ToolStripItem[] todo = { panel, fg, tipo, modo, cap, esc, tram, est };   // (Playnido) sin el submenú de Neural Rendering (d5)
             int at = 0;
             foreach (ToolStripItem it in todo) menu.Items.Insert(at++, it);
             menu.Items.Insert(at, new ToolStripSeparator());
@@ -325,7 +325,7 @@ namespace ConsoleEnhancer
                     que = "captura " + s; heavy = true; a = delegate { RequestCapture(s); }; break;
                 }
                 case 0x52: que = "escalador"; a = delegate { ToggleScaler(); }; break;                                     // R
-                case 0x44: que = "Neural Rendering si/no"; a = delegate { ToggleDlss5(); }; break;                                   // D
+                case 0x44: return false;   // (Playnido) Ctrl+D era Neural Rendering sí / no: sin Neural Rendering no es un atajo
                 case 0x49: que = "estado"; a = delegate { OsdSiempre(StatusText()); }; break;                                     // I
                 default: return false;
             }

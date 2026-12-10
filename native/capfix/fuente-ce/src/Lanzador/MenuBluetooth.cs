@@ -179,9 +179,9 @@ namespace ConsoleEnhancer
             {
                 string g = Tx.T("el botón central (Guía / HOME / PS)", "the center button (Guide / HOME / PS)");
                 l.Add(ConSiNo("atajos_mando", Tx.T("Atajos del mando", "Controller shortcuts"), PagBt, Config.AtajosMando,
-                    Tx.T("«Sí»: jugando, los botones del mando cambian ajustes al momento (cruceta = captura, A = Neural Rendering sí / no, X / Y / B = pasadas, bumpers y gatillos = nivel, Vista / Menú = generación / modo, L3 = tipo de generación, R3 = escalador; lo enseña el dibujo de «Mandos»). " +
+                    Tx.T("«Sí»: jugando, los botones del mando cambian ajustes al momento (cruceta = captura, Vista / Menú = generación / modo, L3 = tipo de generación, R3 = escalador; lo enseña el dibujo de «Mandos»). " +   // (Playnido: sin «A = Neural Rendering…, X / Y / B = pasadas, … = nivel»)
                          "«No»: no hacen nada en la app, solo llegan a la consola. El menú se abre igual con " + g + " y se maneja con el mando; el modo PC no cambia.",
-                         "\"On\": while playing, the controller buttons change settings right away (d-pad = capture, A = Neural Rendering on / off, X / Y / B = passes, bumpers and triggers = level, View / Menu = frame generation / mode, L3 = frame generation type, R3 = upscaler; the drawing in \"Controllers\" shows them). " +
+                         "\"On\": while playing, the controller buttons change settings right away (d-pad = capture, View / Menu = frame generation / mode, L3 = frame generation type, R3 = upscaler; the drawing in \"Controllers\" shows them). " +   // (Playnido: sin Neural Rendering)
                          "\"Off\": they do nothing in the app, they only reach the console. The menu still opens with " + g + " and works with the controller; PC mode does not change.")));
             }
 

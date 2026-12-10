@@ -58,7 +58,10 @@ namespace ConsoleEnhancer
         // (Playnido, el usuario: "añade modo performance y quality del VFG, y el performance que sea el de antes de arreglar lo de la cabeza")
         // la misma fila vale para NVIDIA VFG: Calidad = el movimiento a 540 lineas (lo de NVIDIA: la cabeza no se pierde al girar rapido);
         // Rendimiento = a 360 (lo de la 2.2.24, antes del arreglo: ~1,3 ms menos por inventada a 4K). El motor rehace el efecto al cambiarlo
-        public string XeFgPerfilLiveArgs() { return " xefg_perfil=" + (XeFgPerfil == 1 ? "rendimiento" : "calidad") + " vfg_flujo=" + (XeFgPerfil == 1 ? "360" : "540"); }
+        // (Playnido, 10-12-2026, el usuario: «con el vfg x4 de repente el pelo y así tiene muchísimos fallos») vfg_modo_x4: con x4, en Calidad
+        // la misma red que con x2 / x3 (vfg_modo: la media, de serie) y solo en Rendimiento la ligera (la de «en el modo 4x usa el modelo
+        // ligero», del 08-12: ~0,9 ms menos por inventada a 4K, pero falla en el pelo y lo fino). El motor rehace el efecto al cambiarlo
+        public string XeFgPerfilLiveArgs() { return " xefg_perfil=" + (XeFgPerfil == 1 ? "rendimiento" : "calidad") + " vfg_flujo=" + (XeFgPerfil == 1 ? "360" : "540") + " vfg_modo_x4=" + (XeFgPerfil == 1 ? "0" : "-1"); }
     }
 
     partial class TrayApp
@@ -120,8 +123,10 @@ namespace ConsoleEnhancer
             bool vfg = tipo != null && tipo.Val == "vfg";
             bool on = tipo != null && tipo.Visible && (tipo.Val == "xess" || vfg) && modoSel != "120";
             f.Nombre = vfg ? Tx.T("Calidad de VFG", "VFG quality") : XeFgPerfilNombre;
-            f.Ayuda = vfg ? Tx.T("Calidad: el movimiento a 540 líneas (la cabeza no desaparece al girar rápido la cámara). Rendimiento: a 360 líneas, como antes (≈ 1,3 ms menos por imagen a 4K)",
-                                 "Quality: motion at 540 lines (heads don't vanish on fast camera turns). Performance: 360 lines, as before (≈ 1.3 ms less per frame at 4K)")
+            f.Ayuda = vfg ? Tx.T("Calidad: el movimiento a 540 líneas (la cabeza no desaparece al girar rápido la cámara) y, con x4, la misma red que con x2 (el pelo y lo fino sin fallos). " +   // (Playnido: lo de x4)
+                                 "Rendimiento: a 360 líneas, como antes (≈ 1,3 ms menos por imagen a 4K) y, con x4, la red ligera (≈ 0,9 ms menos por cada inventada, pero con fallos en el pelo y lo fino)",
+                                 "Quality: motion at 540 lines (heads don't vanish on fast camera turns) and, with x4, the same network as x2 (clean hair and fine detail). " +
+                                 "Performance: 360 lines, as before (≈ 1.3 ms less per frame at 4K) and, with x4, the light network (≈ 0.9 ms less per generated frame, but hair and fine detail break up)")
                           : Tx.T("Rendimiento: ≈ " + XeFgAhorro + " ms menos por imagen a 4K (vectores y profundidad a media resolución, búsqueda del personaje más corta)",
                                  "Performance: ≈ " + XeFgAhorro.Replace(',', '.') + " ms less per frame at 4K (half-resolution vectors and depth, shorter character search)");
             bool fgSi = fg == null || fg.Val == "1";

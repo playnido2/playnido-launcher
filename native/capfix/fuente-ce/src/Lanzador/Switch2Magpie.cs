@@ -222,14 +222,16 @@ namespace ConsoleEnhancer
         // La ventana de mpv va siempre a este tamaño y Magpie la sube a 4K
         // (2.2.42 REMOTEPLAY) con Remote Play la imagen es la del stream (1080p, RemotePlay.Tam): las escalas, los perfiles y los avisos van
         // con ese tamaño; lo elegido para la capturadora se guarda y vuelve al dejar Remote Play
+        // (10-12-2026, Playnido: con el integrado, el 1080p del puente aunque remoteplay_tam diga otra cosa: RemotePlay.TamStream)
         string videoSize = "2560x1440";
-        public string VideoSize { get { return RemotePlay.On ? RemotePlay.Tam : videoSize; } set { videoSize = value; } }
+        public string VideoSize { get { return RemotePlay.On ? RemotePlay.TamStream : videoSize; } set { videoSize = value; } }
         public string Framerate = "60000/1001";
         public string PixelFormat = "bgr24";
         // 18-11 19:10: a 4K la GC573 en bgr24 solo da 53,5 fps (sin ancho de banda; nv12 60,1, yuyv422 60,4): en el modo 30 mpv iba
         // a 37,5 ms (26,7 fps) a cualquier escala de DLSS 5. pixel_format_4k = el formato con captura 4K ("" = el de siempre)
         public string PixelFormat4k = "";   // (ConsoleEnhancer: de serie el de la capturadora; lo de la GC573 va en el ini si hace falta)
-        public string PixelFormatNow { get { return CaptureNow == "3840x2160" && PixelFormat4k.Length > 0 ? PixelFormat4k : PixelFormat; } }
+        // (10-12-2026, Playnido) con el Remote Play integrado, el NV12 del puente (RemotePlay.FormatoIntegrado), no el de la capturadora
+        public string PixelFormatNow { get { return RemotePlay.Integrado ? RemotePlay.FormatoIntegrado : CaptureNow == "3840x2160" && PixelFormat4k.Length > 0 ? PixelFormat4k : PixelFormat; } }
         public bool CaptureAudio = false;
         // El sonido sale de un mpv solo de audio (sin GPU). Streaming Center pinta la imagen de la capturadora
         // en una ventana oculta: medido, 430 MB de la grafica, picos de 65-71 ms y un 25 % de imagenes repetidas.
@@ -257,7 +259,12 @@ namespace ConsoleEnhancer
         public bool XboxRecognizeGames = true;
         public bool HomeNative = false;  // ahora se esta en el HOME a 4K nativo
         // Lo que se captura ahora: en el HOME, 4K; en un juego, la captura elegida para el (VideoSize)
-        public string CaptureNow { get { return HomeNative ? "3840x2160" : VideoSize; } }
+        // (10-12-2026, Playnido, el usuario: «cuando abro el Remote Play la calidad es pesima y va fatal») con Remote Play la imagen es la del
+        // stream (1080p, VideoSize = RemotePlay.Tam): en el menu de la consola no hay 4K que capturar. Antes se pedia la captura de 4K al
+        // entrar en el menu y la de 1080p al salir: el motor no podia cambiar sin cerrarse ("mpv no ha podido cambiar sin cerrarse: se
+        // reabre", 5 s cada vez, con dos motores a la vez en una grafica de 8 GB). Ahora el menu de la consola es el mismo cambio de ajustes
+        // sin reabrir nada
+        public string CaptureNow { get { return HomeNative && !RemotePlay.On ? "3840x2160" : VideoSize; } }
         // solo pruebas (16-11, G1): el filtro de imagenes de mpv tal cual en vez del de TrayApp.FrameFilter, tambien en los "vf set" en caliente
         // (p. ej. "1 de cada 2" para que la pantalla No Signal quieta llegue a 29,97 en el modo 30: test_mpv_args=--vf= no aguanta). ini test_filtro
         public string TestFrameFilter = "";
@@ -1072,8 +1079,12 @@ namespace ConsoleEnhancer
         // rocket league"): en el HOME / menu de la consola (4K nativo, CaptureNow) se pedia framerate=120 con el modo 120 del juego: mpv no
         // pudo cambiar en caliente, se reabrio a 3840x2160 a 120 (la GC573 no lo da) y se quedo en "sin senal" para siempre. A 120 solo en el
         // juego y con una captura que lo admite (Capturas120); si no, la de siempre (60)
-        public string FramerateNow { get { return (Mode120 || (Mode40Now && Modo40A120(CaptureNow))) && !HomeNative && Captura120Ok(CaptureNow) ? Framerate120 : Framerate; } }   // (1.3.2, MODO40: el 40 a 120 con 1440p / 1080p, Modo40.cs)
-        public bool Captura120Ok(string size) { if (Capturas120 == null) return false; foreach (string cc in Capturas120) if (cc == size) return true; return false; }
+        // (10-12-2026, Playnido, el usuario: «se sigue viendo borroso») con el Remote Play integrado, los 60 del puente (RemotePlay.FpsIntegrado),
+        // no los 59,94 de la capturadora: el motor se abria con fps=60000/1001 y asi contaba su ritmo
+        public string FramerateNow { get { return RemotePlay.Integrado ? RemotePlay.FpsIntegrado : (Mode120 || (Mode40Now && Modo40A120(CaptureNow))) && !HomeNative && Captura120Ok(CaptureNow) ? Framerate120 : Framerate; } }   // (1.3.2, MODO40: el 40 a 120 con 1440p / 1080p, Modo40.cs)
+        // (10-12-2026, Playnido) con Remote Play no hay capturadora: el stream llega a 60 como mucho (capturas_120 es de la capturadora; un
+        // perfil de 120 de un juego se queda en el 60, Puede120 / Aviso120NoCabe)
+        public bool Captura120Ok(string size) { if (RemotePlay.On || Capturas120 == null) return false; foreach (string cc in Capturas120) if (cc == size) return true; return false; }
         // 20-11 (HDCP120): aviso de HDCP (PS5/PS4) solo cuando de verdad no hay imagen un rato largo (ver ConsolasApp.ObservaConsola)
         public bool HdcpWarn = true;               // ini hdcp_aviso (0 lo apaga)
         public double HdcpWarnSecs = 20;           // ini hdcp_aviso_s: negro de verdad + silencio seguidos antes de avisar
@@ -6555,7 +6566,7 @@ namespace ConsoleEnhancer
         DateTime lastPadAction = DateTime.MinValue;
         volatile string relaunchSize;   // captura pedida con el mando: mpv se reabre con ella
         Stopwatch captureSw;            // desde que se pidio la captura (para el log: tiempo con el telon)
-        bool dlss5Shown = true;         // DLSS 5 encendido (false: sin DLSSNR en la cadena de Magpie; games\dlss5_on.txt)
+        bool dlss5Shown = false;        // (Playnido) siempre apagado: esta compilación no lleva Neural Rendering (antes: games\dlss5_on.txt)
         readonly LinkQueue osdQueue = new LinkQueue();
 
         // 17-11 (VELOCIDAD): las ordenes para mpv / el motor (cmdQueue) y los avisos (osdQueue) despiertan a MpvLinkLoop al encolarse y
@@ -6929,6 +6940,7 @@ namespace ConsoleEnhancer
 
         void ToggleDlss5()
         {
+            if (Integrado.SinNeuralRendering) return;   // (Playnido) sin Neural Rendering: el botón A, Ctrl+D y la tubería no hacen nada (ni aviso)
             Process p = mpv;
             if (p == null || p.HasExited || GetForegroundWindow() != p.MainWindowHandle) return;
             if (passesBusy || relaunchSize != null || !lsReady) return;
@@ -6958,6 +6970,7 @@ namespace ConsoleEnhancer
         // DLSS 5 si/no: DLSSNR en la cadena de Magpie o no
         void SetDlss5State(bool on)
         {
+            if (Integrado.SinNeuralRendering) on = false;   // (Playnido) nunca encendido
             if (on) Config.D5NoLlegaOlvida("encendido");   // (1.3.2, FPS)
             dlss5Shown = on;
             cfg.Dlss5Off = !on;
@@ -6999,7 +7012,7 @@ namespace ConsoleEnhancer
             Log.Write("Mando: filtro de tramado " + (cfg.StrongDitherOn ? "nuevo" : "de antes") +
                       (cfg.StrongDitherOn && !active ? " (con Neural Rendering encendido sigue el de antes)" : ""));
             Osd(!cfg.StrongDitherOn ? "Filtro de tramado · el de antes" :
-                active ? "Filtro de tramado · nuevo (niebla y zonas oscuras)" : "Filtro de tramado · nuevo, solo con Neural Rendering apagado");
+                active ? "Filtro de tramado · nuevo (niebla y zonas oscuras)" : "Filtro de tramado · nuevo");   // (Playnido: sin «, solo con Neural Rendering apagado»)
         }
 
         // R3: el escalador normal (escalador=, DLSS) o el alternativo (escalador_alternativo=, RTX Video), para comparar en el juego
@@ -7102,7 +7115,7 @@ namespace ConsoleEnhancer
                                     altF4Pedido = false;
                                     return;
                                 }
-                                Log.Write("Alt+F4 con el teclado sobre la imagen de la consola: se cierra la app");
+                                Log.Write("Alt+F4 con el teclado sobre la imagen de la consola: se cierra la app" + PadHub.TecladoDe(enGancho));   // (10-12-2026: de cual, Mandos.cs)
                                 OnUi(delegate { QuitRequested(); });
                             });
                         }
@@ -7230,6 +7243,7 @@ namespace ConsoleEnhancer
         // L1 / L2 / R2 / R1 = nivel 1 / 2 / 3 / 4. Con Magpie el nivel va en su config: se reabre (con LS era en caliente)
         void SetLevel(int n)
         {
+            if (Integrado.SinNeuralRendering) return;   // (Playnido) sin Neural Rendering: los bumpers / gatillos y los perfiles no cambian nada (ni aviso)
             n = Math.Max(1, Math.Min(4, n));
             if (n == dlss5Level) { Osd("Neural Rendering · Nivel " + n + " de 4 · ya activo" + (cfg.Dlss5Off ? " (desactivado)" : "")); return; }
             if (!applying && (passesBusy || relaunchSize != null || !lsReady)) return;
@@ -10366,6 +10380,7 @@ namespace ConsoleEnhancer
 
         void SetPasses(int n)
         {
+            if (Integrado.SinNeuralRendering) return;   // (Playnido) sin Neural Rendering: X / Y / B no cambian nada (ni aviso)
             n = Math.Max(1, Math.Min(3, n));
             if (n == dlss5Passes) { Osd("Neural Rendering · " + Pasadas(n) + " · ya activo"); return; }
             D5PasadasMotor = 0;   // (28-11: lo que diga el motor con las nuevas)
@@ -10500,6 +10515,10 @@ namespace ConsoleEnhancer
             // (1.2.4 ronda 7, TEXTOS: corto -sale junto al del modo- y con las capturas que si lo dan en esta capturadora, no siempre "1080p o 1440p")
             string p = cfg.Permit120;
             if (p == "0" || p == "no" || p == "false" || p == "off") return Deteccion.Tx.T("120 fps apagado en el ini (permitir_120=0)", "120 fps off in the ini (permitir_120=0)");
+            // (10-12-2026, Playnido) con Remote Play no es la capturadora: el stream llega a 60 como mucho (Config.Captura120Ok); con una app
+            // de navegador de Playnido (web), su video tampoco pasa de 60
+            if (RemotePlay.Modo == "web") return Deteccion.Tx.T("120 fps: la imagen de la app llega a 60 fps como mucho", "120 fps: the app's picture goes up to 60 fps");
+            if (RemotePlay.On) return Deteccion.Tx.T("120 fps: Remote Play llega a 60 fps como mucho", "120 fps: Remote Play goes up to 60 fps");
             if (!cfg.Captura120Ok(cfg.VideoSize))
             {
                 List<string> si = new List<string>();
@@ -11475,7 +11494,7 @@ namespace ConsoleEnhancer
             fgWanted = LoadText(Paths.FgFile) != "0";
             LoadPicks(); // (19-11, GENERACION: el tipo de generacion elegido con L3 la ultima vez)
             cfg.StrongDitherOn = LoadText(Paths.StrongDitherFile) != "0"; // (10-11: L3, sin fichero = el filtro nuevo)
-            dlss5Shown = LoadText(Paths.Dlss5OnFile) != "0";
+            dlss5Shown = false;   // (Playnido) sin Neural Rendering, aunque games\dlss5_on.txt diga 1
             cfg.Dlss5Off = !dlss5Shown;
             homeRef = LoadRef();
             ConsolaAlAbrir(); // (18-11, CONSOLAS: la consola; sin su HOME reconocido, los ajustes guardados de toda la consola)
@@ -11600,7 +11619,15 @@ namespace ConsoleEnhancer
         void StartAudio()
         {
             // (2.2.40 REMOTEPLAY) el sonido lo da la app de Remote Play: nada de la capturadora (RemotePlay.cs)
-            if (RemotePlay.On) { Log.Write("Remote Play (" + RemotePlay.Modo + "): el sonido lo da la app de Remote Play"); return; }
+            // (10-12-2026, Playnido) con el integrado no hay otra app: el sonido de la PS5 lo decodifica y lo reproduce el puente (CePuentePs5.exe:
+            // Opus -> WASAPI, PuenteAv.cpp; su volumen, PuentePs5.Volumen). El registro decia «la app de Remote Play» tambien ahi
+            if (RemotePlay.On)
+            {
+                Log.Write(RemotePlay.Integrado ? "Remote Play integrado (ps5): el sonido lo da el puente (CePuentePs5.exe lo decodifica y lo reproduce), no la capturadora"
+                          : RemotePlay.Modo == "web" ? "App de navegador (web): el sonido lo da su ventana (la abre Playnido), no la capturadora"
+                          : "Remote Play (" + RemotePlay.Modo + "): el sonido lo da la app de Remote Play");
+                return;
+            }
             if (!cfg.ConsoleAudio)
             {
                 if (cfg.StartStreamingCenter) StartStreamingCenter();
@@ -12563,14 +12590,25 @@ namespace ConsoleEnhancer
             bool byVideo = true;   // (23-11, 1.2.4 SINMPV: siempre el motor, que avisa de la imagen; antes mpv solo si tenia scripts\ce_power.lua)
             if (!byVideo && !cfg.ConsoleAudio && !cfg.StartStreamingCenter) return true;
             if (waitStart == DateTime.MinValue) waitStart = DateTime.Now;
+            // (10-12-2026, Playnido) Remote Play integrado: sin imagen es la PS5 (apagada, en reposo, ya en uso...), no el motor; la espera y
+            // lo que se dice, RpMotorEspera / RpRendirse / PuentePs5.FraseEspera (RemotePlay.cs). No con el motor despertado (fast: 4 s y otro)
+            bool rp = RemotePlay.Integrado && !fast;
+            string rpFrase = null;
             while (!(byVideo ? videoSignal : signalOn))
             {
                 if (p.HasExited || userExit) return false;
                 // 15-11: el motor propio sin imagen en 30 s (colgado al arrancar: NVIDIA, la capturadora): se cierra y cuenta como fallo
                 // (la capturadora sin consola tambien da imagen: su pantalla No Signal)
-                if (Config.EngineActive && (DateTime.Now - imageStart).TotalSeconds > engineMaxSecs)
+                // (10-12-2026, Playnido: con el Remote Play integrado, no si ya arranco y espera a la PS5: RpMotorEspera)
+                if (Config.EngineActive && (DateTime.Now - imageStart).TotalSeconds > engineMaxSecs && !(rp && RpMotorEspera(p)))
                 {
                     Log.Write("El motor propio no da imagen en " + engineMaxSecs + " s: se cierra");
+                    try { p.Kill(); } catch { }
+                    return false;
+                }
+                // (10-12-2026, Playnido) el puente vigilado y, si no hay arreglo esperando, se deja con su motivo (RunMpv: Fatal con rpRendido)
+                if (rp && RpRendirse())
+                {
                     try { p.Kill(); } catch { }
                     return false;
                 }
@@ -12589,13 +12627,22 @@ namespace ConsoleEnhancer
                 if (!waitAsked && capVigilado == null && !CapMotorArrancando(p) && (DateTime.Now - waitStart).TotalSeconds >= (Config.EngineActive ? 6 : 3))
                 {
                     waitAsked = true;
-                    Log.Write("Sin senal de la consola: esperando a que se encienda");
+                    // (10-12-2026, Playnido) con el Remote Play integrado, lo que pasa con la PS5 (conectando, en reposo, ya en uso...) y no
+                    // «Enciende la consola» a secas: se pone abajo, con rpFrase
+                    if (rp) Log.Write("Sin imagen de la PS5 (Remote Play integrado): " + PuentePs5.FraseEspera());
+                    else Log.Write("Sin senal de la consola: esperando a que se encienda");
                     OnUi(delegate
                     {
                         if (splash == null) return;
-                        splash.SetStatus(Consolas.TextoEnciende);
+                        if (!rp) splash.SetStatus(Consolas.TextoEnciende);
                         splash.SetHint("Pulsa Esc para cancelar");
                     });
+                }
+                // (10-12-2026, Playnido) Remote Play integrado: el estado de la PS5 segun el puente, al dia (PuentePs5.FraseEspera)
+                if (waitAsked && rp)
+                {
+                    string fr = PuentePs5.FraseEspera();
+                    if (fr != rpFrase) { rpFrase = fr; OnUi(delegate { if (splash != null) splash.SetStatus(fr); }); }
                 }
                 // 18-11 (CONSOLAS): con una PlayStation, a los 12 s el texto pequeño recuerda el HDCP (con el, la capturadora no da imagen)
                 if (waitAsked)
@@ -12624,6 +12671,7 @@ namespace ConsoleEnhancer
             // despues miraba cada 1 s (hasta 1 s mas de negro en cada relanzamiento) y no cada 0,2 s (o 0,04 s al despertar el motor)
             bool asked = waitAsked;
             waitAsked = false;
+            rpEsperaDesde = DateTime.MinValue;   // (10-12-2026, Playnido: la imagen de la PS5 ha llegado; RpRendirse cuenta desde la proxima espera)
             if (asked)
                 OnUi(delegate
                 {
@@ -12984,6 +13032,10 @@ namespace ConsoleEnhancer
                     int salida = -1;
                     try { if (p.HasExited) salida = p.ExitCode; } catch { }
                     if (userExit) return salida;
+                    // (10-12-2026, Playnido) Remote Play integrado: se deja de esperar a la PS5 con su motivo (RpRendirse, RemotePlay.cs); ni la
+                    // capturadora ni el motor
+                    string rpFin = rpRendido;
+                    if (rpFin != null) { Fatal(RpAviso(rpFin, mpvFails)); return int.MinValue; }
                     // 16-11 (dlss5_sin_telon): el mpv nuevo se ha cerrado sin imagen con el motor del relevo aun encima: deja paso, con el telon
                     // de siempre mientras se sigue
 
@@ -13000,7 +13052,8 @@ namespace ConsoleEnhancer
                     // 15-11: el motor propio no llega a dar imagen 2 veces: el resto de la sesion, mpv sin el motor (1.2.4 ronda 6: sin Magpie)
                     // (23-11, 1.2.4 SINMPV: sin mpv no hay otro camino: se apunta y se sigue con los reintentos de abajo -2 s, a las 5 cada 10 s y a
                     // las 20 el aviso, que entonces dice que es el motor-)
-                    if (eng && salida != 0 && ++engineFails == 2)
+                    // (10-12-2026, Playnido: con Remote Play, el que llego a arrancar -su enlace- y se cerro sin la imagen del stream no cuenta)
+                    if (eng && salida != 0 && !(RemotePlay.On && capEnlaceDe == p) && ++engineFails == 2)
                         Log.Write("El motor propio no arranca (codigo " + salida + ", " + engineFails + " veces; ver data\\logs\\engine.log): se vuelve a intentar (sin mpv no hay otro camino)");
                     // Cerrado por el usuario (codigo 0): se sale como siempre. 20-11 (CIERRES): el motor con 0 sin que el usuario saliera
                     // (03:54:38, el relanzado tras un reinicio de la grafica) se vuelve a abrir (src\Cierres.cs, EngineZeroExitRetry)
@@ -13009,17 +13062,21 @@ namespace ConsoleEnhancer
                     // con la pantalla de carga (capturadora ocupada por OBS / RECentral, desenchufada...): a las 5 seguidas cada 10 s y a las 20
                     // se avisa y se sale
                     mpvFails++;
-                    string otros = mpvFails == 5 || mpvFails >= 20 ? ProgramasConCaptura() : "";
+                    // (10-12-2026, Playnido: con Remote Play no hay capturadora que otro programa pueda tener)
+                    string otros = !RemotePlay.On && (mpvFails == 5 || mpvFails >= 20) ? ProgramasConCaptura() : "";
                     // (Playnido 09-12: con uno de la lista abierto -OBS, RECentral...- se dice a los 5 intentos, ~10 s, no a los 20, ~2 min y medio
                     // de pantalla de carga; si el que falla es el motor -2 o mas arranques fallidos-, como siempre)
                     if (mpvFails >= 20 || (mpvFails == 5 && otros.Length > 0 && engineFails < 2))
                     {
-                        if (engineFails >= 2)
+                        // (10-12-2026, Playnido) con Remote Play, un motor que llego a arrancar (su enlace) no es «el motor no arranca»: se le
+                        // cerro por no llegar la imagen; y nunca «No se puede abrir la capturadora» (RpAviso, RemotePlay.cs)
+                        if (engineFails >= 2 && !(RemotePlay.On && capEnlaceDe == p))
                         {
                             Fatal(Deteccion.Tx.T("El motor de imagen no arranca (" + mpvFails + " intentos; codigo " + salida + "). ¿Tu gráfica tiene Direct3D 12 y su driver al día? Mira data\\logs\\engine.log.",
                                                  "The image engine does not start (" + mpvFails + " tries; code " + salida + "). Does your GPU have Direct3D 12 and an up-to-date driver? See data\\logs\\engine.log."));
                             return int.MinValue;
                         }
+                        if (RemotePlay.On) { Fatal(RpAviso(null, mpvFails)); return int.MinValue; }
                         Fatal(Deteccion.Tx.T("No se puede abrir la capturadora (" + mpvFails + " intentos). " +
                                              (otros.Length > 0 ? "Ciérralo y vuelve a abrir la app: " + otros + " puede estar usándola." : "¿Está conectada? ¿La usa otro programa?"),
                                              "The capture card can't be opened (" + mpvFails + " tries). " +

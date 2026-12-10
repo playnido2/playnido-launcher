@@ -71,12 +71,14 @@ static class Nav {
   public static void Scroll(int units) { if (q.Count < 4) Post(() => { Ring.Off(); Wheel(units); itemsAt = DateTime.MinValue; }); }
   public static void Settle() { Post(() => { Thread.Sleep(160); if (!Fresh(true)) return; if (cur == null) Pick(false); else Select(cur, false); }); }
   // (cada 150 ms con la app delante: si la ventana se ha movido -a otra pantalla, maximizada…- o minimizado, el recuadro va con ella)
-  static Rectangle lastW;
+  static Rectangle lastW, lastS, lastD;
   public static void Tick() {
     if (q.Count > 0) return;
     Post(() => {
-      var W = WinRect(); if (W == lastW) return;
-      bool first = lastW.IsEmpty; lastW = W;
+      // (y si la consola empieza o deja de enseñar la app -se pone o se quita la mejora-, el recuadro va a donde se ve)
+      var W = WinRect(); Rectangle S, D; if (!WebTop.Map(win, out S, out D)) { S = Rectangle.Empty; D = Rectangle.Empty; }
+      if (W == lastW && S == lastS && D == lastD) return;
+      bool first = lastW.IsEmpty; lastW = W; lastS = S; lastD = D;
       if (first) return;
       if (W.IsEmpty || IsIconic(win)) { Ring.Off(); return; }
       Thread.Sleep(150);
@@ -101,8 +103,9 @@ static class Nav {
   public static void Menu() { Post(() => { if (cur != null && cur.Focusable) try { cur.E.SetFocus(); } catch { } var f0 = FocusRid(); Key(0x5D, false); Thread.Sleep(300); FollowFocus(f0); }); }
 
   // ---------- lo que se puede elegir en la ventana ----------
+  // (10-12-2026: Spinner = los campos de números de las webs, <input type=number>: los del código que llega por correo)
   static readonly ControlType[] TYPES = { ControlType.Button, ControlType.Hyperlink, ControlType.ListItem, ControlType.MenuItem, ControlType.TabItem, ControlType.Edit,
-    ControlType.CheckBox, ControlType.RadioButton, ControlType.ComboBox, ControlType.TreeItem, ControlType.DataItem, ControlType.Slider, ControlType.SplitButton };
+    ControlType.CheckBox, ControlType.RadioButton, ControlType.ComboBox, ControlType.TreeItem, ControlType.DataItem, ControlType.Slider, ControlType.SplitButton, ControlType.Spinner };
   static void Init() {
     var l = new List<Condition>(); foreach (var t in TYPES) l.Add(new PropertyCondition(AutomationElement.ControlTypeProperty, t));
     cond = new AndCondition(new OrCondition(l.ToArray()), new PropertyCondition(AutomationElement.IsOffscreenProperty, false), new PropertyCondition(AutomationElement.IsEnabledProperty, true));
@@ -126,6 +129,7 @@ static class Nav {
     if (cond == null || win == IntPtr.Zero || !IsWindow(win) || IsIconic(win)) return false;
     if (!force && items.Count > 0 && (DateTime.UtcNow - itemsAt).TotalMilliseconds < 500) return true;
     var W = WinRect(); if (W.IsEmpty) return false;
+    Rectangle S, D; mapped = WebTop.Map(win, out S, out D); if (!mapped) S = Rectangle.Empty;
     var sw = System.Diagnostics.Stopwatch.StartNew();
     AutomationElementCollection all;
     using (cr.Activate()) all = AutomationElement.FromHandle(win).FindAll(TreeScope.Descendants, cond);
@@ -143,6 +147,8 @@ static class Nav {
       var x = Rectangle.Intersect(r, W);
       if ((long)x.Width * x.Height * 2 < (long)r.Width * r.Height) continue;          // (casi entera dentro de la ventana)
       if (r.Width >= W.Width - 8 && r.Height >= W.Height - 8) continue;              // (lo que ocupa toda la ventana: la página entera)
+      // (con la mejora de imagen: lo que la consola no enseña -la barra de título de Chrome, fuera de lo capturado-, no se elige)
+      if (!S.IsEmpty) { var xs = Rectangle.Intersect(r, S); if ((long)xs.Width * xs.Height * 2 < (long)r.Width * r.Height) continue; }
       // (botones sin nombre en la franja de arriba: los de la ventana -minimizar, maximizar, cerrar- que algunas apps, como Spotify, se
       // dibujan ellas mismas. En una consola no se eligen: dejarían la app pequeña o la cerrarían sin saber qué eran)
       if (nm.Trim().Length == 0 && ct == ControlType.Button.Id && r.Top - W.Top < Math.Max(r.Height, 24)) continue;
@@ -184,6 +190,18 @@ static class Nav {
     Select(best, false);
   }
   static Rectangle Clip(Rectangle r) { var W = WinRect(); var x = W.IsEmpty ? r : Rectangle.Intersect(r, W); return x.Width > 0 && x.Height > 0 ? x : r; }
+  // (10-12-2026, el usuario: «en Netflix hay un círculo azul que se mueve por sitios vacíos y no por donde debería») con la mejora de
+  // imagen la consola enseña la app ampliada, encima de ella: el recuadro va donde se ve cada cosa, no donde está en la ventana de verdad
+  // (WebTop.Map, Apps.cs). Sin la mejora, igual que antes
+  static volatile bool mapped;   // (lo de la última lectura: con la mejora, FromPoint da la consola, no la app: Seen no sirve)
+  static Rectangle Shown(Rectangle r) {
+    Rectangle S, D; if (!WebTop.Map(win, out S, out D)) return r;
+    double k = Math.Min((double)D.Width / S.Width, (double)D.Height / S.Height);
+    double ox = D.X + (D.Width - S.Width * k) / 2, oy = D.Y + (D.Height - S.Height * k) / 2;
+    var m = new Rectangle((int)Math.Round(ox + (r.X - S.X) * k), (int)Math.Round(oy + (r.Y - S.Y) * k), (int)Math.Round(r.Width * k), (int)Math.Round(r.Height * k));
+    var img = new Rectangle((int)Math.Round(ox), (int)Math.Round(oy), (int)Math.Round(S.Width * k), (int)Math.Round(S.Height * k));
+    var x = Rectangle.Intersect(m, img); return x.Width > 0 && x.Height > 0 ? x : m;
+  }
   static void Select(Item it, bool focus) {
     cur = it;
     if (it == null) { Ring.Off(); return; }
@@ -194,7 +212,7 @@ static class Nav {
       try { var b = it.E.Current.BoundingRectangle; if (Ok(b)) { var r = R(b); if (r != it.R) { it.R = r; itemsAt = DateTime.MinValue; } } } catch { }
     }
     last = Center(it.R); hasLast = true;
-    Ring.Show(Clip(it.R));
+    Ring.Show(Shown(Clip(it.R)));
   }
 
   // ---------- moverse: lo más cercano hacia ese lado (antes lo de la misma fila o columna) ----------
@@ -234,6 +252,7 @@ static class Nav {
   }
   // ¿Se ve de verdad? Lo que hay en su centro es ella o algo suyo (y no la barra de arriba, un menú o un diálogo que la tapan)
   static bool Seen(Item it) {
+    if (mapped) return true;
     try {
       var c = Center(Clip(it.R));
       var e = AutomationElement.FromPoint(new System.Windows.Point(c.X, c.Y));
@@ -260,7 +279,9 @@ static class Nav {
   // ---------- pulsar ----------
   static bool Editable(Item it) {
     if (it.Ct == ControlType.Edit.Id) return true;
-    if (it.Ct != ControlType.ComboBox.Id) return false;
+    // (10-12-2026, el usuario: «al escribir el código de Netflix del correo no abre el teclado») un campo de números (Spinner) en el que se
+    // escribe también es un campo de texto: con Ⓐ, el teclado
+    if (it.Ct != ControlType.ComboBox.Id && it.Ct != ControlType.Spinner.Id) return false;
     try { object p; return it.E.TryGetCurrentPattern(ValuePattern.Pattern, out p) && !((ValuePattern)p).Current.IsReadOnly; } catch { return false; }
   }
   static void DoPress() {
@@ -292,7 +313,7 @@ static class Nav {
       Select(f, false);
       if (Editable(f)) Osk.Show(IntPtr.Zero);
     }
-    else if (cur == null) Pick(false); else Ring.Show(Clip(cur.R));
+    else if (cur == null) Pick(false); else Ring.Show(Shown(Clip(cur.R)));
   }
   // Lo que tiene el foco de la app, entre lo elegible (null si no está)
   static Item FocusItem() { int[] rid; return FocusItem(out rid); }
@@ -323,7 +344,7 @@ static class Nav {
     if (!Fresh(true)) return;
     int[] fr; var it = FocusItem(out fr);
     if (it != null && fr != null && !Same(fr, f0)) { Select(it, false); return; }
-    if (cur == null) Pick(false); else Ring.Show(Clip(cur.R));
+    if (cur == null) Pick(false); else Ring.Show(Shown(Clip(cur.R)));
   }
   // (las teclas y los clics, solo con la app de verdad delante: si no, irían a otra ventana)
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
@@ -339,7 +360,12 @@ static class Nav {
   }
 
   // ---------- prueba sin mando: «pad.exe --navtest <hwnd> <órdenes>» (u d l r a s+ s- y w=espera) ----------
+  static int shots;
+  [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int sx, int sy, int op);
+  [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+  [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
   public static void Test(IntPtr h, string[] cmds) {
+    try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }   // (las coordenadas de la prueba, las de verdad, como las del hilo de Nav)
     Enter(h); Thread.Sleep(900);
     Console.WriteLine("empieza: " + Desc());
     foreach (string c in cmds) {
@@ -357,6 +383,19 @@ static class Nav {
       if (c == "tab") { KeyFollow(0, 0x09, false); for (int i = 0; i < 100 && q.Count > 0; i++) Thread.Sleep(20); Thread.Sleep(300); Console.WriteLine(c + " -> " + Desc()); continue; }
       if (c == "esc") { KeyFollow(0, 0x1B, false); for (int i = 0; i < 100 && q.Count > 0; i++) Thread.Sleep(20); Thread.Sleep(300); Console.WriteLine(c + " -> " + Desc()); continue; }
       if (c == "osk?") { Console.WriteLine("teclado: " + (Osk.On ? "abierto" : "cerrado")); continue; }
+      // (prueba de la mejora de imagen: la ventana como «la app con la mejora», como hace Playnido con «webtop <hwnd>»)
+      if (c == "webtop") { WebTop.Set(h.ToInt64().ToString()); Thread.Sleep(500); Rectangle S, D; Console.WriteLine("webtop: " + (WebTop.Map(h, out S, out D) ? "capturado " + S + " -> enseñado en " + D : "sin la ventana del motor")); continue; }
+      if (c == "webtop0") { WebTop.Set("0"); Thread.Sleep(300); Console.WriteLine("webtop: fin"); continue; }
+      // (prueba: foto de donde la consola enseña la app, con el recuadro y el teclado encima; a %TEMP%\playnido-navshot-N.png)
+      if (c == "shot") {
+        Rectangle S, D; if (!WebTop.Map(h, out S, out D)) { Console.WriteLine("shot: sin la ventana del motor"); continue; }
+        var R = Rectangle.Inflate(D, 24, 24);
+        using (var b = new Bitmap(R.Width, R.Height)) {
+          using (var g = Graphics.FromImage(b)) { IntPtr dd = g.GetHdc(), sd = GetDC(IntPtr.Zero); BitBlt(dd, 0, 0, R.Width, R.Height, sd, R.X, R.Y, 0x00CC0020 | 0x40000000); ReleaseDC(IntPtr.Zero, sd); g.ReleaseHdc(dd); }   // (SRCCOPY | CAPTUREBLT: también las ventanas por capas, como el recuadro)
+          string f = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "playnido-navshot-" + (++shots) + ".png"); b.Save(f); Console.WriteLine("shot: " + f);
+        }
+        continue;
+      }
       if (c == "dump") { Post(Dump); for (int i = 0; i < 100 && q.Count > 0; i++) Thread.Sleep(20); Thread.Sleep(300); continue; }
       if (c == "a") Press(); else if (c == "s+" || c == "s-") { for (int i = 0; i < 6; i++) { Scroll(c == "s+" ? 120 : -120); Thread.Sleep(40); } Settle(); } else if (c.Length == 1) Move(c[0]);
       for (int i = 0; i < 100 && q.Count > 0; i++) Thread.Sleep(20);
@@ -370,12 +409,14 @@ static class Nav {
     keybd_event(0x12, 0, 0, Inj.Mark); keybd_event(0xE8, 0, 0, Inj.Mark); keybd_event(0xE8, 0, 2, Inj.Mark); keybd_event(0x12, 0, 2, Inj.Mark);
     SetForegroundWindow(h); Thread.Sleep(400);
   }
+  // (prueba: con la mejora de imagen, dónde va el recuadro)
+  static string DescMap(Item c) { Rectangle S, D; if (!WebTop.Map(win, out S, out D)) return ""; var m = Shown(Clip(c.R)); return "{recuadro en " + m.X + "," + m.Y + " " + m.Width + "x" + m.Height + "} "; }
   // (prueba: lo que se ve en la ventana, sin los nombres -pueden ser datos de la persona-)
   static void Dump() {
     Fresh(true);
     foreach (var it in items) Console.WriteLine("  " + ControlType.LookupById(it.Ct).ProgrammaticName.Replace("ControlType.", "") + " " + it.R.X + "," + it.R.Y + " " + it.R.Width + "x" + it.R.Height + " fw=" + it.Fw + " id=" + (it.Aid.Length > 24 ? it.Aid.Substring(0, 24) : it.Aid) + (it.Focusable ? " foco" : "") + " len=" + it.Name.Length);
   }
-  static string Desc() { var c = cur; return c == null ? "(nada)" : c.Name.Replace("\n", " ") + " [" + ControlType.LookupById(c.Ct).ProgrammaticName.Replace("ControlType.", "") + " " + c.R.X + "," + c.R.Y + " " + c.R.Width + "x" + c.R.Height + "] de " + items.Count; }
+  static string Desc() { var c = cur; return c == null ? "(nada)" : DescMap(c) + c.Name.Replace("\n", " ") + " [" + ControlType.LookupById(c.Ct).ProgrammaticName.Replace("ControlType.", "") + " " + c.R.X + "," + c.R.Y + " " + c.R.Width + "x" + c.R.Height + "] de " + items.Count; }
 }
 
 // ---------- el recuadro de lo elegido: encima de la app, sin quitarle el foco ni los clics ----------
@@ -410,6 +451,11 @@ sealed class Ring : Form {
     if (r.Width <= 0 || r.Height <= 0) { Off(); return; }
     Ensure(); if (me == null) return;
     try { me.BeginInvoke((Action)(() => me.Go(r, 110))); } catch { }
+  }
+  // (10-12-2026) otra vez encima de todo (la consola con la mejora se pone encima al subirla: WebTop, Apps.cs)
+  public static void Raise() {
+    if (me == null) return;
+    try { me.BeginInvoke((Action)(() => { if (me.vis) SetWindowPos(me.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); })); } catch { }
   }
   public static void Off() {
     if (me == null) return;

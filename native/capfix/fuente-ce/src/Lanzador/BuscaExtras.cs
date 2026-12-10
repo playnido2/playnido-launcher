@@ -314,7 +314,7 @@ namespace ConsoleEnhancer
                         a == "--mando-pc" || a.StartsWith("--ui-", StringComparison.OrdinalIgnoreCase) || a.StartsWith("--componentes", StringComparison.OrdinalIgnoreCase))
                         return;
                 string marca = Path.Combine(Paths.Datos, @"games\dlss5_buscado.txt"), marcaVfg = Path.Combine(Paths.Datos, @"games\vfg_buscado.txt");
-                bool pideD5 = !Extras.HayDlss5 && !(Ce.NoNvidia && !Ce.GpuAmd) && !File.Exists(marca);   // (2.2.1: tambien en AMD, DLSS 5 en AMD)
+                bool pideD5 = false;   // (Playnido) sin Neural Rendering: su DLL no se busca en el PC ni se pregunta (lo de VFG sigue igual)
                 bool pideVfg = !Ce.NoNvidia && Config.VfgOfrecer && Config.VfgDir().Length == 0 && !File.Exists(marcaVfg);
                 if (!pideD5 && !pideVfg) return;
                 Directory.CreateDirectory(Path.GetDirectoryName(marca));

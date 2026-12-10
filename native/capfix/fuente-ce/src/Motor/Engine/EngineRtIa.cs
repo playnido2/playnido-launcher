@@ -101,7 +101,7 @@ namespace ConsoleEnhancer.Motor
             {
                 iaAvisado = true;
                 Log.Write("Enhanced RT avanzado: no llega ni al 50 % ligero (" + g + ")");
-                if (s.TextosAviso) osd.Show("El RT completo no cabe junto a lo demás: prueba el básico o baja Neural Rendering / VFG", 6000, null);
+                if (s.TextosAviso) osd.Show("El RT completo no cabe junto a lo demás: prueba el básico o baja VFG", 6000, null);   // (Playnido: sin «Neural Rendering»)
             }
         }
 

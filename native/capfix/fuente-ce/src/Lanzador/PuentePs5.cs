@@ -48,6 +48,12 @@ namespace ConsoleEnhancer
         static string detalle = "", consola = "";
         static volatile bool conCredenciales, sondeado, emparejando, sinMando;
         static string ultimoEmparejado = "";
+        // (10-12-2026, Playnido) para esperar la imagen de la PS5 (FraseEspera, SinArreglo; TrayApp.RpRendirse en RemotePlay.cs): el ultimo
+        // error del auxiliar tal cual ("<codigo> <texto>"), la ultima caida y cuando, desde cuando esta conectado y las veces seguidas que se
+        // ha parado solo por algo que no es «la PS5 no contesta o ya esta en uso» (sesion-detenido, que se reintenta siempre)
+        static string ultError = "", ultCaida = "";
+        static DateTime ultCaidaEn = DateTime.MinValue, conectadoEn = DateTime.MinValue;
+        static int salidasMalas;
 
         public static PuenteEstado Estado { get { if (!Disponible) return PuenteEstado.SinAuxiliar; return estado; } }
         public static string Detalle { get { lock (sync) return detalle; } }
@@ -331,6 +337,13 @@ namespace ConsoleEnhancer
                 int http = 0; uint rz = 0;
                 if (mh.Success) int.TryParse(mh.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out http);
                 if (mr.Success) uint.TryParse(mr.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rz);
+                // (10-12-2026, Playnido) sin codigo HTTP ni motivo (http=0 razon=0) la PS5 no llego a contestar: con ella apagada libchiaki da
+                // «Unknown Session Request Error [http=0 razon=0x00000000]» y salia «La PS5 rechazó la sesión (código HTTP 0)». Lo dice su texto
+                if (http == 0 && rz == 0)
+                {
+                    string mt = MotivoTexto(t.Substring(c.Length));
+                    if (mt != null) return c == "sesion-detenido" ? mt + Tx.T(" · Iniciar reintenta", " · Start retries") : mt;
+                }
                 string m;
                 switch (rz)
                 {
@@ -360,19 +373,97 @@ namespace ConsoleEnhancer
                 case "guardar": return Tx.T("No se pudieron guardar las credenciales", "Could not store the credentials");
                 case "memoria": return Tx.T("No se pudo abrir la memoria compartida del mando", "Could not open the controller's shared memory");
                 case "regist": return Tx.T("No se pudo empezar el emparejamiento", "Could not start pairing");
+                case "video": return Tx.T("No se pudo preparar la imagen y el sonido del Remote Play en este PC", "Could not prepare the Remote Play picture and sound on this PC");   // (10-12-2026: AvIniciar, PuenteAv.cpp)
             }
-            string l = t.ToLowerInvariant();
+            string mtx = MotivoTexto(t);
+            if (mtx != null) return mtx;
+            return t.Substring(c.Length).Trim().Length > 0 && c.IndexOf('-') > 0 ? t.Substring(c.Length).Trim() : t;
+        }
+
+        // El motivo segun el texto de libchiaki (el de una caida o un error de la sesion); null = ninguno conocido
+        // (10-12-2026, Playnido: aparte de Motivo, para los rechazos sin codigo HTTP -http=0-, que antes salian como «código HTTP 0»)
+        static string MotivoTexto(string t)
+        {
+            string l = (t ?? "").ToLowerInvariant();
             if (l.Contains("in-use") || l.Contains("in use")) return Tx.T("La PS5 ya tiene una sesión de Remote Play abierta (solo admite una): ciérrala", "The PS5 already has a Remote Play session open (it allows only one): close it");
             if (l.Contains("connection refused")) return Tx.T("La PS5 rechazó la conexión (¿otra sesión de Remote Play abierta? solo admite una)", "The PS5 refused the connection (another Remote Play session open? only one is allowed)");
             if (l.Contains("version mismatch")) return Tx.T("Versión de Remote Play incompatible: actualiza la PS5 o el puente", "Incompatible Remote Play version: update the PS5 or the bridge");
-            if (l.Contains("regist failed")) return Tx.T("Credenciales caducadas: vuelve a emparejar", "Credentials expired: pair again");
-            if (l.Contains("remote disconnected")) return Tx.T("La PS5 cortó la sesión", "The PS5 ended the session");
-            if (l.Contains("remote shutdown")) return Tx.T("La PS5 se apagó o entró en reposo", "The PS5 shut down or went to rest mode");
-            if (l.Contains("connect failed") || l.Contains("unknown") || l.Contains("stream connection"))
-                return Tx.T("No se alcanza la PS5: ¿apagada o en reposo sin «Mantener conexión», IP incorrecta o sin red?", "Cannot reach the PS5: off or in rest mode without \"Stay connected\", wrong IP, or no network?");
+            // (10-12-2026: los textos de verdad de libchiaki -chiaki_quit_reason_string- son «The Console Registration using PSN has failed»,
+            // «Remote has disconnected from Stream Connection», «... the because Server shut down», «Ctrl failed to connect» y «Remote Play on
+            // Console has crashed»; antes solo se miraba «regist failed», «remote disconnected», «remote shutdown» y «connect failed», y al apagar
+            // la PS5 jugando salia «No se alcanza la PS5»)
+            if (l.Contains("regist failed") || l.Contains("registration using psn has failed")) return Tx.T("Credenciales caducadas: vuelve a emparejar", "Credentials expired: pair again");
+            if (l.Contains("remote shutdown") || l.Contains("server shut down")) return Tx.T("La PS5 se apagó o entró en reposo", "The PS5 shut down or went to rest mode");
+            if (l.Contains("remote disconnected") || l.Contains("remote has disconnected")) return Tx.T("La PS5 cortó la sesión", "The PS5 ended the session");
+            if (l.Contains("has crashed")) return Tx.T("Remote Play de la PS5 falló: reinicia la consola", "Remote Play on the PS5 failed: restart the console");
+            if (l.Contains("connect failed") || l.Contains("failed to connect") || l.Contains("unknown") || l.Contains("stream connection")) return NoSeAlcanza();
             if (l.Contains("pide el pin")) return Tx.T("La PS5 pide un PIN de inicio de sesión (no soportado)", "The PS5 asks for a login PIN (not supported)");
             if (l.Contains("no se pudo")) return Tx.T("No se pudo crear la sesión de Remote Play", "Could not create the Remote Play session");
-            return t.Substring(c.Length).Trim().Length > 0 && c.IndexOf('-') > 0 ? t.Substring(c.Length).Trim() : t;
+            return null;
+        }
+
+        static string NoSeAlcanza() { return Tx.T("No se alcanza la PS5: ¿apagada o en reposo sin «Mantener conexión», IP incorrecta o sin red?", "Cannot reach the PS5: off or in rest mode without \"Stay connected\", wrong IP, or no network?"); }
+
+        // (10-12-2026, Playnido) el motivo de una caida o un error en corto, para la espera (FraseEspera): los dos de siempre al abrir -la PS5
+        // con Remote Play en otro dispositivo (HTTP 403, 0x80108b10) o sin contestar (apagada, sin red)- y, si no, el de Motivo
+        static string MotivoCorto(string t)
+        {
+            string s = t ?? "";
+            if (s.StartsWith("sesion-detenido ", StringComparison.Ordinal)) s = "sesion " + s.Substring(16);   // (sin el «Iniciar reintenta» del menu)
+            string l = s.ToLowerInvariant();
+            if (l.Contains("0x80108b10") || l.Contains("in use") || l.Contains("in-use"))
+                return Tx.T("La PS5 ya está en uso (Remote Play abierto en otro dispositivo)", "The PS5 is already in use (Remote Play open on another device)");
+            string m = Motivo(s);
+            return m == NoSeAlcanza() ? Tx.T("No se encuentra la PS5 · ¿está apagada o sin red?", "Can't find the PS5 · is it off or offline?") : m;
+        }
+
+        // (10-12-2026, Playnido) cuanto lleva abierta la sesion con la PS5, en s (-1 sin sesion): TrayApp.RpMotorEspera
+        public static double ConectadoSegundos
+        {
+            get { lock (sync) return estado == PuenteEstado.Conectado && conectadoEn != DateTime.MinValue && proc != null && !proc.HasExited ? (DateTime.Now - conectadoEn).TotalSeconds : -1; }
+        }
+
+        // (10-12-2026, Playnido) lo que no se arregla esperando a la PS5 (TrayApp.RpRendirse deja de esperar su imagen con esto); null = se puede
+        // seguir esperando. Sin el puente, sin emparejar, credenciales dañadas, sin libchiaki o sin poder preparar la imagen; y el puente parado
+        // 3 veces seguidas por algo que no es «la PS5 no contesta o ya está en uso» (versión, conexión rechazada, el PIN de inicio...)
+        public static string SinArreglo()
+        {
+            if (Estado == PuenteEstado.SinAuxiliar) return Tx.T("Falta el puente de Remote Play (puente\\CePuentePs5.exe): vuelve a instalar la app", "The Remote Play bridge is missing (puente\\CePuentePs5.exe): reinstall the app");
+            string err, det; int malas;
+            lock (sync) { err = ultError; det = detalle ?? ""; malas = salidasMalas; }
+            string c = err.Split(' ')[0];
+            // (sin emparejar: cuando lo dice el puente al arrancar; el estado SinCredenciales tambien lo pone Comprobar, y una consulta que
+            // fallara no debe hacer dejar de esperar: el puente se vuelve a arrancar y lo dice el)
+            if (c == "sin-credenciales") return Tx.T("La PS5 no está emparejada con este PC (emparéjala con el PIN de Remote Play de la consola)", "The PS5 is not paired with this PC (pair it with the console's Remote Play PIN)");
+            if (c == "credenciales" || c == "sin-libchiaki" || c == "video") return Motivo(err);
+            if (malas >= 3)
+                return (err.Length > 0 ? Motivo(err) : det.Length > 0 ? det : Tx.T("El puente de Remote Play se cierra solo", "The Remote Play bridge closes by itself")) +
+                       Tx.T(" (3 veces seguidas)", " (3 times in a row)");
+            return null;
+        }
+
+        // (10-12-2026, Playnido) lo que pasa con la PS5 mientras no llega su imagen, en corto: la pantalla de carga (WaitForSignal) y la etiqueta
+        // del menu de ajustes (MenuControles.cs), en vez de «Enciende la consola» y «preparando la imagen…», que no decian por que no llegaba.
+        // final = para el aviso al dejar de esperar (sin «se reintenta»)
+        public static string FraseEspera(bool final = false)
+        {
+            if (emparejando) return Tx.T("Emparejando con la PS5…", "Pairing with the PS5…");   // (desde el panel: el puente parado a proposito)
+            string sin = SinArreglo();
+            if (sin != null) return sin;
+            PuenteEstado e = Estado;
+            string det, caida, err; DateTime caidaEn;
+            lock (sync) { det = detalle ?? ""; caida = ultCaida; caidaEn = ultCaidaEn; err = ultError; }
+            if (e == PuenteEstado.Conectado) return Tx.T("PS5 conectada · esperando su imagen", "PS5 connected · waiting for its picture");
+            if (e == PuenteEstado.Conectando && det.StartsWith("reposo", StringComparison.Ordinal))
+                return final ? Tx.T("La PS5 está en reposo", "The PS5 is in rest mode")
+                             : Tx.T("La PS5 está en reposo · se conecta en cuanto la enciendas", "The PS5 is in rest mode · it connects as soon as you turn it on");
+            // (el auxiliar reintenta enseguida tras una caida -«conectando» a los 1,5-5 s-: su motivo se queda un rato, no «Conectando…» a ratos)
+            bool reciente = caida.Length > 0 && (DateTime.Now - caidaEn).TotalSeconds < 12;
+            if (caida.Length > 0 && (e == PuenteEstado.Caida || (e == PuenteEstado.Conectando && reciente))) return MotivoCorto(caida);
+            if (e == PuenteEstado.Conectando) return Tx.T("Conectando con la PS5…", "Connecting to the PS5…");
+            // parado o con error: el puente se vuelve a arrancar (TrayApp.RpRendirse)
+            string m = err.Length > 0 ? MotivoCorto(err) : reciente ? MotivoCorto(caida) : e == PuenteEstado.Error && det.Length > 0 ? det : Tx.T("El puente de Remote Play se ha parado", "The Remote Play bridge has stopped");
+            return final ? m : m + Tx.T(" · se reintenta", " · retrying");
         }
 
         // ------------------------------------------------------------ quien tiene el mando (silencio) y que mando es el de la PS5
@@ -396,6 +487,9 @@ namespace ConsoleEnhancer
         }
         public static void Volumen(int pct) { Cmd("volumen " + pct.ToString(CultureInfo.InvariantCulture)); }   // (2.2.43: el sonido de Remote Play integrado)
         public static void Silencio(bool on) { if (silencio == on) return; silencio = on; Cmd("silencio " + (on ? "1" : "0")); }
+        // (10-12-2026, Playnido) un boton PS de <ms> ms en la PS5, aunque el mando sea de la app: lo piden «Inicio de la PS5» (largo) y «Centro de
+        // control de la PS5» (corto) del menu de ajustes (MenuPestanas.cs). El auxiliar contesta "boton-ps <ms>" (al registro)
+        public static void BotonPs(int ms) { Cmd("boton-ps " + Math.Max(50, Math.Min(3000, ms)).ToString(CultureInfo.InvariantCulture)); }
         // (1.3.7) la frecuencia de lectura del mando del auxiliar (125 a 1000 Hz; de serie 1000: el auxiliar duerme 1 ms entre lecturas en vez de 4). Se guarda y se reenvia al arrancar
         public static int Hz { get { int h; return int.TryParse(Get("hz", "1000"), NumberStyles.Integer, CultureInfo.InvariantCulture, out h) ? Math.Max(125, Math.Min(1000, h)) : 1000; } }
         public static void PonHz(int hz) { hz = Math.Max(125, Math.Min(1000, hz)); Set("hz", hz.ToString(CultureInfo.InvariantCulture)); Cmd("hz " + hz.ToString(CultureInfo.InvariantCulture)); }
@@ -431,14 +525,15 @@ namespace ConsoleEnhancer
             string ev = i < 0 ? r : r.Substring(0, i), txt = i < 0 ? "" : r.Substring(i + 1);
             lock (sync)
             {
+                // (10-12-2026, Playnido: ultError / ultCaida / conectadoEn / salidasMalas, para esperar la imagen: FraseEspera y SinArreglo)
                 switch (ev)
                 {
                     case "arrancado": estado = PuenteEstado.Conectando; detalle = ""; break;
                     case "conectando": estado = PuenteEstado.Conectando; detalle = txt; break;
-                    case "conectado": estado = PuenteEstado.Conectado; detalle = txt; break;
-                    case "caida": estado = PuenteEstado.Caida; detalle = Motivo(txt); break;
-                    case "error": estado = txt.StartsWith("sin-credenciales", StringComparison.Ordinal) ? PuenteEstado.SinCredenciales : PuenteEstado.Error; detalle = Motivo(txt); break;
-                    case "parado": estado = PuenteEstado.Parado; break;
+                    case "conectado": estado = PuenteEstado.Conectado; detalle = txt; conectadoEn = DateTime.Now; ultError = ""; ultCaida = ""; salidasMalas = 0; break;
+                    case "caida": estado = PuenteEstado.Caida; detalle = Motivo(txt); ultCaida = txt; ultCaidaEn = DateTime.Now; conectadoEn = DateTime.MinValue; break;
+                    case "error": estado = txt.StartsWith("sin-credenciales", StringComparison.Ordinal) ? PuenteEstado.SinCredenciales : PuenteEstado.Error; detalle = Motivo(txt); ultError = txt; conectadoEn = DateTime.MinValue; break;
+                    case "parado": estado = PuenteEstado.Parado; conectadoEn = DateTime.MinValue; break;
                     case "mando": sinMando = false; break;
                     case "sin-mando": sinMando = true; break;
                     case "log": break;   // (el registro de libchiaki: ni a la pantalla ni a la linea de la UI)
@@ -465,6 +560,7 @@ namespace ConsoleEnhancer
                     Process p = Process.Start(psi);
                     proc = p;
                     estado = PuenteEstado.Conectando; detalle = ""; sinMando = false;
+                    ultError = ""; conectadoEn = DateTime.MinValue;   // (10-12-2026, Playnido: lo de esta ejecucion; la ultima caida se queda con su hora)
                     Thread t = new Thread(delegate ()
                     {
                         try { string l; while ((l = p.StandardOutput.ReadLine()) != null) Linea(l); } catch { }
@@ -475,6 +571,10 @@ namespace ConsoleEnhancer
                             if (proc == p)
                             {
                                 proc = null;
+                                conectadoEn = DateTime.MinValue;
+                                // (10-12-2026, Playnido) parado solo (no con Detener): si no es «la PS5 no contesta o ya esta en uso» (sesion-detenido,
+                                // que se reintenta sin limite), cuenta para dejar de esperar (SinArreglo: 3 seguidas)
+                                if (!ultError.StartsWith("sesion-detenido", StringComparison.Ordinal)) salidasMalas++;
                                 // (se cerro solo y sin decir por que: un fallo del auxiliar, p. ej. le falta una DLL)
                                 if (code != 0 && estado != PuenteEstado.Error && estado != PuenteEstado.SinCredenciales)
                                 { estado = PuenteEstado.Error; detalle = Tx.T("El auxiliar se cerró solo (código " + code.ToString(CultureInfo.InvariantCulture) + ")", "The helper closed by itself (code " + code.ToString(CultureInfo.InvariantCulture) + ")"); Log.Write("Puente PS5: el auxiliar salio con codigo " + code); }
@@ -488,14 +588,14 @@ namespace ConsoleEnhancer
                     try { p.StandardInput.WriteLine("silencio " + (silencio ? "1" : "0")); p.StandardInput.WriteLine("mando " + mandoSel); p.StandardInput.WriteLine("hz " + Hz.ToString(CultureInfo.InvariantCulture)); p.StandardInput.WriteLine("tactil " + Tactil.ToString(CultureInfo.InvariantCulture)); p.StandardInput.WriteLine(OrdenFiltro()); p.StandardInput.WriteLine(OrdenLuz()); p.StandardInput.WriteLine("volumen " + RemotePlay.VolumenPct().ToString(CultureInfo.InvariantCulture)); p.StandardInput.Flush(); } catch { }   // (el estado de ahora)
                     return true;
                 }
-                catch (Exception ex) { Log.Error("Puente PS5: arrancando el auxiliar", ex); estado = PuenteEstado.Error; detalle = ex.Message; return false; }
+                catch (Exception ex) { Log.Error("Puente PS5: arrancando el auxiliar", ex); estado = PuenteEstado.Error; detalle = ex.Message; ultError = ""; salidasMalas++; return false; }   // (10-12-2026: cuenta como parado solo, SinArreglo)
             }
         }
 
         public static void Detener()
         {
             Process p;
-            lock (sync) { p = proc; proc = null; if (estado != PuenteEstado.SinCredenciales) estado = PuenteEstado.Parado; }
+            lock (sync) { p = proc; proc = null; if (estado != PuenteEstado.SinCredenciales) estado = PuenteEstado.Parado; conectadoEn = DateTime.MinValue; salidasMalas = 0; ultError = ""; }   // (10-12-2026: parado a proposito, cuenta de nuevo; su error ya no vale -p. ej. el «sin emparejar» antes de Emparejar-)
             if (p == null) return;
             try { p.StandardInput.WriteLine("salir"); p.StandardInput.Flush(); } catch { }
             ThreadPool.QueueUserWorkItem(delegate { try { if (!p.WaitForExit(3000)) p.Kill(); } catch { } });
@@ -564,7 +664,8 @@ namespace ConsoleEnhancer
                     code == -1 ? Tx.T("La PS5 no respondió a tiempo: ¿IP incorrecta, apagada o sin red?", "The PS5 did not answer in time: wrong IP, off, or no network?") :
                     Tx.T("El auxiliar falló al emparejar (código " + code.ToString(CultureInfo.InvariantCulture) + ")", "The helper failed while pairing (code " + code.ToString(CultureInfo.InvariantCulture) + ")");
                 Log.Write("Puente PS5: emparejar " + (ok ? "ok" : "fallo (" + (err.Length > 0 ? err : "sin respuesta") + ")"));
-                lock (sync) { ultimoEmparejado = txt; if (ok) { conCredenciales = true; sondeado = true; if (estado == PuenteEstado.SinCredenciales) estado = PuenteEstado.Parado; } }
+                // (10-12-2026, Playnido: emparejada, el «sin emparejar» o las credenciales dañadas de antes ya no valen -SinArreglo-)
+                lock (sync) { ultimoEmparejado = txt; if (ok) { conCredenciales = true; sondeado = true; if (estado == PuenteEstado.SinCredenciales) estado = PuenteEstado.Parado; ultError = ""; salidasMalas = 0; } }
                 if (ok) Comprobar(null);
                 if (fin != null) fin(ok, txt);
             });

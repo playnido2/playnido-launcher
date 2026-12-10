@@ -156,7 +156,7 @@ namespace ConsoleEnhancer
         internal void PonAjustesPrueba(GameProfile p)
         {
             relaunchSize = null;
-            cfg.VideoSize = p.Capture; dlss5Level = p.Level; dlss5Passes = p.Passes; dlss5Shown = p.Dlss5; dlssScalerOn = p.Scaler;
+            cfg.VideoSize = p.Capture; dlss5Level = p.Level; dlss5Passes = p.Passes; dlss5Shown = false; dlssScalerOn = p.Scaler;   // (Playnido: Neural Rendering siempre apagado, diga lo que diga el perfil)
             scalerPick = p.ScalerPick; cfg.CapMode = p.Cap; cfg.Mode120 = p.Mode120; cfg.Mode40 = p.Mode40 && p.Cap; fgWanted = p.Fg; cfg.FgPick60 = p.Pick60; cfg.FgPick30 = p.Pick30;
         }
 

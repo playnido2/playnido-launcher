@@ -27,7 +27,11 @@
 //     mando <id>          que mando es el de la PS5: xi:N (XInput, hueco N), hid:<ruta> (DualSense / DualShock 4 por HID), ninguno, o "-" (el primero que se vea, como
 //                         antes). Se aplica al instante; si el mando elegido no esta, se envia neutro hasta que vuelva ("sin-mando" / "mando" por la salida).
 //     pad-falso off | <botones hex> <lx> <ly> <rx> <ry> <l2> <r2>   (SOLO PARA PROBAR: un mando inventado; con --depura se ve lo que se enviaria)
-//   El boton PS / Guia NUNCA se reenvia al pulsarlo (lo usa la app: abre el menu); mantenido 1,0 s o mas se reenvia como boton PS a la PS5.
+//     boton-ps <ms>       (10-12-2026) un boton PS de <ms> ms (50-3000) en la PS5, aunque el mando sea de la app: lo pide el menu de la app
+//                         («Inicio de la PS5»: largo; «Centro de control de la PS5»: corto). Contesta "boton-ps <ms>"
+//   El boton PS / Guia NUNCA se reenvia al pulsarlo (lo usa la app: abre el menu); mantenido 0,6 s o mas se reenvia como boton PS a la PS5
+//   (10-12-2026: antes 1,0 s) y, desde ahi, al menos 1,5 s en la PS5 aunque se suelte antes: una pulsacion larga, la que lleva a su inicio
+//   (con 0,25 s la PS5 lo tomaba por un toque y abria su centro de control). Contesta "boton-ps mantenido ..." al acabar.
 //        la sesion + el mando + la memoria compartida; termina con "salir" por la entrada estandar, al morir el padre, o con Ctrl+C.
 //        --sin-consola: solo lee el mando y publica el stick (sin PS5): el motor puede usar el Timewarp con un mando del PC.
 //
@@ -664,8 +668,9 @@ static std::string Redacta(const char* msg)
 }
 
 // (2.2.43, RPINTEGRADO) la imagen y el sonido de la PS5 (PuenteAv.cpp): con "ejecutar --video 1"
-bool AvIniciar(); void AvReiniciar(); int AvImagenes(); void AvVideo(const uint8_t* d, size_t n); void AvAudioCab(int canales, int hz);
-void AvAudio(const uint8_t* d, size_t n); void AvVolumen(int pct); void AvFin();
+bool AvIniciar(); void AvReiniciar(bool hevc); int AvImagenes(); void AvVideo(const uint8_t* d, size_t n, int perdidas, bool recuperada); void AvAudioCab(int canales, int hz);
+bool AvHevcDisponible(); bool AvHevcFallo(); void AvPideIdr(void (*f)()); void AvEspera(int ms);   // (Playnido 10-12-2026: HEVC, el hilo que decodifica)
+void AvAudio(const uint8_t* d, size_t n); void AvVolumen(int pct); void AvFin(); void AvSuelta();
 static bool g_video = false;
 static void LogFile(const char* nivel, const std::string& msg);
 void AvLog(const char* nivel, const std::string& msg) { LogFile(nivel, msg); }
@@ -819,11 +824,15 @@ static BOOL WINAPI CtrlHandler(DWORD) { InterlockedExchange(&g_stop, 1); return 
 // ---- quien tiene el mando: la app (silencio) o la PS5 ----
 static volatile LONG g_silencio = 0, g_depura = 0;
 static std::mutex g_fakeMx; static bool g_fakeOn = false; static PadState g_fake;   // (mando inventado, solo para pruebas: orden pad-falso)
+static volatile LONG g_psPedido = 0;   // (10-12-2026, orden "boton-ps <ms>") los ms del boton PS que ha pedido el menu de la app (0 = nada); Efectivo lo recoge
 
 struct Politica
 {
     uint32_t holdBtn = 0; bool hL2 = false, hR2 = false, hLS = false, hRS = false;   // lo que estaba pulsado al salir del silencio: no cuenta hasta soltarse
-    DWORD psAt = 0; bool psDown = false, psFwd = false;                              // la Guia / PS: solo mantenida 1,0 s va a la PS5
+    DWORD psAt = 0; bool psDown = false, psFwd = false;                              // la Guia / PS: solo mantenida 0,6 s va a la PS5
+    DWORD psFwdAt = 0;                                                               // (cuando empezo a ir a la PS5: dura al menos PS_CASA_MS)
+    DWORD pedHasta = 0; bool ped = false;                                            // (el boton PS pedido por el menu, hasta cuando)
+    DWORD psLargo = 0;                                                               // (lo que se mantuvo la ultima vez, para el registro)
 };
 
 static double Mag(int x, int y) { return std::sqrt((double)x * x + (double)y * y); }
@@ -833,12 +842,18 @@ static PadState Efectivo(const PadState& raw, bool silencio, Politica& k)
 {
     PadState e; e.present = raw.present;
     DWORD now = GetTickCount();
+    // (10-12-2026, Playnido) el boton PS que pide el menu de la app («Inicio de la PS5» / «Centro de control de la PS5», orden "boton-ps"):
+    // va tambien con el mando en silencio (el menu se cierra a la vez y el silencio puede quitarse un poco despues)
+    LONG ped = InterlockedExchange(&g_psPedido, 0);
+    if (ped > 0) { k.ped = true; k.pedHasta = now + (DWORD)ped; }
+    if (k.ped && (LONG)(now - k.pedHasta) >= 0) k.ped = false;
     if (silencio)
     {
         // neutro (botones soltados, sticks y gatillos a 0) y, a cada lectura, se apunta lo que esta pulsado: al salir, eso no cuenta hasta soltarse
         k.holdBtn = raw.buttons & ~B_PS; k.hL2 = raw.l2 > 30; k.hR2 = raw.r2 > 30;
         k.hLS = Mag(raw.lx, raw.ly) > 8000; k.hRS = Mag(raw.rx, raw.ry) > 8000;
         k.psDown = false; k.psFwd = false;
+        if (k.ped) e.buttons |= B_PS;
         return e;
     }
     k.holdBtn &= raw.buttons;
@@ -852,11 +867,26 @@ static PadState Efectivo(const PadState& raw, bool silencio, Politica& k)
     if (!k.hRS) { e.rx = raw.rx; e.ry = raw.ry; }
     bool ps = (raw.buttons & B_PS) != 0;
     e.full = raw.full; e.gx = raw.gx; e.gy = raw.gy; e.gz = raw.gz; e.ax = raw.ax; e.ay = raw.ay; e.az = raw.az; e.ts = raw.ts; e.t[0] = raw.t[0]; e.t[1] = raw.t[1];
-    if (raw.ds) { if (ps) e.buttons |= B_PS; return e; }   // (1.3.13) DualSense: PS va entero a la PS5; el menu de la app es el boton del micro
-    if (ps && !k.psDown) { k.psDown = true; k.psAt = now; k.psFwd = false; }
-    else if (!ps) { k.psDown = false; k.psFwd = false; }
-    if (k.psDown && !k.psFwd && now - k.psAt >= 1000) k.psFwd = true;
-    if (k.psFwd) e.buttons |= B_PS;
+    if (raw.ds) { if (ps || k.ped) e.buttons |= B_PS; return e; }   // (1.3.13) DualSense: PS va entero a la PS5; el menu de la app es el boton del micro
+    // (10-12-2026, Playnido, el usuario: «bloquea que en el Remote Play al mantener el boton del centro vuelva al launcher, que si no no
+    // puedo volver al menu de la consola») mantenida 0,6 s (antes 1,0 s: sus pulsaciones de 0,7-0,95 s no llegaban nunca a la PS5) es el
+    // boton PS, como en su mando: pulsado mientras se mantenga y, aunque se suelte enseguida, al menos PS_CASA_MS en la PS5. Un toque
+    // (< 0,55 s) sigue siendo el menu de la app (MenuAjustes.cs); la app no hace nada entre 0,55 y 0,6 s
+    // (despues, el usuario: «el boton del centro sigue sin ir bien para la consola») con 0,25 s como minimo, sus pulsaciones de 0,86-0,95 s
+    // llegaban a la PS5 como un PS de 0,26-0,35 s: un toque, y la PS5 abria su centro de control en vez de ir a su inicio (pulsar = centro
+    // de control; mantener = inicio). Ahora, en cuanto se sabe que es mantenido, la PS5 lo recibe mantenido 1,5 s como poco, lo suelte
+    // cuando lo suelte (y mas si se sigue manteniendo). Windows ademas abre su vista de tareas a los ~0,75 s de mantener el boton Xbox y el
+    // boton puede leerse suelto desde ahi: el PS de la PS5 ya no depende de cuando se lea suelto
+    const DWORD PS_DESDE_MS = 600, PS_CASA_MS = 1500;
+    if (ps && !k.psDown) { k.psDown = true; k.psAt = now; if (!k.psFwd) k.psFwdAt = 0; }
+    else if (!ps && k.psDown) { k.psDown = false; k.psLargo = now - k.psAt; }
+    if (k.psDown && !k.psFwd && now - k.psAt >= PS_DESDE_MS) { k.psFwd = true; k.psFwdAt = now; }
+    if (k.psFwd && !k.psDown && now - k.psFwdAt >= PS_CASA_MS)
+    {
+        k.psFwd = false;
+        Say("boton-ps", "mantenido: %u ms en la PS5 (el boton central, %u ms)", (unsigned)(now - k.psFwdAt), (unsigned)k.psLargo);
+    }
+    if (k.psFwd || k.ped) e.buttons |= B_PS;
     return e;
 }
 
@@ -878,6 +908,8 @@ static DWORD WINAPI StdinThread(LPVOID)
         if (strstr(l, "salir")) break;   // (strstr: un BOM delante no lo estropea)
         const char* s = strstr(l, "silencio");
         if (s) { InterlockedExchange(&g_silencio, atoi(s + 8) != 0 ? 1 : 0); continue; }
+        const char* bp = strstr(l, "boton-ps ");   // (10-12-2026: el boton PS que pide el menu de la app; ver Efectivo)
+        if (bp && bp - l <= 3) { int n = atoi(bp + 9); n = n < 50 ? 50 : n > 3000 ? 3000 : n; InterlockedExchange(&g_psPedido, n); Say("boton-ps", "%d ms", n); continue; }
         const char* hz = strstr(l, "hz ");
         if (hz && hz == l) { int n = atoi(hz + 3); if (n < 125) n = 125; if (n > 1000) n = 1000; InterlockedExchange(&g_pausaMs, (LONG)(1000 / n < 1 ? 1 : 1000 / n)); continue; }
         const char* lz = strstr(l, "luz ");
@@ -968,7 +1000,7 @@ static void EventCb(ChiakiEvent* ev, void* user)
     SessionCtx* c = (SessionCtx*)user;
     switch (ev->type)
     {
-        case CHIAKI_EVENT_CONNECTED: c->state = 2; Say("conectado", "Sesion de Remote Play abierta (solo mando, sin video ni audio)"); break;
+        case CHIAKI_EVENT_CONNECTED: c->state = 2; Say("conectado", g_video ? "Sesion de Remote Play abierta (imagen, sonido y mando)" : "Sesion de Remote Play abierta (solo mando, sin video ni audio)"); break;
         case CHIAKI_EVENT_LOGIN_PIN_REQUEST: c->why = "La consola pide el PIN de inicio de sesion (no soportado aqui)"; c->state = 4; break;
         case CHIAKI_EVENT_QUIT:
         {
@@ -1001,7 +1033,61 @@ static void EventCb(ChiakiEvent* ev, void* user)
         default: break;
     }
 }
-static bool VideoCb(uint8_t* buf, size_t n, int32_t, bool, void*) { if (g_video) AvVideo(buf, n); return true; }   // (2.2.43: con --video 1, a PuenteAv.cpp)
+static bool VideoCb(uint8_t* buf, size_t n, int32_t perdidas, bool recuperada, void*) { if (g_video) AvVideo(buf, n, perdidas, recuperada); return true; }   // (2.2.43: con --video 1, a PuenteAv.cpp; 10-12: a su cola)
+
+// (Playnido 10-12-2026, el usuario: «se sigue viendo borroso» y el dia antes «la calidad es pesima y va fatal») la cola del socket de la
+// imagen: libchiaki le pone 100 KB (SO_RCVBUF = a_rwnd = 0x19000, visto en su takion.obj), lo que ocupa UNA imagen de 1080p a 30 Mbps.
+// La PS5 manda cada imagen de golpe y en cuanto el hilo de red se retrasaba (decodificaba ahi mismo: 9-18 ms), Windows tiraba lo que no
+// cabia: paquetes perdidos -> «FEC failed» en rafagas -> imagen congelada hasta una IDR (77 en 3 minutos) y la PS5, al ver perdidas, bajando
+// la calidad. Se agranda a 4 MB en cuanto la sesion tiene socket (se mira cada medio segundo: si libchiaki lo rehace, se vuelve a agrandar)
+static const int kColaRed = 4 * 1024 * 1024;
+static void ColaRedVideo(ChiakiSession& s)
+{
+    static DWORD ultimo = 0; static SOCKET dicho = INVALID_SOCKET;
+    DWORD now = GetTickCount(); if (now - ultimo < 500) return; ultimo = now;
+    SOCKET k = (SOCKET)s.stream_connection.takion.sock;
+    if (k == 0 || k == INVALID_SOCKET) return;
+    int cur = 0, len = sizeof cur;
+    if (getsockopt(k, SOL_SOCKET, SO_RCVBUF, (char*)&cur, &len) != 0 || cur >= kColaRed) return;
+    int v = kColaRed;
+    bool ok = setsockopt(k, SOL_SOCKET, SO_RCVBUF, (const char*)&v, sizeof v) == 0;
+    if (k != dicho)
+    {
+        dicho = k;
+        char b[160]; _snprintf_s(b, sizeof b, _TRUNCATE, "Red: cola de recepcion de la imagen %d KB -> %d KB%s", cur / 1024, kColaRed / 1024, ok ? "" : " (Windows no deja: se sigue con la de libchiaki)");
+        LogFile(ok ? "I" : "W", b);
+    }
+}
+static ChiakiSession* volatile g_sesVideo;   // (la sesion abierta: PuenteAv.cpp pide una IDR si su cola se atasca)
+static void PideIdr() { ChiakiSession* s = g_sesVideo; if (s) chiaki_session_request_idr(s); }
+
+// (Playnido 10-12-2026) opciones de la imagen en puente\conexion.txt (el fichero en claro de la IP y la cuenta; el lanzador conserva las
+// demas lineas): bitrate=<kbps> (5000-50000; de serie 30000) y codec=auto | h264 | hevc (de serie auto: HEVC si este PC lo decodifica).
+// Antes «bitrate=» se buscaba en las credenciales cifradas (ps5.cred), donde nadie lo podia poner
+static std::map<std::string, std::string> OpcionesVideo()
+{
+    std::map<std::string, std::string> o;
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, (g_dir + L"\\conexion.txt").c_str(), L"rb") || !f) return o;
+    char l[512];
+    while (fgets(l, sizeof l, f))
+    {
+        char* q = strchr(l, '='); if (!q) continue;
+        std::string k(l, q), v(q + 1);
+        if (k.size() >= 3 && (unsigned char)k[0] == 0xEF && (unsigned char)k[1] == 0xBB && (unsigned char)k[2] == 0xBF) k = k.substr(3);
+        for (std::string* t : { &k, &v })
+        {
+            size_t a = 0, z = t->size();
+            while (a < z && (unsigned char)(*t)[a] <= ' ') a++;
+            while (z > a && (unsigned char)(*t)[z - 1] <= ' ') z--;
+            *t = t->substr(a, z - a);
+            for (auto& c : *t) c = (char)tolower((unsigned char)c);
+        }
+        if (k == "bitrate" || k == "codec") o[k] = v;
+    }
+    fclose(f);
+    return o;
+}
 static void SonidoCab(ChiakiAudioHeader* h, void*) { if (g_video && h) AvAudioCab(h->channels, (int)h->rate); }
 static void SonidoFrame(uint8_t* buf, size_t n, void*) { if (g_video) AvAudio(buf, n); }   // (con el video desactivado no llega; por si acaso, descartado sin decodificar)
 #endif
@@ -1101,20 +1187,29 @@ static int CmdEjecutar(const std::string& hostArg, DWORD padre, bool sinConsola)
                 chiaki_connect_video_profile_preset(&ci.video_profile, CHIAKI_VIDEO_RESOLUTION_PRESET_360p, CHIAKI_VIDEO_FPS_PRESET_30);
                 ci.video_profile_auto_downgrade = true; ci.enable_keyboard = false; ci.enable_dualsense = false;
                 ci.audio_video_disabled = CHIAKI_AUDIO_VIDEO_DISABLED;   // SIN video ni audio: solo la entrada
-                if (g_video)   // (2.2.43, RPINTEGRADO) con la imagen y el sonido: 1080p / 60 en H.264 (el decodificador de Windows lo hace sin extensiones)
+                if (g_video)   // (2.2.43, RPINTEGRADO) con la imagen y el sonido: 1080p / 60 (los perfiles de esta libchiaki llegan a 1080p)
                 {
                     chiaki_connect_video_profile_preset(&ci.video_profile, CHIAKI_VIDEO_RESOLUTION_PRESET_1080p, CHIAKI_VIDEO_FPS_PRESET_60);
-                    ci.video_profile.codec = CHIAKI_CODEC_H264;
+                    std::map<std::string, std::string> vo = OpcionesVideo();
+                    // (Playnido 10-12-2026, el usuario: «se sigue viendo borroso») HEVC (H.265) si este PC lo decodifica (extension HEVC de
+                    // Microsoft; AvHevcDisponible lo prueba de verdad) y es una PS5: con los mismos Mbps, bastante mas detalle que H.264 (lo que usa
+                    // chiaki-ng con la PS5). Si el decodificador HEVC no saca imagen, la sesion se reabre en H.264 (AvHevcFallo, abajo).
+                    // codec=h264 en conexion.txt lo deja en H.264
+                    std::string cod = vo["codec"];
+                    bool hevc = ci.ps5 && cod != "h264" && cod != "avc" && AvHevcDisponible();
+                    ci.video_profile.codec = hevc ? CHIAKI_CODEC_H265 : CHIAKI_CODEC_H264;
                     // (Playnido 14, el usuario: «la calidad del Remote Play se ve muy borrosa») el perfil de 1080p de libchiaki pide 15 Mbps: en
                     // H.264 a 60 fps se emborrona en cuanto hay movimiento. Se piden 30 Mbps (la PS5 los da sin problema en una red de casa); con
                     // «bitrate=<kbps>» en conexion.txt se cambia (de 5000 a 50000), p. ej. más bajo con una Wi-Fi floja
                     {
-                        int br = atoi(kv["bitrate"].c_str());
+                        int br = atoi((vo.count("bitrate") ? vo["bitrate"] : kv["bitrate"]).c_str());
                         ci.video_profile.bitrate = br >= 5000 && br <= 50000 ? (unsigned)br : 30000u;
-                        char lb[120]; _snprintf_s(lb, sizeof lb, _TRUNCATE, "Video: 1080p/60 H.264 a %u kbps", ci.video_profile.bitrate); LogFile("I", lb);
+                        char lb[160]; _snprintf_s(lb, sizeof lb, _TRUNCATE, "Video: 1080p/60 %s a %u kbps%s", hevc ? "HEVC (H.265)" : "H.264", ci.video_profile.bitrate,
+                                                  cod == "hevc" || cod == "h265" ? (hevc ? " (codec=hevc en conexion.txt)" : " (codec=hevc en conexion.txt, pero este PC no lo decodifica)") : cod == "h264" || cod == "avc" ? " (codec=h264 en conexion.txt)" : "");
+                        LogFile("I", lb);
                     }
                     ci.audio_video_disabled = CHIAKI_NONE_DISABLED;
-                    AvReiniciar();
+                    AvReiniciar(hevc);
                 }
                 // (1.3.13) con un DualSense, sesion de DualSense (gatillos y vibraciones finas: estas van por el canal de sonido, que no se
                 // reproduce). Si la PS5 la rechaza dos veces seguidas, como antes el resto de la ejecucion
@@ -1133,17 +1228,20 @@ static int CmdEjecutar(const std::string& hostArg, DWORD padre, bool sinConsola)
                         ChiakiAudioSink as; as.user = nullptr; as.header_cb = HapticHeader; as.frame_cb = SinSonido; chiaki_session_set_audio_sink(&session, &as); }
                     if (g_video) { ChiakiAudioSink so; so.user = nullptr; so.header_cb = SonidoCab; so.frame_cb = SonidoFrame; chiaki_session_set_audio_sink(&session, &so); }   // (2.2.43: el sonido del juego)
                     LogFile("I", modoDs ? "Sesion de DualSense (vibracion, gatillos, movimiento, panel tactil)" : "Sesion de solo mando basico");
-                    if (chiaki_session_start(&session) == CHIAKI_ERR_SUCCESS) { sessionUp = true; Say("conectando", "host=%s", host.c_str()); }
+                    if (chiaki_session_start(&session) == CHIAKI_ERR_SUCCESS) { sessionUp = true; Say("conectando", "host=%s", host.c_str()); if (g_video) { g_sesVideo = &session; AvPideIdr(PideIdr); } }
                     else { chiaki_session_fini(&session); ctx.state = 3; ctx.why = "no se pudo iniciar la sesion"; }
                 }
                 else { ctx.state = 3; ctx.why = "no se pudo crear la sesion"; }
                 nextTry = now + 5000;
             }
             if (sessionUp && ctx.state == 2 && conectoDesde == 0) conectoDesde = now;
+            // (10-12-2026) sin vigilancia de 15 s: cortar la sesion mientras la PS5 se prepara hacia que ningun intento llegara a conectar
+            // (cada corte esperaba otros ~25 s a libchiaki); se deja acabar sola, como antes: el segundo intento conecta al momento
             if (sessionUp && ctx.state >= 3)
             {
                 if (modoDs) { if (conectoDesde != 0 && now - conectoDesde > 15000) falloDs = 0; else if (!ctx.sessReq && ++falloDs >= 2) { LogFile("E", "La sesion de DualSense falla: se sigue con la basica"); ctx.sessFails = 0; } }
                 chiaki_log_set_level(&g_log, kLogBase);
+                g_sesVideo = nullptr;
                 chiaki_session_stop(&session); chiaki_session_join(&session); chiaki_session_fini(&session);
                 sessionUp = false;
                 if (ctx.sessReq) ctx.sessFails++; else ctx.sessFails = 0;
@@ -1163,6 +1261,17 @@ static int CmdEjecutar(const std::string& hostArg, DWORD padre, bool sinConsola)
             if (sessionUp && ctx.state == 2)
             {
                 if (!loweredLog) { chiaki_log_set_level(&g_log, kLogBase); loweredLog = true; ctx.sessFails = 0; }
+                if (g_video)
+                {
+                    ColaRedVideo(session);   // (Playnido 10-12-2026: 4 MB de cola en el socket de la imagen; ver arriba)
+                    // (Playnido 10-12-2026) el decodificador HEVC de este PC no saca imagen con lo que manda la PS5: la sesion se cierra y se
+                    // vuelve a abrir enseguida en H.264 (AvHevcDisponible ya dice que no)
+                    if (session.connect_info.video_profile.codec != CHIAKI_CODEC_H264 && AvHevcFallo())
+                    {
+                        LogFile("W", "Video: se vuelve a abrir la sesion en H.264 (el HEVC no saca imagen en este PC)");
+                        chiaki_session_stop(&session);
+                    }
+                }
                 flags |= 4u;
                 ChiakiControllerState cs; ToChiaki(p, true, &cs);
                 if (!chiaki_controller_state_equals(&cs, &sent) || now - lastSend > 100) { chiaki_session_set_controller_state(&session, &cs); sent = cs; lastSend = now; }
@@ -1178,15 +1287,33 @@ static int CmdEjecutar(const std::string& hostArg, DWORD padre, bool sinConsola)
         Sleep((DWORD)g_pausaMs);
     }
 
+    // (10-12-2026, Playnido, el usuario: «no abre») al cerrarse la app, la sesion a medio abrir tardaba ~25 s en pararse (libchiaki espera
+    // sus plazos): la PS5 seguia ocupada para el puente nuevo (403 "already in use") y, al acabar, este borraba la marca de la imagen
+    // compartida que ya era del nuevo: el motor dejaba de leerla (pantalla en negro con la PS5 conectada). Ahora la imagen se suelta
+    // al momento (solo si sigue siendo nuestra) y, si parar la sesion se alarga, el proceso acaba igual a los 3 s
+    if (g_video) AvSuelta();
+    // (10-12-2026, revision) el plazo en dos tramos: 3 s para parar el mando y la sesion; despues, si cerrar la imagen y el sonido (AvFin:
+    // el hilo que decodifica, Media Foundation) se colgara, 5 s mas. Antes un solo Sleep(3000) podia cortar AvFin / MFShutdown a medias
+    HANDLE sesionParada = CreateEventW(nullptr, TRUE, FALSE, nullptr), todoParado = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    std::thread([sesionParada, todoParado] {
+        if (WaitForSingleObject(sesionParada, 3000) == WAIT_TIMEOUT) { LogFile("W", "Parar la sesion tarda mas de 3 s: el puente se cierra igual"); ExitProcess(0); }
+        if (WaitForSingleObject(todoParado, 5000) == WAIT_TIMEOUT) { LogFile("W", "Cerrar la imagen y el sonido tarda mas de 5 s: el puente se cierra igual"); ExitProcess(0); }
+    }).detach();
+    // (10-12-2026, revision) el mando en reposo ANTES de parar la sesion: si parar se alarga y salta el ExitProcess de arriba, el DualSense
+    // ya no se queda vibrando ni con los gatillos duros (SalidaHilo usa su propio handle -no g_hid- y, al ver el fin, manda el informe en
+    // reposo y sale). Va despues de lanzar el plazo: si escribir al mando se bloqueara, el puente se cierra igual
+    g_salFin = true; salida.join();
+    ShmWrite(0, 0, 0, 0, 0, 0);
 #ifdef CE_CON_CHIAKI
+    g_sesVideo = nullptr;
     if (sessionUp) { chiaki_session_stop(&session); chiaki_session_join(&session); chiaki_session_fini(&session); }
     SecureZeroMemory(&ci, sizeof ci);
     for (auto& e : kv) SecureZeroMemory(&e.second[0], e.second.size());
 #endif
-    g_salFin = true; salida.join();   // (el mando se queda sin vibracion ni gatillos duros)
-    ShmWrite(0, 0, 0, 0, 0, 0);
+    if (sesionParada) SetEvent(sesionParada);
     HidClose(g_hid);
     if (g_video) AvFin();
+    if (todoParado) SetEvent(todoParado);
     Say("parado", "ok");
     return 0;
 }
@@ -1308,32 +1435,39 @@ int wmain(int argc, wchar_t** argv)
     }
     if (cmd == "emparejar") return CmdEmparejar(opt["host"], opt["pin"], opt["cuenta"], opt.count("ps4") != 0);
     g_video = opt["video"] == "1";   // (2.2.43, RPINTEGRADO: ejecutar --video 1)
-    if (cmd == "prueba-video")   // (2.2.43) un fichero H.264 crudo (Annex B, con AUD) por el mismo camino que la imagen de la PS5, a 60/s: --fichero F [--segundos N]
+    if (cmd == "prueba-video")   // (2.2.43) un fichero H.264 / HEVC crudo (Annex B, con AUD) por el mismo camino que la imagen de la PS5, a 60/s: --fichero F [--segundos N]
     {
         AvLog("I", "prueba-video");
         FILE* f = nullptr; if (_wfopen_s(&f, std::wstring(opt["fichero"].begin(), opt["fichero"].end()).c_str(), L"rb") || !f) { Say("prueba-video", "sin-fichero"); return 2; }
         std::vector<uint8_t> v; uint8_t tmp[65536]; size_t n; while ((n = fread(tmp, 1, sizeof tmp, f)) > 0) v.insert(v.end(), tmp, tmp + n); fclose(f);
         if (!AvIniciar()) return 3;
-        AvReiniciar();
+        // (10-12-2026) HEVC si empieza por un AUD de HEVC (00 00 00 01 46 01), como lo pide ahora la sesion cuando el PC lo decodifica
+        bool hevc = v.size() > 5 && v[0] == 0 && v[1] == 0 && v[2] == 0 && v[3] == 1 && ((v[4] >> 1) & 0x3F) == 35;
+        if (hevc && !AvHevcDisponible()) { Say("prueba-video", "sin-hevc"); AvFin(); return 4; }
+        AvReiniciar(hevc);
         int seg = opt["segundos"].empty() ? 0 : atoi(opt["segundos"].c_str());
-        std::vector<size_t> au;   // (cada imagen empieza en su AUD: 00 00 00 01 09)
-        for (size_t i = 0; i + 4 < v.size(); i++) if (v[i] == 0 && v[i + 1] == 0 && v[i + 2] == 0 && v[i + 3] == 1 && (v[i + 4] & 0x1F) == 9) au.push_back(i);
+        std::vector<size_t> au;   // (cada imagen empieza en su AUD: 00 00 00 01 09 en H.264, 00 00 00 01 46 en HEVC)
+        for (size_t i = 0; i + 4 < v.size(); i++) if (v[i] == 0 && v[i + 1] == 0 && v[i + 2] == 0 && v[i + 3] == 1 && (hevc ? ((v[i + 4] >> 1) & 0x3F) == 35 : (v[i + 4] & 0x1F) == 9)) au.push_back(i);
         au.push_back(v.size());
-        LARGE_INTEGER fq, t0, t1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
-        int enviadas = 0;
+        LARGE_INTEGER fq, t0, t1, a0, a1; QueryPerformanceFrequency(&fq); QueryPerformanceCounter(&t0);
+        int enviadas = 0; double redSum = 0, redMax = 0;   // (lo que el hilo de red se queda dentro de AvVideo: antes, toda la decodificacion)
         for (size_t k = 0; k + 1 < au.size(); k++)
         {
             if (seg > 0 && enviadas >= seg * 60) break;
-            AvVideo(&v[au[k]], au[k + 1] - au[k]); enviadas++;
+            QueryPerformanceCounter(&a0);
+            AvVideo(&v[au[k]], au[k + 1] - au[k], 0, false); enviadas++;
+            QueryPerformanceCounter(&a1);
+            double ms = (a1.QuadPart - a0.QuadPart) * 1000.0 / fq.QuadPart; redSum += ms; if (ms > redMax) redMax = ms;
             for (;;) { QueryPerformanceCounter(&t1); if ((t1.QuadPart - t0.QuadPart) * 60 >= (LONGLONG)enviadas * fq.QuadPart) break; Sleep(1); }
         }
-        Sleep(200);
+        AvEspera(3000);
         QueryPerformanceCounter(&t1);
         double s = (t1.QuadPart - t0.QuadPart) / (double)fq.QuadPart;
-        Say("prueba-video", "enviadas=%d publicadas=%d segundos=%.1f", enviadas, AvImagenes(), s);
+        int pub = AvImagenes();
+        Say("prueba-video", "%s enviadas=%d publicadas=%d segundos=%.1f hilo_red_ms=%.3f (peor %.3f)", hevc ? "hevc" : "h264", enviadas, pub, s, enviadas ? redSum / enviadas : 0.0, redMax);
         if (opt["esperar"] == "1") { Say("prueba-video", "esperando (Intro para acabar)"); getchar(); }
         AvFin();
-        return AvImagenes() > 0 ? 0 : 1;
+        return pub > 0 ? 0 : 1;   // (antes se miraba despues de AvFin, que ya habia soltado la memoria: siempre 1)
     }
     if (cmd == "ejecutar") return CmdEjecutar(opt["host"], (DWORD)strtoul(opt["padre"].c_str(), nullptr, 10), opt.count("sin-consola") != 0);
     printf("CePuentePs5 (ConsoleEnhancer): estado | emparejar --host IP --pin 8cifras --cuenta BASE64 | olvidar | pad | ejecutar [--host IP] [--padre PID] [--sin-consola]\n");

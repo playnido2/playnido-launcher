@@ -328,6 +328,14 @@ namespace ConsoleEnhancer
                 double ms = (DateTime.Now - ajGuiaPend).TotalMilliseconds;
                 // (09-12-2026) con Playnido delante (se volvio a el manteniendo el boton) un toque tampoco es de la consola: es su menu rapido
                 if (!guia) { ajGuiaPend = DateTime.MinValue; if (!ajGuiaLarga) { if (PnTomado) Log.Write("Menu de ajustes: toque con Playnido delante: es de Playnido, no se abre"); else AjGuiaPulsada("boton central"); } ajGuiaLarga = false; ajAntes = bt; return true; }
+                // (10-12-2026, Playnido, el usuario: «bloquea que en el Remote Play al mantener el boton del centro vuelva al launcher, que si
+                // no no puedo volver al menu de la consola») con el Remote Play integrado de la PS5, mantenerlo es el boton PS de la PS5 (el
+                // puente lo manda desde los 0,6 s y, desde ahi, al menos 1,5 s: una pulsacion larga, la que lleva al inicio de la PS5 -con
+                // menos, la PS5 abria su centro de control-; CePuentePs5.cpp). Tambien desde este menu: «Inicio de la PS5» y «Centro de
+                // control de la PS5» en la pestaña Sistema (MenuPestanas.cs): la imagen se queda delante. Antes, "Playnido tiene el primer plano"
+                // (PnTomar): la vista de tareas de Windows -sale al mantener el boton Xbox- se llevaba el primer plano, la consola ya no lo
+                // recuperaba y se veia Playnido
+                if (ms >= 550 && !ajGuiaLarga && RemotePlay.Integrado) { ajGuiaLarga = true; Log.Write("Menu de ajustes: boton central mantenido con el Remote Play integrado: es el boton PS de la PS5 (no se abre; la imagen sigue delante)"); if (PrismaUi.SinMarca) OnUi(AjColaQuitar); }
                 if (ms >= 550 && !ajGuiaLarga) { ajGuiaLarga = true; Log.Write("Menu de ajustes: boton central mantenido: es de Playnido, no se abre"); PnTomar("boton central mantenido"); if (PrismaUi.SinMarca) OnUi(AjColaQuitar); }   // (y un menu pedido antes, en cola, ya no se abre)
                 if (ms > 8000) { ajGuiaPend = DateTime.MinValue; ajGuiaLarga = false; }
                 ajAntes = bt;
@@ -424,6 +432,9 @@ namespace ConsoleEnhancer
             {
                 ajEnHome = Ps5EnHome();
                 ajPagina = ajEnHome ? PagBt : 0;   // (en el menu de la consola solo esta la de Bluetooth; en un juego se abre en Ajustes)
+                // (10-12-2026, Playnido) sin imagen de la PS5 todavia (Remote Play integrado, AjustesPuede) no hay nada que ajustar: se abre en
+                // Sistema, con «Salir a Playnido» (y el inicio de la PS5 si ya hay sesion) a mano
+                if (!ajEnHome && RemotePlay.Integrado && !lsReady) ajPagina = PagSon;
                 Array.Clear(ajFocoPag, 0, ajFocoPag.Length);
                 AjustesModelo();
                 ajFirma = AjFirma(ajFilas, curGame);
@@ -669,7 +680,7 @@ namespace ConsoleEnhancer
             // (1.1.2, el usuario: "si no he instalado el dlss 5 ponga que no esta instalado y que para instalarlo que meta el archivo en
             // donde haya que ponerlo"): con NVIDIA y sin la DLL, la fila dice "No instalado" y donde va. La app no dice de donde sacarla
             FilaAjuste d5no = new FilaAjuste { Id = "d5info", Nombre = "Neural Rendering", Activa = false, Nota = Tx.T("No instalado", "Not installed") };
-            d5no.Visible = !Integrado.Dlss5Available && (!Ce.NoNvidia || Ce.GpuAmd);   // (2.2.1: tambien en AMD, DLSS 5 en AMD)
+            d5no.Visible = false;   // (Playnido) sin Neural Rendering: tampoco la fila «Neural Rendering · No instalado» (las de sí / no, nivel y pasadas ya no salen)
             d5no.Ayuda = Tx.T("Para instalarlo, pon tu archivo " + Integrado.Dlss5Dll + " en la carpeta " + Extras.Dir + " y vuelve a abrir este menú " +
                               "(o en la bandeja: «Añadir Neural Rendering (tu propio archivo)…»)",
                               "To install it, put your " + Integrado.Dlss5Dll + " file in the folder " + Extras.Dir + " and open this menu again " +
@@ -928,7 +939,7 @@ namespace ConsoleEnhancer
             try
             {
                 if (o == AjOrden.Salir) { AjSalir(); return; }   // (2.2.20: en cualquier pantalla del menu)
-                if (o == AjOrden.Ok && ajPie < 0) { FilaAjuste fs = AjFilaFoco(); if (fs != null && fs.Id == SalirId) { AjSalir(); return; } }   // (2.2.30: la fila de la pestaña Sonido)
+                if (o == AjOrden.Ok && ajPie < 0) { FilaAjuste fs = AjFilaFoco(); if (fs != null && fs.Id == SalirId) { AjSalir(); return; } if (fs != null && Ps5BotonPide(fs.Id)) return; }   // (2.2.30: la fila de la pestaña Sonido)   // (10-12-2026: las del boton PS de la PS5, MenuPestanas.cs)
                 if (AjSalirArmado) { ajSalirPedido = DateTime.MinValue; AjustesPintar(-1); }   // (otra cosa: ya no se cierra)
                 if (ajPagina == PagBt && ps5MandosOn) { Ps5MandosOrden(o); AjustesPintar(-1); return; }   // (ronda 13: la pantalla de Mandos; MenuMandos.cs)
                 if (ajPagina == PagBt && btAuriOn) { BtAuriOrden(o); AjustesPintar(-1); return; }         // (2.1.1: la de Auriculares; MenuAuriculares.cs)

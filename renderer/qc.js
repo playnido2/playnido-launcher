@@ -11,6 +11,7 @@ let ctx = { games: [], ce: false, from: 'other', friends: null };
 let cards = [], cur = 0, inPanel = false, open = false;
 let where = null, scFlow = null, mix = null;
 let pf = null, pfT = null;   // (rendimiento del juego: límite de FPS y contador)
+let fo = null;   // (FPS objetivo: lo puesto en el juego abierto -lib/fpsobjetivo.js-)
 let scr = null, quick = null, appsList = null, bt = null, btOn = false, wifiSt = null, wifiNets = null, wifiBusy = '', confirmClose = null, vol = null;
 
 // ---------- reloj ----------
@@ -18,12 +19,22 @@ const tick = () => { $('clock').textContent = new Date().toLocaleTimeString(i18n
 setInterval(tick, 10000); tick();
 
 // ---------- las tarjetas ----------
+// (el icono de una app: su marca si la hay)
+const appIco = id => BR(id === 'prime' ? '' : id) || I(id === 'prime' || id === 'disney' ? 'film' : String(id).startsWith('sc:') ? 'link' : 'app-window');
 function buildCards() {
   cards = [];
+  // (10-12-2026, el usuario: «si he abierto Netflix, lo primero que tiene que salir si quiero cerrar y eso en el menú rápido es Netflix») la
+  // app de delante, la primera (como un juego: volver, minimizarla o cerrarla); sin ninguna delante, la última usada va detrás de los juegos
+  const app = ctx.app ? { id: 'app', kind: 'app', a: ctx.app, label: ctx.app.n, html: appIco(ctx.app.id) } : null;
+  if (app && app.a.front) cards.push(app);
   for (const g of ctx.games || []) cards.push({ id: 'game:' + g.key, kind: 'game', g, label: g.title, html: g.tile ? '' : I('gamepad-2'), bg: g.tile || g.hero });
-  // (la mejora de imagen de las apps de vídeo: la tarjeta «Imagen», para activarla o quitarla; sin decir cómo se hace)
+  if (app && !app.a.front) cards.push(app);
+  // (la mejora de imagen: la tarjeta «Imagen», para activarla o quitarla; sin decir cómo se hace)
+  // (10-12-2026, el usuario: «si no estoy metido en YouTube quita que aparezca si quiero mejorar la imagen») solo con YouTube delante, o con la
+  // mejora ya puesta (para quitarla). Antes salía también con Netflix y las demás, y la primera
+  const yt = !!(ctx.app && ctx.app.front && ctx.app.yt);
   if (ctx.ce && ctx.ceMode !== 'web') cards.push({ id: 'ce', kind: 'ce', label: 'Consola', html: I('tv') });
-  else if (ctx.vfg && ((ctx.ce && ctx.ceMode === 'web') || ctx.vfg.app)) cards.push({ id: 'webvfg', kind: 'webvfg', label: 'Imagen', html: I('sparkles') });
+  else if (ctx.vfg && ((ctx.ce && ctx.ceMode === 'web') || (yt && ctx.vfg.app && !ctx.vfg.app.drm))) cards.push({ id: 'webvfg', kind: 'webvfg', label: 'Imagen', html: I('sparkles') });
   cards.push({ id: 'music', kind: 'music', label: 'Música', html: BR('spotify') || I('music') });
   cards.push({ id: 'discord', kind: 'discord', label: 'Discord', html: BR('discord') || I('chat') });
   // (con más de una pantalla: pasar Playnido, las apps o el juego a la otra)
@@ -70,17 +81,25 @@ function showPanel(keepFocus) {
   const prevA = keepFocus && document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.a : null;
   if (c.kind === 'game') {
     h = `<h2>${esc(c.g.title)}</h2><div class="sub">Jugando ahora</div><div class="row">${btn('Volver al juego', 'resume|' + c.g.key, 'p', 'play')}` +
-      (confirmClose === c.g.key ? btn('Pulsa otra vez para cerrarlo', 'closeGame|' + c.g.key, 'bad', 'x') : btn('Cerrar el juego', 'askClose|' + c.g.key, '', 'x')) + '</div>' + perfBody(c.g.key);
+      (confirmClose === c.g.key ? btn('Pulsa otra vez para cerrarlo', 'closeGame|' + c.g.key, 'bad', 'x') : btn('Cerrar el juego', 'askClose|' + c.g.key, '', 'x')) + '</div>' + perfBody(c.g.key) + foBody(c.g.key);
   } else if (c.kind === 'ce' && ctx.ceMode === 'web') {
     h = `<h2>Imagen mejorada</h2><div class="sub">La consola le pone a la app su generación de fotogramas y su escalado (los que tu gráfica puede usar)</div><div class="row">${btn('Volver a la app', 'close', 'p', 'play')}${btn('Quitar la mejora', 'closeCe', '', 'x')}</div>` +
       `<p class="muted">Los modos de VFG y el escalado se cambian en el menú de la consola (toque corto del botón central).</p>`;
+  } else if (c.kind === 'app') {
+    // (la app de delante -o la última usada-: volver a ella, minimizarla o cerrarla; minimizarla o cerrarla deja Playnido delante, con el mando)
+    // (la tarjeta «Imagen» de Netflix y las demás con protección de vídeo ya no sale: la imagen mejorada es solo de YouTube)
+    const a = c.a, ref = a.id + '|' + (a.hwnd || '');
+    h = `<h2>${appIco(a.id)} ${esc(a.n)}</h2><div class="sub">${a.front ? 'Abierta ahora' : a.min ? 'Minimizada' : 'Abierta'}</div><div class="row">` +
+      (a.front ? btn('Volver a la app', 'close', 'p', 'play') : btn('Ir a la app', 'winFront|app:' + a.id, 'p', 'play')) +
+      (a.inside || a.min ? '' : btn('Minimizar', 'appMin|' + ref, '', 'eye-off')) +
+      btn('Cerrar la app', 'appClose|' + ref, '', 'x') + '</div>';
   } else if (c.kind === 'webvfg') {
     const on = !!ctx.ce && ctx.ceMode === 'web', app = ctx.vfg && ctx.vfg.app, v = ctx.vfg || {};
     // (encendida en Ajustes pero sin poner en esta app: el porqué, no un «Desactivada» a secas)
     const st = on ? 'Activada' : v.paused ? 'Quitada mientras juegas (vuelve al cerrar el juego)' : v.on && v.err ? 'No se ha podido poner: ' + esc(v.err) : 'Desactivada';
     h = `<h2>Imagen mejorada</h2><div class="sub">${app ? esc(app.n) + ' · ' : ''}${st}</div><div class="row">` +
       (on ? btn('Volver a la app', 'close', 'p', 'play') + btn('Desactivar', 'vfgOff', '', 'x') : btn(v.on && v.err ? 'Reintentar' : 'Activar', 'vfgOn', 'p', 'sparkles') + btn('Volver a la app', 'close', '', 'play')) + '</div>' +
-      `<p class="muted">Vídeo más fluido y nítido. Al activarla o quitarla, la app se vuelve a abrir.</p>`;
+      `<p class="muted">Vídeo más fluido y nítido: la generación de fotogramas y el escalado de la consola. El vídeo sigue donde iba.</p>`;
   } else if (c.kind === 'ce') {
     h = `<h2>Consola</h2><div class="sub">${ctx.ceMode === 'ps5' ? 'PS5 Remote Play' : ctx.ceMode === 'xbox' ? 'Xbox Remote Play' : 'Capturadora'}</div><div class="row">${btn('Volver a la consola', 'close', 'p', 'play')}` +
       (confirmClose === 'ce' ? btn('Pulsa otra vez para cerrarla', 'closeCe', 'bad', 'x') : btn('Cerrar la consola', 'askClose|ce', '', 'x')) + '</div>';
@@ -130,13 +149,13 @@ function showPanel(keepFocus) {
       where.displays.map(d => btn(`Pantalla ${d.i + 1} · ${d.w}×${d.h}${d.here ? ' (la de Playnido)' : ''}`, 'appOn|' + where.id + '|' + d.i, d.here ? '' : 'p', 'monitor')).join('') + '</div>';
   } else if (scFlow) {
     // (el usuario: «que el acceso directo salga para crearlo en el menú rápido») añadir un acceso directo: la página de Chrome que hay
-    // delante (o la que se escriba) y si se abre en modo mejorado
+    // delante (o la que se escriba)
+    // (10-12-2026, el usuario: «si no estoy metido en YouTube quita que aparezca si quiero mejorar la imagen») sin preguntar si se abre en
+    // modo mejorado: la imagen mejorada es solo de YouTube; se guarda normal
     const s = scFlow;
-    h = `<h2>${I('link')} Añadir acceso directo</h2>` + (s.step === 'pick'
-      ? `<div class="sub">${s.cur ? `Página de delante: <b>${esc(s.cur.title || s.cur.url)}</b>` : 'Escribe la dirección de la web (twitch.tv, por ejemplo).'}</div><div class="row">` +
-        (s.cur ? btn('Esta página', 'scPage', 'p', 'check') : '') + btn('Escribir la dirección', 'scType', s.cur ? '' : 'p', 'keyboard') + btn('Cancelar', 'scCancel', '', 'x') + '</div>'
-      : `<div class="sub"><b>${esc(s.n)}</b> · ${esc(s.url)}</div><p class="muted">¿Lo abro siempre en modo mejorado (la generación de fotogramas y el escalado de la consola)?</p><div class="row">` +
-        btn('Sí, en modo mejorado', 'scSave|1', 'p', 'sparkles') + btn('No, normal', 'scSave|0', '', 'app-window') + btn('Cancelar', 'scCancel', '', 'x') + '</div>');
+    h = `<h2>${I('link')} Añadir acceso directo</h2>` +
+      `<div class="sub">${s.cur ? `Página de delante: <b>${esc(s.cur.title || s.cur.url)}</b>` : 'Escribe la dirección de la web (twitch.tv, por ejemplo).'}</div><div class="row">` +
+      (s.cur ? btn('Esta página', 'scPage', 'p', 'check') : '') + btn('Escribir la dirección', 'scType', s.cur ? '' : 'p', 'keyboard') + btn('Cancelar', 'scCancel', '', 'x') + '</div>';
   } else if (c.kind === 'apps') {
     const tile = a => `<button class="app f" data-a="app|${esc(a.id)}" style="background:${esc(a.g)}">${BR(a.id === 'prime' ? '' : a.id) || I(a.id === 'prime' || a.id === 'disney' ? 'film' : a.sc ? 'link' : 'app-window')}${esc(a.n)}<small>${esc(a.sub)}</small></button>`;
     const l = appsList || [], main = l.filter(a => !a.sc), scs = l.filter(a => a.sc);
@@ -176,8 +195,10 @@ function showPanel(keepFocus) {
 const HUD_N = { off: 'Apagado', fps: 'Solo FPS', full: 'Avanzado' };
 function perfBody(key) {
   const p = pf;
-  if (!p) return '<div class="sub" style="margin-top:2vh">Rendimiento · mirando…</div>';
-  if (!p.ok) return '';
+  if (!p || (p.key && p.key !== key)) return '<div class="sub" style="margin-top:2vh">Rendimiento · mirando…</div>';
+  // (10-12-2026, el usuario: «tiene que funcionar únicamente en juegos») pc: false = un añadido a mano que no es un juego de PC (un
+  // navegador, la capturadora, un Remote Play…): sin rendimiento
+  if (!p.ok || p.pc === false) return '';
   // (09-12-2026, el usuario: «quita lo de fps y temps en el menú rápido que aparece por defecto, que solo aparezcan en el juego si lo
   // hemos activado») aquí ya no salen las cifras: solo el límite y el contador (que las enseña encima del juego si se enciende)
   const s = p.s, lim = p.limit;
@@ -189,15 +210,47 @@ function perfBody(key) {
   // lenta») eso pasa en los juegos que mueven el mundo un paso por imagen (muchos de consola y antiguos, con el tope de 60 puesto por el
   // propio juego): con menos imágenes por segundo, va más lento. Ningún limitador (ni el de NVIDIA, ni el de AMD, ni RivaTuner) lo
   // evita: se avisa, y en esos juegos el límite, a 60 o sin límite
-  const slowTxt = !noLim && lim && lim < 60 ? 'Si el juego va a cámara lenta con el límite, es que va atado a sus FPS (pasa en muchos juegos de consola o antiguos): ponlo en 60 o sin límite. ' : '';
+  // (10-12-2026, el usuario: «si se activa lo de FPS objetivo no dejes modificar lo del FPS lock») con FPS objetivo en este juego, el
+  // límite es el suyo (lib/perf.js, fo): se enseña sin − ni +, con dónde se cambia (el objetivo, en «FPS objetivo» aquí debajo)
+  const foL = p.fo;
+  const foTxt = !noLim && foL ? 'Se cambia abajo, en FPS objetivo.' : '';
+  const slowTxt = !noLim && !foL && lim && lim < 60 ? 'Si el juego va a cámara lenta con el límite, es que va atado a sus FPS (pasa en muchos juegos de consola o antiguos): ponlo en 60 o sin límite. ' : '';
+  // (NVIDIA: el driver solo lee el límite al abrir el juego; el que se elija ahora vale desde la próxima vez)
+  const nextTxt = !noLim && !foL && p.inProfile && (p.limitNow || 0) !== (lim || 0) ? (p.limitNow ? `Ahora va a ${p.limitNow} FPS. ` : 'Ahora va sin límite. ') + 'El driver de NVIDIA solo lee el límite al abrir el juego: el nuevo se pone la próxima vez que lo abras. ' : '';
   const permTxt = noPerm ? (p.permAt ? 'Los FPS se verán después de reiniciar el PC (Windows aplica el permiso al volver a iniciar sesión). ' : 'Para contar los FPS, Windows necesita un permiso (el mismo que pide su Game Bar): se pide una vez. ') : '';
   return `<div class="sub" style="margin-top:2.2vh">Rendimiento</div><div class="row">` +
-    (noLim ? '' : btn('', 'perfLim|' + key + '|-1', 'round', 'minus') + `<span class="pfv">Límite de FPS: <b>${lim ? lim : 'sin límite'}</b></span>` + btn('', 'perfLim|' + key + '|1', 'round', 'plus')) +
+    (noLim ? '' : foL ? `<span class="pfv">Límite de FPS: <b>${foL.cap ? foL.cap : 'sin límite'}</b> · <span>lo pone FPS objetivo</span></span>` :
+      btn('', 'perfLim|' + key + '|-1', 'round', 'minus') + `<span class="pfv">Límite de FPS: <b>${lim ? lim : 'sin límite'}</b></span>` + btn('', 'perfLim|' + key + '|1', 'round', 'plus')) +
     btn('Contador: ' + HUD_N[p.hud], 'perfHud', p.hud !== 'off' ? 'p' : '', 'gauge') +
     (noPerm && !p.permAt ? btn('Permitir contar FPS', 'perfPerm', '', 'key') : '') + '</div>' +
     // (cada aviso en su trozo: la traducción busca la frase entera)
-    `<p class="muted">${[slowTxt, permTxt, p.err ? esc(p.err) : ''].filter(Boolean).map(x => `<span>${x.trim()}</span>`).join(' ')}</p>`;
+    `<p class="muted">${[foTxt, nextTxt, slowTxt, permTxt, p.err ? esc(p.err) : ''].filter(Boolean).map(x => `<span>${x.trim()}</span>`).join(' ')}</p>`;
 }
+// ---------- FPS objetivo (Ajustes › FPS objetivo): lo puesto en este juego y dejar de usarlo ----------
+const FO_MODE = { dlaa: 'DLAA', q: 'Calidad', b: 'Equilibrado', p: 'Rendimiento', up: 'Ultra rendimiento' };
+const FO_FG = { sm: 'Smooth Motion', dlssg: 'DLSS Frame Generation', os: 'OptiScaler' };
+// (10-12-2026, el usuario: los FPS de cada juego, en su menú de FPS objetivo) también aquí, con − y + (lo mismo que en su ficha). En
+// NVIDIA el perfil del driver se lee al abrir el juego: el nuevo objetivo vale desde la próxima vez, y se dice; en AMD / Intel, ya
+function foBody(key) {
+  const f = fo;
+  if (!f || f.key !== key || !f.on) return '';
+  if (f.mode === 'off') return f.was ? '<div class="sub" style="margin-top:2.2vh">FPS objetivo</div><p class="muted">No se usa en este juego (lo puesto se quita al cerrarlo).</p>' : '';
+  if (!(f.T > 0)) return '';
+  const a = f.applied, parts = [];
+  if (a) {
+    const p = a.pick || {};
+    if (p.mode && FO_MODE[p.mode]) parts.push((a.up === 'os' ? 'OptiScaler' : 'DLSS') + ` <span>${FO_MODE[p.mode]}</span>`);
+    if (p.fg) parts.push(`<span>${FO_FG[p.fg] || p.fg}</span> x${p.mult}`);
+    if (a.cap) parts.push(`<span>límite</span> ${a.cap} FPS`);
+  }
+  const notes = [a ? `<span>Puesto ahora:</span> ${a.T} FPS${parts.length ? ' · ' + parts.join(' · ') : ''}` : '<span>Se pone al abrir el juego desde Playnido.</span>',
+    a && f.nv && f.T !== a.T ? '<span>El driver de NVIDIA solo lo lee al abrir el juego: el nuevo objetivo vale desde la próxima vez.</span>' : ''];
+  return `<div class="sub" style="margin-top:2.2vh">FPS objetivo</div><div class="row">` +
+    btn('', 'foFps|' + key + '|-1', 'round', 'minus') + `<span class="pfv"><span>Objetivo:</span> <b>${f.T} FPS</b>${f.auto ? ' · <span>automático</span>' : ''}</span>` + btn('', 'foFps|' + key + '|1', 'round', 'plus') +
+    btn('No usarlo en este juego', 'foOff|' + key, '', 'x') + '</div>' +
+    `<p class="muted">${notes.filter(Boolean).join(' ')}</p>`;
+}
+async function foLoad(key) { const r = await call('fpsObj', { op: 'qc', a: key }); fo = Object.assign({ key }, r || {}); redraw('game'); }
 async function perfLoad(key) {
   const r = await call('perf', key); if (r) { pf = Object.assign({}, r, { err: pf && pf.err }); redraw('game'); }
 }
@@ -206,7 +259,7 @@ const asked = new Set();
 function needFor(c) {
   const once = (k, fn) => { if (asked.has(k)) return; asked.add(k); fn(); };
   clearInterval(pfT); pfT = null;
-  if (c.kind === 'game') { const key = c.g.key; once('perf:' + key, () => perfLoad(key)); pfT = setInterval(() => { if (open && cards[cur] === c && !osk) perfLoad(key); }, 1500); }
+  if (c.kind === 'game') { const key = c.g.key; once('perf:' + key, () => perfLoad(key)); once('fo:' + key, () => foLoad(key)); pfT = setInterval(() => { if (open && cards[cur] === c && !osk) perfLoad(key); }, 1500); }
   if (c.kind === 'music' || c.kind === 'discord') once('quick', async () => { quick = await call('quick'); redraw(); });
   if (c.kind === 'screens') once('screens', async () => { scr = await call('screens'); redraw('screens'); });
   if (c.kind === 'apps') once('apps', async () => { appsList = await call('apps'); redraw('apps'); });
@@ -296,11 +349,12 @@ async function wifiConnect(ssid) {
 }
 
 // ---------- acciones ----------
+async function scSave(url, n) { scFlow = null; await call('scAdd', { n, url, vfg: false }); appsList = await call('apps'); showPanel(); enterFirst(); }
 async function act(a, el) {
   if (!a || a === 'none') return;
   const [k, v, w] = a.split('|');
   pressFx(el || document.activeElement); sfx(ACT_SFX[k] || 'select');
-  if (k === 'closeGame') haptic(0.55, 0.7, 90); else if (k !== 'vol') haptic();
+  if (k === 'closeGame' || k === 'appClose') haptic(0.55, 0.7, 90); else if (k !== 'vol') haptic();
   if (k === 'resume') call('resume', v);
   else if (k === 'close') call('close');
   else if (k === 'home') call('home');
@@ -312,8 +366,11 @@ async function act(a, el) {
   else if (k === 'webVfg') call('webVfg');
   else if (k === 'ask') { ctx.ask = null; call('askAnswer', v); }
   else if (k === 'key') call('key', v);
-  else if (k === 'perfLim') { const r = await call('perfLimit', { key: v, dir: +w }); if (r && r.r && r.r !== 'ok') sfx('error'); if (pf) pf.err = r && r.r && r.r !== 'ok' ? (r.r === 'none' || r.r === 'nonvidia' ? 'La gráfica de este PC no deja poner un límite de FPS desde Playnido.' : r.r === 'noadmin' ? 'Windows no ha dejado guardar el límite (hace falta abrir Playnido como administrador).' : 'No se ha podido poner el límite.') : ''; await perfLoad(v); }
+  else if (k === 'perfLim') { const r = await call('perfLimit', { key: v, dir: +w }); if (r && r.r && r.r !== 'ok' && r.r !== 'next') sfx('error'); if (pf) pf.err = r && r.r && r.r !== 'ok' && r.r !== 'next' && r.r !== 'fo' ? (r.r === 'none' || r.r === 'nonvidia' ? 'La gráfica de este PC no deja poner un límite de FPS desde Playnido.' : r.r === 'noadmin' ? 'Windows no ha dejado guardar el límite (hace falta abrir Playnido como administrador).' : 'No se ha podido poner el límite.') : ''; await perfLoad(v); if (fo && fo.key === v) await foLoad(v); }   // (FPS objetivo: su línea, al día con el límite nuevo)
   else if (k === 'perfPerm') { if (pf) { pf.err = 'Windows te pedirá permiso…'; redraw('game'); } const r = await call('perfPerm'); if (pf) pf.err = r && (r.r === 'ok' || r.r === 'already') ? 'Hecho. Los FPS se verán después de reiniciar el PC.' : r && r.r === 'cancel' ? 'Has dicho que no: los FPS no se pueden contar sin ese permiso.' : 'No se ha podido dar el permiso.'; await perfLoad(cards[cur] && cards[cur].g ? cards[cur].g.key : ''); }
+  else if (k === 'foOff') { const r = await call('fpsObj', { op: 'gameSet', a: { key: v, mode: 'off', quick: true } }); fo = Object.assign({ key: v, was: true }, r || {}); redraw('game'); perfLoad(v); }   // (sin FPS objetivo: vuelve el límite a mano, con − y +)
+  // (el objetivo de este juego, un paso arriba o abajo: lib/fpsobjetivo.js; el límite de «Rendimiento», al día -en AMD / Intel cambia ya-)
+  else if (k === 'foFps') { const was = fo && fo.T, r = await call('fpsObj', { op: 'gameSet', a: { key: v, fpsStep: +w, quick: true } }); if (!r || r.T === was) sfx('error'); fo = Object.assign({ key: v }, r || {}); redraw('game'); perfLoad(v); }
   else if (k === 'perfHud') { await call('perfHud'); await perfLoad(cards[cur] && cards[cur].g ? cards[cur].g.key : ''); }
   else if (k === 'vol') { const r = await call('vol', v); if (r) { vol = r; redraw('sound'); } }
   else if (k === 'app') {
@@ -331,14 +388,16 @@ async function act(a, el) {
   // accesos directos (tarjeta Apps)
   else if (k === 'scNew') { scFlow = { step: 'pick', cur: await call('scCurrent') }; showPanel(); enterFirst(); }
   else if (k === 'scCancel') { scFlow = null; showPanel(); enterFirst(); }
-  else if (k === 'scPage') { const c = scFlow && scFlow.cur; if (!c) return; scFlow = { step: 'vfg', url: c.url, n: c.title || c.url }; showPanel(); enterFirst(); }
+  // (se guarda ya, normal: sin la pregunta del modo mejorado -solo YouTube lleva la imagen mejorada-)
+  else if (k === 'scPage') { const c = scFlow && scFlow.cur; if (!c) return; await scSave(c.url, c.title || c.url); }
   else if (k === 'scType') keyboard('Dirección de la web (twitch.tv, por ejemplo)', false, q => {
     q = String(q || '').trim(); if (!q) return;
     const url = /^https?:\/\//i.test(q) ? q : 'https://' + q;
     let n = q; try { n = new URL(url).hostname.replace(/^www\./, ''); } catch {}
-    scFlow = { step: 'vfg', url, n }; showPanel(); enterFirst();
+    scSave(url, n);
   });
-  else if (k === 'scSave') { const s = scFlow; scFlow = null; if (!s) return; await call('scAdd', { n: s.n, url: s.url, vfg: v === '1' }); appsList = await call('apps'); showPanel(); enterFirst(); }
+  // (la tarjeta de la app: minimizarla o cerrarla -Playnido se pone delante-)
+  else if (k === 'appMin' || k === 'appClose') call(k, v + '|' + (w || ''));
   // (el usuario: «doy a cerrar Spotify y se cierra, pero el menú rápido tarda demasiado en saberlo») se marca cerrada al momento; lo de
   // verdad llega después
   else if (k === 'closeApp') {
@@ -436,7 +495,7 @@ function pressFx(el) {
   clearTimeout(el._pt); el._pt = setTimeout(() => el.classList.remove('pressed'), 450);
 }
 // el sonido de cada acción: volver, ajustes que se encienden o apagan, o elegir
-const ACT_SFX = { resume: 'ok', home: 'ok', close: 'back', closeCe: 'back', closeGame: 'toggle', askClose: 'select', perfHud: 'toggle', perfLim: 'toggle', appPad: 'toggle', vfgOn: 'toggle', vfgOff: 'toggle', vol: 'move', mute: 'toggle' };
+const ACT_SFX = { resume: 'ok', home: 'ok', close: 'back', closeCe: 'back', closeGame: 'toggle', appClose: 'toggle', appMin: 'back', askClose: 'select', perfHud: 'toggle', perfLim: 'toggle', appPad: 'toggle', vfgOn: 'toggle', vfgOff: 'toggle', vol: 'move', mute: 'toggle' };
 
 // Mando (la ventana tiene el foco: pad.exe la pone delante)
 let prev = [], held = null, next = 0;
@@ -477,7 +536,7 @@ addEventListener('mousedown', e => { if (!e.target.closest('#wrap') && !e.target
 // ---------- abrir y cerrar ----------
 window.qc.on('qc:show', c => {
   ctx = c || ctx;
-  open = true; pf = null; inPanel = false; confirmClose = null; where = null; scFlow = null; mix = null; scr = null; asked.clear(); quick = null; wifiBusy = ''; vol = null; osk = null; $('osk').classList.remove('on');
+  open = true; pf = null; fo = null; inPanel = false; confirmClose = null; where = null; scFlow = null; mix = null; scr = null; asked.clear(); quick = null; wifiBusy = ''; vol = null; osk = null; $('osk').classList.remove('on');
   $('hb').textContent = ctx.from === 'playnido' ? 'Volver a Playnido' : 'Volver';
   buildCards();
   // (empieza en el juego si lo hay; si no, en la música)

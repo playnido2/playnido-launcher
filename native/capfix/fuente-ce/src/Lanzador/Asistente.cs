@@ -184,7 +184,7 @@ namespace ConsoleEnhancer
             sb.AppendLine(Tx.T("Gráfica: ", "GPU: ") + (g != null ? g.Nombre + " · " + Tx.Mb(g.Vram) + " · driver " + g.Driver : "?"));
             if (g != null && !g.Software)
                 sb.AppendLine("   DLSS " + Tx.SiNo(g.F.DlssSr.Si) + " · Smooth Motion " + Tx.SiNo(g.F.SmoothMotion.Si) + " · Reflex " + Tx.SiNo(g.F.Reflex.Si) +
-                              " · XeSS FG " + Tx.SiNo(g.F.XessFg.Si) + " · FSR 3 FG " + Tx.SiNo(g.F.Fsr3Fg.Si) + " · AFMF " + Tx.SiNo(g.F.Afmf.Si) + " · Neural Rendering " + (g.F.DlssNr.Si ? Tx.T("sí (no oficial)", "yes (unofficial)") : "no"));
+                              " · XeSS FG " + Tx.SiNo(g.F.XessFg.Si) + " · FSR 3 FG " + Tx.SiNo(g.F.Fsr3Fg.Si) + " · AFMF " + Tx.SiNo(g.F.Afmf.Si));   // (Playnido: sin «· Neural Rendering sí / no»)
             foreach (PantallaInfo pa in hw.Pantallas)
                 sb.AppendLine(Tx.T("Pantalla: ", "Display: ") + pa.Nombre + " · " + pa.Ancho + "x" + pa.Alto + " @ " + Tx.N(pa.HzExacto, "0.###") + " Hz" + (pa.HdrPosible ? " · HDR" : "") + (pa.VrrPosible ? " · VRR" : ""));
             int nc = 0;
@@ -310,10 +310,7 @@ namespace ConsoleEnhancer
             plan = p;
             LeerOpciones();
             Cabecera(Tx.T("Listo", "Ready"), Tx.T("Esto es lo que va a usar ConsoleEnhancer en este PC. Todo se puede cambiar luego en el ini o con este asistente.", "This is what ConsoleEnhancer will use on this PC."));
-            string extra = p.Dlss5Disponible ? "\r\n" + Tx.T("Neural Rendering: hay una DLL de NVIDIA modificada por la comunidad, SIN FIRMA y no oficial (nvngx_dlssnr.dll). La app la usa solo si la enciendes (botón " + BotonesCe.NombreBoton(kindMando, PadBtn.A) + "); bajo tu responsabilidad.",
-                                                             "Neural Rendering: a community-modified, UNSIGNED, unofficial NVIDIA DLL is present (nvngx_dlssnr.dll). Used only if you turn it on (" + BotonesCe.NombreBoton(kindMando, PadBtn.A) + " button); at your own risk.") + "\r\n"
-                         : p.Gpu != null && (p.Gpu.EsRtx || p.Gpu.Fab == Fabricante.Amd) ? "\r\n" + Tx.T("Neural Rendering (opcional, no oficial): no viene con la app. Si tienes tu propio nvngx_dlssnr.dll, ponlo con «Añadir Neural Rendering» (abajo o en la bandeja).",
-                                                                         "Neural Rendering (optional, unofficial): not included. If you have your own nvngx_dlssnr.dll, add it with \"Add Neural Rendering\" (below or in the tray).") + "\r\n" : "";
+            string extra = "";   // (Playnido) sin el texto de Neural Rendering («DLSS 5»: DLL de NVIDIA no oficial, «Añadir Neural Rendering»)
             Caja(Componentes_() + p.Informe() + extra + ResumenImagen(p), 16, 262);   // (20-11: lo elegido en Imagen y Mando, AsistenteImagen.cs)
             // (19-11) como en Prisma: abrirse al iniciar Windows, el escritorio negro mientras esta abierta y apagar el PC al apagar la
             // consola (con aviso que se puede cancelar)
@@ -345,7 +342,7 @@ namespace ConsoleEnhancer
             // (20-11, PUBLICAR) DLSS 5 con el archivo del usuario (solo GeForce RTX; Extras.cs) y, una vez y sin insistir, el enlace de apoyo
             GpuInfo g = p.Gpu;
             int xLink = 16;
-            if (g != null && (g.EsRtx || g.Fab == Fabricante.Amd))   // (2.2.1: tambien en AMD, DLSS 5 en AMD)
+            if (!Integrado.SinNeuralRendering && g != null && (g.EsRtx || g.Fab == Fabricante.Amd))   // (Playnido: sin el botón «Añadir / Quitar Neural Rendering»)
             {
                 Button d5 = BotonCuerpo(Extras.HayDlss5 ? Tx.T("Quitar Neural Rendering", "Remove Neural Rendering") : Tx.T("Añadir Neural Rendering (tu archivo)…", "Add Neural Rendering (your file)…"), 16, 396, delegate
                 {

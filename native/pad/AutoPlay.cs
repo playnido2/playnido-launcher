@@ -284,6 +284,12 @@ sealed class Osk : Form {
     IntPtr w = target != IntPtr.Zero ? target : GetForegroundWindow();
     try { me.BeginInvoke((Action)(() => { try { me.Place(w); me.Visible = true; me.Invalidate(); } catch { } })); } catch { }
   }
+  // (10-12-2026) otra vez encima de todo, sin activarse: la consola con la mejora de imagen (WebTop, Apps.cs) se pone encima al subirla
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
+  public static void Raise() {
+    if (!on || me == null || !me.IsHandleCreated) return;
+    try { me.BeginInvoke((Action)(() => { try { if (me.Visible) SetWindowPos(me.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); } catch { } })); } catch { }
+  }
   public static void Ocultar() {
     on = false;
     try { if (me != null && me.IsHandleCreated) me.BeginInvoke((Action)(() => me.Visible = false)); } catch { }

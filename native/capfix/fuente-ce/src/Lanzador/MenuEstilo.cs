@@ -208,7 +208,7 @@ namespace ConsoleEnhancer
                 case "de_vignette": return "vineta";
                 case "vol": return "altavoz";
                 case "salir_app": return "encender";   // (2.2.30: «Cerrar la app», el icono de apagado)
-                case "btmandos": case "atajos_mando": return "mando";
+                case "btmandos": case "atajos_mando": case "ps5_inicio": case "ps5_centro": return "mando";   // (10-12-2026: el boton PS de la PS5, MenuPestanas.cs)
                 case "btauri": return "auriculares";
                 case "btpin": return "candado";
                 case "btbuscar": return "lupa";

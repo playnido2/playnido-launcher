@@ -53,6 +53,20 @@ namespace ConsoleEnhancer
             return Color.FromArgb(255, (int)(a.R + (b.R - a.R) * k), (int)(a.G + (b.G - a.G) * k), (int)(a.B + (b.B - a.B) * k));
         }
 
+        // (10-12-2026, Playnido) el texto de una etiqueta de estado que no cabe en 'cabe' (las frases de la PS5, PuentePs5.FraseEspera, pueden
+        // ser largas): sin lo de detras del ultimo « · » y, si aun no cabe, del primer « (»
+        static string AjCabeEtiqueta(Graphics g, string t, Font f, float cabe)
+        {
+            while (MenuEstilo.Mide(g, t, f) > cabe)
+            {
+                int i = t.LastIndexOf(" · ", StringComparison.Ordinal);
+                if (i < 0) i = t.IndexOf(" (", StringComparison.Ordinal);
+                if (i <= 0) break;
+                t = t.Substring(0, i);
+            }
+            return t;
+        }
+
         // Una etiqueta de estado a la derecha de la cabecera; xr: su borde derecho (queda a la izquierda de ella)
         static void AjEstadoChip(Graphics g, ref float xr, float cy, float u, string texto, Color c, int simbolo, Font f)
         {
@@ -101,7 +115,16 @@ namespace ConsoleEnhancer
                 AjEstadoChip(g, ref xr, cy, u, efg60 ? Tx.T("No se llega a los fps objetivo · con 60 fps prueba Smooth Motion", "Target fps not reached · at 60 fps try Smooth Motion")
                                                      : Tx.T("No se llega a los fps objetivo · cambia algún ajuste", "Target fps not reached · change a setting"), AjRojo, 0, fChip);
             }
-            if (cambiando) AjEstadoChip(g, ref xr, cy, u, Tx.T("preparando la imagen…", "preparing the picture…"), MenuEstilo.Ambar, 2, fChip); // (22-11, 1.2.2: abierto mientras Magpie prepara)
+            // (10-12-2026, Playnido) con el Remote Play integrado y sin imagen aun, lo que pasa con la PS5 (conectando, en reposo, ya en uso por
+            // otro dispositivo, conectada sin imagen: PuentePs5.FraseEspera) en vez de «preparando la imagen…», que no decia por que no llegaba
+            if (cambiando)
+            {
+                string est = Tx.T("preparando la imagen…", "preparing the picture…");
+                // (a la derecha del titulo, sin pisarlo: AjCabeEtiqueta)
+                if (RemotePlay.Integrado && !lsReady)
+                    est = AjCabeEtiqueta(g, PuentePs5.FraseEspera(), fChip, xr - (tx + MenuEstilo.Mide(g, Tx.T("Ajustes", "Settings"), fTit) + 24 * u) - 58 * u);
+                AjEstadoChip(g, ref xr, cy, u, est, MenuEstilo.Ambar, 2, fChip); // (22-11, 1.2.2: abierto mientras Magpie prepara)
+            }
             if (nc > 0) AjEstadoChip(g, ref xr, cy, u, nc == 1 ? Tx.T("1 cambio sin aplicar", "1 pending change") : nc + Tx.T(" cambios sin aplicar", " pending changes"), MenuEstilo.Acento, 0, fChip);
             else if (!resumen) AjEstadoChip(g, ref xr, cy, u, Tx.T("todo como está", "nothing changed"), MenuEstilo.Suave, 1, fChip);
             MenuEstilo.Escribe(g, de, fSub, MenuEstilo.Suave, new RectangleF(tx, y + 36 * u, Math.Max(10, xr - tx), 28 * u), StringAlignment.Near);

@@ -46,7 +46,7 @@ namespace ConsoleEnhancer
         // (1.2.4, ultima decision: PrismaNr.dll viene ya en el zip -engine\-: no se guarda ni se recoge, para que una version nueva no coja
         // una copia vieja. Solo lo que pone el usuario: su nvngx_dlssnr.dll. 1.2.4 ronda 6, QUITAFG: y ya no su dlssg_sm86 -era para el DLSS FG
         // de Magpie, que ya no esta-; lo guardado de antes en runtimes\dlssg_sm86 de esta carpeta se queda donde esta)
-        static Cosa[] Todas { get { return new[] { Dlss5 }; } }
+        static Cosa[] Todas { get { return new Cosa[0]; } }   // (Playnido) nada: la nvngx_dlssnr.dll guardada no vuelve a extras\ (era lo único)
 
         // (como Integrado.CopiaSeguridad: nada en pruebas con otra carpeta de datos o simulando, ni en la espera y sus ayudantes)
         static bool Toca()

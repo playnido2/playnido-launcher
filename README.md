@@ -116,9 +116,9 @@ The helpers in `native/*/bin` are built with each folder's `build.bat`, using th
 ## Notes
 
 - **Unofficial connections.** Sony and Nintendo don't offer an official way for other apps to read your library. Those connections are optional, read-only, use your own account and explain this before you connect.
-- **NVIDIA, AMD and Intel files.** The capture engine carries each vendor's original files, unmodified and signed, under their licences. Playnido doesn't include or download any modified vendor file, or anything that bypasses a vendor's checks.
+- **NVIDIA, AMD and Intel files.** The capture engine carries each vendor's original files, unmodified and signed, under their licences. Playnido doesn't include or download any modified vendor file, or anything that bypasses a vendor's checks. Playnido Capture's engine has no Neural Rendering ("DLSS 5"): it needed an NVIDIA DLL that can't be used outside the games it comes with, so Playnido doesn't use, look for or add it, and the engine has none of its code (nor anything from Magpie). Updating Playnido removes the old pieces from the capture folder.
 - **Trademarks.** Playnido is an independent project, not affiliated with, endorsed or sponsored by Sony, Microsoft, Nintendo, Valve, Epic Games, NVIDIA or any other company mentioned. All trademarks belong to their owners and are used only to identify platforms and stores.
-- **Credits.** Brand logos from [Simple Icons](https://simpleicons.org) (CC0), icons from [Phosphor](https://phosphoricons.com) (MIT), [Saira](https://fonts.google.com/specimen/Saira) font (OFL). Price data from [CheapShark](https://www.cheapshark.com); genres from [Wikidata](https://www.wikidata.org). Playnido Capture is built on [ConsoleEnhancer](https://github.com/IanRog29/ConsoleEnhancer) (GPL-3.0; licenses included in its download).
+- **Credits.** Brand logos from [Simple Icons](https://simpleicons.org) (CC0), icons from [Phosphor](https://phosphoricons.com) (MIT), [Saira](https://fonts.google.com/specimen/Saira) font (OFL). Prices from other PC stores: the [IsThereAnyDeal](https://isthereanydeal.com) API and Fanatical's affiliate API (through Playnido's server); genres from [Wikidata](https://www.wikidata.org). Playnido Capture is built on [ConsoleEnhancer](https://github.com/IanRog29/ConsoleEnhancer) (GPL-3.0; licenses included in its download).
 
 ---
 

@@ -202,9 +202,7 @@ namespace ConsoleEnhancer
             if (!Config.AtajosMando) return "atajos del mando apagados (atajos_mando=0): los botones no cambian ajustes; " + Name(k, PadBtn.Guide, false) + " abre el menu";   // (2.1.1)
             if (BotonesCe.Activo) return BotonesCe.Ayuda(k, false); // (ConsoleEnhancer: Options/Menu/+ = modo, Vista/Crear/- = generacion; src\BotonesCe.cs)
             string lt = TriggerName(k, true), rt = TriggerName(k, false);
-            string s = "cruceta = captura, " + Name(k, PadBtn.X, false) + "/" + Name(k, PadBtn.Y, false) + "/" + Name(k, PadBtn.B, false) +
-                       " = 1/2/3 pasadas de Neural Rendering, " + Name(k, PadBtn.A, false) + " = Neural Rendering si/no, " +
-                       Name(k, PadBtn.LB, false) + "/" + lt + "/" + rt + "/" + Name(k, PadBtn.RB, false) + " = nivel 1-4, " +
+            string s = "cruceta = captura, " +   // (Playnido: sin las pasadas, el sí / no y el nivel de Neural Rendering)
                        Name(k, PadBtn.View, false) + " / " + Name(k, PadBtn.Start, false) + " = modo 30 / 40 / 60 / 120 fps (baja / sube; 120 solo si la captura y la tele lo admiten), " +
                        "L3 = tipo de generacion (selector; mantenido 1 s = filtro de tramado), R3 = escalador";
             if (IsNintendo(k) || k == PadKind.GameSir) s += ", " + Name(k, PadBtn.Capture, false) + " = generacion de fotogramas";
@@ -1081,6 +1079,24 @@ namespace ConsoleEnhancer
         // y se ha salido al big picture")
         public static volatile int GameSirTeclaTick;
 
+        // (10-12-2026, Playnido) el ultimo teclado que no es el receptor GameSir en pulsar una tecla: el Alt+F4 que cierra la app dice de
+        // cual era (KeyHook). Del 10-12 (13:30-13:38, cuatro sesiones del Remote Play cerradas con «Alt+F4 con el teclado») no se podia saber
+        // si era el teclado del usuario u otro receptor (un mando a distancia con su boton de cerrar manda Alt+F4 de verdad)
+        static volatile IntPtr ultTeclado = IntPtr.Zero;
+        static volatile int ultTecladoTick;
+        // " (teclado: HID VID_xxxx&PID_xxxx&MI_xx)" si Raw Input ha visto una tecla hasta 400 ms antes o despues de tick; si no, lo dice
+        public static string TecladoDe(int tick)
+        {
+            int t = ultTecladoTick;
+            if (t == 0 || Math.Abs(unchecked(t - tick)) >= 400) return " (teclado: Raw Input no lo ha visto)";
+            IntPtr d = ultTeclado;
+            if (d == IntPtr.Zero) return " (teclado: sin dispositivo)";
+            string n = "";
+            try { n = DeviceName(d); } catch { }
+            string[] p = n.TrimStart('\\', '?').Split('#');   // (\\?\HID#VID_25A7&PID_FA70&MI_00#<instancia>#{clase}: sin la instancia)
+            return " (teclado: " + (p.Length >= 2 ? p[0] + " " + p[1] : n.Length > 0 ? n : "desconocido") + ")";
+        }
+
         void OnInput(IntPtr hRaw)
         {
             uint hdr = (uint)(8 + 2 * IntPtr.Size); // RAWINPUTHEADER
@@ -1105,7 +1121,11 @@ namespace ConsoleEnhancer
                 // llega siempre (el gancho solo se queda Impr Pant): con ella basta
                 bool gs;
                 lock (sync) if (!kbds.TryGetValue(dev, out gs)) { gs = DeviceName(dev).ToUpperInvariant().IndexOf("VID_3537") >= 0; kbds[dev] = gs; }
-                if (!gs) return;
+                if (!gs)
+                {
+                    if ((Marshal.ReadInt16(rawBuf, (int)hdr + 2) & 1) == 0) { ultTeclado = dev; int to = Environment.TickCount; ultTecladoTick = to == 0 ? 1 : to; }   // (TecladoDe)
+                    return;
+                }
                 int off = (int)hdr;
                 ushort flags = (ushort)Marshal.ReadInt16(rawBuf, off + 2), vk = (ushort)Marshal.ReadInt16(rawBuf, off + 6);
                 // (2.3.1) cualquier tecla del receptor: el Alt+F4 que manda un boton del mando por su teclado no cierra la app (KeyHook)

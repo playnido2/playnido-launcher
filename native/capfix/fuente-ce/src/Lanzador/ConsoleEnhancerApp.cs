@@ -262,7 +262,7 @@ namespace ConsoleEnhancer
         {
             OpcionesDeteccion op = new OpcionesDeteccion();
             op.AbrirCapturadoras = abrir;
-            op.RutasDlssNr = OpcionesDeteccion.RutasExtra(Paths.AppDir, Integrado.Dlss5Dll);
+            // (Playnido) op.RutasDlssNr se queda vacío: no se mira si hay una nvngx_dlssnr.dll (Neural Rendering)
             return op;
         }
 
@@ -603,7 +603,7 @@ namespace ConsoleEnhancer
             sb.AppendLine("generacion_lista_60=" + (p.Lista60.Count > 0 ? string.Join(",", p.Lista60.ToArray()) : "no"));
             sb.AppendLine("generacion_lista_30=" + (p.Lista30.Count > 0 ? string.Join(",", p.Lista30.ToArray()) : "no"));
             sb.AppendLine("motor_en_espera=" + (p.MotorEnEspera ? "1" : "0"));
-            sb.AppendLine("# Neural Rendering: " + (p.Dlss5Disponible ? "disponible (DLL del usuario, no oficial)" : "no disponible") + (p.Dlss5Nota.Length > 0 ? " - " + p.Dlss5Nota : ""));
+            // (Playnido: sin la línea «# Neural Rendering: …» en el ini)
             // (20-11) las escalas de esta grafica (no las medidas en el PC de Prisma) y la imagen: HDR, RTX HDR, VRR, latencia
             sb.Append(Escalas.BloqueIni(p));
             sb.Append(CeImagen.BloqueIni(p, opciones));

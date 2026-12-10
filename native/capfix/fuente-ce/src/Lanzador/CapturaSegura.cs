@@ -74,7 +74,8 @@ namespace ConsoleEnhancer
         public static CapFmt Efectivo(Config cfg)
         {
             CapFmt p = Pedido(cfg);
-            if (!cfg.CapturaSegura) return p;
+            // (10-12-2026, Playnido) con Remote Play no hay capturadora: lo pedido es lo del stream (RemotePlay.cs), sin repuestos suyos
+            if (!cfg.CapturaSegura || RemotePlay.On) return p;
             lock (sync)
             {
                 if (trial != null && p.Same(trialFor)) return trial;
@@ -224,7 +225,7 @@ namespace ConsoleEnhancer
             capVigilado = null;
             capLanzEng = eng;
             capLanzWoke = woke;
-            if (!cfg.CapturaSegura) return;
+            if (!cfg.CapturaSegura || RemotePlay.On) return;   // (10-12-2026, Playnido: con Remote Play no hay formato de capturadora que vigilar)
             try
             {
                 CapFmt pedido = CapturaSegura.Pedido(cfg);
@@ -267,7 +268,7 @@ namespace ConsoleEnhancer
         // WaitForSignal, mientras no hay imagen: true = este formato no da imagen (se cierra y se relanza con el repuesto ya puesto)
         bool CapSinImagen(Process p)
         {
-            if (!cfg.CapturaSegura || capLanzWoke) return false;
+            if (!cfg.CapturaSegura || capLanzWoke || RemotePlay.On) return false;   // (10-12-2026, Playnido: sin imagen con Remote Play es el stream, WaitForSignal)
             CapSonidoPrueba(DateTime.Now);
             double ms = (DateTime.Now - imageStart).TotalMilliseconds;
             // 22-11 (1.2.2, ERRORES): el motor recien abierto no abre la capturadora hasta acabar de arrancar (Streamline ~4 s y, la primera vez
@@ -357,7 +358,7 @@ namespace ConsoleEnhancer
         // La imagen ha llegado (WaitForSignal): ese formato funciona. Si era un repuesto, se queda y se avisa
         void CapImagen()
         {
-            if (!cfg.CapturaSegura) return;
+            if (!cfg.CapturaSegura || RemotePlay.On) return;   // (10-12-2026, Playnido: la imagen del stream no dice nada de la capturadora)
             try
             {
                 CapFmt ef = CapturaSegura.Efectivo(cfg);
@@ -381,7 +382,7 @@ namespace ConsoleEnhancer
         // Un cambio de captura sin cerrar mpv / el motor ha dado imagen: ese formato funciona
         void CapCambioHecho()
         {
-            if (!cfg.CapturaSegura) return;
+            if (!cfg.CapturaSegura || RemotePlay.On) return;   // (10-12-2026, Playnido: igual que CapImagen)
             try
             {
                 capBueno = CapturaSegura.Efectivo(cfg);
@@ -416,6 +417,7 @@ namespace ConsoleEnhancer
         {
             string a = capAviso;
             if (a == null) return;
+            if (RemotePlay.On) { capAviso = null; return; }   // (10-12-2026, Playnido: «La capturadora no da...» no va con Remote Play)
             capAviso = null;
             capAvisoClave = CapturaSegura.Pedido(cfg).Key + ">" + CapturaSegura.Efectivo(cfg).Key;
             capAvisoAt = DateTime.Now;

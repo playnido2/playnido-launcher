@@ -25,6 +25,36 @@ static class Inj {
   public static readonly IntPtr MarkPtr = new IntPtr(0x504E4431);
 }
 
+// (10-12-2026, revisión de fallos) el nombre del programa de un número de proceso. Antes cada sitio lo guardaba para siempre (hasta 200-400
+// números) y Windows reutiliza los números -con la consola abierta Playnido lanza tasklist cada segundo: rotan deprisa-: una ventana nueva con
+// el número de un programa ya cerrado salía con el nombre de aquel (un toque podía no abrir el menú de la consola o abrirlo encima del Remote
+// Play, y la mejora de imagen podía no encontrar la ventana nueva de la consola). Ahora se le pregunta a Windows por ese número
+// (QueryFullProcessImageName, barato) y se guarda solo 2 s; «cemode» y «webtop» lo vacían
+static class ProcNames {
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint a, bool inh, uint pid);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder s, ref int n);
+  struct E { public string N; public int T; }
+  static readonly Dictionary<uint, E> cache = new Dictionary<uint, E>();
+  // El nombre sin «.exe» (como Process.ProcessName); "" si no se sabe
+  public static string Of(uint pid) {
+    int now = Environment.TickCount;
+    lock (cache) { E e; if (cache.TryGetValue(pid, out e) && unchecked(now - e.T) < 2000) return e.N; }
+    string n = Ask(pid);
+    lock (cache) { if (cache.Count > 300) cache.Clear(); cache[pid] = new E { N = n, T = now }; }
+    return n;
+  }
+  public static void Clear() { lock (cache) cache.Clear(); }
+  static string Ask(uint pid) {
+    IntPtr h = pid > 4 ? OpenProcess(0x1000, false, pid) : IntPtr.Zero;   // PROCESS_QUERY_LIMITED_INFORMATION
+    if (h != IntPtr.Zero) {
+      try { var sb = new StringBuilder(1024); int n = sb.Capacity; if (QueryFullProcessImageName(h, 0, sb, ref n) && n > 0) return System.IO.Path.GetFileNameWithoutExtension(sb.ToString(0, n)); }
+      catch { } finally { CloseHandle(h); }
+    }
+    try { return System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { return ""; }
+  }
+}
+
 // (el usuario: "al mover una vez hacia abajo o arriba se mueve dos seguidos en YouTube") Joyxoff (convierte el mando en ratón y teclado)
 // también actuaba en las apps de Playnido: cada botón iba dos veces (el de Joyxoff y el de Playnido) y su Ⓐ hacía clic encima de la imagen
 // de la consola. Con una app de Playnido delante, las teclas y los clics que pone otro programa (no un teclado o ratón de verdad, ni los
@@ -126,7 +156,6 @@ static class AppMode {
   static readonly HashSet<long> tvs = new HashSet<long>();
   // («appown +<hwnd>»: una ventana de Playnido con una app dentro -Discord-: sin ratón, el mando lo lleva su página -browserpad.js-)
   static readonly HashSet<long> owns = new HashSet<long>();
-  static readonly Dictionary<uint, string> pidName = new Dictionary<uint, string>();
 
   public static void SetNames(string csv) {
     lock (sync) { names.Clear(); foreach (string n in (csv ?? "").Split(',')) { string t = n.Trim(); if (t.Length > 0) names.Add(t); } }
@@ -145,13 +174,7 @@ static class AppMode {
     Hwnd(arg);
     long h; if (!string.IsNullOrEmpty(arg) && arg[0] != '-' && long.TryParse(arg.TrimStart('+'), out h)) lock (sync) tvs.Add(h);
   }
-  static string NameOf(uint pid) {
-    string n;
-    lock (sync) if (pidName.TryGetValue(pid, out n)) return n;
-    try { n = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { n = ""; }
-    lock (sync) { if (pidName.Count > 400) pidName.Clear(); pidName[pid] = n; }
-    return n;
-  }
+  static string NameOf(uint pid) { return ProcNames.Of(pid); }   // (10-12-2026: sin guardarlo para siempre; ProcNames)
   // ¿La ventana de delante es de una app de Playnido? (root: su ventana principal; tv: de una web para teles)
   static bool AppFront(out IntPtr root, out bool tv, out bool own) {
     root = IntPtr.Zero; tv = false; own = false;
@@ -413,19 +436,13 @@ static class WebTop {
   static long app; static Thread th;
   public static volatile bool AppFg;   // (la ventana con la mejora delante)
   static readonly List<IntPtr> tops = new List<IntPtr>();
-  static readonly Dictionary<uint, bool> isCe = new Dictionary<uint, bool>();
   public static void Set(string arg) {
     long h; if (!long.TryParse((arg ?? "").Trim(), out h)) h = 0;
     app = h;
     if (h != 0 && th == null) { th = new Thread(Run) { IsBackground = true, Name = "webtop" }; th.Start(); }
     Log(h != 0 ? "mejora de imagen: la consola encima de la app (ventana " + h + ")" : "mejora de imagen: fin");
   }
-  static bool Ce(uint pid) {
-    bool r; if (isCe.TryGetValue(pid, out r)) return r;
-    string n = ""; try { n = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { }
-    r = n.StartsWith("ConsoleEnhancer", StringComparison.OrdinalIgnoreCase);
-    if (isCe.Count > 200) isCe.Clear(); isCe[pid] = r; return r;
-  }
+  static bool Ce(uint pid) { return PName(pid).StartsWith("ConsoleEnhancer", StringComparison.OrdinalIgnoreCase); }   // (10-12-2026: ProcNames, caduca)
   // Las ventanas de la consola que tapan la pantalla (su imagen y su pantalla de carga; no sus menús)
   static List<IntPtr> Big() {
     var l = new List<IntPtr>(); var sc = Screen.PrimaryScreen.Bounds;
@@ -440,6 +457,45 @@ static class WebTop {
     return l;
   }
   static bool Topmost(IntPtr h) { return (GetWindowLong(h, -20) & 0x8) != 0; }
+  // ---------- (Nav.cs) dónde enseña la consola la app con la mejora ----------
+  // (10-12-2026, el usuario: «en Netflix hay un círculo azul que se mueve por sitios vacíos y no por donde debería») la consola captura de
+  // la ventana de la app su área de cliente sin la barra de título de Chrome / Edge (32 px: ventana_arriba, RemotePlay.ArribaWeb), recortada
+  // a 16:9 si no lo es (Motor/Engine/WindowSource.cs, Area), y la enseña escalada en la ventana grande de su motor, centrada y sin deformar.
+  // El recuadro del mando se dibujaba donde está la ventana de verdad (más pequeña, debajo): ahora, donde se ve. S = lo capturado (en
+  // pantalla); D = el área de cliente de la ventana del motor. Se llama desde el hilo de Nav (por monitor: píxeles de verdad)
+  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RC r);
+  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref PT p);
+  struct PT { public int X, Y; }
+  static string PName(uint pid) { return ProcNames.Of(pid); }
+  public static bool Map(IntPtr w, out Rectangle S, out Rectangle D) {
+    S = D = Rectangle.Empty;
+    long a = app; if (a == 0 || w == IntPtr.Zero) return false;
+    if (w.ToInt64() != a && GetAncestor(w, 2).ToInt64() != a) return false;
+    IntPtr h = new IntPtr(a);
+    RC cr; var o = new PT(); if (!IsWindow(h) || !GetClientRect(h, out cr) || !ClientToScreen(h, ref o)) return false;
+    int cw = cr.R - cr.L, ch = cr.B - cr.T;
+    uint pid; GetWindowThreadProcessId(h, out pid); string pn = PName(pid).ToLowerInvariant();
+    int arriba = pn == "chrome" || pn == "msedge" || pn == "brave" || pn == "vivaldi" || pn == "opera" || pn == "chromium" ? 32 : 0;
+    if (arriba > 0 && ch > arriba + 16) { o.Y += arriba; ch -= arriba; }
+    if (cw * 9 > ch * 16 + 16) { int nw = ch * 16 / 9; o.X += (cw - nw) / 2; cw = nw; }
+    else if (ch * 16 > cw * 9 + 16) { int nh = cw * 9 / 16; o.Y += (ch - nh) / 2; ch = nh; }
+    if (cw < 64 || ch < 64) return false;
+    S = new Rectangle(o.X, o.Y, cw, ch);
+    IntPtr big = IntPtr.Zero; long bigA = 0;
+    EnumWindows((x, l) => {
+      if (!IsWindowVisible(x) || IsIconic(x)) return true;
+      uint p; GetWindowThreadProcessId(x, out p);
+      if (!PName(p).Equals("ConsoleEnhancerEngine", StringComparison.OrdinalIgnoreCase)) return true;
+      RC r; if (!GetWindowRect(x, out r)) return true;
+      long ar = (long)(r.R - r.L) * (r.B - r.T);
+      if (r.R - r.L >= 640 && ar > bigA) { bigA = ar; big = x; }
+      return true;
+    }, IntPtr.Zero);
+    if (big == IntPtr.Zero) return false;
+    RC bc; var bo = new PT(); if (!GetClientRect(big, out bc) || !ClientToScreen(big, ref bo)) return false;
+    D = new Rectangle(bo.X, bo.Y, bc.R - bc.L, bc.B - bc.T);
+    return D.Width > 0 && D.Height > 0;
+  }
   static void Drop(IntPtr fg) {
     if (tops.Count == 0) return;
     foreach (IntPtr h in tops) if (IsWindow(h)) {
@@ -462,8 +518,12 @@ static class WebTop {
           DateTime now = DateTime.UtcNow;
           if (tops.Count == 0 || now >= nextScan) {
             nextScan = now.AddMilliseconds(400);
-            foreach (IntPtr h in Big()) if (!tops.Contains(h) || !Topmost(h)) { SetWindowPos(h, TOPMOST, 0, 0, 0, 0, SWP); if (!tops.Contains(h)) tops.Add(h); }
+            bool up = false;
+            foreach (IntPtr h in Big()) if (!tops.Contains(h) || !Topmost(h)) { SetWindowPos(h, TOPMOST, 0, 0, 0, 0, SWP); if (!tops.Contains(h)) tops.Add(h); up = true; }
             tops.RemoveAll(h => !IsWindow(h));
+            // (10-12-2026, el usuario: «al escribir el código de Netflix no abre el teclado») el recuadro y el teclado del mando, otra vez
+            // encima de la consola recién subida (si no, la imagen de la consola los tapaba)
+            if (up) { Ring.Raise(); Osk.Raise(); }
           }
         } else if (tops.Count > 0 && fg != IntPtr.Zero && !tops.Contains(fg) && !tops.Contains(root) && !Topmost(fg)) Drop(root != IntPtr.Zero ? root : fg);
       } catch { }
@@ -770,6 +830,138 @@ static class Freeze {
       frozen.Clear();
       try { if (File != null) System.IO.File.Delete(File); } catch { }
     }
+  }
+}
+
+// (10-12-2026, el usuario: «el botón del centro sigue sin ir bien para la consola») Windows 11 24H2 / 25H2 abre su vista de tareas al mantener
+// el botón Xbox (~0,75 s): se llevaba el primer plano a mitad del botón PS de la PS5 por Remote Play (y a mitad de «mantener = volver a
+// Playnido» con lo demás); pad.exe la cerraba con Esc, pero se veía y el botón podía leerse suelto desde ahí. Lo decide un ajuste de Windows
+// por usuario: HKCU\Software\Microsoft\GameBar, valor NexusOpensTaskSwitcher (DWORD). Explorer (twinui.pcshell.dll) lo lee en cada pulsación
+// larga: 0 = la pulsación larga va a la Game Bar, como antes de existir esa vista de tareas (con «abrir la Game Bar con el botón Xbox» quitado,
+// no hace nada). Solo en el modo consola de Playnido («uimode 1»): se pone a 0 y se deja como estaba al volver al modo escritorio, al
+// cerrarse Playnido, al apagar Windows o, si pad.exe se cerró de golpe, en cuanto vuelve a abrirse (lo de antes queda en tareas-xbox.txt
+// de la carpeta de datos, como frozen.txt). Si alguien lo cambia entre medias, se deja lo suyo. No se toca con un perfil de pruebas
+// (NEXO_USERDATA) ni en Windows anteriores a 24H2 (no abren esa vista con el mando). Prueba sin tocar el de verdad: pad.exe --tareastest
+static class TareasXbox {
+  public static string File;                                    // tareas-xbox.txt: «no» (no estaba), «sin-clave» (ni la clave) o el número de antes
+  public static Action<string> Log = s => { };
+  public static string Clave = @"Software\Microsoft\GameBar";   // (--tareastest usa otra)
+  static bool prueba;                                           // (--tareastest: sin mirar el perfil ni la versión de Windows)
+  const string Valor = "NexusOpensTaskSwitcher";
+  static readonly object sync = new object();
+  static bool puesto, avisado;
+  static Microsoft.Win32.RegistryKey Hkcu { get { return Microsoft.Win32.Registry.CurrentUser; } }
+
+  static string PorQueNo() {
+    if (prueba) return null;
+    if (string.IsNullOrEmpty(File)) return "sin carpeta de datos";
+    if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NEXO_USERDATA"))) return "perfil de pruebas (NEXO_USERDATA)";
+    try {
+      using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")) {
+        int b; if (k == null || !int.TryParse(Convert.ToString(k.GetValue("CurrentBuildNumber")), out b)) return "no se sabe la versión de Windows";
+        if (b < 26100) return "Windows " + b + ": no abre la vista de tareas con el botón Xbox";
+      }
+    } catch (Exception e) { return "no se sabe la versión de Windows (" + e.Message + ")"; }
+    return null;
+  }
+
+  // «uimode 1|0»
+  public static void Consola(bool on) {
+    lock (sync) {
+      if (!on) { Dejar("modo escritorio"); return; }
+      if (puesto) return;
+      string no = PorQueNo();
+      if (no != null) { if (!avisado) { avisado = true; Log("vista de tareas al mantener el botón Xbox: no se toca (" + no + ")"); } return; }
+      try {
+        string antes;
+        using (var k = Hkcu.OpenSubKey(Clave, false)) {
+          object v = k != null ? k.GetValue(Valor) : null;
+          if (k == null) antes = "sin-clave";
+          else if (v == null) antes = "no";
+          else if (v is int) antes = ((int)v).ToString(System.Globalization.CultureInfo.InvariantCulture);
+          else { if (!avisado) { avisado = true; Log("vista de tareas al mantener el botón Xbox: " + Valor + " no es un número: no se toca"); } return; }
+        }
+        puesto = true;
+        if (antes == "0" && !System.IO.File.Exists(File)) { Log("modo consola: la vista de tareas al mantener el botón Xbox ya estaba quitada (" + Valor + " = 0, tuyo: no se toca)"); return; }
+        // (primero se apunta lo de antes: si no se puede apuntar, no se cambia. Si ya estaba apuntado -no se pudo dejar como estaba-, vale lo apuntado)
+        if (!System.IO.File.Exists(File)) System.IO.File.WriteAllText(File, antes);
+        using (var k = Hkcu.CreateSubKey(Clave)) k.SetValue(Valor, 0, Microsoft.Win32.RegistryValueKind.DWord);
+        Log("modo consola: Windows ya no abre su vista de tareas al mantener el botón Xbox (" + Valor + " = 0; antes: " +
+            (antes == "no" ? "sin poner" : antes == "sin-clave" ? "sin la clave GameBar" : antes) + ")");
+      } catch (Exception e) { puesto = false; Log("vista de tareas al mantener el botón Xbox: no se ha podido quitar (" + e.Message + ")"); }
+    }
+  }
+
+  // Como estaba (lo de tareas-xbox.txt), si nadie lo ha cambiado entre medias
+  public static void Dejar(string por) {
+    lock (sync) {
+      puesto = false;
+      string antes = null;
+      try { if (!string.IsNullOrEmpty(File) && System.IO.File.Exists(File)) antes = System.IO.File.ReadAllText(File).Trim(); } catch { }
+      if (antes == null) return;
+      try {
+        bool suyo = false;
+        using (var k = Hkcu.OpenSubKey(Clave, true)) {
+          object v = k != null ? k.GetValue(Valor) : null;
+          if (k != null && v is int && (int)v == 0) {
+            int n;
+            if (antes != "no" && antes != "sin-clave" && int.TryParse(antes, out n)) k.SetValue(Valor, n, Microsoft.Win32.RegistryValueKind.DWord);
+            else k.DeleteValue(Valor, false);
+          } else suyo = true;
+        }
+        if (antes == "sin-clave" && !suyo) {
+          bool vacia;
+          using (var k = Hkcu.OpenSubKey(Clave, false)) vacia = k != null && k.ValueCount == 0 && k.SubKeyCount == 0;
+          if (vacia) Hkcu.DeleteSubKey(Clave, false);
+        }
+        System.IO.File.Delete(File);
+        Log(suyo ? "vista de tareas al mantener el botón Xbox: alguien la ha cambiado mientras tanto, se deja así (" + por + ")"
+                 : "vista de tareas al mantener el botón Xbox: como estaba (" + por + ")");
+      } catch (Exception e) { Log("vista de tareas al mantener el botón Xbox: no se ha podido dejar como estaba (" + e.Message + "); se reintenta al volver a abrir pad.exe"); }
+    }
+  }
+
+  // Al arrancar pad.exe: si el anterior se cerró de golpe con el ajuste quitado, como estaba (el modo consola lo vuelve a quitar enseguida)
+  public static void Recover() { Dejar("pad.exe se había cerrado sin dejarlo como estaba"); }
+
+  // pad.exe --tareastest: todo contra una clave de prueba (HKCU\Software\PlaynidoPruebaTareas, se borra al acabar), nunca la de verdad
+  public static int Test() {
+    const string Raiz = @"Software\PlaynidoPruebaTareas";
+    prueba = true; Clave = Raiz + @"\GameBar";
+    File = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "playnido-tareastest-" + System.Diagnostics.Process.GetCurrentProcess().Id + ".txt");
+    Log = s => Console.WriteLine("  log: " + s);
+    int fallos = 0;
+    Func<object> val = () => { using (var k = Hkcu.OpenSubKey(Clave)) return k == null ? (object)"(sin clave)" : (k.GetValue(Valor) ?? "(sin valor)"); };
+    Action<string, object> mira = (que, esperado) => { object v = val(); bool ok = Equals(Convert.ToString(v), Convert.ToString(esperado)); if (!ok) fallos++; Console.WriteLine((ok ? "OK    " : "FALLO ") + que + ": " + v + (ok ? "" : " (se esperaba " + esperado + ")")); };
+    Action<string, bool> archivo = (que, debe) => { bool hay = System.IO.File.Exists(File); if (hay != debe) fallos++; Console.WriteLine((hay == debe ? "OK    " : "FALLO ") + que + ": archivo " + (hay ? "está" : "no está")); };
+    Action<object> pon = v => { using (var k = Hkcu.CreateSubKey(Clave)) { if (v == null) k.DeleteValue(Valor, false); else k.SetValue(Valor, v, Microsoft.Win32.RegistryValueKind.DWord); } };
+    Action reinicia = () => { puesto = false; avisado = false; };   // (otro pad.exe)
+    try {
+      try { Hkcu.DeleteSubKeyTree(Raiz, false); } catch { }
+      Console.WriteLine("1. sin la clave GameBar");
+      Consola(true); mira("modo consola", 0); archivo("modo consola", true);
+      Dejar("prueba"); mira("al salir", "(sin clave)"); archivo("al salir", false);
+      Console.WriteLine("2. clave sin el valor; uimode 1 dos veces");
+      pon(null); Consola(true); Consola(true); mira("modo consola", 0);
+      Consola(false); mira("modo escritorio", "(sin valor)"); archivo("modo escritorio", false);
+      Console.WriteLine("3. valor 1");
+      pon(1); Consola(true); mira("modo consola", 0); Dejar("prueba"); mira("al salir", 1);
+      Console.WriteLine("4. pad.exe cerrado de golpe y vuelto a abrir");
+      pon(null); Consola(true); mira("modo consola", 0); reinicia(); Recover(); mira("al volver a abrir", "(sin valor)"); archivo("al volver a abrir", false);
+      Console.WriteLine("5. alguien lo cambia mientras tanto");
+      pon(null); reinicia(); Consola(true); pon(1); Dejar("prueba"); mira("al salir", 1); archivo("al salir", false);
+      Console.WriteLine("6. ya estaba a 0 (del usuario)");
+      pon(0); reinicia(); Consola(true); archivo("modo consola", false); Dejar("prueba"); mira("al salir", 0);
+      Console.WriteLine("7. no se puede apuntar lo de antes: no se cambia");
+      pon(null); reinicia(); string f0 = File; File = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "playnido-no-existe-" + Guid.NewGuid().ToString("N"), "t.txt");
+      Consola(true); mira("modo consola", "(sin valor)"); File = f0;
+    } finally {
+      try { Hkcu.DeleteSubKeyTree(Raiz, false); } catch { }
+      try { System.IO.File.Delete(File); } catch { }
+      using (var k = Hkcu.OpenSubKey(Raiz)) Console.WriteLine(k == null ? "clave de prueba borrada" : "¡la clave de prueba sigue ahí!");
+    }
+    Console.WriteLine(fallos == 0 ? "todo bien" : fallos + " fallos");
+    return fallos;
   }
 }
 }

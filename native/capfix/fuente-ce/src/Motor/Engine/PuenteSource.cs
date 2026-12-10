@@ -1,5 +1,5 @@
 // PuenteSource.cs - (06-12-2026, 2.2.43, RPINTEGRADO) fuente=puente: la imagen de la PS5 por el Remote Play INTEGRADO (CePuentePs5.exe
-// ejecutar --video 1, src\CePuente\PuenteAv.cpp): el H.264 de la PS5 ya decodificado a NV12 en la memoria compartida
+// ejecutar --video 1, src\CePuente\PuenteAv.cpp): el H.264 / HEVC de la PS5 ya decodificado a NV12 en la memoria compartida
 // "Local\CePuentePs5Video" (3 ranuras; el puente avisa con el evento "Local\CePuentePs5VideoEv"). Se entrega cada imagen nueva como si
 // fuera de la capturadora (FmtNv12). Si el puente aun no esta (se abre la sesion), se espera sin imagen.
 // Prueba: ConsoleEnhancerEngine.exe --test-puente [segundos] (con CePuentePs5 prueba-video o una sesion en marcha).
@@ -29,8 +29,30 @@ namespace ConsoleEnhancer.Motor
         [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
 
         // Igual que VidHdr / VidSlot de PuenteAv.cpp (pack 8)
-        const int OffMagic = 0, OffSlotBytes = 12, OffLatest = 16, OffReading = 20, OffWriterPid = 24, OffSlots = 32, SlotSize = 32, DataOff = 4096;
+        const int OffMagic = 0, OffVersion = 4, OffSlotBytes = 12, OffLatest = 16, OffReading = 20, OffWriterPid = 24, OffSlots = 32, SlotSize = 32, DataOff = 4096;
+        const int OffColor = 128;   // (version 2)
         const uint Magic = 0x31564543;
+
+        // (Playnido 10-12-2026, version 2 de la memoria) el color segun el SPS de la PS5 (VidHdr::color de PuenteAv.cpp): bit 0 = el SPS
+        // dice el rango, bit 1 = rango completo, bit 2 = matriz BT.601, bit 3 = BT.2020, bits 8-15 = matrix_coefficients. 0 = no lo dice.
+        // Antes la imagen se pasaba a RGB siempre como BT.709 limitado, y libchiaki le pide a la PS5 «yuvCoefficient: bt601»
+        public static volatile int Color;
+
+        // Para Shaders.Unpack: rango limitado (1) o completo (0) y matriz BT.601 (1) o BT.709 (0). Sin dato, BT.709 limitado (como antes).
+        // BT.2020 no se pide (sin HDR): si llegara, BT.709, lo mas parecido que tiene el shader
+        public static void Matriz(out uint limitado, out uint m601) { Matriz(Color, out limitado, out m601); }
+        static void Matriz(int c, out uint limitado, out uint m601)
+        {
+            limitado = (c & 1) != 0 && (c & 2) != 0 ? 0u : 1u;
+            m601 = (c & 4) != 0 ? 1u : 0u;
+        }
+
+        static string ColorTexto(int c)
+        {
+            if (c == 0) return "sin dato en el SPS: BT.709 limitado (como siempre)";
+            uint lim, m601; Matriz(c, out lim, out m601);
+            return (m601 != 0 ? "BT.601" : "BT.709") + ((c & 8) != 0 ? " (pide BT.2020)" : "") + ", rango " + (lim != 0 ? "limitado" : "completo") + " (matriz " + ((c >> 8) & 0xFF) + " en el SPS)";
+        }
 
         public void Start()
         {
@@ -104,6 +126,8 @@ namespace ConsoleEnhancer.Motor
                         lastSeq = seq;
                         int w = *(int*)(sl + 16), h = *(int*)(sl + 20), pitch = *(int*)(sl + 24);
                         IntPtr data = (IntPtr)(b + DataOff + (long)idx * slotBytes);
+                        int col = *(uint*)(b + OffVersion) >= 2 ? Volatile.Read(ref *(int*)(b + OffColor)) : 0;   // (el puente la pone antes de publicar la imagen)
+                        if (col != Color) { Log.Write("Fuente puente: color de la imagen de la PS5: " + ColorTexto(col)); Color = col; }
                         long arrival = Clock.Now;
                         lastFrame = arrival;
                         LastW = w; LastH = h;
@@ -142,6 +166,10 @@ namespace ConsoleEnhancer.Motor
         static void SaveNv12(string path, IntPtr data, int pitch, int w, int h)
         {
             byte* y = (byte*)data, uv = y + (long)pitch * h;
+            // (10-12-2026) con la matriz y el rango que dice el puente (Color), como Shaders.Unpack
+            uint lim, m601; Matriz(out lim, out m601);
+            double kr = m601 != 0 ? 0.299 : 0.2126, kb = m601 != 0 ? 0.114 : 0.0722, kg = 1 - kr - kb;
+            double y0 = lim != 0 ? 16 : 0, ys = lim != 0 ? 255.0 / 219.0 : 1.0, cs = lim != 0 ? 255.0 / 224.0 : 1.0;
             using (BinaryWriter bw = new BinaryWriter(File.Create(path)))
             {
                 int row = w * 3, pad = (4 - row % 4) % 4;
@@ -152,8 +180,9 @@ namespace ConsoleEnhancer.Motor
                 {
                     for (int x = 0; x < w; x++)
                     {
-                        int Y = y[(long)r * pitch + x] - 16, U = uv[(long)(r / 2) * pitch + (x & ~1)] - 128, V = uv[(long)(r / 2) * pitch + (x & ~1) + 1] - 128;
-                        int R = (298 * Y + 459 * V + 128) >> 8, G = (298 * Y - 55 * U - 136 * V + 128) >> 8, B = (298 * Y + 541 * U + 128) >> 8;   // (BT.709)
+                        double Y = (y[(long)r * pitch + x] - y0) * ys, U = (uv[(long)(r / 2) * pitch + (x & ~1)] - 128) * cs, V = (uv[(long)(r / 2) * pitch + (x & ~1) + 1] - 128) * cs;
+                        double Rd = Y + 2 * (1 - kr) * V, Bd = Y + 2 * (1 - kb) * U, Gd = (Y - kr * Rd - kb * Bd) / kg;
+                        int R = (int)Math.Round(Rd), G = (int)Math.Round(Gd), B = (int)Math.Round(Bd);
                         line[x * 3] = (byte)Math.Max(0, Math.Min(255, B)); line[x * 3 + 1] = (byte)Math.Max(0, Math.Min(255, G)); line[x * 3 + 2] = (byte)Math.Max(0, Math.Min(255, R));
                     }
                     bw.Write(line);

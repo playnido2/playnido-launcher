@@ -29,9 +29,11 @@ namespace ConsoleEnhancer.Motor
         public int VfgMode = 1;
 #endif
         public string VfxDir = "";
-        // (Playnido, el usuario: "en VFG frame gen, en el modo 4x usa el modelo ligero") vfg_modo_x4 = el modo de VFG con x4 elegido: 0 (de serie) el
-        // bajo, la red ligera (4K: 2,1 ms por inventada frente a 3,0 del medio: con x4 son tres inventadas por real); -1 = el de vfg_modo, como antes
-        public int VfgModeX4 = 0;
+        // (Playnido, el usuario: "en VFG frame gen, en el modo 4x usa el modelo ligero") vfg_modo_x4 = el modo de VFG con x4 elegido: 0 el
+        // bajo, la red ligera (4K: 2,1 ms por inventada frente a 3,0 del medio: con x4 son tres inventadas por real); -1 = el de vfg_modo.
+        // (Playnido, 10-12-2026, el usuario: «con el vfg x4 de repente el pelo y así tiene muchísimos fallos»: la ligera falla en el pelo y lo
+        // fino) de serie -1: x4 con la misma red que x2 / x3; la ligera solo si el lanzador la pide («Calidad de VFG: Rendimiento»)
+        public int VfgModeX4 = -1;
         public int VfgModeEf { get { return VfgMult >= 4 && VfgModeX4 >= 0 ? VfgModeX4 : VfgMode; } }
         // (1.3.7) vfg_dedup (1 de serie): una captura repetida (mismo contenido que la anterior que paso: copia forzada para la cadencia) nunca
         // llega a NvVFX_Run ni al historial: sus inventadas son la propia real (nunca el par (N, N)). 0 = como la 1.3.6

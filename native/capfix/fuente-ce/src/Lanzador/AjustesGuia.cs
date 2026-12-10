@@ -180,6 +180,12 @@ namespace ConsoleEnhancer
                 porque = "sobre " + (curtain != null ? "el telon" : "la imagen") + " mientras cambia";
                 return AjPuede.Si;
             }
+            // (10-12-2026, Playnido, el usuario: «el boton del centro sigue sin ir bien para la consola») con el Remote Play integrado de la
+            // PS5 la imagen depende de la sesion con ella (apagada, «Remote Play on Console is already in use», conectando): sin sesion la
+            // imagen no llega y lsReady tampoco, y el menu se quedaba «se abre en un momento» para siempre (10-12, 13:29-13:31: 19 toques sin
+            // abrirse en dos sesiones; mantener era el boton PS de una PS5 sin conectar y la unica salida fue Alt+F4). Se abre igual, encima de
+            // lo que se vea: desde el se sale a Playnido o se cierra
+            if (RemotePlay.Integrado) { porque = "sin imagen de la PS5 todavia (Remote Play integrado: se abre igual)"; return AjPuede.Si; }
             porque = "sin imagen (aun preparandose)";
             return AjPuede.Espera;
         }
@@ -469,6 +475,27 @@ namespace ConsoleEnhancer
             a = jugando(); a.ajDelantePrueba = delegate { return false; }; puede("Otra ventana delante, jugando", a, AjPuede.No, "no esta delante");
             a = jugando(); a.ajDelantePrueba = delegate { return false; }; a.passesBusy = true; a.lsReady = false; puede("Otra ventana delante un momento al cambiar", a, AjPuede.Espera, "no esta delante");
             a = jugando(); a.userExit = true; puede("Saliendo de la app", a, AjPuede.No, "saliendo");
+            // (10-12-2026, Playnido) log del usuario 13:29-13:31: el Remote Play integrado de la PS5 sin sesion (apagada, «already in use»), 19
+            // toques «se abre en cuanto se pueda (sin imagen (aun preparandose))» y al final Alt+F4: ahora se abre igual. El modo se pone a
+            // mano (RemotePlay.Poner configura la consola y para el puente) y vuelve a como estaba
+            System.Reflection.FieldInfo rpModo = typeof(RemotePlay).GetField("modo", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            object rpAntes = rpModo != null ? rpModo.GetValue(null) : null;
+            if (rpModo == null) { fails++; sb.Append("FALLO no se encuentra RemotePlay.modo para la prueba del Remote Play integrado\r\n"); }
+            else
+            {
+                try
+                {
+                    rpModo.SetValue(null, "ps5");
+                    a = jugando(); a.lsReady = false; puede("Remote Play integrado de la PS5 sin imagen (sin sesion con ella)", a, AjPuede.Si, "se abre igual");
+                    a = jugando(); a.lsReady = false; a.imageStart = ahora.AddSeconds(-2); puede("Remote Play integrado, imagen abierta hace 2 s", a, AjPuede.Espera, "acaba de abrirse");
+                    a = jugando(); a.mpv = null; a.lsReady = false; puede("Remote Play integrado sin el motor", a, AjPuede.Espera, "sin imagen");
+                    a = jugando(); a.relaunchEngine = true; a.lsReady = false; puede("Remote Play integrado cambiando de motor", a, AjPuede.Espera, "motor");
+                    a = jugando(); a.homeBusy = true; a.homeSwitchToHome = true; a.lsReady = false; puede("Remote Play integrado yendo al menu de la consola", a, AjPuede.No, "menu de la consola");
+                    a = jugando(); a.ajDelantePrueba = delegate { return false; }; puede("Remote Play integrado con otra ventana delante", a, AjPuede.No, "no esta delante");
+                    RpPrueba(sb, ref fails, jugando, yo);
+                }
+                finally { rpModo.SetValue(null, rpAntes); }
+            }
             a = jugando(); sigue("Jugando", a, true);
             a = jugando(); a.cfg.HomeNative = true; sigue("Vuelta al menu de la consola", a, false);
             a = jugando(); a.homeBusy = true; a.homeSwitchToHome = true; sigue("Yendo al menu de la consola", a, false);

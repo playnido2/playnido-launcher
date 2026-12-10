@@ -96,14 +96,10 @@ namespace ConsoleEnhancer
             if (en)
                 return "Menu button " + NombreMenu(k, screen) + " = 30 / 40 / 60 fps mode (toggles), " + NombreVista(k, screen) + " = frame generation on/off" +
                        (cap.Length > 0 ? " (also " + cap + ")" : "") + ", d-pad = capture size, " +
-                       PadNames.Name(k, PadBtn.X, false) + "/" + PadNames.Name(k, PadBtn.Y, false) + "/" + PadNames.Name(k, PadBtn.B, false) + " = 1/2/3 Neural Rendering passes, " +
-                       PadNames.Name(k, PadBtn.A, false) + " = Neural Rendering on/off, " + PadNames.Name(k, PadBtn.LB, false) + "/" + lt + "/" + rt + "/" + PadNames.Name(k, PadBtn.RB, false) +
-                       " = level 1-4, L3 = frame generation type (hold 1 s = dither filter), R3 = scaler";
+                       "L3 = frame generation type (hold 1 s = dither filter), R3 = scaler";   // (Playnido: sin las pasadas, el sí / no y el nivel de Neural Rendering)
             return NombreMenu(k, screen) + " = modo 30 / 40 / 60 fps (alterna), " + NombreVista(k, screen) + " = generacion de fotogramas si/no" +
                    (cap.Length > 0 ? " (tambien " + cap + ")" : "") + ", cruceta = captura, " +
-                   PadNames.Name(k, PadBtn.X, false) + "/" + PadNames.Name(k, PadBtn.Y, false) + "/" + PadNames.Name(k, PadBtn.B, false) + " = 1/2/3 pasadas de Neural Rendering, " +
-                   PadNames.Name(k, PadBtn.A, false) + " = Neural Rendering si/no, " + PadNames.Name(k, PadBtn.LB, false) + "/" + lt + "/" + rt + "/" + PadNames.Name(k, PadBtn.RB, false) +
-                   " = nivel 1-4, L3 = tipo de generacion (mantenido 1 s = filtro de tramado), R3 = escalador";
+                   "L3 = tipo de generacion (mantenido 1 s = filtro de tramado), R3 = escalador";   // (Playnido: sin las pasadas, el sí / no y el nivel de Neural Rendering)
         }
 
         // Filas para el asistente: { boton, que hace }
@@ -117,10 +113,7 @@ namespace ConsoleEnhancer
                 new[] { NombreMenuLargo(k), En ? "30 / 40 / 60 fps mode (each press goes to the next)" : "Modo 30 / 40 / 60 fps (cada pulsación pasa al siguiente)" },
                 new[] { NombreVistaLargo(k) + (cap.Length > 0 ? (En ? " or " : " o ") + cap : ""), En ? "Frame generation on / off" : "Generación de fotogramas sí / no" },
                 new[] { "L3", En ? "Frame generation type (hold 1 s: dither filter)" : "Tipo de generación (mantenido 1 s: filtro de tramado)" },
-                new[] { En ? "D-pad ← ↑ → ↓" : "Cruceta ← ↑ → ↓", En ? "Capture 720p / 1080p / 1440p / 4K" : "Captura 720p / 1080p / 1440p / 4K" },
-                new[] { n(PadBtn.LB) + " / " + lt + " / " + rt + " / " + n(PadBtn.RB), En ? "Neural Rendering level 1-4" : "Nivel de Neural Rendering (1-4)" },
-                new[] { n(PadBtn.X) + " / " + n(PadBtn.Y) + " / " + n(PadBtn.B), En ? "Neural Rendering with 1 / 2 / 3 passes" : "Neural Rendering con 1 / 2 / 3 pasadas" },
-                new[] { n(PadBtn.A), En ? "Neural Rendering on / off (if you have the DLL)" : "Neural Rendering sí / no (si tienes la DLL)" },
+                new[] { En ? "D-pad ← ↑ → ↓" : "Cruceta ← ↑ → ↓", En ? "Capture 720p / 1080p / 1440p / 4K" : "Captura 720p / 1080p / 1440p / 4K" },   // (Playnido: sin las filas de Neural Rendering: nivel, pasadas y sí / no)
                 new[] { "R3", En ? "Main / alternative scaler" : "Escalador normal / alternativo" },
             };
         }

@@ -375,14 +375,10 @@ namespace ConsoleEnhancer
 
         // ---- DLSS 5 (el filtro DLSSNR de Magpie) disponible: esta su DLL ----
         static volatile int dlss5State; // 0 sin mirar, 1 si, -1 no
-        public static bool Dlss5Available
-        {
-            get
-            {
-                if (dlss5State == 0) dlss5State = File.Exists(Path.Combine(Dlss5Dir, Dlss5Dll)) ? 1 : -1;
-                return dlss5State > 0;
-            }
-        }
+        // (Playnido) esta compilación no lleva Neural Rendering («DLSS 5»): nunca está disponible, aunque quede una nvngx_dlssnr.dll en
+        // extras\ (Playnido la quita al abrirse). SinNeuralRendering lo usan los demás cambios de Playnido (scripts\lanzador-sin-nr\parches.txt)
+        public static bool Dlss5Available { get { return false; } }
+        public static bool SinNeuralRendering { get { return true; } }
         // (1.2.4 ronda 6, QUITAFG, fase 2) Donde esta la DLL del usuario para el motor (dlss5_dir=): extras\ (la pone "Añadir DLSS 5"); de
         // una instalacion de antes, a mano en magpie\
         public static string Dlss5Dir

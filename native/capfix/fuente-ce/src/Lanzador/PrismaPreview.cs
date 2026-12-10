@@ -31,6 +31,8 @@ namespace ConsoleEnhancer
                 Splash(Path.Combine(dir, "carga_1.png"), 0.95, 0.22, null, null, 1920, 1080);
                 Splash(Path.Combine(dir, "carga_2.png"), 2.6, 0.62, null, null, 1920, 1080);
                 Splash(Path.Combine(dir, "carga_enciende.png"), 4.0, 0.35, Consolas.TextoEnciende, "Pulsa Esc para cancelar", 1920, 1080);
+                // (10-12-2026, Playnido) la espera del Remote Play integrado (PuentePs5.FraseEspera): de las mas largas, para ver que cabe
+                Splash(Path.Combine(dir, "carga_remoteplay.png"), 4.0, 0.55, "No se encuentra la PS5 · ¿está apagada o sin red? · se reintenta", "Pulsa Esc para cancelar", 1920, 1080);
                 Curtain(Path.Combine(dir, "telon_oscuro.png"), "Neural Rendering activado", "Nivel 3 · 2 pasadas", null, false, 1920, 1080);
                 Curtain(Path.Combine(dir, "telon_gpu.png"), "La tarjeta gráfica se ha reiniciado", "Recuperando la imagen…", null, true, 1920, 1080);
                 Curtain(Path.Combine(dir, "telon_imagen.png"), "Generación de fotogramas activada", "Smooth Motion · imágenes intercaladas entre las reales", frame, false, 1920, 1080);

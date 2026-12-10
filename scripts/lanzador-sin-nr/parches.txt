@@ -1,0 +1,394 @@
+# parches.txt - lo que cambia Playnido en el lanzador de ConsoleEnhancer (ConsoleEnhancer.exe). Lo pone scripts\lanzador-playnido.ps1
+# con scripts\parches-ce.ps1 (el formato está explicado allí). Generado el 10-12-2026 desde ConsoleEnhancer 2.3.1 (interna 2.2.45).
+#
+# Por qué: el usuario, «quita lo de neural rendering de la app de capturadora y remoteplay»: esta compilación no lleva Neural Rendering
+# («DLSS 5»): ni la opción, ni sus avisos, ni la fila «No instalado», ni «Añadir / Quitar Neural Rendering» (bandeja, ventana de ajustes,
+# asistente), ni sus atajos (A, X / Y / B, bumpers y gatillos, Ctrl+D), ni sus textos de ayuda; tampoco busca ni recoge su DLL. Y el VFG
+# x4 («con el vfg x4 de repente el pelo y así tiene muchísimos fallos»): en Calidad, la misma red que x2 / x3.
+# Si un parche ya no encaja con un ConsoleEnhancer nuevo, se rehace a mano: buscar en el archivo nuevo el trozo equivalente y copiar aquí
+# su texto exacto en «antes», con el cambio de Playnido en «después» (siempre con la marca «Playnido»).
+
+@@@ src\Lanzador\Integrado.cs | Neural Rendering nunca disponible; SinNeuralRendering para los demás parches
+<<<<<<< antes
+        public static bool Dlss5Available
+        {
+            get
+            {
+                if (dlss5State == 0) dlss5State = File.Exists(Path.Combine(Dlss5Dir, Dlss5Dll)) ? 1 : -1;
+                return dlss5State > 0;
+            }
+        }
+=======
+        // (Playnido) esta compilación no lleva Neural Rendering («DLSS 5»): nunca está disponible, aunque quede una nvngx_dlssnr.dll en
+        // extras\ (Playnido la quita al abrirse). SinNeuralRendering lo usan los demás cambios de Playnido (scripts\lanzador-sin-nr\parches.txt)
+        public static bool Dlss5Available { get { return false; } }
+        public static bool SinNeuralRendering { get { return true; } }
+>>>>>>> despues
+
+@@@ src\Lanzador\Extras.cs | como si no hubiera nvngx_dlssnr.dll en extras
+<<<<<<< antes
+        public static bool HayDlss5 { get { return File.Exists(Dll); } }
+=======
+        public static bool HayDlss5 { get { return false; } }   // (Playnido) sin Neural Rendering: como si no hubiera nvngx_dlssnr.dll (Playnido la quita)
+>>>>>>> despues
+
+@@@ src\Lanzador\Extras.cs | «Añadir Neural Rendering» no hace nada
+<<<<<<< antes
+        public static bool Anadir(IWin32Window w)
+        {
+=======
+        public static bool Anadir(IWin32Window w)
+        {
+            if (Integrado.SinNeuralRendering) return false;   // (Playnido) no se añade Neural Rendering: ni se busca ni se copia nada
+>>>>>>> despues
+
+@@@ src\Lanzador\Extras.cs | fuera de la bandeja «Añadir / Cambiar / Quitar Neural Rendering»
+<<<<<<< antes
+            ToolStripMenuItem d5 = new ToolStripMenuItem("", null, delegate
+            {
+                if (!Extras.Anadir(null)) return;
+                Ce.PrepararExtras();
+                bool asis = MessageBox.Show(Tx.T("Neural Rendering añadido. La app se vuelve a abrir para usarlo.\r\n\r\n¿Abrir antes el asistente para que ajuste Neural Rendering a tu gráfica? (recomendado)",
+                                                 "Neural Rendering added. The app reopens to use it.\r\n\r\nOpen the setup wizard first so it tunes Neural Rendering for your GPU? (recommended)"),
+                                            "ConsoleEnhancer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                if (asis) AbrirAsistente(); else CeReabrir();
+            });
+            ToolStripMenuItem q5 = new ToolStripMenuItem(Tx.T("Quitar Neural Rendering", "Remove Neural Rendering"), null, delegate
+            {
+                if (Extras.Quitar(null)) CeReabrir();
+            });
+            ToolStripMenuItem ko = new ToolStripMenuItem(Tx.T("Apoyar el proyecto (Ko-fi)", "Support the project (Ko-fi)"), null, delegate { Apoyo.Abrir(Apoyo.KoFi); });
+            menu.Items.Add(d5);
+            menu.Items.Add(q5);
+            menu.Items.Add(ko);
+            Action marcar = delegate
+            {
+                d5.Text = Extras.HayDlss5 ? Tx.T("Cambiar el archivo de Neural Rendering…", "Change the Neural Rendering file…") : Tx.T("Añadir Neural Rendering (tu propio archivo)…", "Add Neural Rendering (your own file)…");
+                q5.Visible = Extras.HayDlss5 || Extras.HaySm86;
+            };
+            marcar();
+            menu.Opening += delegate { marcar(); };
+=======
+            // (Playnido) sin «Añadir / Cambiar / Quitar Neural Rendering» en la bandeja: esta compilación no lo lleva
+            ToolStripMenuItem ko = new ToolStripMenuItem(Tx.T("Apoyar el proyecto (Ko-fi)", "Support the project (Ko-fi)"), null, delegate { Apoyo.Abrir(Apoyo.KoFi); });
+            menu.Items.Add(ko);
+>>>>>>> despues
+
+@@@ src\Lanzador\ExtrasGuardados.cs | no se recoge la nvngx_dlssnr.dll guardada en %LOCALAPPDATA%\ConsoleEnhancer\extras
+<<<<<<< antes
+        static Cosa[] Todas { get { return new[] { Dlss5 }; } }
+=======
+        static Cosa[] Todas { get { return new Cosa[0]; } }   // (Playnido) nada: la nvngx_dlssnr.dll guardada no vuelve a extras\ (era lo único)
+>>>>>>> despues
+
+@@@ src\Lanzador\MotorDlss5.cs | al motor nunca se le pide Neural Rendering (dlss5=0)
+<<<<<<< antes
+        public static bool MotorDlss5Dll(string enginePath)
+        {
+=======
+        public static bool MotorDlss5Dll(string enginePath)
+        {
+            if (Integrado.SinNeuralRendering) return false;   // (Playnido) el motor de Playnido no lleva Neural Rendering: nunca se le pide (dlss5=0)
+>>>>>>> despues
+
+@@@ src\Lanzador\BuscaExtras.cs | al arrancar no se busca la DLL de Neural Rendering ni se pregunta
+<<<<<<< antes
+                bool pideD5 = !Extras.HayDlss5 && !(Ce.NoNvidia && !Ce.GpuAmd) && !File.Exists(marca);   // (2.2.1: tambien en AMD, DLSS 5 en AMD)
+=======
+                bool pideD5 = false;   // (Playnido) sin Neural Rendering: su DLL no se busca en el PC ni se pregunta (lo de VFG sigue igual)
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuAjustes.cs | menú de ajustes: sin la fila «Neural Rendering · No instalado»
+<<<<<<< antes
+            d5no.Visible = !Integrado.Dlss5Available && (!Ce.NoNvidia || Ce.GpuAmd);   // (2.2.1: tambien en AMD, DLSS 5 en AMD)
+=======
+            d5no.Visible = false;   // (Playnido) sin Neural Rendering: tampoco la fila «Neural Rendering · No instalado» (las de sí / no, nivel y pasadas ya no salen)
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuJuego.cs | bandeja: sin el submenú de Neural Rendering
+<<<<<<< antes
+            ToolStripItem[] todo = { panel, fg, tipo, modo, cap, d5, esc, tram, est };
+=======
+            ToolStripItem[] todo = { panel, fg, tipo, modo, cap, esc, tram, est };   // (Playnido) sin el submenú de Neural Rendering (d5)
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuJuego.cs | Ctrl+D (Neural Rendering sí / no) deja de ser un atajo
+<<<<<<< antes
+                case 0x44: que = "Neural Rendering si/no"; a = delegate { ToggleDlss5(); }; break;                                   // D
+=======
+                case 0x44: return false;   // (Playnido) Ctrl+D era Neural Rendering sí / no: sin Neural Rendering no es un atajo
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Neural Rendering apagado de serie
+<<<<<<< antes
+        bool dlss5Shown = true;         // DLSS 5 encendido (false: sin DLSSNR en la cadena de Magpie; games\dlss5_on.txt)
+=======
+        bool dlss5Shown = false;        // (Playnido) siempre apagado: esta compilación no lleva Neural Rendering (antes: games\dlss5_on.txt)
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | apagado aunque games\dlss5_on.txt diga 1
+<<<<<<< antes
+            dlss5Shown = LoadText(Paths.Dlss5OnFile) != "0";
+=======
+            dlss5Shown = false;   // (Playnido) sin Neural Rendering, aunque games\dlss5_on.txt diga 1
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | botón A / Ctrl+D / bandeja / tubería: Neural Rendering sí / no no hace nada
+<<<<<<< antes
+        void ToggleDlss5()
+        {
+            Process p = mpv;
+=======
+        void ToggleDlss5()
+        {
+            if (Integrado.SinNeuralRendering) return;   // (Playnido) sin Neural Rendering: el botón A, Ctrl+D y la tubería no hacen nada (ni aviso)
+            Process p = mpv;
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | nunca se enciende (ni desde un perfil o las pruebas)
+<<<<<<< antes
+        void SetDlss5State(bool on)
+        {
+=======
+        void SetDlss5State(bool on)
+        {
+            if (Integrado.SinNeuralRendering) on = false;   // (Playnido) nunca encendido
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | aviso del filtro de tramado sin «solo con Neural Rendering apagado»
+<<<<<<< antes
+                active ? "Filtro de tramado · nuevo (niebla y zonas oscuras)" : "Filtro de tramado · nuevo, solo con Neural Rendering apagado");
+=======
+                active ? "Filtro de tramado · nuevo (niebla y zonas oscuras)" : "Filtro de tramado · nuevo");   // (Playnido: sin «, solo con Neural Rendering apagado»)
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | bumpers / gatillos (nivel de Neural Rendering): nada
+<<<<<<< antes
+        void SetLevel(int n)
+        {
+=======
+        void SetLevel(int n)
+        {
+            if (Integrado.SinNeuralRendering) return;   // (Playnido) sin Neural Rendering: los bumpers / gatillos y los perfiles no cambian nada (ni aviso)
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | X / Y / B (pasadas de Neural Rendering): nada
+<<<<<<< antes
+        void SetPasses(int n)
+        {
+=======
+        void SetPasses(int n)
+        {
+            if (Integrado.SinNeuralRendering) return;   // (Playnido) sin Neural Rendering: X / Y / B no cambian nada (ni aviso)
+>>>>>>> despues
+
+@@@ src\Lanzador\AjustesDeConsola.cs | un perfil guardado no enciende Neural Rendering
+<<<<<<< antes
+            cfg.VideoSize = p.Capture; dlss5Level = p.Level; dlss5Passes = p.Passes; dlss5Shown = p.Dlss5; dlssScalerOn = p.Scaler;
+=======
+            cfg.VideoSize = p.Capture; dlss5Level = p.Level; dlss5Passes = p.Passes; dlss5Shown = false; dlssScalerOn = p.Scaler;   // (Playnido: Neural Rendering siempre apagado, diga lo que diga el perfil)
+>>>>>>> despues
+
+@@@ src\Lanzador\Avisos.cs | los avisos no dicen «sin Neural Rendering»
+<<<<<<< antes
+        public string AvisoDlss5()
+        {
+=======
+        public string AvisoDlss5()
+        {
+            if (Integrado.SinNeuralRendering) return "";   // (Playnido) los avisos no hablan de Neural Rendering (ni «sin Neural Rendering»)
+>>>>>>> despues
+
+@@@ src\Lanzador\Panel.cs | ventana de ajustes (Settings): sin la sección de Neural Rendering
+<<<<<<< antes
+            // ---- DLSS 5
+            Seccion("Neural Rendering");
+            estadoD5 = Nota("");
+            cuerpo.Controls.Add(estadoD5);
+            FlowLayoutPanel fd = Fila();
+            bAnadirD5 = Boton("", false, delegate
+            {
+                if (!Extras.Anadir(this)) return;
+                Ce.PrepararExtras();
+                Integrado.Dlss5Rever();
+                Cambio("Neural Rendering anadido");
+                Refrescar();
+            });
+            bQuitarD5 = Boton(Tx.T("Quitar Neural Rendering", "Remove Neural Rendering"), false, delegate
+            {
+                if (!CerrarSiAbierta(Tx.T("Para quitarlo, la app tiene que estar cerrada (el motor lo tiene cargado).", "To remove it, the app has to be closed (the engine has it loaded)."))) return;
+                if (!Extras.Quitar(this)) return;
+                Ce.PrepararExtras();
+                Integrado.Dlss5Rever();
+                Refrescar();
+            });
+            fd.Controls.Add(bAnadirD5); fd.Controls.Add(bQuitarD5);
+            fd.Controls.Add(Boton(Tx.T("Abrir la carpeta extras", "Open the extras folder"), false, delegate
+            {
+                try { Directory.CreateDirectory(Extras.Dir); } catch { }
+                AbrirCarpeta(Extras.Dir);
+            }));
+            cuerpo.Controls.Add(fd);
+=======
+            // ---- (Playnido) sin la sección de Neural Rendering («DLSS 5»: añadir / quitar tu archivo, abrir la carpeta extras): esta
+            // compilación no lo lleva. Los controles se crean sin ponerlos en la ventana (Refrescar les cambia el texto)
+            estadoD5 = new Label();
+            bAnadirD5 = new Button();
+            bQuitarD5 = new Button();
+>>>>>>> despues
+
+@@@ src\Lanzador\Asistente.cs | asistente: el resumen de la gráfica sin «· Neural Rendering sí / no»
+<<<<<<< antes
+                              " · XeSS FG " + Tx.SiNo(g.F.XessFg.Si) + " · FSR 3 FG " + Tx.SiNo(g.F.Fsr3Fg.Si) + " · AFMF " + Tx.SiNo(g.F.Afmf.Si) + " · Neural Rendering " + (g.F.DlssNr.Si ? Tx.T("sí (no oficial)", "yes (unofficial)") : "no"));
+=======
+                              " · XeSS FG " + Tx.SiNo(g.F.XessFg.Si) + " · FSR 3 FG " + Tx.SiNo(g.F.Fsr3Fg.Si) + " · AFMF " + Tx.SiNo(g.F.Afmf.Si));   // (Playnido: sin «· Neural Rendering sí / no»)
+>>>>>>> despues
+
+@@@ src\Lanzador\Asistente.cs | asistente: sin el texto de Neural Rendering (DLL no oficial / «Añadir Neural Rendering»)
+<<<<<<< antes
+            string extra = p.Dlss5Disponible ? "\r\n" + Tx.T("Neural Rendering: hay una DLL de NVIDIA modificada por la comunidad, SIN FIRMA y no oficial (nvngx_dlssnr.dll). La app la usa solo si la enciendes (botón " + BotonesCe.NombreBoton(kindMando, PadBtn.A) + "); bajo tu responsabilidad.",
+                                                             "Neural Rendering: a community-modified, UNSIGNED, unofficial NVIDIA DLL is present (nvngx_dlssnr.dll). Used only if you turn it on (" + BotonesCe.NombreBoton(kindMando, PadBtn.A) + " button); at your own risk.") + "\r\n"
+                         : p.Gpu != null && (p.Gpu.EsRtx || p.Gpu.Fab == Fabricante.Amd) ? "\r\n" + Tx.T("Neural Rendering (opcional, no oficial): no viene con la app. Si tienes tu propio nvngx_dlssnr.dll, ponlo con «Añadir Neural Rendering» (abajo o en la bandeja).",
+                                                                         "Neural Rendering (optional, unofficial): not included. If you have your own nvngx_dlssnr.dll, add it with \"Add Neural Rendering\" (below or in the tray).") + "\r\n" : "";
+=======
+            string extra = "";   // (Playnido) sin el texto de Neural Rendering («DLSS 5»: DLL de NVIDIA no oficial, «Añadir Neural Rendering»)
+>>>>>>> despues
+
+@@@ src\Lanzador\Asistente.cs | asistente: sin el botón «Añadir / Quitar Neural Rendering»
+<<<<<<< antes
+            if (g != null && (g.EsRtx || g.Fab == Fabricante.Amd))   // (2.2.1: tambien en AMD, DLSS 5 en AMD)
+=======
+            if (!Integrado.SinNeuralRendering && g != null && (g.EsRtx || g.Fab == Fabricante.Amd))   // (Playnido: sin el botón «Añadir / Quitar Neural Rendering»)
+>>>>>>> despues
+
+@@@ src\Lanzador\BotonesCe.cs | ayuda del mando (inglés) sin pasadas / sí-no / nivel de Neural Rendering
+<<<<<<< antes
+                       PadNames.Name(k, PadBtn.X, false) + "/" + PadNames.Name(k, PadBtn.Y, false) + "/" + PadNames.Name(k, PadBtn.B, false) + " = 1/2/3 Neural Rendering passes, " +
+                       PadNames.Name(k, PadBtn.A, false) + " = Neural Rendering on/off, " + PadNames.Name(k, PadBtn.LB, false) + "/" + lt + "/" + rt + "/" + PadNames.Name(k, PadBtn.RB, false) +
+                       " = level 1-4, L3 = frame generation type (hold 1 s = dither filter), R3 = scaler";
+=======
+                       "L3 = frame generation type (hold 1 s = dither filter), R3 = scaler";   // (Playnido: sin las pasadas, el sí / no y el nivel de Neural Rendering)
+>>>>>>> despues
+
+@@@ src\Lanzador\BotonesCe.cs | ayuda del mando sin pasadas / sí-no / nivel de Neural Rendering
+<<<<<<< antes
+                   PadNames.Name(k, PadBtn.X, false) + "/" + PadNames.Name(k, PadBtn.Y, false) + "/" + PadNames.Name(k, PadBtn.B, false) + " = 1/2/3 pasadas de Neural Rendering, " +
+                   PadNames.Name(k, PadBtn.A, false) + " = Neural Rendering si/no, " + PadNames.Name(k, PadBtn.LB, false) + "/" + lt + "/" + rt + "/" + PadNames.Name(k, PadBtn.RB, false) +
+                   " = nivel 1-4, L3 = tipo de generacion (mantenido 1 s = filtro de tramado), R3 = escalador";
+=======
+                   "L3 = tipo de generacion (mantenido 1 s = filtro de tramado), R3 = escalador";   // (Playnido: sin las pasadas, el sí / no y el nivel de Neural Rendering)
+>>>>>>> despues
+
+@@@ src\Lanzador\BotonesCe.cs | tabla del mando (asistente) sin las filas de Neural Rendering
+<<<<<<< antes
+                new[] { En ? "D-pad ← ↑ → ↓" : "Cruceta ← ↑ → ↓", En ? "Capture 720p / 1080p / 1440p / 4K" : "Captura 720p / 1080p / 1440p / 4K" },
+                new[] { n(PadBtn.LB) + " / " + lt + " / " + rt + " / " + n(PadBtn.RB), En ? "Neural Rendering level 1-4" : "Nivel de Neural Rendering (1-4)" },
+                new[] { n(PadBtn.X) + " / " + n(PadBtn.Y) + " / " + n(PadBtn.B), En ? "Neural Rendering with 1 / 2 / 3 passes" : "Neural Rendering con 1 / 2 / 3 pasadas" },
+                new[] { n(PadBtn.A), En ? "Neural Rendering on / off (if you have the DLL)" : "Neural Rendering sí / no (si tienes la DLL)" },
+=======
+                new[] { En ? "D-pad ← ↑ → ↓" : "Cruceta ← ↑ → ↓", En ? "Capture 720p / 1080p / 1440p / 4K" : "Captura 720p / 1080p / 1440p / 4K" },   // (Playnido: sin las filas de Neural Rendering: nivel, pasadas y sí / no)
+>>>>>>> despues
+
+@@@ src\Lanzador\MandoDibujo.cs | dibujo del mando sin nivel / pasadas / sí-no de Neural Rendering
+<<<<<<< antes
+            string nivel = Tx.T("Neural Rendering: nivel ", "Neural Rendering: level ");
+            string gen = Tx.T("generación de fotogramas sí / no", "frame generation on / off");
+            string genCorto = Tx.T("generación sí / no", "frame gen on / off");   // (los de en medio: entre los gatillos o abajo)
+            Pon(m, d, LT, nivel + "2");
+            Pon(m, d, PadBtn.LB, nivel + "1");
+            Pon(m, d, PadBtn.View, d.Prisma ? Tx.T("modo de fps: bajar", "fps mode: down") : gen);
+            Pon(m, d, PadBtn.Up, Tx.T("captura:  ← 720p   ↑ 1080p\n→ 1440p   ↓ 4K", "capture:  ← 720p   ↑ 1080p\n→ 1440p   ↓ 4K"));
+            string l3 = Tx.T("tipo de generación", "frame generation type");
+            if (d.Tramado) l3 += "\n" + Tx.T("mantener: filtro de tramado", "hold: dither filter");
+            Pon(m, d, PadBtn.L3, l3);
+            Pon(m, d, RT, nivel + "3");
+            Pon(m, d, PadBtn.RB, nivel + "4");
+            Pon(m, d, PadBtn.Start, d.Prisma ? Tx.T("modo de fps: subir", "fps mode: up") : Tx.T("modo 30 / 40 / 60 / 120 fps", "30 / 40 / 60 / 120 fps mode"));
+            Pon(m, d, PadBtn.Y, Tx.T("Neural Rendering: 2 pasadas", "Neural Rendering: 2 passes"));
+            Pon(m, d, PadBtn.B, Tx.T("Neural Rendering: 3 pasadas", "Neural Rendering: 3 passes"));
+            Pon(m, d, PadBtn.X, Tx.T("Neural Rendering: 1 pasada", "Neural Rendering: 1 pass"));
+            Pon(m, d, PadBtn.A, Tx.T("Neural Rendering sí / no", "Neural Rendering on / off"));
+=======
+            // (Playnido) sin Neural Rendering: los gatillos, los bumpers y A / B / X / Y no cambian nada jugando (no se dibuja su nivel, pasadas ni sí / no)
+            string gen = Tx.T("generación de fotogramas sí / no", "frame generation on / off");
+            string genCorto = Tx.T("generación sí / no", "frame gen on / off");   // (los de en medio: entre los gatillos o abajo)
+            Pon(m, d, PadBtn.View, d.Prisma ? Tx.T("modo de fps: bajar", "fps mode: down") : gen);
+            Pon(m, d, PadBtn.Up, Tx.T("captura:  ← 720p   ↑ 1080p\n→ 1440p   ↓ 4K", "capture:  ← 720p   ↑ 1080p\n→ 1440p   ↓ 4K"));
+            string l3 = Tx.T("tipo de generación", "frame generation type");
+            if (d.Tramado) l3 += "\n" + Tx.T("mantener: filtro de tramado", "hold: dither filter");
+            Pon(m, d, PadBtn.L3, l3);
+            Pon(m, d, PadBtn.Start, d.Prisma ? Tx.T("modo de fps: subir", "fps mode: up") : Tx.T("modo 30 / 40 / 60 / 120 fps", "30 / 40 / 60 / 120 fps mode"));
+>>>>>>> despues
+
+@@@ src\Lanzador\Mandos.cs | registro: atajos del mando sin Neural Rendering
+<<<<<<< antes
+            string s = "cruceta = captura, " + Name(k, PadBtn.X, false) + "/" + Name(k, PadBtn.Y, false) + "/" + Name(k, PadBtn.B, false) +
+                       " = 1/2/3 pasadas de Neural Rendering, " + Name(k, PadBtn.A, false) + " = Neural Rendering si/no, " +
+                       Name(k, PadBtn.LB, false) + "/" + lt + "/" + rt + "/" + Name(k, PadBtn.RB, false) + " = nivel 1-4, " +
+=======
+            string s = "cruceta = captura, " +   // (Playnido: sin las pasadas, el sí / no y el nivel de Neural Rendering)
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuBluetooth.cs | «Atajos del mando»: la ayuda sin Neural Rendering
+<<<<<<< antes
+                    Tx.T("«Sí»: jugando, los botones del mando cambian ajustes al momento (cruceta = captura, A = Neural Rendering sí / no, X / Y / B = pasadas, bumpers y gatillos = nivel, Vista / Menú = generación / modo, L3 = tipo de generación, R3 = escalador; lo enseña el dibujo de «Mandos»). " +
+=======
+                    Tx.T("«Sí»: jugando, los botones del mando cambian ajustes al momento (cruceta = captura, Vista / Menú = generación / modo, L3 = tipo de generación, R3 = escalador; lo enseña el dibujo de «Mandos»). " +   // (Playnido: sin «A = Neural Rendering…, X / Y / B = pasadas, … = nivel»)
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuBluetooth.cs | «Atajos del mando»: la ayuda (inglés) sin Neural Rendering
+<<<<<<< antes
+                         "\"On\": while playing, the controller buttons change settings right away (d-pad = capture, A = Neural Rendering on / off, X / Y / B = passes, bumpers and triggers = level, View / Menu = frame generation / mode, L3 = frame generation type, R3 = upscaler; the drawing in \"Controllers\" shows them). " +
+=======
+                         "\"On\": while playing, the controller buttons change settings right away (d-pad = capture, View / Menu = frame generation / mode, L3 = frame generation type, R3 = upscaler; the drawing in \"Controllers\" shows them). " +   // (Playnido: sin Neural Rendering)
+>>>>>>> despues
+
+@@@ src\Deteccion\Plan.cs | informe del plan (asistente) sin «Neural Rendering: …»
+<<<<<<< antes
+            sb.AppendLine("  Neural Rendering: " + (Dlss5Disponible ? Tx.T("disponible (apagado de serie, hasta ", "available (off by default, up to ") + Dlss5PasadasMax + Tx.T(" pasadas)", " passes)") : "no") + (Dlss5Nota.Length > 0 ? " - " + Dlss5Nota : "") +
+                          Tx.T(" | Motor en espera: ", " | Engine standby: ") + Tx.SiNo(MotorEnEspera) + Tx.T(" | HOME a 4K nativo: ", " | native 4K HOME: ") + Tx.SiNo(HomeNativo) + " | VRR: " + Tx.SiNo(UsarVrr));
+=======
+            sb.AppendLine(Tx.T("  Motor en espera: ", "  Engine standby: ") + Tx.SiNo(MotorEnEspera) + Tx.T(" | HOME a 4K nativo: ", " | native 4K HOME: ") + Tx.SiNo(HomeNativo) + " | VRR: " + Tx.SiNo(UsarVrr));   // (Playnido: sin «Neural Rendering: …»)
+>>>>>>> despues
+
+@@@ src\Deteccion\Hardware.cs | informe del equipo sin la línea de Neural Rendering
+<<<<<<< antes
+                sb.AppendLine("    Neural Rendering (DLSSNR): " + f.DlssNr);
+=======
+                // (Playnido: sin la línea «Neural Rendering (DLSSNR)»)
+>>>>>>> despues
+
+@@@ src\Lanzador\ConsoleEnhancerApp.cs | la detección no mira si hay una nvngx_dlssnr.dll
+<<<<<<< antes
+            op.RutasDlssNr = OpcionesDeteccion.RutasExtra(Paths.AppDir, Integrado.Dlss5Dll);
+=======
+            // (Playnido) op.RutasDlssNr se queda vacío: no se mira si hay una nvngx_dlssnr.dll (Neural Rendering)
+>>>>>>> despues
+
+@@@ src\Lanzador\ConsoleEnhancerApp.cs | el ini sin la línea «# Neural Rendering: …»
+<<<<<<< antes
+            sb.AppendLine("# Neural Rendering: " + (p.Dlss5Disponible ? "disponible (DLL del usuario, no oficial)" : "no disponible") + (p.Dlss5Nota.Length > 0 ? " - " + p.Dlss5Nota : ""));
+=======
+            // (Playnido: sin la línea «# Neural Rendering: …» en el ini)
+>>>>>>> despues
+
+@@@ src\Lanzador\XeFgPerfil.cs | VFG x4: en Calidad la red de x2 / x3 (vfg_modo_x4=-1); la ligera solo en Rendimiento
+<<<<<<< antes
+        public string XeFgPerfilLiveArgs() { return " xefg_perfil=" + (XeFgPerfil == 1 ? "rendimiento" : "calidad") + " vfg_flujo=" + (XeFgPerfil == 1 ? "360" : "540"); }
+=======
+        // (Playnido, 10-12-2026, el usuario: «con el vfg x4 de repente el pelo y así tiene muchísimos fallos») vfg_modo_x4: con x4, en Calidad
+        // la misma red que con x2 / x3 (vfg_modo: la media, de serie) y solo en Rendimiento la ligera (la de «en el modo 4x usa el modelo
+        // ligero», del 08-12: ~0,9 ms menos por inventada a 4K, pero falla en el pelo y lo fino). El motor rehace el efecto al cambiarlo
+        public string XeFgPerfilLiveArgs() { return " xefg_perfil=" + (XeFgPerfil == 1 ? "rendimiento" : "calidad") + " vfg_flujo=" + (XeFgPerfil == 1 ? "360" : "540") + " vfg_modo_x4=" + (XeFgPerfil == 1 ? "0" : "-1"); }
+>>>>>>> despues
+
+@@@ src\Lanzador\XeFgPerfil.cs | ayuda de «Calidad de VFG» con lo de x4
+<<<<<<< antes
+            f.Ayuda = vfg ? Tx.T("Calidad: el movimiento a 540 líneas (la cabeza no desaparece al girar rápido la cámara). Rendimiento: a 360 líneas, como antes (≈ 1,3 ms menos por imagen a 4K)",
+                                 "Quality: motion at 540 lines (heads don't vanish on fast camera turns). Performance: 360 lines, as before (≈ 1.3 ms less per frame at 4K)")
+=======
+            f.Ayuda = vfg ? Tx.T("Calidad: el movimiento a 540 líneas (la cabeza no desaparece al girar rápido la cámara) y, con x4, la misma red que con x2 (el pelo y lo fino sin fallos). " +   // (Playnido: lo de x4)
+                                 "Rendimiento: a 360 líneas, como antes (≈ 1,3 ms menos por imagen a 4K) y, con x4, la red ligera (≈ 0,9 ms menos por cada inventada, pero con fallos en el pelo y lo fino)",
+                                 "Quality: motion at 540 lines (heads don't vanish on fast camera turns) and, with x4, the same network as x2 (clean hair and fine detail). " +
+                                 "Performance: 360 lines, as before (≈ 1.3 ms less per frame at 4K) and, with x4, the light network (≈ 0.9 ms less per generated frame, but hair and fine detail break up)")
+>>>>>>> despues

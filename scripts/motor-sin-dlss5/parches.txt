@@ -1,0 +1,37 @@
+# parches.txt - lo que cambia Playnido en el motor de ConsoleEnhancer (ConsoleEnhancerEngine.exe) además de los cuatro EngineDlss5*.cs de
+# esta carpeta. Lo pone scripts\motor-playnido.ps1 con scripts\parches-ce.ps1 (el formato está explicado allí). Generado el 10-12-2026
+# desde ConsoleEnhancer 2.3.1 (interna 2.2.45). Si un parche ya no encaja con un ConsoleEnhancer nuevo, se rehace a mano con el texto nuevo.
+
+@@@ src\Motor\Engine\EngineFgVfgPres.cs | VFG x4 de serie con la red de x2 / x3 (vfg_modo_x4=-1): la ligera deja fallos en el pelo
+<<<<<<< antes
+        // (Playnido, el usuario: "en VFG frame gen, en el modo 4x usa el modelo ligero") vfg_modo_x4 = el modo de VFG con x4 elegido: 0 (de serie) el
+        // bajo, la red ligera (4K: 2,1 ms por inventada frente a 3,0 del medio: con x4 son tres inventadas por real); -1 = el de vfg_modo, como antes
+        public int VfgModeX4 = 0;
+=======
+        // (Playnido, el usuario: "en VFG frame gen, en el modo 4x usa el modelo ligero") vfg_modo_x4 = el modo de VFG con x4 elegido: 0 el
+        // bajo, la red ligera (4K: 2,1 ms por inventada frente a 3,0 del medio: con x4 son tres inventadas por real); -1 = el de vfg_modo.
+        // (Playnido, 10-12-2026, el usuario: «con el vfg x4 de repente el pelo y así tiene muchísimos fallos»: la ligera falla en el pelo y lo
+        // fino) de serie -1: x4 con la misma red que x2 / x3; la ligera solo si el lanzador la pide («Calidad de VFG: Rendimiento»)
+        public int VfgModeX4 = -1;
+>>>>>>> despues
+
+@@@ src\Motor\Engine\EngineRtIa.cs | aviso del RT avanzado sin «Neural Rendering»
+<<<<<<< antes
+                if (s.TextosAviso) osd.Show("El RT completo no cabe junto a lo demás: prueba el básico o baja Neural Rendering / VFG", 6000, null);
+=======
+                if (s.TextosAviso) osd.Show("El RT completo no cabe junto a lo demás: prueba el básico o baja VFG", 6000, null);   // (Playnido: sin «Neural Rendering»)
+>>>>>>> despues
+
+@@@ src\Motor\Engine\EngineDvc.cs | no se pide a Streamline el Neural Rendering oficial (sl.dlss_nr.dll)
+<<<<<<< antes
+                nrOfficialAsked = File.Exists(Path.Combine(dir, "sl.dlss_nr.dll"));
+=======
+                nrOfficialAsked = false;   // (Playnido) sin Neural Rendering: ni el oficial de Streamline (sl.dlss_nr.dll) se pide ni se mira
+>>>>>>> despues
+
+@@@ src\Motor\Engine\EngineDvc.cs | el registro sin la línea del Neural Rendering oficial
+<<<<<<< antes
+            else Log.Write("Neural Rendering oficial: no esta sl.dlss_nr.dll de NVIDIA junto al motor (Streamline 2.14.16 no lo trae): hueco preparado, sin Neural Rendering");
+=======
+            // (Playnido: sin la línea del Neural Rendering oficial en el registro)
+>>>>>>> despues

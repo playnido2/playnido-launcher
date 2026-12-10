@@ -48,7 +48,7 @@ namespace ConsoleEnhancer
         public static string Sm86 { get { return Path.Combine(Dir, @"runtimes\dlssg_sm86"); } }
         public static string Sm86Viejo { get { return Path.Combine(Dir, "dlssg_sm86"); } }
         public static string PrismaNr { get { return Path.Combine(Paths.AppDir, @"engine\PrismaNr.dll"); } }
-        public static bool HayDlss5 { get { return File.Exists(Dll); } }
+        public static bool HayDlss5 { get { return false; } }   // (Playnido) sin Neural Rendering: como si no hubiera nvngx_dlssnr.dll (Playnido la quita)
         // (1.2.4 ronda 6, QUITAFG: dlssg_sm86 -el runtime que pedia el DLSS FG de Magpie- ya no se busca ni se copia; "Quitar DLSS 5" quita el
         // que quedara en extras\ de antes)
         public static bool HaySm86 { get { return Directory.Exists(Sm86) || Directory.Exists(Sm86Viejo); } }
@@ -92,6 +92,7 @@ namespace ConsoleEnhancer
         // va siempre en el motor, SoloMotor.cs)
         public static bool Anadir(IWin32Window w)
         {
+            if (Integrado.SinNeuralRendering) return false;   // (Playnido) no se añade Neural Rendering: ni se busca ni se copia nada
             // el aviso, una vez por cada vez que se anade
             // (22-11, 1.2.4 DLSS5LEGAL) lo que es cada DLL y lo que dice NVIDIA, claro: hoy no hay forma oficial de usar DLSS 5 fuera de
             // los juegos que lo traen (sin SDK publico ni plugin de Streamline) y NVIDIA solo lo soporta en RTX 50
@@ -400,30 +401,9 @@ namespace ConsoleEnhancer
         void MenuExtras(ContextMenuStrip menu)
         {
             menu.Items.Add(Tx.T("Componentes: comprobar / volver a descargar", "Components: check / download again"), null, delegate { MenuComponentes(); });
-            ToolStripMenuItem d5 = new ToolStripMenuItem("", null, delegate
-            {
-                if (!Extras.Anadir(null)) return;
-                Ce.PrepararExtras();
-                bool asis = MessageBox.Show(Tx.T("Neural Rendering añadido. La app se vuelve a abrir para usarlo.\r\n\r\n¿Abrir antes el asistente para que ajuste Neural Rendering a tu gráfica? (recomendado)",
-                                                 "Neural Rendering added. The app reopens to use it.\r\n\r\nOpen the setup wizard first so it tunes Neural Rendering for your GPU? (recommended)"),
-                                            "ConsoleEnhancer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
-                if (asis) AbrirAsistente(); else CeReabrir();
-            });
-            ToolStripMenuItem q5 = new ToolStripMenuItem(Tx.T("Quitar Neural Rendering", "Remove Neural Rendering"), null, delegate
-            {
-                if (Extras.Quitar(null)) CeReabrir();
-            });
+            // (Playnido) sin «Añadir / Cambiar / Quitar Neural Rendering» en la bandeja: esta compilación no lo lleva
             ToolStripMenuItem ko = new ToolStripMenuItem(Tx.T("Apoyar el proyecto (Ko-fi)", "Support the project (Ko-fi)"), null, delegate { Apoyo.Abrir(Apoyo.KoFi); });
-            menu.Items.Add(d5);
-            menu.Items.Add(q5);
             menu.Items.Add(ko);
-            Action marcar = delegate
-            {
-                d5.Text = Extras.HayDlss5 ? Tx.T("Cambiar el archivo de Neural Rendering…", "Change the Neural Rendering file…") : Tx.T("Añadir Neural Rendering (tu propio archivo)…", "Add Neural Rendering (your own file)…");
-                q5.Visible = Extras.HayDlss5 || Extras.HaySm86;
-            };
-            marcar();
-            menu.Opening += delegate { marcar(); };
         }
 
         void MenuComponentes()

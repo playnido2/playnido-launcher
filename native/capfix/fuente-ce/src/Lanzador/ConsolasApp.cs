@@ -261,7 +261,8 @@ namespace ConsoleEnhancer
             // en silencio, seguidos cfg.HdcpWarnSecs (de serie 20 s, antes 6). Un solo fotograma con algo de luz o con sonido reinicia la
             // cuenta: una copia 4K en luma/gris o un cambio suelto de sonido/silencio ya no disparan el aviso. Clave del ini hdcp_aviso=0 lo
             // apaga del todo. No afecta al apagado por consola (eso es NegroApagadoS, aparte: la PlayStation nunca se apaga por negro)
-            if (!cfg.HdcpWarn || !c.HdcpEnJuegos) { darkSince = DateTime.MinValue; hdcpSaid = false; return; }
+            // (10-12-2026, Playnido) con Remote Play no hay HDCP que quitar: la imagen llega por la red, no por la capturadora
+            if (!cfg.HdcpWarn || !c.HdcpEnJuegos || RemotePlay.On) { darkSince = DateTime.MinValue; hdcpSaid = false; return; }
             double lit;
             HomeLabel.Thumb(small, out lit);
             bool dark = lit < HdcpDarkLit && audioNow == "silent";
@@ -372,10 +373,11 @@ namespace ConsoleEnhancer
         }
 
         // WaitForSignal: el texto pequeño del aviso "Enciende la consola" (con una PlayStation, a los 12 s, el HDCP)
+        // (10-12-2026, Playnido: con Remote Play, nunca el HDCP: no pasa por la capturadora)
         static string PistaEsperando(double secs)
         {
             ConsolaPerfil c = Consolas.Actual;
-            return c.HdcpEnJuegos && secs >= 12 ? "Si ya está encendida, desactiva su HDCP · Esc cancela" : "Pulsa Esc para cancelar";
+            return c.HdcpEnJuegos && !RemotePlay.On && secs >= 12 ? "Si ya está encendida, desactiva su HDCP · Esc cancela" : "Pulsa Esc para cancelar";
         }
     }
 }

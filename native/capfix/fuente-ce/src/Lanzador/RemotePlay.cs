@@ -36,6 +36,14 @@ namespace ConsoleEnhancer
         // (2.2.42) el tamaño del stream (PS Remote Play y Xbox: 1080p como mucho): la ventana de la app se pone a esto y la app lo trata
         // como el tamaño de la captura (Config.VideoSize). remoteplay_tam=1280x720 si la conexion solo da 720p
         public static volatile string Tam = "1920x1080";
+        // (10-12-2026, Playnido, el usuario: «se sigue viendo borroso») lo que llega de verdad con el Remote Play INTEGRADO: el puente pide
+        // siempre 1080p a 60 (CePuentePs5.cpp: CHIAKI_VIDEO_RESOLUTION_PRESET_1080p, CHIAKI_VIDEO_FPS_PRESET_60) y la imagen llega en NV12
+        // (PuenteAv.cpp). El motor se abre, se despierta y se relanza (tambien sin telon) con esto y nunca con lo de la capturadora: antes
+        // iba con fps=60000/1001 y el formato de la capturadora (su ritmo contaba 59,94), un remoteplay_tam=1280x720 -que es para la ventana
+        // de una app- le ponia el enfoque de 720p a una imagen de 1080p y un perfil de 120 podia pedir 120
+        public const string TamIntegrado = "1920x1080", FpsIntegrado = "60", FormatoIntegrado = "nv12";
+        // El tamaño de la imagen del stream: el del puente con el integrado; el de remoteplay_tam con la ventana de una app (Config.VideoSize)
+        public static string TamStream { get { return Integrado ? TamIntegrado : Tam; } }
 
         public const string Ps5Ventanas = "RemotePlay;chiaki;chiaki-ng";
         public const string XboxVentanas = "XboxPcApp;titulo:xbox";
@@ -216,6 +224,260 @@ namespace ConsoleEnhancer
                 Process.Start(new ProcessStartInfo(edge, args) { UseShellExecute = false });
                 Log.Write("Remote Play Xbox: abierto xbox.com/play en Edge (perfil " + perfil + ")");
             }
+        }
+    }
+
+    // (10-12-2026, Playnido) La espera de la imagen con el Remote Play INTEGRADO (WaitForSignal y RunMpv, Switch2Magpie.cs). Con la PS5
+    // apagada, en reposo o con Remote Play ya abierto en otro dispositivo, el motor (fuente=puente) esta bien y esperando la imagen del puente:
+    // antes se cerraba a los 60 s como uno colgado («El motor propio no da imagen en 60 s: se cierra»), se abria otro cada minuto y a los ~20
+    // intentos salia «No se puede abrir la capturadora», sin capturadora. Ahora:
+    //  - el motor que ya arranco (su enlace) se deja esperando mientras el puente conecta, espera a la PS5 o reintenta; solo se cierra y se abre
+    //    otro, como siempre, si no llega a arrancar o si la sesion lleva abierta 45 s sin imagen (eso si seria el motor o el puente);
+    //  - la pantalla de carga (y la etiqueta del menu de ajustes, MenuControles.cs) dice lo que pasa con la PS5: PuentePs5.FraseEspera;
+    //  - si el puente se para (la PS5 no contesta y lo deja: «sesion-detenido»), se vuelve a arrancar a los 10 s (antes lo hacia cada motor
+    //    relanzado, ArgsMotor);
+    //  - solo se deja de esperar con un motivo de Remote Play: lo que no se arregla solo (sin emparejar, credenciales dañadas, sin el puente,
+    //    el mismo fallo 3 veces seguidas: PuentePs5.SinArreglo) o 20 min sin imagen. RunMpv lo dice con Fatal (RpAviso), nunca la capturadora
+    partial class TrayApp
+    {
+        const int RpEsperaMaxMin = 20;          // sin imagen de la PS5 tanto tiempo seguido: se deja (lo que tardaban los ~20 intentos de antes)
+        const int RpConectadoSinImagenS = 45;   // la sesion abierta y el motor sin imagen tanto: se cierra el motor y se abre otro, como siempre
+        const int RpPuenteOtraVezS = 10;        // el puente parado sin imagen: se vuelve a arrancar a los tantos s
+        DateTime rpEsperaDesde = DateTime.MinValue;     // desde cuando se espera la imagen de la PS5 (se quita al llegar)
+        DateTime rpPuenteParadoEn = DateTime.MinValue;  // desde cuando esta parado el puente sin imagen
+        volatile string rpRendido;                       // el motivo de dejar de esperar (RunMpv: Fatal con el)
+        int rpMotorDicho = -1;                           // el motor del que ya se dijo que sigue esperando (una vez al registro)
+
+        // WaitForSignal, pasado engineMaxSecs sin imagen: true = el motor sigue esperando a la PS5 (no se cierra)
+        bool RpMotorEspera(Process p)
+        {
+            // (no llego a arrancar -sin enlace-: colgado con la grafica o NVIDIA; se cierra como siempre)
+            if (capEnlaceDe != p) return false;
+            double con = PuentePs5.ConectadoSegundos;
+            if (con >= RpConectadoSinImagenS)
+            {
+                Log.Write("Remote Play integrado: la sesion con la PS5 lleva " + (int)con + " s abierta y el motor sigue sin imagen: se cierra y se abre otro");
+                return false;
+            }
+            if (rpMotorDicho != p.Id)
+            {
+                rpMotorDicho = p.Id;
+                Log.Write("Remote Play integrado: el motor (pid " + p.Id + ") esta en marcha esperando la imagen de la PS5 (" + PuentePs5.FraseEspera() + "): no se cierra");
+            }
+            return true;
+        }
+
+        // WaitForSignal, cada vuelta sin imagen: vigila el puente (lo arranca otra vez si se ha parado) y dice si se deja de esperar (rpRendido)
+        bool RpRendirse()
+        {
+            // (con otra fuente de imagen elegida mientras tanto, el puente parado es lo que toca: ni se arranca ni se deja de esperar por el)
+            if (!RemotePlay.Integrado) return false;
+            DateTime now = DateTime.Now;
+            if (rpEsperaDesde == DateTime.MinValue) rpEsperaDesde = now;
+            // (emparejando desde el panel: el puente esta parado a proposito -PuentePs5.Emparejar- y el «sin emparejar» de antes ya no vale)
+            if (PuentePs5.Emparejando) { rpPuenteParadoEn = DateTime.MinValue; return false; }
+            string fin = PuentePs5.SinArreglo();
+            if (fin == null && (now - rpEsperaDesde).TotalMinutes >= RpEsperaMaxMin)
+                fin = Deteccion.Tx.T("La PS5 no ha dado imagen en " + RpEsperaMaxMin + " minutos (" + PuentePs5.FraseEspera(true) + ")",
+                                     "The PS5 has given no picture in " + RpEsperaMaxMin + " minutes (" + PuentePs5.FraseEspera(true) + ")");
+            if (fin != null)
+            {
+                rpRendido = fin;
+                Log.Write("Remote Play integrado: se deja de esperar la imagen de la PS5: " + fin);
+                return true;
+            }
+            if (PuentePs5.Corriendo) { rpPuenteParadoEn = DateTime.MinValue; return false; }
+            if (rpPuenteParadoEn == DateTime.MinValue) { rpPuenteParadoEn = now; return false; }
+            if ((now - rpPuenteParadoEn).TotalSeconds < RpPuenteOtraVezS) return false;
+            rpPuenteParadoEn = DateTime.MinValue;
+            Log.Write("Remote Play integrado: el puente se ha parado sin imagen de la PS5 (" + PuentePs5.FraseEspera() + "): se vuelve a arrancar");
+            try { PuentePs5.Iniciar(); } catch (Exception ex) { Log.Error("Remote Play integrado: arrancando el puente otra vez", ex); }
+            return false;
+        }
+
+        // RunMpv: el aviso al dejar de esperar (Fatal). rendido = el motivo de RpRendirse; si no, el de los intentos (como el de la capturadora)
+        static string RpAviso(string rendido, int intentos)
+        {
+            if (rendido != null)
+                return Deteccion.Tx.T("Remote Play de la PS5: " + rendido + ".", "PS5 Remote Play: " + rendido + ".");
+            if (RemotePlay.Integrado)
+                return Deteccion.Tx.T("Remote Play de la PS5: no llega su imagen (" + intentos + " intentos; " + PuentePs5.FraseEspera(true) + "). ¿Está encendida, con Remote Play activado y en la misma red?",
+                                      "PS5 Remote Play: its picture does not arrive (" + intentos + " tries; " + PuentePs5.FraseEspera(true) + "). Is it on, with Remote Play enabled and on the same network?");
+            if (RemotePlay.Modo == "web")   // (la app de navegador de Playnido: Netflix, YouTube...)
+                return Deteccion.Tx.T("No llega la imagen de la ventana de la app (" + intentos + " intentos). ¿Sigue abierta?",
+                                      "The picture of the app's window does not arrive (" + intentos + " tries). Is it still open?");
+            return Deteccion.Tx.T("Remote Play: no llega la imagen de la ventana de la app (" + intentos + " intentos). ¿Está abierta la app de Remote Play?",
+                                  "Remote Play: the picture of the app's window does not arrive (" + intentos + " tries). Is the Remote Play app open?");
+        }
+
+        // ---------------- prueba sin PS5 ni puente (dentro de --test-menu-ajustes, AjustesSelfTest, con RemotePlay.modo ya en "ps5") ----------------
+        // (10-12-2026, Playnido) el motor con lo del puente y lo que dice y decide la espera de la imagen, con las lineas del puente puestas a
+        // mano (PuentePs5.Linea; el puente no se arranca). Sin EngineArgs: arrancaria el puente (RemotePlay.ArgsMotor)
+        static void RpPrueba(System.Text.StringBuilder sb, ref int fails, Func<TrayApp> jugando, Process yo)
+        {
+            int f = 0;
+            Action<string, bool, string> ok = delegate (string titulo, bool r, string dato)
+            {
+                if (!r) f++;
+                sb.Append(r ? "OK    " : "FALLO ").Append(titulo).Append(dato != null ? ": " + dato : "").Append("\r\n");
+            };
+            System.Globalization.CultureInfo ic = System.Globalization.CultureInfo.InvariantCulture;
+            string tamAntes = RemotePlay.Tam;
+            try
+            {
+                // (el usuario: «se sigue viendo borroso»; log del 09-12 13:30:40: el motor del puente con fps=60000/1001 y, en el menu de la
+                // consola, la captura de 4K sin enfoque). remoteplay_tam=1280x720 es para la ventana de una app: con el integrado no cuenta
+                RemotePlay.Tam = "1280x720";
+                TrayApp a = jugando();
+                a.cfg.Capturas120 = new[] { "1920x1080", "2560x1440" }; a.cfg.Mode120 = true; a.cfg.HomeNative = true;
+                string set = EngineSessionSet(a.cfg, false);
+                ok("Remote Play integrado: el motor con lo del puente (perfil de 120, menu de la consola, remoteplay_tam=1280x720)",
+                   set.StartsWith("capture=1920x1080 fps=60 format=nv12 ", StringComparison.Ordinal), set.Length > 60 ? set.Substring(0, 60) + "..." : set);
+                double enMenu = EngineSharpen(a.cfg);
+                a.cfg.HomeNative = false;
+                double enJuego = EngineSharpen(a.cfg);
+                ok("Remote Play integrado: el enfoque de 1080p tambien en el menu de la consola", enMenu > 0 && Math.Abs(enMenu - enJuego) < 1e-9,
+                   "menu " + enMenu.ToString("0.00", ic) + ", juego " + enJuego.ToString("0.00", ic));
+                a.cfg.Mode120 = false; a.cfg.CapMode = true; a.cfg.Mode40 = true;
+                ok("Remote Play integrado: sin 120 (el stream llega a 60) y el modo 40 a 60",
+                   !a.cfg.Captura120Ok("1920x1080") && a.cfg.FramerateNow == RemotePlay.FpsIntegrado && a.Aviso120NoCabe().Contains("Remote Play"), a.Aviso120NoCabe());
+                ok("Remote Play integrado: sin repuestos de la capturadora", CapturaSegura.Efectivo(a.cfg).Key == "1920x1080@60@nv12", CapturaSegura.Efectivo(a.cfg).Key);
+            }
+            finally { RemotePlay.Tam = tamAntes; }
+
+            System.Reflection.MethodInfo linea = typeof(PuentePs5).GetMethod("Linea", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            if (linea == null) { f++; sb.Append("FALLO no se encuentra PuentePs5.Linea para la prueba de la espera de la PS5\r\n"); }
+            else if (!PuentePs5.Disponible)
+                ok("Remote Play integrado sin el puente (puente\\CePuentePs5.exe): se deja de esperar con su motivo", PuentePs5.SinArreglo() != null, PuentePs5.FraseEspera());
+            else if (PuentePs5.Corriendo)
+                ok("(la espera de la PS5 no se prueba: hay un puente en marcha)", true, null);
+            else
+            {
+                Action<string> dice = delegate (string l) { linea.Invoke(null, new object[] { "CE-PUENTE " + l }); };
+                bool inglesAntes = Tx.Ingles;
+                try
+                {
+                    // (en los dos idiomas: los textos son de Tx.T y la logica compara con lo que da cada uno)
+                    foreach (bool ingles in new[] { false, true })
+                    {
+                        Tx.Ingles = ingles;
+                        sb.Append(ingles ? "(la espera de la PS5, en ingles)\r\n" : "(la espera de la PS5, en español)\r\n");
+                        dice("arrancado pid=1"); dice("conectando host=192.0.2.1");
+                        ok("Espera: conectando", PuentePs5.FraseEspera() == Tx.T("Conectando con la PS5…", "Connecting to the PS5…") && PuentePs5.SinArreglo() == null, PuentePs5.FraseEspera());
+                        dice("conectando reposo La consola esta en reposo");
+                        ok("Espera: la PS5 en reposo (y en el aviso final, sin «se conecta en cuanto la enciendas»)", PuentePs5.FraseEspera().Contains(Tx.T("en reposo", "rest mode")) &&
+                           PuentePs5.FraseEspera(true) == Tx.T("La PS5 está en reposo", "The PS5 is in rest mode"), PuentePs5.FraseEspera());
+                        // (log del usuario 10-12 13:30:18-13:30:31: «already in use» cada 1,5 s hasta conectar)
+                        dice("conectando host=192.0.2.1"); dice("caida sesion Remote Play on Console is already in use [http=403 razon=0x80108b10]"); dice("conectando host=192.0.2.1");
+                        ok("Espera: la PS5 ya en uso (HTTP 403), reintentando", PuentePs5.FraseEspera().Contains(Tx.T("ya está en uso", "already in use")) && PuentePs5.SinArreglo() == null, PuentePs5.FraseEspera());
+                        string apagada = "sesion Unknown Session Request Error [http=0 razon=0x00000000]";
+                        dice("caida " + apagada);
+                        ok("Espera: la PS5 apagada (sin respuesta, http=0) no es «rechazó la sesión (código HTTP 0)»",
+                           PuentePs5.FraseEspera().StartsWith(Tx.T("No se encuentra la PS5", "Can't find the PS5"), StringComparison.Ordinal) && !PuentePs5.Motivo(apagada).Contains("HTTP 0"), PuentePs5.FraseEspera() + " / " + PuentePs5.Motivo(apagada));
+                        string reposo = "Remote has disconnected from Stream Connection the because Server shut down [http=200 razon=0x00000000]";   // (log 10-12 13:38:04)
+                        ok("Motivo: la PS5 apagada o en reposo jugando (texto de libchiaki)", PuentePs5.Motivo(reposo) == Tx.T("La PS5 se apagó o entró en reposo", "The PS5 shut down or went to rest mode"), PuentePs5.Motivo(reposo));
+                        // (los demas textos de chiaki_quit_reason_string que antes no se reconocian)
+                        string corta = "Remote has disconnected from Stream Connection [http=200 razon=0x00000000]", psn = "The Console Registration using PSN has failed [http=0 razon=0x00000000]",
+                               cuelga = "sesion Remote Play on Console has crashed [http=0 razon=0x00000000]", ctrl = "Ctrl failed to connect [http=200 razon=0x00000000]";
+                        ok("Motivo: la PS5 corta la sesion, PSN, Remote Play colgado, control sin conectar (textos de libchiaki)",
+                           PuentePs5.Motivo(corta) == Tx.T("La PS5 cortó la sesión", "The PS5 ended the session") && PuentePs5.Motivo(psn) == Tx.T("Credenciales caducadas: vuelve a emparejar", "Credentials expired: pair again") &&
+                           PuentePs5.Motivo(cuelga) == Tx.T("Remote Play de la PS5 falló: reinicia la consola", "Remote Play on the PS5 failed: restart the console") && PuentePs5.Motivo(ctrl).StartsWith(Tx.T("No se alcanza la PS5", "Cannot reach the PS5"), StringComparison.Ordinal),
+                           PuentePs5.Motivo(corta) + " / " + PuentePs5.Motivo(psn) + " / " + PuentePs5.Motivo(cuelga) + " / " + PuentePs5.Motivo(ctrl));
+                        dice("error sesion-detenido Unknown Session Request Error [http=0 razon=0x00000000]"); dice("parado ok");
+                        ok("Espera: el puente parado tras no contestar la PS5: se reintenta, sin rendirse",
+                           PuentePs5.FraseEspera().EndsWith(Tx.T(" · se reintenta", " · retrying"), StringComparison.Ordinal) && PuentePs5.SinArreglo() == null, PuentePs5.FraseEspera());
+                        dice("arrancado pid=1"); dice("conectado Sesion de Remote Play abierta (imagen, sonido y mando)");
+                        ok("Espera: la PS5 conectada, sin imagen aun", PuentePs5.FraseEspera() == Tx.T("PS5 conectada · esperando su imagen", "PS5 connected · waiting for its picture"), PuentePs5.FraseEspera());
+                        // el motor que ya arranco (su enlace) no se cierra a los 60 s esperando a la PS5; el que no llego a arrancar, como siempre
+                        dice("conectando host=192.0.2.1");
+                        TrayApp b = jugando(); b.capEnlaceDe = yo;
+                        ok("Espera: el motor que ya arranco sigue esperando a la PS5", b.RpMotorEspera(yo), null);
+                        b.capEnlaceDe = null;
+                        ok("Espera: el motor que no llego a arrancar se cierra como siempre", !b.RpMotorEspera(yo), null);
+                        // la sesion abierta y el motor sin imagen: se espera hasta RpConectadoSinImagenS y despues se cierra y se abre otro. El
+                        // puente «en marcha» es este mismo proceso, solo para ConectadoSegundos: no se le manda nada y se quita enseguida
+                        System.Reflection.FieldInfo fProc = typeof(PuentePs5).GetField("proc", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static),
+                                                    fCon = typeof(PuentePs5).GetField("conectadoEn", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                        if (fProc == null || fCon == null) { f++; sb.Append("FALLO no se encuentra PuentePs5.proc / conectadoEn\r\n"); }
+                        else
+                        {
+                            dice("conectado Sesion de prueba");
+                            bool recien, pasado; double segs;
+                            try
+                            {
+                                fProc.SetValue(null, yo);
+                                b = jugando(); b.capEnlaceDe = yo;
+                                recien = b.RpMotorEspera(yo);
+                                fCon.SetValue(null, DateTime.Now.AddSeconds(-(RpConectadoSinImagenS + 5)));
+                                segs = PuentePs5.ConectadoSegundos;
+                                pasado = !b.RpMotorEspera(yo);
+                            }
+                            finally { fProc.SetValue(null, null); }
+                            ok("Espera: la PS5 conectada sin imagen: el motor espera " + RpConectadoSinImagenS + " s y luego se cierra y se abre otro", recien && pasado && segs >= RpConectadoSinImagenS,
+                               segs.ToString("0", ic) + " s");
+                            dice("conectando host=192.0.2.1");
+                        }
+                        b = jugando();
+                        ok("Espera: sin rendirse mientras la PS5 puede llegar (y sin arrancar el puente aun)", !b.RpRendirse() && b.rpRendido == null, null);
+                        b.rpEsperaDesde = DateTime.Now.AddMinutes(-(RpEsperaMaxMin + 1));
+                        ok("Espera: " + RpEsperaMaxMin + " min sin imagen: se deja con un aviso de Remote Play",
+                           b.RpRendirse() && b.rpRendido != null && RpAviso(b.rpRendido, 3).Contains("Remote Play"), b.rpRendido != null ? RpAviso(b.rpRendido, 3) : null);
+                        dice("error credenciales Credenciales danadas: hay que emparejar otra vez"); dice("parado ok");
+                        b = jugando();
+                        ok("Espera: credenciales dañadas: se deja de esperar ya", b.RpRendirse() && b.rpRendido != null, b.rpRendido != null ? RpAviso(b.rpRendido, 3) : null);
+                        ok("A los 20 intentos con Remote Play, nunca «la capturadora»", !RpAviso(null, 20).Contains(Tx.T("capturadora", "capture card")), RpAviso(null, 20));
+                        // la etiqueta del menu de ajustes (MenuControles.cs) con una frase larga y poco sitio: lo primero, sin pisar el titulo
+                        using (System.Drawing.Bitmap bm = new System.Drawing.Bitmap(8, 8))
+                        using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bm))
+                        using (System.Drawing.Font fe = PrismaUi.BodyFont(17))
+                        {
+                            string corto = Tx.T("La PS5 rechazó la conexión", "The PS5 refused the connection");
+                            string largo = PuentePs5.Motivo("sesion Connection Refused in Session Request [http=0 razon=0x00000000]") + Tx.T(" · se reintenta", " · retrying");
+                            string r1 = AjCabeEtiqueta(g, largo, fe, MenuEstilo.Mide(g, corto, fe) + 4), r2 = AjCabeEtiqueta(g, largo, fe, 5000);
+                            ok("Menu de ajustes: la frase de la PS5 recortada a lo que cabe", largo.StartsWith(corto + " (", StringComparison.Ordinal) && r1 == corto && r2 == largo, r1);
+                        }
+                        // con otra fuente de imagen elegida mientras se espera: ni se deja de esperar ni se arranca el puente
+                        System.Reflection.FieldInfo modo = typeof(RemotePlay).GetField("modo", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                        if (modo != null)
+                        {
+                            try
+                            {
+                                modo.SetValue(null, "ps5app");
+                                b = jugando();
+                                ok("Espera: con otra fuente de imagen elegida, el puente no cuenta", !b.RpRendirse() && b.rpRendido == null, null);
+                                ok("La ventana de PS Remote Play: el aviso de los 20 intentos, de Remote Play", RpAviso(null, 20).Contains("Remote Play") && !RpAviso(null, 20).Contains(Tx.T("capturadora", "capture card")), RpAviso(null, 20));
+                                modo.SetValue(null, "web");
+                                ok("La app de navegador de Playnido: sus avisos, sin Remote Play", !RpAviso(null, 20).Contains("Remote Play") && b.Aviso120NoCabe().Contains(Tx.T("la imagen de la app", "the app's picture")),
+                                   RpAviso(null, 20) + " / " + b.Aviso120NoCabe());
+                            }
+                            finally { modo.SetValue(null, "ps5"); }
+                        }
+                        // sin emparejar (CePuentePs5.cpp: lo dice al arrancar y se queda sin consola): se deja de esperar ya; emparejando desde el
+                        // panel (el puente parado a proposito, PuentePs5.Emparejar), no, y emparejada se sigue esperando
+                        dice("arrancado pid=1"); dice("error sin-credenciales Hay que emparejar primero con la PS5");
+                        b = jugando();
+                        ok("Espera: sin emparejar: se deja de esperar ya", b.RpRendirse() && b.rpRendido != null, b.rpRendido != null ? RpAviso(b.rpRendido, 3) : null);
+                        System.Reflection.FieldInfo emp = typeof(PuentePs5).GetField("emparejando", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                        if (emp == null) { f++; sb.Append("FALLO no se encuentra PuentePs5.emparejando\r\n"); }
+                        else
+                        {
+                            emp.SetValue(null, true);
+                            try
+                            {
+                                b = jugando();
+                                ok("Espera: emparejando desde el panel: se sigue esperando", !b.RpRendirse() && b.rpRendido == null &&
+                                   PuentePs5.FraseEspera() == Tx.T("Emparejando con la PS5…", "Pairing with the PS5…"), PuentePs5.FraseEspera());
+                                PuentePs5.Detener();   // (lo que hace Emparejar; sin un puente en marcha solo cambia el estado)
+                            }
+                            finally { emp.SetValue(null, false); }
+                            ok("Espera: emparejada: se sigue esperando (y el puente se arranca a los " + RpPuenteOtraVezS + " s)", !b.RpRendirse() && b.rpRendido == null, PuentePs5.FraseEspera());
+                        }
+                        dice("conectado Sesion de prueba"); dice("parado ok");   // (como estaba: sin error guardado)
+                    }
+                }
+                finally { Tx.Ingles = inglesAntes; }
+            }
+            fails += f;
         }
     }
 }

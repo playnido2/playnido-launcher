@@ -277,34 +277,11 @@ namespace ConsoleEnhancer
             }));
             cuerpo.Controls.Add(fa);
 
-            // ---- DLSS 5
-            Seccion("Neural Rendering");
-            estadoD5 = Nota("");
-            cuerpo.Controls.Add(estadoD5);
-            FlowLayoutPanel fd = Fila();
-            bAnadirD5 = Boton("", false, delegate
-            {
-                if (!Extras.Anadir(this)) return;
-                Ce.PrepararExtras();
-                Integrado.Dlss5Rever();
-                Cambio("Neural Rendering anadido");
-                Refrescar();
-            });
-            bQuitarD5 = Boton(Tx.T("Quitar Neural Rendering", "Remove Neural Rendering"), false, delegate
-            {
-                if (!CerrarSiAbierta(Tx.T("Para quitarlo, la app tiene que estar cerrada (el motor lo tiene cargado).", "To remove it, the app has to be closed (the engine has it loaded)."))) return;
-                if (!Extras.Quitar(this)) return;
-                Ce.PrepararExtras();
-                Integrado.Dlss5Rever();
-                Refrescar();
-            });
-            fd.Controls.Add(bAnadirD5); fd.Controls.Add(bQuitarD5);
-            fd.Controls.Add(Boton(Tx.T("Abrir la carpeta extras", "Open the extras folder"), false, delegate
-            {
-                try { Directory.CreateDirectory(Extras.Dir); } catch { }
-                AbrirCarpeta(Extras.Dir);
-            }));
-            cuerpo.Controls.Add(fd);
+            // ---- (Playnido) sin la sección de Neural Rendering («DLSS 5»: añadir / quitar tu archivo, abrir la carpeta extras): esta
+            // compilación no lo lleva. Los controles se crean sin ponerlos en la ventana (Refrescar les cambia el texto)
+            estadoD5 = new Label();
+            bAnadirD5 = new Button();
+            bQuitarD5 = new Button();
 
             // ---- (2.2.40 REMOTEPLAY) la imagen por la capturadora o por la ventana de la app de Remote Play (RemotePlay.cs)
             Seccion(Tx.T("Fuente de imagen (Remote Play: EXPERIMENTAL)", "Image source (Remote Play: EXPERIMENTAL)"));   // (2.2.44: el usuario, "lo de remote play pon que es experimental")

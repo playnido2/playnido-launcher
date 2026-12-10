@@ -109,23 +109,15 @@ namespace ConsoleEnhancer
                 return m;
             }
             m.Nota = Tx.T("Con la imagen del juego delante (no en el menú de la consola)", "With the game picture in front (not on the console menu)");
-            string nivel = Tx.T("Neural Rendering: nivel ", "Neural Rendering: level ");
+            // (Playnido) sin Neural Rendering: los gatillos, los bumpers y A / B / X / Y no cambian nada jugando (no se dibuja su nivel, pasadas ni sí / no)
             string gen = Tx.T("generación de fotogramas sí / no", "frame generation on / off");
             string genCorto = Tx.T("generación sí / no", "frame gen on / off");   // (los de en medio: entre los gatillos o abajo)
-            Pon(m, d, LT, nivel + "2");
-            Pon(m, d, PadBtn.LB, nivel + "1");
             Pon(m, d, PadBtn.View, d.Prisma ? Tx.T("modo de fps: bajar", "fps mode: down") : gen);
             Pon(m, d, PadBtn.Up, Tx.T("captura:  ← 720p   ↑ 1080p\n→ 1440p   ↓ 4K", "capture:  ← 720p   ↑ 1080p\n→ 1440p   ↓ 4K"));
             string l3 = Tx.T("tipo de generación", "frame generation type");
             if (d.Tramado) l3 += "\n" + Tx.T("mantener: filtro de tramado", "hold: dither filter");
             Pon(m, d, PadBtn.L3, l3);
-            Pon(m, d, RT, nivel + "3");
-            Pon(m, d, PadBtn.RB, nivel + "4");
             Pon(m, d, PadBtn.Start, d.Prisma ? Tx.T("modo de fps: subir", "fps mode: up") : Tx.T("modo 30 / 40 / 60 / 120 fps", "30 / 40 / 60 / 120 fps mode"));
-            Pon(m, d, PadBtn.Y, Tx.T("Neural Rendering: 2 pasadas", "Neural Rendering: 2 passes"));
-            Pon(m, d, PadBtn.B, Tx.T("Neural Rendering: 3 pasadas", "Neural Rendering: 3 passes"));
-            Pon(m, d, PadBtn.X, Tx.T("Neural Rendering: 1 pasada", "Neural Rendering: 1 pass"));
-            Pon(m, d, PadBtn.A, Tx.T("Neural Rendering sí / no", "Neural Rendering on / off"));
             Pon(m, d, PadBtn.R3, Tx.T("cambiar de escalador", "switch upscaler"));
             Pon(m, d, PadBtn.Touchpad, genCorto);
             Pon(m, d, PadBtn.Capture, genCorto);

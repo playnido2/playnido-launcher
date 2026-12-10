@@ -37,6 +37,7 @@ namespace ConsoleEnhancer
         static int md5DllPrueba = -1;   // (--test-motor-dlss5: 0 / 1 = como si no estuviera / estuviera)
         public static bool MotorDlss5Dll(string enginePath)
         {
+            if (Integrado.SinNeuralRendering) return false;   // (Playnido) el motor de Playnido no lleva Neural Rendering: nunca se le pide (dlss5=0)
             if (md5DllPrueba >= 0) return md5DllPrueba == 1;
             try
             {

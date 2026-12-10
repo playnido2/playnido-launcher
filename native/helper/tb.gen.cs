@@ -121,8 +121,10 @@ public static class NexoTB {
           // guard: el foco en una ventana que no cuenta de otro programa (con una de Playnido delante, como la tienda, nada). Si sigue así
           // medio segundo (lo que tarda en verse, p. ej., el menú Inicio: hasta entonces no cuenta), Playnido lo recupera; como mucho
           // 8 veces en 20 s: si se lo siguen llevando, se deja medio minuto.
+          // (10-12-2026, el usuario: «al cerrar una app tipo Netflix y volver al launcher no se mueve nada con el mando») también una ventana
+          // invisible del propio Playnido: el menú rápido recién escondido se quedaba con el foco y Playnido, delante, sin él
           long now = clock.ElapsedMilliseconds;
-          if (mode == "guard" && fr == 0 && f != IntPtr.Zero && f != win && win != IntPtr.Zero && PidOf(f) != me) {
+          if (mode == "guard" && fr == 0 && f != IntPtr.Zero && f != win && win != IntPtr.Zero && (PidOf(f) != me || !IsWindowVisible(f))) {
             if (f != stolenBy) { stolenBy = f; stolenAt = now; }
             else if (now - stolenAt >= 500 && now >= pauseUntil) {
               tries.RemoveAll(t => now - t > 20000);

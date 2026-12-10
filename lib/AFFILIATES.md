@@ -42,6 +42,25 @@ comparador enseña el precio de verdad. Solo cuenta con el código puesto y los 
 
 ## Aviso (lo piden todos los programas)
 
-Playnido ya lo dice en Ajustes («Enlaces de afiliado», se puede apagar). Conviene añadir una línea en la web (`terms.html` o
-`privacy.html` de Playnido-web): «Algunos enlaces a tiendas son de afiliado: si compras, la tienda paga una pequeña comisión a
-Playnido, sin coste para ti. Se puede desactivar en Ajustes».
+Playnido ya lo dice en Ajustes («Enlaces de afiliado», se puede apagar) y, desde el 10-12-2026, también junto a las ofertas de la
+Tienda (ficha de un juego y Tienda › Saldo): «Algunos enlaces son de afiliado: Playnido puede cobrar una comisión, sin coste para ti y
+sin cambiar el orden», con un enlace para desactivarlos ahí mismo (revisión legal: LSSI art. 20 y Directiva Ómnibus, la publicidad
+tiene que verse como tal donde se ve). Conviene añadir también una línea en la web (`terms.html` o `privacy.html` de Playnido-web):
+«Algunos enlaces a tiendas son de afiliado: si compras, la tienda paga una pequeña comisión a Playnido, sin coste para ti. Se puede
+desactivar en Ajustes».
+
+## Precios de la Tienda y afiliados (revisión legal, 10-12-2026)
+
+- **CheapShark ya no se usa**: su única condición es «you may not make use of our API if you use your own affiliate links for ANY of
+  the stores we track», y Playnido pone los suyos. Los precios de las demás tiendas de PC los da ahora el servidor de Playnido
+  (`server/worker.js`, `/v1/prices`), que los pide a IsThereAnyDeal y a la API de afiliados de Fanatical.
+- **IsThereAnyDeal**: sus enlaces (`itad.link`) se abren tal cual, **sin** el código de Playnido: sus condiciones no dejan cambiarlos
+  («You MUST NOT change provided data in any way. This means that you can't remove affiliate tags from the URLs»). Clave: se registra
+  una app en https://isthereanydeal.com/apps/my/ y va como secreto del servidor (`ITAD_KEY`), nunca en la app.
+- **Fanatical**: su *Affiliate Products API* (https://da.fanatical.com/docs/v1) da el precio por id de Steam y el enlace ya con el código
+  de Awin de Playnido (`awinPublisherId=3180989`). Solo para afiliados: cuando Fanatical acepte a Playnido en Awin, pedir la clave a
+  affiliates@fanatical.com (decir que se usa desde un servidor propio, con caché, para enseñar el precio en la app y enlazar a su ficha;
+  sus condiciones no dejan dar el feed a terceros por una API pública) y ponerla como secreto del servidor (`FANATICAL_KEY`).
+- **Instant Gaming**: ya no se leen precios de su web (su `robots.txt` no deja leer sus búsquedas). Sale como enlace, sin precio, con
+  el código `igr`. Si su panel de afiliados da un feed o una API de precios, se podría pedir desde el servidor, como la de Fanatical.
+- **Green Man Gaming, Humble…** (Mitgo): cuando acepten, mirar si dan un catálogo o feed de precios para afiliados.

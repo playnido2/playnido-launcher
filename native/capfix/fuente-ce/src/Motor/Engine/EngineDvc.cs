@@ -108,7 +108,7 @@ namespace ConsoleEnhancer.Motor
                 // (solo si se pide al arrancar: sin vibrancia=1 el motor carga lo mismo que antes. El plugin de produccion no engancha
                 // nada de la cadena de presentacion: deepdvc.json sin "hooks"; el de los enganches es solo de pruebas de NVIDIA)
                 dvcPlugin = s.Dvc && File.Exists(Path.Combine(dir, "sl.deepdvc.dll")) && File.Exists(Path.Combine(dir, "nvngx_deepdvc.dll"));
-                nrOfficialAsked = File.Exists(Path.Combine(dir, "sl.dlss_nr.dll"));
+                nrOfficialAsked = false;   // (Playnido) sin Neural Rendering: ni el oficial de Streamline (sl.dlss_nr.dll) se pide ni se mira
                 if (!dvcPlugin && !nrOfficialAsked) return;
                 SlFeature[] f = new SlFeature[si.Features.Length + (dvcPlugin ? 1 : 0) + (nrOfficialAsked ? 1 : 0)];
                 Array.Copy(si.Features, f, si.Features.Length);
@@ -158,7 +158,7 @@ namespace ConsoleEnhancer.Motor
                 }
                 catch (Exception ex) { Log.Write("Neural Rendering oficial: sin sus requisitos (" + ex.Message + ")"); }
             }
-            else Log.Write("Neural Rendering oficial: no esta sl.dlss_nr.dll de NVIDIA junto al motor (Streamline 2.14.16 no lo trae): hueco preparado, sin Neural Rendering");
+            // (Playnido: sin la línea del Neural Rendering oficial en el registro)
         }
 
         // En RenderFrame tras RecordDlss5 (inColor en NON_PIXEL_SHADER_RESOURCE; solo imagenes nuevas, como DLSS 5)

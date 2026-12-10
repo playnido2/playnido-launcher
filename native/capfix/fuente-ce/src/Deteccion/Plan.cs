@@ -134,8 +134,7 @@ namespace ConsoleEnhancer.Deteccion
                 ms.Add(k + " " + (m.Modelo.Length > 0 ? m.Modelo : Escalador) + " " + Tx.N(m.CosteMs, "0.0") + "/" + Tx.N(m.TopeMs, "0.0") + " ms" + (m.Justo ? "!" : ""));
             }
             if (ms.Count > 0) sb.AppendLine("  " + (Calibrado ? Tx.T("Modelos (medido): ", "Presets (measured): ") : Tx.T("Modelos (estimado; el motor los ajusta jugando): ", "Presets (estimated; the engine adjusts them while playing): ")) + string.Join(" | ", ms.ToArray()));
-            sb.AppendLine("  Neural Rendering: " + (Dlss5Disponible ? Tx.T("disponible (apagado de serie, hasta ", "available (off by default, up to ") + Dlss5PasadasMax + Tx.T(" pasadas)", " passes)") : "no") + (Dlss5Nota.Length > 0 ? " - " + Dlss5Nota : "") +
-                          Tx.T(" | Motor en espera: ", " | Engine standby: ") + Tx.SiNo(MotorEnEspera) + Tx.T(" | HOME a 4K nativo: ", " | native 4K HOME: ") + Tx.SiNo(HomeNativo) + " | VRR: " + Tx.SiNo(UsarVrr));
+            sb.AppendLine(Tx.T("  Motor en espera: ", "  Engine standby: ") + Tx.SiNo(MotorEnEspera) + Tx.T(" | HOME a 4K nativo: ", " | native 4K HOME: ") + Tx.SiNo(HomeNativo) + " | VRR: " + Tx.SiNo(UsarVrr));   // (Playnido: sin «Neural Rendering: …»)
             sb.Append(InformeHdrVrr());   // (20-11, HdrVrr.cs)
             sb.Append(InformeMargenes()); // (1.2.2, PlanMargen.cs)
             foreach (string m in Motivos) sb.AppendLine("  - " + m);

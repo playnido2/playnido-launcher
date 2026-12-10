@@ -117,11 +117,61 @@ namespace ConsoleEnhancer
             // volumen (el sonido de la consola pasa igual por la app; De-Vignette no: no hay imagen de juego que ajustar)
             // (2.2.1, despues: "el audio no tiene por que ser Bluetooth") el volumen va en su propia pestaña, «Sonido» (PagSon), en un juego
             // y en el menu de inicio de la consola; se sigue aplicando al momento (VolSoloEsto)
-            if (Ps5EnHome()) return new[] { VolFila(), SalirFila() };
+            if (Ps5EnHome()) return Ps5ConBotones(VolFila(), SalirFila());
             FilaAjuste dv = new FilaAjuste { Id = "de_vignette", Nombre = "De-Vignette", Pagina = 0 };
             string d1 = !ps5PruebaOn && DeVignette.On ? "1" : "0";
             dv.Poner(SiNo(), SiNoTxt(), d1, d1);
-            return new[] { dv, VolFila(), SalirFila() };
+            return Ps5ConBotones(dv, VolFila(), SalirFila());
+        }
+
+        // (10-12-2026, Playnido, el usuario: «el boton del centro sigue sin ir bien para la consola») con el Remote Play integrado de la PS5,
+        // su boton PS tambien desde aqui, en la pestaña Sistema: «Inicio de la PS5» (una pulsacion larga, como mantener el boton central) y
+        // «Centro de control de la PS5» (un toque). A: el menu se cierra y el puente lo manda (PuentePs5.BotonPs; CePuentePs5.cpp, "boton-ps").
+        // Solo con la sesion abierta (sin ella no harian nada; el menu se rehace con el abierto y el foco sigue en su fila: AjustesRefrescar)
+        const string Ps5InicioId = "ps5_inicio", Ps5CentroId = "ps5_centro";
+        const int Ps5InicioMs = 1500, Ps5CentroMs = 200;
+        static FilaAjuste[] Ps5BotonFilas()
+        {
+            if (ps5PruebaOn || !RemotePlay.Integrado || !PuentePs5.Conectado) return new FilaAjuste[0];
+            FilaAjuste ini = new FilaAjuste { Id = Ps5InicioId, Nombre = Tx.T("Inicio de la PS5", "PS5 home screen"), Boton = true, Pagina = PagSon,
+                                              Guia = Tx.T("Vuelve a la pantalla de inicio de la PS5 (como mantener su botón PS). También manteniendo el botón central del mando. El menú se cierra solo.",
+                                                          "Goes back to the PS5 home screen (like holding its PS button). You can also hold the centre button on the controller. This menu closes by itself.") };
+            ini.Poner(new List<string> { "ir" }, new List<string> { Tx.T("Ir", "Go") }, "ir", "ir");
+            FilaAjuste cc = new FilaAjuste { Id = Ps5CentroId, Nombre = Tx.T("Centro de control de la PS5", "PS5 control center"), Boton = true, Pagina = PagSon,
+                                             Guia = Tx.T("Abre el centro de control de la PS5 (como pulsar una vez su botón PS). Un toque al botón central sigue abriendo este menú. El menú se cierra solo.",
+                                                         "Opens the PS5 control center (like pressing its PS button once). A tap on the centre button still opens this menu. This menu closes by itself.") };
+            cc.Poner(new List<string> { "abrir" }, new List<string> { Tx.T("Abrir", "Open") }, "abrir", "abrir");
+            return new[] { ini, cc };
+        }
+
+        // Las del boton PS, justo antes de la ultima (la de salir)
+        static FilaAjuste[] Ps5ConBotones(params FilaAjuste[] filas)
+        {
+            FilaAjuste[] ps = Ps5BotonFilas();
+            if (ps.Length == 0) return filas;
+            List<FilaAjuste> l = new List<FilaAjuste>(filas);
+            l.InsertRange(l.Count - 1, ps);
+            return l.ToArray();
+        }
+
+        // A en una de ellas (AjustesOrden): el menu se cierra y la PS5 recibe su boton PS. false = no es una de ellas
+        bool Ps5BotonPide(string id)
+        {
+            if (id != Ps5InicioId && id != Ps5CentroId) return false;
+            bool inicio = id == Ps5InicioId;
+            string que = inicio ? "inicio de la PS5" : "centro de control de la PS5";
+            if (!PuentePs5.Conectado)
+            {
+                Log.Write("Menu de ajustes: " + que + " pedido, pero el Remote Play de la PS5 no esta conectado: no se manda");
+                SonidosMenu.Toca(Snd.Error);
+                return true;
+            }
+            Log.Write("Menu de ajustes: " + que + " (boton PS de " + (inicio ? Ps5InicioMs : Ps5CentroMs) + " ms a la PS5)");
+            SonidosMenu.Toca(Snd.Aceptar);
+            ajSalirPedido = DateTime.MinValue;   // (un «Salir» pedido antes ya no cuenta)
+            AjustesCerrar(que);
+            PuentePs5.BotonPs(inicio ? Ps5InicioMs : Ps5CentroMs);
+            return true;
         }
 
         // (2.2.30, el usuario: "el boton de cerrar console enhancer metelo con sonido en un apartado") «Cerrar la app» como fila de la pestaña

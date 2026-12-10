@@ -15,15 +15,9 @@ HOME en 4K nativo · los ajustes se cambian dentro de cada juego	HOME at native 
 HOME · el filtro de tramado se cambia dentro de cada juego	HOME · the dither filter is changed inside each game
 Filtro de tramado · el de antes	Dither filter · the old one
 Filtro de tramado · nuevo (niebla y zonas oscuras)	Dither filter · new (fog and dark areas)
-Filtro de tramado · nuevo, solo con DLSS 5 apagado	Dither filter · new, only with DLSS 5 off
 Filtro de tramado nuevo desactivado en el ini	New dither filter disabled in the ini
 Captura 4K · no hay escalado que cambiar	4K capture · no scaling to change
 Captura 4K nativo · la consola da como mucho 1080p	Native 4K capture · the console outputs 1080p at most
-DLSS 5 · recuperando la imagen	DLSS 5 · recovering the picture
-DLSS 5 activado	DLSS 5 on
-DLSS 5 desactivado	DLSS 5 off
-DLSS 5 no disponible	DLSS 5 not available
-DLSS 5 no cabe en este modo (se quita)	DLSS 5 does not fit in this mode (removed)
 Enciende la consola · Pulsa Esc para cancelar	Turn on the console · Press Esc to cancel
 Enciende la consola	Turn on the console
 La tarjeta gráfica se ha reiniciado	The graphics card was reset
@@ -120,9 +114,6 @@ Olvidar las escalas aprendidas (reabre la app)	Forget the learned scales (reopen
 encendido ahora	on now
 apagado ahora	off now
 no llega aquí · la próxima vez al	does not keep up here · next time at
-pasadas no llega aquí · la próxima vez con menos	passes do not keep up here · next time with fewer
-DLSS 5 al 	DLSS 5 at 
-DLSS 5 con 	DLSS 5 with 
 botón de captura	capture button
 solo caben sin generación	only fit without frame generation
 La imagen se ha parado	The picture has stopped

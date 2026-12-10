@@ -155,6 +155,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05070b;color:var(--in
 .actions.buy{gap:.6vw;max-width:1500px}
 .actions.buy .btn{padding:.55vw 1.1vw;font-size:.82em}
 .actions.buy .buyhead{flex-basis:100%;font-size:.72em;letter-spacing:.04em;margin-top:.4vh}
+/* (revisión legal, 10-12-2026) enlaces dentro de un texto: «Rates By Exchange Rate API», IsThereAnyDeal y el «Quitar» del aviso de
+   afiliados, que se vean como enlaces y se puedan elegir también con el mando */
+.alink{color:inherit;text-decoration:underline;text-underline-offset:.18em;cursor:pointer;border-radius:.3em;outline:none;padding:0 .15em}
+.alink:hover{color:var(--ink)}
+.alink.f:focus{box-shadow:0 0 0 3px var(--acc);color:var(--ink)}
 
 /* mini tráiler de fondo */
 #bgVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top;opacity:0;transition:opacity 1.2s}
@@ -268,6 +273,10 @@ body[data-tab=consola] .rail{justify-content:center;padding-bottom:7vh}
 /* etiqueta de tienda / consola: pastilla pequeña en la esquina, que no tapa la portada */
 .tile small{top:auto;bottom:8px;left:8px;font-size:clamp(10px,.68vw,12px);font-weight:700;letter-spacing:.02em;padding:3px 8px;border-radius:999px;background:rgba(8,10,16,.78);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(6px);opacity:0;transform:translateY(4px);transition:opacity .25s,transform .25s}
 .tile:focus small,.tile:not(.img) small{opacity:1;transform:none}
+/* (10-12-2026, el usuario: «haz que haya los precios de todo») en la Tienda, el precio se ve en todos los juegos de la fila, no solo en el
+   elegido; con descuento, en verde */
+.tile.pr small{opacity:1;transform:none}
+.tile.pr.dc small{background:rgba(18,96,46,.9);border-color:rgba(110,231,150,.45)}
 .tile.dim{filter:saturate(.35) brightness(.8)}
 .tile.dim:focus{filter:none}
 
@@ -620,7 +629,9 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipGrp.end{margin-right:.2vw
 .btn.offer .ob svg{width:1.25em;height:1.25em}
 .btn.offer .on{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .btn.offer .op{flex:none;font-weight:800;font-variant-numeric:tabular-nums;font-size:1.08em}
+.btn.offer .op.na{font-weight:600;font-size:.95em;opacity:.72}   /* (sin precio: «Ver precio», «Próximamente»…) */
 .btn.offer .od{flex:none;background:rgba(var(--g),.2);color:rgb(var(--g));border-radius:99px;padding:.1em .55em;font-size:.82em;font-weight:800}
+.btn.offer .ow{flex:none;font-size:.88em;font-weight:600;opacity:.6;font-variant-numeric:tabular-nums}   /* (el precio de antes, tachado) */
 .btn.offer .tag{margin:0;background:rgb(var(--g));color:#0a0d12}
 .btn.offer.cheap{background:rgba(var(--g),.16);box-shadow:0 0 0 2px rgba(var(--g),.85) inset}
 .btn.offer.f:focus{transform:scale(1.025);box-shadow:0 0 0 3px var(--acc);background:rgba(255,255,255,.16)}
@@ -932,6 +943,9 @@ body[data-tab=noticias] .hero h1:not(.sm){margin-bottom:1.5vh}
 .gooCode{font:800 clamp(26px,5.4vh,64px)/1.1 ui-monospace,Consolas,monospace;letter-spacing:.14em;color:#fff;background:rgba(10,14,22,.6);border:1px solid rgba(255,255,255,.16);border-radius:1.2vh;padding:.5vh 1.1vw}
 .gooWait,.gooWho{display:flex;align-items:center;gap:.6vw}
 .gooWait .spin svg{width:1.2em;height:1.2em}
+/* Vincular Steam: los pasos van sin QR (pasos de una línea: cada uno, al menos tan alto como su número, para que no se monten) */
+.stmFlow .gooSteps{margin:1.4vh 0 2vh}
+.stmFlow .gooSteps li{min-height:4.2vh;justify-content:center}
 .accOk b,.accWarn b{font-weight:700;color:#fff}
 /* Tu perfil: quién eres arriba y una lista de filas como en Ajustes; abajo, lo de salir */
 .mePanel{width:min(980px,94vw)}
@@ -967,3 +981,16 @@ body[data-tab=noticias] .hero h1:not(.sm){margin-bottom:1.5vh}
 .mePanel .actions{align-items:center}
 .meOut{display:flex;gap:inherit;margin-left:auto;flex-wrap:wrap}
 .btn.danger{color:#ff9a9a}
+/* Ajustes › FPS objetivo y su ficha (10-12-2026): secciones y el objetivo en grande */
+.foSec{font-family:var(--fontD);font-weight:700;color:var(--ink);font-size:clamp(11px,.85vw,16px);letter-spacing:.14em;text-transform:uppercase;margin:3.2vh 0 1.2vh;padding-top:1.6vh;border-top:1px solid rgba(255,255,255,.08)}
+.foBig{font-family:var(--fontD);font-weight:800;font-size:clamp(22px,2.4vw,44px);color:var(--ink);margin:-.6vh 0 1.4vh;letter-spacing:.01em}
+/* (10-12-2026) el tick del botón FPS objetivo (activado en ese juego), el objetivo con − y + y el nombre de cada cosa */
+.foTick{display:inline-flex;align-items:center;color:var(--good)}
+.foTick .ico{width:1.15em;height:1.15em}
+.btn.pri .foTick{color:#0b8a43}
+.actions.foStep{align-items:center;flex-wrap:nowrap;gap:1vw;margin:.2vh 0 1.4vh}
+.actions.foStep .btn{padding:1.2vh 1.3vw}
+.foVal{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:clamp(176px,13.1vw,240px);text-align:center;line-height:1.25}
+.foVal b{font-family:var(--fontD);font-size:clamp(17px,1.5vw,28px);color:var(--ink)}
+.foVal small{color:var(--mute);font-size:clamp(11px,.82vw,15px);font-weight:600}
+.info.foLab{color:var(--ink);font-weight:700;margin:1.2vh 0 .5vh}

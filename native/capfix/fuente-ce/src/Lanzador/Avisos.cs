@@ -228,6 +228,7 @@ namespace ConsoleEnhancer
         // "DLSS 5 nivel 4 · 1 pasada" | "sin DLSS 5" | "DLSS 5 no: no cabe en este modo"
         public string AvisoDlss5()
         {
+            if (Integrado.SinNeuralRendering) return "";   // (Playnido) los avisos no hablan de Neural Rendering (ni «sin Neural Rendering»)
             string porque;
             if (Dlss5Va(out porque)) return "Neural Rendering " + Dlss5Detalle();
             if (porque == null) return Tx.T("sin Neural Rendering", "no Neural Rendering");

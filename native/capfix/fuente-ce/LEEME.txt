@@ -13,6 +13,30 @@ ConsoleEnhancer llevan la marca «Playnido» y su fecha en los comentarios. Solo
 4.8, que viene con Windows; las librerías de terceros que el motor carga (NVIDIA Streamline / DLSS / Reflex, Intel XeSS,
 AMD FidelityFX) son las oficiales sin cambios y no forman parte de este código (ver THIRD-PARTY.md).
 
+El motor de Playnido no lleva Neural Rendering («DLSS 5»; 10-12-2026, «Solo de Playnido»): src\Motor\Engine\EngineDlss5.cs,
+EngineDlss5Q.cs, EngineDlss5Amd.cs y EngineDlss5Halo.cs son las versiones de Playnido, que no cargan nada y dicen que Neural
+Rendering no está (el resto de src\Motor es el de ConsoleEnhancer, sin cambios). Lo que THIRD-PARTY.md dice del filtro adaptado
+de Magpie (NrAntiFlickerShader), de PrismaNr y del runtime de AMD de DLSS 5 no se aplica a esta compilación: no lleva nada de
+eso, ni nada de Magpie. build_motor.bat lo compila tal cual desde esta carpeta. (Playnido la prepara con scripts\motor-playnido.ps1:
+copia aquí el motor de ConsoleEnhancer, pone encima esas cuatro versiones -scripts\motor-sin-dlss5- y compila
+native/capfix/bin/ConsoleEnhancerEngine.exe)
+
+El lanzador de Playnido tampoco enseña Neural Rendering (10-12-2026, «quita lo de neural rendering de la app de capturadora y
+remoteplay»): ni sus filas del menú de ajustes (tampoco la de «No instalado»), ni «Añadir / Quitar Neural Rendering» (bandeja,
+ventana de ajustes, asistente), ni sus atajos del mando y del teclado, ni sus avisos y textos de ayuda; tampoco busca ni recoge su
+DLL, y languages\en.txt va sin esas líneas. Y el VFG x4 usa la misma red que x2 / x3 («con el vfg x4 de repente el pelo y así tiene
+muchísimos fallos»; la red ligera, solo con «Calidad de VFG: Rendimiento»). Son los cambios de scripts\lanzador-sin-nr\parches.txt
+(lanzador) y scripts\motor-sin-dlss5\parches.txt (motor; también sin el Neural Rendering oficial de Streamline), con la marca
+«Playnido». build.bat lo compila tal cual desde esta carpeta. (Playnido la prepara con scripts\lanzador-playnido.ps1: copia aquí el
+lanzador de ConsoleEnhancer, pone los parches con scripts\parches-ce.ps1 y compila native/capfix/bin/ConsoleEnhancer.exe)
+
 Source code of the ConsoleEnhancer build used by Playnido: the complete corresponding source (GPL-3.0, section 6) of the
 ConsoleEnhancer.exe and ConsoleEnhancerEngine.exe in native/capfix/bin. Changes from upstream are marked "Playnido" in comments.
 Build with build.bat and build_motor.bat (C# compiler of .NET Framework 4.8, included with Windows).
+Playnido's engine has no Neural Rendering ("DLSS 5"): src\Motor\Engine\EngineDlss5*.cs are Playnido's versions, which load
+nothing and report Neural Rendering as unavailable. What THIRD-PARTY.md says about the filter adapted from Magpie
+(NrAntiFlickerShader), PrismaNr and the DLSS 5 AMD runtime does not apply to this build: none of it, and nothing from Magpie, is in it.
+Playnido's launcher doesn't show Neural Rendering either (no settings rows, no add / remove, no controller or keyboard shortcuts, no
+notices; it doesn't look for its DLL), and VFG x4 uses the same network as x2 / x3 (the light one only in "VFG quality: Performance"):
+see scripts\lanzador-sin-nr\parches.txt and scripts\motor-sin-dlss5\parches.txt, applied by scripts\lanzador-playnido.ps1 and
+scripts\motor-playnido.ps1.

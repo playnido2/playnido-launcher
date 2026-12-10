@@ -1014,7 +1014,11 @@ namespace ConsoleEnhancer.Motor
             {
                 Barrier(rawColor, D3D12_RESOURCE_STATES.NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATES.UNORDERED_ACCESS);
                 c[0] = (uint)slotW[slot]; c[1] = (uint)slotH[slot]; c[2] = (uint)slotPitch[slot]; c[3] = (uint)slotFmt[slot];
-                c[4] = 1; c[5] = 0; c[6] = (uint)slotUv[slot]; c[7] = 0;
+                // (Playnido 10-12-2026) Remote Play integrado: la matriz y el rango que dice el SPS de la PS5 (PuenteSource.Color). Sin dato,
+                // BT.709 limitado, como siempre (y como la capturadora)
+                uint limitado = 1, m601 = 0;
+                if (slotFmt[slot] == Shaders.FmtNv12 && s.IsPuenteSource) PuenteSource.Matriz(out limitado, out m601);
+                c[4] = limitado; c[5] = m601; c[6] = (uint)slotUv[slot]; c[7] = 0;
                 c[8] = (uint)s.Chroma; c[9] = c[10] = c[11] = 0;   // 21-11 (croma=)
                 BindCompute(psoUnpack, TUnpack + slot, c, 12);
                 list.Dispatch(Groups((slotW[slot] + 3) / 4, 16), Groups(slotH[slot], 8), 1);

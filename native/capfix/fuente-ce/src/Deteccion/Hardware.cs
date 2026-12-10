@@ -129,7 +129,7 @@ namespace ConsoleEnhancer.Deteccion
                 sb.AppendLine("    DLSS SR: " + f.DlssSr + " | transformer: " + f.DlssTransformer.ToString());
                 sb.AppendLine("    Smooth Motion: " + f.SmoothMotion);
                 sb.AppendLine("    Reflex: " + f.Reflex + " | NVOF: " + f.Nvof);
-                sb.AppendLine("    Neural Rendering (DLSSNR): " + f.DlssNr);
+                // (Playnido: sin la línea «Neural Rendering (DLSSNR)»)
                 sb.AppendLine("    RTX Video: " + f.RtxVideo + " | RTX HDR: " + f.RtxHdr);
                 sb.AppendLine("    FSR 1: " + f.Fsr1 + " | FSR 3 FG: " + f.Fsr3Fg + " | FSR 4: " + f.Fsr4);
                 sb.AppendLine("    XeSS: " + f.XessSr + " | XeSS FG: " + f.XessFg);

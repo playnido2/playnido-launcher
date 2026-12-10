@@ -6,12 +6,18 @@ Esta copia de Playnido Capture (ConsoleEnhancer) viene con Playnido y tiene esta
 - ConsoleEnhancer.exe, engine\ConsoleEnhancerEngine.exe y puente\CePuentePs5.exe son las versiones de Playnido.
   Su código fuente completo está en https://github.com/playnido2/playnido-launcher
   (native/capfix/fuente-ce y native/capfix/fuente-puente). El del puente también está en puente\fuente.
-- No incluye las piezas experimentales «DLSS 5» de ConsoleEnhancer (engine\PrismaNr.dll, engine\PrismaNrAmd.dll,
-  engine\amd\) ni las DLL de AMD modificadas de FSR4Fast (engine\fsr4fast\). Sin ellas, el motor usa el FSR oficial de AMD.
+- No lleva Neural Rendering («DLSS 5»): el motor de Playnido no tiene su código ni el filtro adaptado de Magpie que iba con él
+  (de Magpie no lleva nada), ni sus piezas (engine\PrismaNr.dll, engine\PrismaNrAmd.dll, engine\amd\). Playnido no usa, no
+  busca y no pone la DLL de NVIDIA que necesitaba (extras\nvngx_dlssnr.dll): no se puede usar fuera de sus juegos. El programa
+  (ConsoleEnhancer.exe) tampoco tiene sus opciones, atajos ni avisos, y languages\en.txt va sin sus textos.
+- No lleva las DLL de AMD modificadas de FSR4Fast (engine\fsr4fast\). Sin ellas, el motor usa el FSR oficial de AMD.
+- Si quedan de una versión anterior, Playnido quita de esta carpeta esas piezas (también extras\nvngx_dlssnr.dll) y sus
+  licencias al abrirse tras actualizarse.
 - Las DLL de NVIDIA, AMD e Intel que lleva (engine\, fsr\, xess\) son las originales, sin cambios y con la firma de su
   fabricante, bajo sus licencias (en esta carpeta licenses).
 
-THIRD-PARTY.md describe la versión completa de ConsoleEnhancer: lo que dice de las piezas de arriba no se aplica a esta copia.
+THIRD-PARTY.md y el README.txt de licenses describen la versión completa de ConsoleEnhancer: lo que dicen de las piezas de
+arriba no se aplica a esta copia. El README.txt de la carpeta de la capturadora es el de ConsoleEnhancer sin lo de «DLSS 5».
 
 
 Playnido Capture in Playnido
@@ -22,9 +28,16 @@ This copy of Playnido Capture (ConsoleEnhancer) ships with Playnido and differs 
 - ConsoleEnhancer.exe, engine\ConsoleEnhancerEngine.exe and puente\CePuentePs5.exe are Playnido's builds.
   Their complete source code is at https://github.com/playnido2/playnido-launcher
   (native/capfix/fuente-ce and native/capfix/fuente-puente). The bridge's source is also in puente\fuente.
-- It does not include ConsoleEnhancer's experimental "DLSS 5" pieces (engine\PrismaNr.dll, engine\PrismaNrAmd.dll,
-  engine\amd\) or the modified AMD DLLs of FSR4Fast (engine\fsr4fast\). Without them, the engine uses AMD's official FSR.
+- It has no Neural Rendering ("DLSS 5"): Playnido's engine contains neither its code nor the filter adapted from Magpie that
+  came with it (nothing from Magpie is included), nor its pieces (engine\PrismaNr.dll, engine\PrismaNrAmd.dll, engine\amd\).
+  Playnido does not use, look for or add the NVIDIA DLL it needed (extras\nvngx_dlssnr.dll): it can't be used outside the
+  games it comes with. The program (ConsoleEnhancer.exe) has none of its options, shortcuts or notices either, and
+  languages\en.txt comes without its texts.
+- It does not include the modified AMD DLLs of FSR4Fast (engine\fsr4fast\). Without them, the engine uses AMD's official FSR.
+- If they are left over from an earlier version, Playnido removes those pieces (extras\nvngx_dlssnr.dll too) and their
+  licences from this folder when it opens after updating.
 - The NVIDIA, AMD and Intel DLLs it carries (engine\, fsr\, xess\) are the originals, unmodified and signed by their
   vendor, under their licences (in this licenses folder).
 
-THIRD-PARTY.md describes the full ConsoleEnhancer release: what it says about the pieces above does not apply to this copy.
+THIRD-PARTY.md and the README.txt in licenses describe ConsoleEnhancer's full release: what they say about the pieces above
+does not apply to this copy. The README.txt in the capture folder is ConsoleEnhancer's without the "DLSS 5" parts.
