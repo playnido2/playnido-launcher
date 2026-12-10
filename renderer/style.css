@@ -925,3 +925,27 @@ body[data-tab=noticias] .hero h1:not(.sm){margin-bottom:1.5vh}
 .gooWait,.gooWho{display:flex;align-items:center;gap:.6vw}
 .gooWait .spin svg{width:1.2em;height:1.2em}
 .accOk b,.accWarn b{font-weight:700;color:#fff}
+/* Tu perfil: quién eres arriba y una lista de filas como en Ajustes; abajo, lo de salir */
+.mePanel{width:min(980px,94vw)}
+.meHead{display:flex;align-items:center;gap:1.6vw}
+.meHead h2{margin:.2vh 0 .3vh}
+.meHead .info{margin:0}
+.meCode{color:#fff;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+.meWhy{margin:1vh 0 0;font-size:.92em}
+.meList{margin:1.8vh 0 1.2vh}
+.meRow{grid-template-columns:minmax(15vw,auto) 1fr auto;padding:.9vh 1.4vw;min-height:0}
+.meList{gap:.8vh}
+.meRow .av small.dim{color:#9fb2d8;font-weight:500}
+.meRow .al{display:flex;align-items:center;gap:.8vw}
+.meRow .av{display:flex;align-items:center;gap:.8vw;min-width:0;letter-spacing:0}
+.meRow .av>span{overflow:hidden;text-overflow:ellipsis}
+.meRow .av small{color:var(--good);font-weight:600;font-size:.82em;flex-shrink:0}
+.meRow .av .warn{color:#ffb86b}
+.meRow .mr{display:inline-flex;align-items:center;gap:.5vw;color:#9fb2d8;font-weight:700;font-size:.92em;white-space:nowrap}
+.meRow .mr.chk svg{width:1.4em;height:1.4em}.meRow .mr.chk.on{color:var(--good)}
+.meRow.static{cursor:default;background:rgba(255,255,255,.025)}
+.meRow:not(.static):focus .mr,.meRow:not(.static):hover .mr{color:#fff}
+.meMini{width:4.4vh;height:4.4vh;border-radius:50%;object-fit:cover}
+.mePanel .actions{align-items:center}
+.meOut{display:flex;gap:inherit;margin-left:auto;flex-wrap:wrap}
+.btn.danger{color:#ff9a9a}

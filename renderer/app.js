@@ -3136,15 +3136,18 @@ const pnOnline = f => Date.now() - (f.seen || 0) < PN_ON;
 const pnPlaying = f => pnOnline(f) && f.status && f.status.playing && f.status.playing.title ? f.status.playing : null;
 const pnSorted = () => ((pnData && pnData.friends) || []).slice().sort((a, b) => (pnPlaying(b) ? 2 : pnOnline(b) ? 1 : 0) - (pnPlaying(a) ? 2 : pnOnline(a) ? 1 : 0) || (b.seen || 0) - (a.seen || 0) || a.name.localeCompare(b.name));
 const pnFind = id => ((pnData && pnData.friends) || []).find(f => f.id === id);
-const PN_ERR = { offline: 'No hay conexión con el servidor de Playnido. Inténtalo en un rato.', notfound: 'No hay nadie con ese código.', self: 'Ese es tu propio código.', code: 'El código tiene 8 cifras: PN-1234-5678.', full: 'Ya tienes el máximo de amigos.', pending: 'Tienes demasiadas solicitudes sin contestar.', rate: 'Demasiados intentos seguidos. Espera un poco.', name: 'Escribe un nombre.',
-  login: 'El usuario: de 3 a 20 letras o números, sin espacios (también valen . _ -).', pwshort: 'La contraseña tiene que tener al menos 8 caracteres.',
-  taken: 'Ese usuario ya existe. Elige otro.', wrong: 'Usuario o contraseña incorrectos.', key: 'No se ha podido cifrar la contraseña. Vuelve a probar.',
+const PN_ERR = { offline: 'No hay conexión con el servidor de Playnido. Inténtalo en un rato.', notfound: 'No hay nadie con ese código o usuario.', self: 'Ese eres tú.', code: 'Escribe su código (PN-1234-5678) o su usuario.', full: 'Ya tienes el máximo de amigos.', pending: 'Tienes demasiadas solicitudes sin contestar.', rate: 'Demasiados intentos seguidos. Espera un poco.', name: 'Escribe un nombre.',
+  login: 'El usuario: de 3 a 16 letras o números, sin espacios (también valen . _ -).', pwshort: 'La contraseña tiene que tener al menos 8 caracteres.',
+  taken: 'Ese usuario ya existe. Elige otro.', wrong: 'Correo o contraseña incorrectos.', key: 'No se ha podido cifrar la contraseña. Vuelve a probar.',
   nologin: 'Ponle antes usuario y contraseña a tu perfil: si no, no podrías volver a entrar.',
-  email: 'Ese correo no vale. Escríbelo entero, por ejemplo: nombre@gmail.com.', ticket: 'Ha pasado demasiado tiempo. Vuelve a probar con Google.', auth: 'Tu sesión ha caducado. Vuelve a entrar con tu usuario y contraseña.',
+  email: 'Ese correo no vale. Escríbelo entero, por ejemplo: nombre@gmail.com.', gother: 'Esa no es la cuenta de Google de tu perfil.', reauth: 'Ha pasado demasiado tiempo. Vuelve a entrar con Google para cambiar el correo.', ticket: 'Ha pasado demasiado tiempo. Vuelve a probar con Google.', auth: 'Tu sesión ha caducado. Vuelve a entrar con tu correo y tu contraseña.',
   // (entrar con Google)
   denied: 'Has cancelado en el móvil. Si quieres, prueba otra vez.', expired: 'El código ha caducado. Pide otro.', glinked: 'Esa cuenta de Google ya está vinculada a otra cuenta de Playnido.',
-  nogoogle: 'Esa cuenta de Google no está vinculada a ninguna cuenta de Playnido. Entra con tu usuario y tu contraseña, y vincúlala desde tu perfil.',
+  nogoogle: 'Esa cuenta de Google no está vinculada a ninguna cuenta de Playnido. Entra con tu correo y tu contraseña, y vincúlala desde tu perfil.',
   google_off: 'Entrar con Google aún no está disponible. Inténtalo más adelante.', google: 'Google no ha respondido bien. Prueba otra vez.', browser: 'No se ha podido abrir el navegador.',
+  emailtaken: 'Ya hay una cuenta de Playnido con ese correo. Si es tuya, entra con él.',
+  gemailtaken: 'Ya hay una cuenta de Playnido con el correo de esa cuenta de Google. Entra con tu correo y tu contraseña, y vincula Google desde tu perfil.',
+  fixed: 'Tu usuario ya está elegido y no se puede cambiar.',
   oldneeded: 'Ha pasado demasiado tiempo desde que entraste con Google. Vuelve a entrar con Google para cambiarla.' };
 const pnErr = r => { sound('error'); toast(PN_ERR[r.error] || 'No se ha podido. Inténtalo otra vez.'); };
 // Lo que compartes: horas por plataforma, logros, a qué juegas y tus últimos juegos (solo imágenes de internet, nada de tu PC)
@@ -3167,15 +3170,15 @@ function pnStatus() {
 }
 // (la política de privacidad promete avisar en la app de los cambios importantes) una sola vez, a quien tiene cuenta de Playnido. Si cambia
 // otra vez, se sube POLICY_V con la fecha nueva y el texto
-const POLICY_V = '2026-12-10';
+const POLICY_V = '2026-12-10b';   // (b: entrar con el correo y el usuario fijo, Playnido 1.0.2)
 function policyNotice() {
   if (!pnSt || !pnSt.on || running.size || $('ov').classList.contains('show')) return false;
   let seen = ''; try { seen = localStorage.getItem('pnPolicy') || ''; } catch {}
   if (seen >= POLICY_V) return false;
   try { localStorage.setItem('pnPolicy', POLICY_V); } catch {}
-  overlay(`<div class="kicker">${I('shield-check')} Privacidad</div><h2>Hemos actualizado la privacidad</h2>
-    <p>Las cuentas de Playnido llevan ahora un correo electrónico. Solo se usa para escribirte sobre tu cuenta y, si lo pides, para las novedades de Playnido. Tus amigos no lo ven.</p>
-    <p>También puedes crear tu cuenta y entrar con Google.</p>
+  overlay(`<div class="kicker">${I('shield-check')} Privacidad</div><h2>Cambios en tu cuenta</h2>
+    <p>Ahora entras con tu correo electrónico y tu contraseña, o con Google. Tu usuario es lo que ven tus amigos y ya no se cambia.</p>
+    <p>Tu correo solo se usa para escribirte sobre tu cuenta y, si lo pides, para las novedades de Playnido. Tus amigos no lo ven.</p>
     <div class="actions">${btn('Entendido', 'close', 1, 'check')}${btn('Ver la privacidad', 'openDoc|privacy', 0, 'file-text')}</div>`);
   return true;
 }
@@ -3190,6 +3193,15 @@ function emAsk() {
     <p>Así podremos avisarte de lo importante de tu cuenta. Tus amigos no lo ven, y las novedades solo te llegan si las pides.</p>
     <div class="actions">${btn('Poner mi correo', 'meEmail|ask', 1, 'mail')}${btn('Ahora no', 'meEmLater', 0, 'x')}</div>`);
 }
+// (el usuario: «en Play y así el usuario es lo que se ve y no se puede cambiar») las cuentas que aún no tienen usuario (las de Google de antes)
+function userAsk() {
+  if (userAsk.done || !pnSt || !pnSt.on || pnSt.login || running.size || $('ov').classList.contains('show')) return false;
+  userAsk.done = true;
+  overlay(`<div class="kicker">${I('user-round-plus')} Tu cuenta de Playnido</div><h2>Elige tu usuario</h2>
+    <p>Es lo que verán tus amigos en Playnido, como en las consolas. Elígelo bien: después no se puede cambiar.</p>
+    <div class="actions">${btn('Elegir mi usuario', 'meAcc|user', 1, 'keyboard')}${btn('Ahora no', 'close', 0, 'x')}</div>`);
+  return true;
+}
 async function pnLoad() {
   clearTimeout(pnTimer);
   try {
@@ -3203,7 +3215,13 @@ async function pnLoad() {
         pnOffline = false; pnCacheSave(r);
         if (typeof r.gon === 'boolean') pnSt.gon = r.gon;
         if (r.me && typeof r.me.google === 'boolean' && pnSt.google !== r.me.google) { pnSt.google = r.me.google; if (!r.me.google) pnSt.gmail = ''; }
-        if (r.me && typeof r.me.email === 'string') { pnSt.email = r.me.email; pnSt.eok = !!r.me.eok; pnSt.news = !!r.me.news; if (!policyNotice()) emAsk(); }
+        // (tu usuario y si tienes contraseña, como los dice el servidor: tras elegirlo en otro PC, o las cuentas de antes de la 1.0.2)
+        if (r.me && typeof r.me.haspw === 'boolean') {
+          const ch = pnSt.name !== r.me.name || pnSt.login !== (r.me.login || '');
+          pnSt.haspw = r.me.haspw; pnSt.login = r.me.login || ''; if (r.me.name) pnSt.name = r.me.name;
+          if (ch) meChip();
+        }
+        if (r.me && typeof r.me.email === 'string') { pnSt.email = r.me.email; pnSt.eok = !!r.me.eok; pnSt.news = !!r.me.news; if (!policyNotice() && !userAsk()) emAsk(); }
         // (aviso cuando un amigo de Playnido se pone a jugar, como con los de PlayStation y Steam)
         const now = new Map(r.friends.filter(pnPlaying).map(f => [f.id, pnPlaying(f).title]));
         pnData = r; await pnLinkUpdate();
@@ -3267,7 +3285,7 @@ function pnRail() {
   h += pnData.incoming.map(r => pnTile('pn:in:' + r.id, r, { cls: 'req', sub: 'Quiere ser tu amigo' })).join('');
   h += pnSorted().map(fr).join('');
   h += pnData.outgoing.map(r => pnTile('pn:out:' + r.id, r, { dim: 1, sub: 'Solicitud enviada' })).join('');
-  if (!pnData.friends.length && !pnData.incoming.length) h = tile('pn:_first', 'pnAdd', { wide: 1, title: 'Añade a tu primer amigo', sub: 'Con su código de Playnido', icon: I('user-round-plus'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' }) + h;
+  if (!pnData.friends.length && !pnData.incoming.length) h = tile('pn:_first', 'pnAdd', { wide: 1, title: 'Añade a tu primer amigo', sub: 'Con su usuario o su código de Playnido', icon: I('user-round-plus'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' }) + h;
   return h;
 }
 // Los avisos que valen: de un amigo de Playnido, y en una plataforma en la que aún no lo tienes (si ya sí, se borra solo)
@@ -3411,8 +3429,8 @@ function pnHero(k) {
     <p class="info muted">Tus amigos verán tus horas, tus logros, a qué juegas y tus últimos juegos. No hace falta cuenta ni correo. Se guarda en el servidor de Playnido solo mientras lo tengas activado, y lo puedes borrar cuando quieras.</p>
     <div class="actions">${btn('Crear mi perfil', 'meOpen', 1, 'user-round-plus')}</div>`;
   if (k === 'pn:_first') return `<div class="kicker">Amigos de Playnido</div><h1>Añade a tu primer amigo</h1>
-    ${steps('Pídele su código (lo tiene arriba, en Tu código)', 'Escríbelo aquí', 'Cuando acepte, saldrá en esta fila')}
-    <p class="info">Tu código es ${esc(pnSt.code)}: pásaselo para que te agregue él.</p><div class="actions">${btn('Escribir su código', 'pnAdd', 1, 'keyboard')}</div>`;
+    ${steps('Pídele su usuario o su código (lo tiene arriba, en Tu código)', 'Escríbelo aquí', 'Cuando acepte, saldrá en esta fila')}
+    <p class="info">Tu usuario es <b data-noi18n>${esc(pnSt.name)}</b> y tu código ${esc(pnSt.code)}: pásaselo para que te agregue él.</p><div class="actions">${btn('Escribir su usuario o código', 'pnAdd', 1, 'keyboard')}</div>`;
   const id = k.split(':')[2];
   if (k.startsWith('pn:in:')) { const r = pnData.incoming.find(x => x.id === id); if (!r) return '';
     return pnHead(r, 'Solicitud de amistad', '<div class="frSt req"><i></i>Quiere ser tu amigo en Playnido</div>') + `<p class="info">Si aceptas, los dos veréis a qué jugáis, vuestras horas y vuestros logros.</p><div class="actions">${btn('Aceptar', 'pnYes|' + id, 1, 'check')}${btn('Rechazar', 'pnNo|' + id, 0, 'x')}</div>`; }
@@ -3450,8 +3468,8 @@ function meOpen() {
   // (el usuario: «que se abra en la app, formato como las apps, y que sea 100 % controlable con el mando», y «que cada uno tenga que crear una
   // cuenta con su contraseña, vinculada a su perfil, para que lo tenga bien protegido») todo aquí, sin la web
   overlay(`<div class="kicker">${I('user-round-plus')} Tu perfil de Playnido</div><h2>Tu cuenta de Playnido</h2>
-    <p>Con tu cuenta tienes tu perfil: tu avatar, tu código y los amigos de Playnido (ves a qué juegan, sus horas y sus logros). Va protegida con tu contraseña y entras en ella desde cualquier PC.</p>
-    ${steps3('Eliges usuario, correo y contraseña (o usas tu cuenta de Google)', 'Pones tu nombre y tu avatar', 'Listo: ya puedes agregar amigos')}
+    <p>Con tu cuenta tienes tu perfil: tu usuario, tu avatar y los amigos de Playnido (ves a qué juegan, sus horas y sus logros). Entras en ella con tu correo y tu contraseña desde cualquier PC.</p>
+    ${steps3('Eliges tu usuario, tu correo y tu contraseña (o usas tu cuenta de Google)', 'Eliges tu avatar', 'Listo: ya puedes agregar amigos')}
     <div class="actions">${btn('Crear cuenta', 'meAcc|new', 1, 'user-round-plus')}${btn('Ya tengo cuenta', 'meAcc|login', 0, 'log-in')}${btn('Continuar con Google', 'gooLogin', 0, 'smartphone')}${btn('Ahora no', 'close', 0, 'x')}</div>
     <p class="info muted">Necesita internet solo para crearla o entrar. Sin conexión, Playnido funciona igual.</p>`);
 }
@@ -3459,17 +3477,25 @@ function meOpen() {
 // Cada dato es una fila: con A se escribe en el teclado en pantalla (la contraseña, con puntos) y con B se vuelve al formulario sin perder
 // lo escrito. La contraseña no sale de este PC: Playnido la cifra (main) y al servidor solo llega eso.
 let meForm = null;
+// (user: tu usuario, lo que ven tus amigos, fijo. Se entra con el correo; las cuentas de antes del correo, con su usuario -login2: las que ya
+// tienen correo pero la contraseña aún va con el usuario, una sola vez-)
 const ME_FIELDS = {
-  new: [['login', 'Usuario'], ['email', 'Correo electrónico'], ['pw', 'Contraseña'], ['pw2', 'Repite la contraseña'], ['name', 'Tu nombre']],
-  login: [['login', 'Usuario'], ['pw', 'Contraseña']],
-  protect: [['login', 'Usuario'], ['pw', 'Contraseña'], ['pw2', 'Repite la contraseña']],
+  new: [['user', 'Usuario'], ['email', 'Correo electrónico'], ['pw', 'Contraseña'], ['pw2', 'Repite la contraseña']],
+  login: [['email', 'Correo electrónico'], ['pw', 'Contraseña']],
+  login2: [['email', 'Correo electrónico'], ['user', 'Usuario'], ['pw', 'Contraseña']],
+  protect: [['user', 'Usuario'], ['email', 'Correo electrónico'], ['pw', 'Contraseña'], ['pw2', 'Repite la contraseña']],
+  user: [['user', 'Usuario']],
   pass: [['old', 'Contraseña actual'], ['pw', 'Contraseña nueva'], ['pw2', 'Repite la nueva']],
   reset: [['pw', 'Contraseña nueva'], ['pw2', 'Repite la nueva']],
   email: [['email', 'Correo electrónico']],
-  gnew: [['name', 'Tu nombre']],
+  email2: [['email', 'Correo electrónico'], ['old', 'Contraseña actual']],
+  gnew: [['user', 'Usuario']],
 };
-const ME_PH = { login: 'De 3 a 20 letras o números', email: 'Por ejemplo, nombre@gmail.com', pw: 'Mínimo 8 caracteres', pw2: 'La misma otra vez', name: 'Así te verán tus amigos', old: 'La que tienes ahora' };
+// (proteger un perfil que ya tiene correo: sin pedirlo otra vez)
+const meFields = m => ME_FIELDS[m.mode].filter(([f]) => !(m.mode === 'protect' && f === 'email' && pnSt && pnSt.email));
+const ME_PH = { user: 'Lo verán tus amigos', login: 'De 3 a 20 letras o números', email: 'Por ejemplo, nombre@gmail.com', pw: 'Mínimo 8 caracteres', pw2: 'La misma otra vez', name: 'Así te verán tus amigos', old: 'La que tienes ahora' };
 const ME_KB = {
+  user: ['Tu usuario', 'Es lo que verán tus amigos y no se puede cambiar. De 3 a 16 letras o números, sin espacios (también valen . _ -).'],
   login: ['Tu usuario', 'De 3 a 20 letras o números, sin espacios (también valen . _ -). Con él entras en tu perfil desde cualquier PC.'],
   pw: ['Contraseña', 'Mínimo 8 caracteres. Mejor si mezclas letras, números y algún signo.'],
   pw2: ['Repite la contraseña', 'La misma, para estar seguros de que está bien escrita.'],
@@ -3478,29 +3504,35 @@ const ME_KB = {
   email: ['Tu correo electrónico', 'Para avisarte de lo importante de tu cuenta. Tus amigos no lo ven.'],
 };
 const ME_T = {
-  new: ['Cuenta nueva', 'Crea tu cuenta', 'Tu perfil queda protegido con tu contraseña y entras en él desde cualquier PC con Playnido.', 'Crear cuenta', 'user-round-plus'],
-  login: ['Entrar', 'Entra en tu cuenta', 'Con tu usuario y tu contraseña de Playnido: tu perfil, tu avatar y tus amigos, también en este PC.', 'Entrar', 'log-in'],
-  protect: ['Proteger tu perfil', 'Ponle usuario y contraseña', 'Tu perfil queda protegido y puedes entrar en él desde otro PC. Tu código y tus amigos siguen igual.', 'Guardar', 'shield-check'],
+  new: ['Cuenta nueva', 'Crea tu cuenta', 'Tu usuario es lo que verán tus amigos y no se puede cambiar. Entras con tu correo y tu contraseña desde cualquier PC con Playnido.', 'Crear cuenta', 'user-round-plus'],
+  login: ['Entrar', 'Entra en tu cuenta', 'Con tu correo y tu contraseña de Playnido: tu perfil, tu avatar y tus amigos, también en este PC.', 'Entrar', 'log-in'],
+  login2: ['Entrar', 'Entra en tu cuenta', 'Tu cuenta es de antes: escribe también tu usuario. Solo hace falta esta vez; después entrarás solo con tu correo.', 'Entrar', 'log-in'],
+  protect: ['Proteger tu perfil', 'Elige tu usuario y tu contraseña', 'Tu usuario será lo que vean tus amigos y no se puede cambiar. Entrarás con tu correo y tu contraseña. Tu código y tus amigos siguen igual.', 'Guardar', 'shield-check'],
+  user: ['Tu cuenta', 'Elige tu usuario', 'Es lo que verán tus amigos en Playnido, como en las consolas. Elígelo bien: después no se puede cambiar.', 'Guardar', 'user-round-plus'],
   pass: ['Tu cuenta', 'Cambiar la contraseña', 'Al cambiarla, los demás PC en los que hayas entrado tendrán que volver a entrar.', 'Cambiar', 'key-round'],
   reset: ['Tu cuenta', 'Pon una contraseña nueva', 'Has entrado con Google: elige una contraseña nueva para tu cuenta.', 'Guardar', 'key-round'],
   email: ['Tu cuenta', 'Tu correo electrónico', 'Para avisarte de lo importante de tu cuenta y, solo si lo marcas, de las novedades de Playnido. Tus amigos no lo ven.', 'Guardar', 'mail'],
-  gnew: ['Cuenta nueva', 'Crea tu cuenta con Google', 'Entrarás con tu cuenta de Google, sin contraseña, y su correo será el de tu cuenta de Playnido.', 'Crear cuenta', 'user-round-plus'],
+  email2: ['Tu cuenta', 'Tu correo electrónico', 'Para avisarte de lo importante de tu cuenta y, solo si lo marcas, de las novedades de Playnido.', 'Guardar', 'mail'],
+  gnew: ['Cuenta nueva', 'Crea tu cuenta con Google', 'Elige tu usuario: es lo que verán tus amigos y no se puede cambiar. Entrarás con tu cuenta de Google, sin contraseña.', 'Crear cuenta', 'user-round-plus'],
 };
 const meSecret = f => f === 'pw' || f === 'pw2' || f === 'old';
 const LOGIN_OK = l => /^[a-z0-9][a-z0-9._-]{2,19}$/.test(l || '');
+const USER_OK = u => /^[A-Za-z0-9][A-Za-z0-9._-]{2,15}$/.test(u || '');
+const ME_USER = ['new', 'protect', 'user', 'gnew'];   // (los formularios en los que se elige el usuario: «Libre» / «Ya existe»)
 // (el usuario: «no podría mandar correos a la gente si no ponen uno») el correo, obligatorio al crear la cuenta; las novedades, aparte y sin marcar
 const EMAIL_OK = e => !!e && e.length <= 120 && /^[^\s@<>"'(),;:\\[\]]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,24}$/.test(e);
-const ME_NEWS = ['new', 'email', 'gnew'];   // (los formularios con la casilla de las novedades)
-function meFormOpen(mode, extra) { meForm = { mode, login: '', email: '', news: false, pw: '', pw2: '', old: '', name: '', err: '', free: null, busy: false, ...(extra || {}) }; meFormShow(); }
+const ME_NEWS = ['new', 'email', 'email2', 'gnew'];
+const isEm = m => m.mode === 'email' || m.mode === 'email2';   // (los formularios con la casilla de las novedades)
+function meFormOpen(mode, extra) { meForm = { mode, user: '', login: '', email: '', news: false, pw: '', pw2: '', old: '', name: '', err: '', free: null, busy: false, ...(extra || {}) }; meFormShow(); }
 function meFormShow(focus) {
   const m = meForm; if (!m) return;
-  const T = ME_T[m.mode], F = ME_FIELDS[m.mode];
-  const val = f => { const v = m[f] || ''; return !v ? `<span class="av ph">${ME_PH[f]}</span>` : `<span class="av">${meSecret(f) ? '•'.repeat(Math.min(v.length, 24)) : esc(v)}</span>`; };
+  const T = ME_T[m.mode], F = meFields(m);
+  const val = f => { const v = m[f] || ''; return !v ? `<span class="av ph">${f === 'user' && m.mode === 'login2' ? 'El de tu cuenta' : ME_PH[f]}</span>` : `<span class="av">${meSecret(f) ? '•'.repeat(Math.min(v.length, 24)) : esc(v)}</span>`; };
   const mark = f => {
-    if (f === 'login' && m.mode !== 'login' && m.login) return !LOGIN_OK(m.login) ? `<span class="bad">${I('x')} No vale</span>` : m.free === true ? `<span class="ok">${I('check')} Libre</span>` : m.free === false ? `<span class="bad">${I('x')} Ya existe</span>` : '';
-    if (f === 'pw' && m.pw && m.mode !== 'login') return m.pw.length >= 8 ? `<span class="ok">${I('check')}</span>` : `<span class="bad">${m.pw.length}/8</span>`;
+    if (f === 'user' && ME_USER.includes(m.mode) && m.user) return !USER_OK(m.user) ? `<span class="bad">${I('x')} No vale</span>` : m.free === true ? `<span class="ok">${I('check')} Libre</span>` : m.free === false ? `<span class="bad">${I('x')} Ya existe</span>` : '';
+    if (f === 'pw' && m.pw && m.mode !== 'login' && m.mode !== 'login2') return m.pw.length >= 8 ? `<span class="ok">${I('check')}</span>` : `<span class="bad">${m.pw.length}/8</span>`;
     if (f === 'pw2' && m.pw2) return m.pw2 === m.pw ? `<span class="ok">${I('check')}</span>` : `<span class="bad">${I('x')} No coincide</span>`;
-    if (f === 'email' && m.email) return EMAIL_OK(m.email) ? `<span class="ok">${I('check')}</span>` : `<span class="bad">${I('x')} No vale</span>`;
+    if (f === 'email' && m.email && m.mode !== 'login' && m.mode !== 'login2') return EMAIL_OK(m.email) ? `<span class="ok">${I('check')}</span>` : `<span class="bad">${I('x')} No vale</span>`;
     return '';
   };
   const h = `<div class="kicker">${I(T[4])} Tu perfil de Playnido · ${T[0]}</div><h2>${T[1]}</h2><p>${T[2]}</p>
@@ -3508,8 +3540,8 @@ function meFormShow(focus) {
     <div class="accForm">${F.map(([f, l]) => `<button class="accField f" data-act="meField|${f}"><span class="al">${l}</span>${val(f)}${mark(f)}</button>`).join('')}${ME_NEWS.includes(m.mode) ? `
       <button class="accField accChk f${m.news ? ' on' : ''}" data-act="meNews"><span class="al">${I(m.news ? 'square-check' : 'square')}</span><span class="av">Quiero recibir novedades de Playnido por correo</span></button>` : ''}</div>
     <p class="accErr">${m.busy ? `<span class="spin">${I('refresh-cw')}</span> Un momento…` : esc(m.err || '')}</p>
-    <div class="actions">${btn(T[3], m.busy ? 'noop' : 'meGo', 1, T[4])}${btn('Cancelar', 'meFormX', 0, 'x')}${['new', 'protect', 'gnew', 'email'].includes(m.mode) ? btn('Términos y privacidad', 'openDoc|privacy', 0, 'file-text') : ''}${m.mode === 'login' ? btn('¿Olvidaste la contraseña?', 'gooForgot', 0, 'key-round') + btn('Entrar con Google', 'gooLogin', 0, 'smartphone') : ''}</div>
-    <p class="info muted">${m.mode === 'login' ? '¿Aún no tienes cuenta? Cancela y elige <b>Crear cuenta</b>.' : m.mode === 'gnew' ? 'Si quieres, después le pones también usuario y contraseña desde tu perfil.' : m.mode === 'email' ? 'Tus amigos no lo ven. Las novedades las puedes quitar cuando quieras desde tu perfil.' : 'La contraseña no sale de este PC: al servidor solo llega cifrada.'}</p>${m.mode === 'new' || m.mode === 'protect' || m.mode === 'gnew' ? `
+    <div class="actions">${btn(T[3], m.busy ? 'noop' : 'meGo', 1, T[4])}${btn('Cancelar', 'meFormX', 0, 'x')}${['new', 'protect', 'gnew', 'email', 'email2', 'user'].includes(m.mode) ? btn('Términos y privacidad', 'openDoc|privacy', 0, 'file-text') : ''}${m.mode === 'login' || m.mode === 'login2' ? btn('¿Olvidaste la contraseña?', 'gooForgot', 0, 'key-round') + btn('Entrar con Google', 'gooLogin', 0, 'smartphone') : ''}</div>
+    <p class="info muted">${m.mode === 'login' || m.mode === 'login2' ? '¿Aún no tienes cuenta? Cancela y elige <b>Crear cuenta</b>.' : m.mode === 'gnew' ? 'Tus amigos no ven tu correo.' : m.mode === 'user' ? 'Tu código de amigo y tus amigos siguen igual.' : m.mode === 'email2' ? 'Para cambiar el correo, pon también tu contraseña actual. Tus amigos no lo ven.' : m.mode === 'email' ? 'Tus amigos no lo ven. Las novedades las puedes quitar cuando quieras desde tu perfil.' : 'La contraseña no sale de este PC: al servidor solo llega cifrada.'}</p>${m.mode === 'new' || m.mode === 'protect' || m.mode === 'gnew' ? `
     <p class="info muted">Al crear la cuenta aceptas los términos de uso y la política de privacidad de Playnido. Si tienes menos de 14 años, créala con tu padre, tu madre o tu tutor.</p>` : ''}`;
   if ($('ov').classList.contains('show')) { $('panel').className = 'panel'; $('panel').innerHTML = h; } else overlay(h, true);
   const b = $('panel').querySelector(`[data-act="${focus || 'meField|' + F[0][0]}"]`) || $('panel').querySelector('.f'); b && b.focus();
@@ -3517,9 +3549,9 @@ function meFormShow(focus) {
 // (repintar sin perder el botón elegido, si el formulario sigue delante -no el teclado-)
 function meFormRefresh() { if (!meForm || !$('panel').querySelector('.accForm')) return; const a = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.act; meFormShow(a); }
 async function meFree() {
-  const m = meForm; if (!m || (m.mode !== 'new' && m.mode !== 'protect') || !LOGIN_OK(m.login)) return;
-  const l = m.login, r = await api.pnLoginFree(l);
-  if (meForm !== m || m.login !== l || typeof r !== 'boolean') return;
+  const m = meForm; if (!m || !ME_USER.includes(m.mode) || !USER_OK(m.user)) return;
+  const l = m.user, r = await api.pnLoginFree(l);
+  if (meForm !== m || m.user !== l || typeof r !== 'boolean') return;
   m.free = r; meFormRefresh();
 }
 async function meAct(k, v) {
@@ -3527,20 +3559,27 @@ async function meAct(k, v) {
   if (k === 'meAcc') { closeOv(); meFormOpen(v); return; }
   if (k === 'meFormX') { meForm = null; closeOv(); sound('back'); return; }
   if (k === 'meNews') { if (!m) return; m.news = !m.news; sound('toggle'); meFormShow('meNews'); return; }
-  if (k === 'meEmail') { closeOv(); meFormOpen('email', { email: (pnSt && pnSt.email) || '', news: !!(pnSt && pnSt.news), back: v !== 'ask' }); return; }   // (ask: desde el aviso de las cuentas sin correo; al guardar, no se abre el perfil)
+  // (ask: desde el aviso de las cuentas sin correo; al guardar, no se abre el perfil. Cambiar uno que ya había: con la contraseña actual o,
+  // en las cuentas de Google sin contraseña, volviendo a entrar con Google)
+  if (k === 'meEmail') {
+    closeOv();
+    const has = !!(pnSt && pnSt.email);
+    if (has && !pnSt.haspw && pnSt.google) return gooOpen('reauth');
+    meFormOpen(pnSt && pnSt.haspw ? 'email2' : 'email', { email: (pnSt && pnSt.email) || '', news: !!(pnSt && pnSt.news), back: v !== 'ask' }); return;
+  }
   if (k === 'meEmLater') { try { localStorage.setItem('pnEmLater', String(Date.now() + 7 * 864e5)); } catch {} closeOv(); sound('back'); return; }
   if (k === 'meNewsT') {
     const r = await api.pnEmail(null, !(pnSt && pnSt.news)); if (!r || r.error) return pnErr(r || {});
-    pnSt = r; sound('toggle'); toast(r.news ? 'Te escribiremos con las novedades de Playnido' : 'Ya no te llegarán novedades por correo'); return pnMe();
+    pnSt = r; sound('toggle'); toast(r.news ? 'Te escribiremos con las novedades de Playnido' : 'Ya no te llegarán novedades por correo'); closeOv(); return pnMe('meNewsT');
   }
   if (k === 'meField') {
     if (!m) return;
-    const f = v, F = ME_FIELDS[m.mode], i = F.findIndex(x => x[0] === f), next = i >= 0 && i < F.length - 1 ? 'meField|' + F[i + 1][0] : 'meGo';
+    const f = v, F = meFields(m), i = F.findIndex(x => x[0] === f), next = i >= 0 && i < F.length - 1 ? 'meField|' + F[i + 1][0] : 'meGo';
     closeOv();
     const [t, h] = ME_KB[f];
     keyboard(t, h, x => {
-      x = String(x || ''); if (f === 'login' || f === 'email') x = x.trim().toLowerCase(); if (f === 'name') x = x.trim().slice(0, 24);
-      m[f] = x; m.err = ''; if (f === 'login') { m.free = null; meFree(); }
+      x = String(x || ''); if (f === 'login' || f === 'email') x = x.trim().toLowerCase(); if (f === 'name') x = x.trim().slice(0, 24); if (f === 'user') x = x.trim();
+      m[f] = x; m.err = ''; if (f === 'user') { m.free = null; meFree(); }
       meFormShow(next);
     }, m[f], { secret: meSecret(f), back: () => meFormShow('meField|' + f) });
     return;
@@ -3548,22 +3587,27 @@ async function meAct(k, v) {
   if (k === 'meGo') {
     if (!m || m.busy) return;
     const bad = (e, f) => { m.err = e; sound('error'); meFormShow(f || 'meGo'); };
-    const noPw = m.mode === 'email' || m.mode === 'gnew';
-    if (!noPw && m.mode !== 'pass' && m.mode !== 'reset' && !LOGIN_OK(m.login)) return bad(m.mode === 'login' && !m.login ? 'Escribe tu usuario.' : PN_ERR.login, 'meField|login');
-    if ((m.mode === 'new' || m.mode === 'email') && !EMAIL_OK(m.email)) return bad(m.email ? PN_ERR.email : 'Escribe tu correo electrónico.', 'meField|email');
-    if (m.mode === 'gnew' && !m.name) return bad(PN_ERR.name, 'meField|name');
+    const lg = m.mode === 'login' || m.mode === 'login2', noPw = isEm(m) || m.mode === 'gnew' || m.mode === 'user', emChanged = isEm(m) && m.email !== ((pnSt && pnSt.email) || '');
+    const needEm = m.mode === 'new' || isEm(m) || (m.mode === 'protect' && !(pnSt && pnSt.email));
+    if (ME_USER.includes(m.mode) && !USER_OK(m.user)) return bad(m.user ? PN_ERR.login : 'Elige tu usuario.', 'meField|user');
+    if (needEm && !EMAIL_OK(m.email)) return bad(m.email ? PN_ERR.email : 'Escribe tu correo electrónico.', 'meField|email');
+    // (para entrar: el correo; las cuentas de antes del correo, su usuario, sin decirlo: así no se lían las nuevas)
+    if (lg && !(m.email.includes('@') ? EMAIL_OK(m.email) : LOGIN_OK(m.email))) return bad(m.email ? PN_ERR.email : 'Escribe tu correo electrónico.', 'meField|email');
+    if (m.mode === 'login2' && !LOGIN_OK(m.user.toLowerCase())) return bad('Escribe tu usuario.', 'meField|user');
+    if (m.mode === 'email2' && emChanged && !m.old) return bad('Escribe tu contraseña actual.', 'meField|old');
     if (m.mode === 'pass' && !m.old) return bad('Escribe tu contraseña actual.', 'meField|old');
-    if (m.mode === 'login' && !m.pw) return bad('Escribe tu contraseña.', 'meField|pw');
-    if (m.mode === 'login' && m.pw.length < 8) return bad(PN_ERR.wrong, 'meField|pw');
+    if (lg && !m.pw) return bad('Escribe tu contraseña.', 'meField|pw');
+    if (lg && m.pw.length < 8) return bad(PN_ERR.wrong, 'meField|pw');
     if (!noPw && m.pw.length < 8) return bad(PN_ERR.pwshort, 'meField|pw');
-    if (!noPw && m.mode !== 'login' && m.pw2 !== m.pw) return bad('Las dos contraseñas no coinciden.', 'meField|pw2');
-    if (m.free === false) return bad(PN_ERR.taken, 'meField|login');
+    if (!noPw && !lg && m.pw2 !== m.pw) return bad('Las dos contraseñas no coinciden.', 'meField|pw2');
+    if (m.free === false && ME_USER.includes(m.mode)) return bad(PN_ERR.taken, 'meField|user');
     m.busy = true; m.err = ''; meFormShow('meGo');
-    const r = m.mode === 'new' ? await api.pnAccount(m.login, m.pw, (m.name || m.login).slice(0, 24), PNAV.encode(PNAV.random()), m.email, m.news)
-      : m.mode === 'email' ? await api.pnEmail(m.email, m.news)
-      : m.mode === 'gnew' ? await api.pnGoogleCreate(m.ticket, m.name.slice(0, 24), PNAV.encode(PNAV.random()), m.news)
-      : m.mode === 'login' ? await api.pnLogin(m.login, m.pw)
-      : m.mode === 'protect' ? await api.pnProtect(m.login, m.pw)
+    const r = m.mode === 'new' ? await api.pnAccount(m.user, m.pw, m.email, PNAV.encode(PNAV.random()), m.news)
+      : isEm(m) ? await api.pnEmail(m.email, m.news, m.mode === 'email2' && emChanged ? m.old : '', m.ticket || '')
+      : m.mode === 'gnew' ? await api.pnGoogleCreate(m.ticket, m.user, PNAV.encode(PNAV.random()), m.news)
+      : m.mode === 'user' ? await api.pnUser(m.user)
+      : lg ? await api.pnLogin(m.email, m.pw, m.mode === 'login2' ? m.user : '')
+      : m.mode === 'protect' ? await api.pnProtect(m.user, m.email, m.pw)
       : m.mode === 'reset' ? await api.pnReset(m.pw)
       : await api.pnPassword(m.old, m.pw);
     if (meForm !== m) return;
@@ -3571,23 +3615,29 @@ async function meAct(k, v) {
     if (!r || r.error) {
       const e = r ? r.error : 'error';
       if (e === 'taken') m.free = false;
-      if (e === 'wrong' && m.mode === 'pass') return bad('La contraseña actual no es esa.', 'meField|old');
+      // (una cuenta de antes que ya tiene correo: la contraseña va con el usuario; se pide también, una sola vez)
+      if (e === 'legacy' && m.mode === 'login') { m.mode = 'login2'; m.err = ''; sound('error'); meFormShow('meField|user'); return; }
+      if (e === 'wrong' && (m.mode === 'pass' || m.mode === 'email2')) return bad('La contraseña actual no es esa.', 'meField|old');
+      if (e === 'emailtaken' && m.mode === 'gnew') return bad(PN_ERR.gemailtaken, 'meFormX');
+      if (e === 'fixed') return bad(PN_ERR.fixed, 'meFormX');
+      if (e === 'reauth') return bad(PN_ERR.reauth, 'meFormX');
       if (e === 'oldneeded') return bad(PN_ERR.oldneeded, 'meFormX');
       if (e === 'ticket' || e === 'glinked') return bad(PN_ERR[e], 'meFormX');
-      return bad(PN_ERR[e] || 'No se ha podido. Inténtalo otra vez.', e === 'taken' || e === 'login' ? 'meField|login' : e === 'pwshort' ? 'meField|pw' : e === 'email' ? 'meField|email' : 'meGo');
+      return bad(PN_ERR[e] || 'No se ha podido. Inténtalo otra vez.', e === 'taken' || e === 'login' ? 'meField|user' : e === 'pwshort' ? 'meField|pw' : e === 'email' || e === 'emailtaken' ? 'meField|email' : 'meGo');
     }
     meForm = null; closeOv(); sound('toggle');
     if (m.mode === 'pass' || m.mode === 'reset') { toast('Contraseña cambiada'); pnMe(); return; }
     pnSt = r; meChip();
-    if (m.mode === 'email') { toast('Correo guardado'); if (m.back) pnMe(); return; }
+    if (isEm(m)) { toast('Correo guardado'); if (m.back) pnMe(); return; }
     if (m.mode === 'protect') { toast('Tu perfil ya está protegido con tu contraseña'); pnMe(); return; }
+    if (m.mode === 'user') { toast(`Listo: tu usuario es ${r.name}`); pnData = null; pnLoad(); return; }
     toast(m.mode === 'new' || m.mode === 'gnew' ? `¡Hola, ${r.name}! Tu cuenta está lista` : `¡Hola de nuevo, ${r.name}!`);
     pnSyncSoon(); await pnLoad(); render(); meChip();
     if (m.mode === 'new') { if (gooCan()) gooAsk(); else avOpen(); }   // (¿vinculas tu cuenta de Google? y luego, su avatar)
     if (m.mode === 'gnew') avOpen();
     return;
   }
-  if (k === 'meLogout') overlay(`<h2>¿Cerrar sesión en este PC?</h2><p>${pnSt && pnSt.login ? `Tu perfil, tu código y tus amigos siguen en tu cuenta: vuelves a entrar cuando quieras con tu usuario (<b>${esc(pnSt.login)}</b>) y tu contraseña.` : 'Tu perfil, tu código y tus amigos siguen en tu cuenta: vuelves a entrar cuando quieras con <b>Continuar con Google</b>.'}</p><div class="actions">${btn('Cerrar sesión', 'meLogout2', 1, 'log-out')}${btn('Cancelar', 'close', 0)}</div>`);
+  if (k === 'meLogout') overlay(`<h2>¿Cerrar sesión en este PC?</h2><p>${pnSt && pnSt.haspw ? (pnSt.email ? `Tu perfil, tu código y tus amigos siguen en tu cuenta: vuelves a entrar cuando quieras con tu correo (<b data-noi18n>${esc(pnSt.email)}</b>) y tu contraseña.` : `Tu perfil, tu código y tus amigos siguen en tu cuenta: vuelves a entrar cuando quieras con tu usuario (<b data-noi18n>${esc(pnSt.login)}</b>) y tu contraseña.`) : 'Tu perfil, tu código y tus amigos siguen en tu cuenta: vuelves a entrar cuando quieras con <b>Continuar con Google</b>.'}</p><div class="actions">${btn('Cerrar sesión', 'meLogout2', 1, 'log-out')}${btn('Cancelar', 'close', 0)}</div>`);
   if (k === 'meLogout2') { closeOv(); const r = await api.pnLogout(); if (r.error) return pnErr(r); pnSt = r; pnData = null; sound('toggle'); toast('Sesión cerrada en este PC'); render(); meChip(); }
 }
 const steps3 = (a, b, c) => `<div class="steps"><div><b>1</b><span>${a}</span></div><div><b>2</b><span>${b}</span></div><div><b>3</b><span>${c}</span></div></div>`;
@@ -3607,17 +3657,38 @@ async function meWeb() {
     } else if (s && s.error === 'offline') { const w = document.querySelector('.meWaitTxt'); if (w) w.textContent = 'Sin conexión. Seguirá esperando cuando vuelva internet.'; }
   }, 4000);
 }
-function pnMe() {
-  overlay(`<div class="frHead"><img class="frAv" src="${esc(pnPic({ id: pnData && pnData.me ? pnData.me.id : 'me', name: pnSt.name, avatar: pnSt.avatar }))}" alt=""><div><div class="kicker">Amigos de Playnido · Tu código</div><h2 class="bigCode">${esc(pnSt.code)}</h2><p class="info">Te verán como ${esc(pnSt.name)}.</p></div></div>
-    <p>Dáselo a quien quieras para que te agregue. Tus amigos ven tus horas, tus logros, a qué juegas y tus últimos juegos.</p>
-    ${pnSt.login ? `<p class="info accOk">${I('shield-check')} Tu cuenta: <b>${esc(pnSt.login)}</b>, protegida con contraseña.</p>`
-      : pnSt.google ? `<p class="info accOk">${I('shield-check')}<span>Entras con tu cuenta de Google. Si quieres, ponle también usuario y contraseña: así entras aunque Google falle.</span></p>`
-      : `<p class="info accWarn">${I('shield-alert')} Tu perfil aún no tiene contraseña. Ponle usuario y contraseña para protegerlo y poder entrar en él desde otro PC.</p>`}
-    ${pnSt.email === null || pnSt.email === undefined ? '' : pnSt.email ? `<p class="info accOk">${I('mail')}<span>Tu correo:</span><b data-noi18n>${esc(pnSt.email)}</b>${pnSt.eok ? '<span>(confirmado con Google)</span>' : ''}<span>· Novedades: ${pnSt.news ? 'sí' : 'no'}</span></p>`
-      : `<p class="info accWarn">${I('mail')}<span>Aún no has puesto tu correo. Ponlo para que podamos avisarte de lo importante de tu cuenta.</span></p>`}
-    ${!(pnSt.login || pnSt.google) || !(pnSt.google || gooCan()) ? '' : pnSt.google ? `<p class="info accOk">${I('check')}<span>Cuenta de Google vinculada</span>${pnSt.gmail ? `<b data-noi18n>${esc(pnSt.gmail)}</b>` : ''}</p>`
-      : `<p class="info accWarn">${I('smartphone')}<span>Vincula tu cuenta de Google: si olvidas la contraseña, la recuperas con ella.</span></p>`}
-    <div class="actions wrap">${pnSt.login || pnSt.google ? btn('Cerrar', 'close', 1) : btn('Proteger con contraseña', 'meAcc|protect', 1, 'shield-check') + btn('Cerrar', 'close', 0)}${pnSt.email === '' ? btn('Poner mi correo', 'meEmail', 0, 'mail') : ''}${btn('Editar mi avatar', 'avOpen', 0, 'sparkles')}${btn('Cambiar mi nombre', 'pnName', 0, 'keyboard')}${btn('Mis amigos', 'meFriends', 0, 'users')}${pnSt.email ? btn('Cambiar el correo', 'meEmail', 0, 'mail') + btn(pnSt.news ? 'Quitar las novedades por correo' : 'Recibir novedades por correo', 'meNewsT', 0, 'bell') : ''}${pnSt.login ? btn('Cambiar la contraseña', 'meAcc|pass', 0, 'key-round') + (pnSt.google ? btn('Desvincular Google', 'gooOff', 0, 'unlink') : gooCan() ? btn('Vincular con Google', 'gooLink', 0, 'smartphone') : '') : pnSt.google ? btn('Poner usuario y contraseña', 'meAcc|protect', 0, 'shield-check') : ''}${pnSt.login || pnSt.google ? btn('Cerrar sesión en este PC', 'meLogout', 0, 'log-out') : ''}${btn('Borrar mi cuenta', 'pnOff', 0, 'trash-2')}</div>`);
+// Tu perfil: arriba quién eres (avatar, nombre y código) y debajo una lista, como en Ajustes: cada dato en su fila con lo que se puede
+// hacer con él (con el mando, arriba y abajo). Abajo, solo lo de salir. (el usuario: «no me gusta como está el menú del perfil, mejóralo,
+// que es muy engorroso»: antes eran tres avisos y nueve botones sueltos)
+function pnMe(focus) {
+  const s = pnSt;
+  const row = (act, ico, label, val, side) => act
+    ? `<button class="accField meRow f" data-act="${esc(act)}"><span class="al">${I(ico)}${label}</span><span class="av">${val}</span><span class="mr">${side}${I('chevron-right')}</span></button>`
+    : `<div class="accField meRow static"><span class="al">${I(ico)}${label}</span><span class="av">${val}</span><span class="mr"></span></div>`;
+  const pic = esc(pnPic({ id: pnData && pnData.me ? pnData.me.id : 'me', name: s.name, avatar: s.avatar }));
+  // (tu usuario es el título y no se cambia; las cuentas que aún no tienen, lo eligen aquí)
+  const rows = [
+    ...(s.login ? [] : [row('meAcc|user', 'user-round-plus', 'Usuario', '<span class="warn">Sin elegir</span>', 'Elegir')]),
+    row('avOpen', 'sparkles', 'Avatar', `<img class="meMini" src="${pic}" alt="">`, 'Editar'),
+    s.haspw ? row('meAcc|pass', 'shield-check', 'Cuenta', '<span>Con contraseña</span>', 'Cambiar la contraseña')
+      : s.google ? row('', 'shield-check', 'Cuenta', `<span>Con Google</span>${s.gmail ? `<small class="dim" data-noi18n>${esc(s.gmail)}</small>` : ''}`)
+      : row('meAcc|protect', 'shield-alert', 'Cuenta', '<span class="warn">Sin contraseña</span>', 'Proteger'),
+  ];
+  if (s.email !== null && s.email !== undefined) {
+    rows.push(s.email ? row('meEmail', 'mail', 'Correo', `<span data-noi18n>${esc(s.email)}</span>${s.eok ? '<small>confirmado</small>' : ''}`, 'Cambiar')
+      : row('meEmail', 'mail', 'Correo', '<span class="warn">Sin poner</span>', 'Poner'));
+    if (s.email) rows.push(`<button class="accField meRow f" data-act="meNewsT"><span class="al">${I('bell')}Novedades por correo</span><span class="av"></span><span class="mr chk${s.news ? ' on' : ''}">${I(s.news ? 'square-check' : 'square')}</span></button>`);
+  }
+  // (Google: en las cuentas con contraseña, vincular o desvincular; en las creadas con Google, ya sale en «Cuenta» y no se puede quitar)
+  if (s.haspw && (s.google || gooCan())) rows.push(s.google ? row('gooOff', 'smartphone', 'Google', s.gmail ? `<span data-noi18n>${esc(s.gmail)}</span>` : '<span>Vinculada</span>', 'Desvincular')
+    : row('gooLink', 'smartphone', 'Google', '<span>Sin vincular</span>', 'Vincular'));
+  overlay(`<div class="meHead"><img class="frAv" src="${pic}" alt=""><div><div class="kicker">Tu perfil de Playnido</div><h2 data-noi18n>${esc(s.name)}</h2>
+      <p class="info">Tu código de amigo: <b class="meCode" data-noi18n>${esc(s.code)}</b></p></div></div>
+    <p class="info muted meWhy">Dáselo a quien quieras para que te agregue. Tus amigos ven tus horas, tus logros, a qué juegas y tus últimos juegos.</p>
+    <div class="accForm meList">${rows.join('')}</div>
+    <div class="actions">${btn('Mis amigos', 'meFriends', 1, 'users')}${btn('Cerrar', 'close', 0, 'x')}<span class="meOut">${s.haspw || s.google ? btn('Cerrar sesión', 'meLogout', 0, 'log-out') : ''}<button class="btn f danger" data-act="pnOff">${I('trash-2')}Borrar mi cuenta</button></span></div>`);
+  $('panel').classList.add('mePanel');
+  const f = focus && $('panel').querySelector(`[data-act="${CSS.escape(focus)}"]`); f && f.focus();
 }
 // ---------- entrar con Google: con el móvil, como en las teles ----------
 // (el usuario: «al crear la cuenta pide que se vincule un correo electrónico y que haya que confirmar», gratis) Google ya ha confirmado el
@@ -3641,6 +3712,7 @@ function qrSvg(hex, n) {
 const GOO_T = {
   link: ['Vincula tu cuenta de Google', 'Así entras en otro PC sin escribir la contraseña y, si la olvidas, la recuperas. Si tu cuenta de Playnido usa el mismo correo, queda confirmado.'],
   login: ['Continuar con Google', 'Entras con la cuenta de Google de tu perfil de Playnido o, si aún no tienes cuenta, la creas con ella.'],
+  reauth: ['Confirma que eres tú', 'Para cambiar el correo, entra con la cuenta de Google de tu perfil.'],
   reset: ['¿Olvidaste la contraseña?', 'Entra con la cuenta de Google que vinculaste a tu perfil y pon una contraseña nueva.'],
 };
 const GOO_URL = /^https:\/\/(www\.)?google\.com\/device$/;
@@ -3667,7 +3739,7 @@ function gooPoll(f) {
   f.t = setTimeout(async () => {
     if (!gooHere(f)) { if (gooF === f) gooF = null; return; }
     if (Date.now() > f.until) return gooFail(f, 'expired');
-    const r = await api.pnGooglePoll(f.device, f.mode === 'link');
+    const r = await api.pnGooglePoll(f.device, f.mode === 'link' || f.mode === 'reauth', f.mode === 'reauth');
     if (!gooHere(f)) { if (gooF === f) gooF = null; return; }
     const off = !!(r && r.error === 'offline');   // (sin conexión: sigue esperando)
     if (off !== !!f.off) { f.off = off; gooShow(f); }
@@ -3713,9 +3785,10 @@ async function gooDone(f, r) {
   gooF = null; const then = gooThen; gooThen = null;
   closeOv(); sound('toggle'); pnSt = r; meChip();
   if (f.mode === 'link') { toast('Cuenta de Google vinculada'); if (then) then(); else pnMe(); return; }
+  if (f.mode === 'reauth') return meFormOpen('email', { email: pnSt.email || '', news: !!pnSt.news, ticket: r.reauth, back: true });
   toast(`¡Hola de nuevo, ${r.name}!`);
   pnSyncSoon(); await pnLoad(); render(); meChip();
-  if (f.mode === 'reset') meFormOpen('reset');
+  if (f.mode === 'reset' && pnSt.haspw) { closeOv(); meFormOpen('reset'); }   // (las cuentas de Google no tienen contraseña que cambiar)
 }
 // Continuar con Google con una cuenta de Google que aún no tiene cuenta de Playnido: crearla con ella (el servidor ha dado un vale de 30 min)
 let gooTicket = null;
@@ -3773,7 +3846,7 @@ async function pnAct(k, v, w) {
     const r = await api.pnEnable(n); if (r.error) return pnErr(r);
     pnSt = r; pnSyncSoon(); after('Amigos de Playnido activado', 'pn:_me');
   }, '');
-  else if (k === 'pnAdd') keyboard('Código de tu amigo', 'Las 8 cifras de su código (PN-1234-5678).', async c => {
+  else if (k === 'pnAdd') keyboard('Código o usuario de tu amigo', 'Su código (PN-1234-5678) o su usuario de Playnido.', async c => {
     const r = await api.pnAdd(c); if (r.error) return pnErr(r);
     after(r.state === 'friends' ? `Ahora eres amigo de ${r.name}` : `Solicitud enviada a ${r.name}`, 'pn:_add');
   });
