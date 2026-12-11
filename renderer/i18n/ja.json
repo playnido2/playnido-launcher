@@ -2230,5 +2230,9 @@
   "Webs de CLAVES (te dan una clave para canjear en Steam, Epic…; no una cuenta). Instant Gaming sale siempre.": "キーサイト（Steam、Epic…で引き換えるキーがもらえます。アカウントではありません）。Instant Gaming は常に表示されます。",
   "Los precios de las webs de claves vienen de los catálogos que las propias tiendas dan a sus afiliados (el de Epic Games, de IsThereAnyDeal), en la moneda de tu región (si una tienda no la usa, en la suya). Los de consola, Steam y GOG, de sus tiendas de tu región (": "キーサイトの価格は、各ストアがアフィリエイト向けに提供するカタログから（Epic Games は IsThereAnyDeal から）、あなたの地域の通貨で表示します（その通貨を使わないストアは、そのストアの通貨で）。コンソール、Steam、GOG の価格は、あなたの地域の各ストアから（",
   "Este juego no trae escalado (DLSS, FSR ni XeSS): va a su resolución de siempre.": "このゲームにはアップスケーリング（DLSS、FSR、XeSS）がありません：いつもの解像度で動きます。",
-  "Sin generación de fotogramas: el juego no la trae y no es DirectX 12 (la de OptiScaler solo va en DirectX 12).": "フレーム生成なし：ゲームに搭載されておらず、DirectX 12 でもありません（OptiScaler のフレーム生成は DirectX 12 でのみ動作します）。"
+  "Sin generación de fotogramas: el juego no la trae y no es DirectX 12 (la de OptiScaler solo va en DirectX 12).": "フレーム生成なし：ゲームに搭載されておらず、DirectX 12 でもありません（OptiScaler のフレーム生成は DirectX 12 でのみ動作します）。",
+  "Se canjean en Steam, PlayStation, Xbox…: las webs de claves con las que colabora Playnido, de más barata a más cara": "Steam、PlayStation、Xbox…で引き換え：Playnido と提携しているキーサイトを安い順に",
+  "Este juego no trae escalado (DLSS, FSR ni XeSS): va a su resolución de siempre. OptiScaler no puede generar fotogramas en él, porque los saca de ese escalado: los genera Smooth Motion, del driver de NVIDIA.": "このゲームにはアップスケーリング（DLSS、FSR、XeSS）がありません：いつもの解像度で動きます。OptiScaler はそのアップスケーリングからフレームを作るため、このゲームでは生成できません：NVIDIA ドライバーの Smooth Motion が生成します。",
+  "OptiScaler solo genera fotogramas en juegos DirectX 12 y este no lo es: los genera Smooth Motion, del driver de NVIDIA.": "OptiScaler がフレームを生成できるのは DirectX 12 のゲームだけで、このゲームは違います：NVIDIA ドライバーの Smooth Motion が生成します。",
+  "El juego tiene antitrampas y OptiScaler podría tomarse por trampa: los fotogramas los genera Smooth Motion, del driver de NVIDIA.": "このゲームにはアンチチートがあり、OptiScaler がチートと見なされるおそれがあります：フレームは NVIDIA ドライバーの Smooth Motion が生成します。"
 }

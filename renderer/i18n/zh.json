@@ -2230,5 +2230,9 @@
   "Webs de CLAVES (te dan una clave para canjear en Steam, Epic…; no una cuenta). Instant Gaming sale siempre.": "密钥网站（给你一个密钥，在 Steam、Epic…上兑换；不是账号）。Instant Gaming 始终显示。",
   "Los precios de las webs de claves vienen de los catálogos que las propias tiendas dan a sus afiliados (el de Epic Games, de IsThereAnyDeal), en la moneda de tu región (si una tienda no la usa, en la suya). Los de consola, Steam y GOG, de sus tiendas de tu región (": "密钥网站的价格来自各商店提供给联盟伙伴的目录（Epic Games 的来自 IsThereAnyDeal），以你所在地区的货币显示（若商店不使用该货币，则以其自身货币显示）。主机、Steam 和 GOG 的价格来自你所在地区的各自商店（",
   "Este juego no trae escalado (DLSS, FSR ni XeSS): va a su resolución de siempre.": "这款游戏没有超分辨率（DLSS、FSR 或 XeSS）：以平常的分辨率运行。",
-  "Sin generación de fotogramas: el juego no la trae y no es DirectX 12 (la de OptiScaler solo va en DirectX 12).": "不使用插帧：游戏本身没有，也不是 DirectX 12（OptiScaler 的插帧只能在 DirectX 12 下工作）。"
+  "Sin generación de fotogramas: el juego no la trae y no es DirectX 12 (la de OptiScaler solo va en DirectX 12).": "不使用插帧：游戏本身没有，也不是 DirectX 12（OptiScaler 的插帧只能在 DirectX 12 下工作）。",
+  "Se canjean en Steam, PlayStation, Xbox…: las webs de claves con las que colabora Playnido, de más barata a más cara": "在 Steam、PlayStation、Xbox…上兑换：与 Playnido 合作的密钥网站，从便宜到贵",
+  "Este juego no trae escalado (DLSS, FSR ni XeSS): va a su resolución de siempre. OptiScaler no puede generar fotogramas en él, porque los saca de ese escalado: los genera Smooth Motion, del driver de NVIDIA.": "这款游戏没有超分辨率（DLSS、FSR 或 XeSS）：以平常的分辨率运行。OptiScaler 的插帧依赖这种超分辨率，所以在这款游戏里无法插帧：由 NVIDIA 驱动的 Smooth Motion 来插帧。",
+  "OptiScaler solo genera fotogramas en juegos DirectX 12 y este no lo es: los genera Smooth Motion, del driver de NVIDIA.": "OptiScaler 只能在 DirectX 12 游戏中插帧，而这款不是：由 NVIDIA 驱动的 Smooth Motion 来插帧。",
+  "El juego tiene antitrampas y OptiScaler podría tomarse por trampa: los fotogramas los genera Smooth Motion, del driver de NVIDIA.": "游戏有反作弊，OptiScaler 可能被当成作弊：由 NVIDIA 驱动的 Smooth Motion 来插帧。"
 }

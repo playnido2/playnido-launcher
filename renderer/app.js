@@ -297,6 +297,10 @@ const FO_HINT = {
   noUp: 'Este juego no trae escalado (DLSS, FSR ni XeSS): Playnido solo le pone el límite de FPS.',
   // (11-12-2026: con generación de fotogramas -Smooth Motion- no es verdad que solo se ponga el límite)
   noUpFg: 'Este juego no trae escalado (DLSS, FSR ni XeSS): va a su resolución de siempre.',
+  // (11-12-2026, el usuario: «OptiScaler para hacer FG en juegos a 60 bloqueados, ¿por qué no lo has hecho?») por qué no OptiScaler
+  noUpSm: 'Este juego no trae escalado (DLSS, FSR ni XeSS): va a su resolución de siempre. OptiScaler no puede generar fotogramas en él, porque los saca de ese escalado: los genera Smooth Motion, del driver de NVIDIA.',
+  smApi: 'OptiScaler solo genera fotogramas en juegos DirectX 12 y este no lo es: los genera Smooth Motion, del driver de NVIDIA.',
+  smAc: 'El juego tiene antitrampas y OptiScaler podría tomarse por trampa: los fotogramas los genera Smooth Motion, del driver de NVIDIA.',
   afmf: 'En AMD también está AFMF, la generación de fotogramas del driver: se activa en AMD Software para todos los juegos (Playnido no la cambia).',
   compLatency: 'Competitivo: modo de baja latencia del driver activado. Si el juego tiene NVIDIA Reflex, actívalo también.',
 };
@@ -408,7 +412,7 @@ function foGameHtml(r) {
       h += todo.map(x => foTodoTxt(x, p, r.os)).filter(Boolean).map(x => `<p class="info accWarn">${I('info')}<span>${x}</span></p>`).join('');
       // (11-12-2026, «el kcd2 se abre en ventana (con bordes)»: la última vez su ventana no ocupaba toda la pantalla -lib/fpsobjetivo.js, winCheck-)
       if (r.winSmall) h += `<p class="info accWarn">${I('info')}<span>La última vez el juego no ocupaba toda la pantalla: si se abre en ventana, elige «Pantalla completa» en sus opciones de pantalla.</span></p>`;
-      h += (p.hints || []).map(x => x === 'noUp' && pk.fg ? 'noUpFg' : x).filter(x => FO_HINT[x]).map(x => `<p class="info muted">${FO_HINT[x]}</p>`).join('');
+      h += (p.hints || []).map(x => x === 'noUp' && pk.fg ? (pk.fg === 'sm' ? 'noUpSm' : 'noUpFg') : x).filter(x => FO_HINT[x]).map(x => `<p class="info muted">${FO_HINT[x]}</p>`).join('');
       if (r.last && r.last.err && FO_ERR[r.last.err]) h += `<p class="info accWarn">${I('triangle-alert')}<span>${FO_ERR[r.last.err]}</span></p>`;
       if (r.applied && r.running) h += '<p class="info muted">Está abierto: lo puesto vale para esta partida y se quita al cerrarlo.</p>';
     }
@@ -1938,11 +1942,11 @@ const R = {
           // (las webs de claves sin precio -Instant Gaming-, detrás, como enlace)
           const keys = [...[...kb.values()].sort((a, b) => a.eur - b.eur), ...offers.filter(o => isKeyShop(o.id) && o.eur == null)];
           const g = offerCard(off, 'shops', 'store', 'Tiendas oficiales', 'El juego va directo a tu cuenta') +
-            offerCard(keys, 'keys', 'key', 'Claves', 'Se canjean en Steam, PlayStation, Xbox…: todas las webs de claves, de más barata a más cara');
+            offerCard(keys, 'keys', 'key', 'Claves', 'Se canjean en Steam, PlayStation, Xbox…: las webs de claves con las que colabora Playnido, de más barata a más cara');
           if (g) { buy.push(`<div class="bgrid">${g}</div>`, affNote()); buy.many = true; }
           // (11-12-2026; Directiva 2005/29 modificada por la Ómnibus: un comparador dice qué tiendas compara) las webs de claves que salen son
-          // solo las de los programas de afiliados de Playnido, no todo el mercado
-          if (keys.length) buy.push(`<div class="buyhead muted">Webs de claves: solo se comparan las tiendas oficiales con las que colabora Playnido, no todas las que hay.</div>`);
+          // solo las de los programas de afiliados de Playnido, no todo el mercado: lo dice la tarjeta «Claves» (antes, una línea al final; el
+          // usuario: «no me gusta lo de poner IsThereAnyDeal y lo otro al final, quiero que aparezcan en la tienda los precios»)
           // (Instant Gaming sin precio: su botón, bien visible, «Ver precio en Instant Gaming»)
           if (!igo) buy.push(btn('Ver precio en Instant Gaming', `buy|ig|${id}`, 1, 'store').replace('class="btn f ', 'class="btn f igb '));
           if (offers.some(o => o.adj)) buy.push(`<div class="buyhead muted">* Con el descuento del código de afiliado y los gastos de la tienda</div>`);
@@ -1951,9 +1955,9 @@ const R = {
           const rates = '<a class="alink f" href="https://www.exchangerate-api.com" data-act="openDoc|rates">Rates By Exchange Rate API</a>';
           if (offers.some(o => o.approx && o.eur != null)) buy.push(`<div class="buyhead muted">≈ Precio pasado a tu moneda al cambio del día: ${rates}</div>`);
           else if (offers.some(o => o.cur && o.eur != null)) buy.push(`<div class="buyhead muted">Precios en otra moneda ordenados con el cambio del día: ${rates}</div>`);
-          // (IsThereAnyDeal: «You SHOULD provide a link to IsThereAnyDeal.com or mention IsThereAnyDeal API»)
-          // (11-12-2026: de IsThereAnyDeal ya solo sale el precio de Epic Games)
-          if (offers.some(o => o.src === 'itad')) buy.push(`<div class="buyhead muted">Precio de Epic Games: <a class="alink f" href="https://isthereanydeal.com/" data-act="openDoc|itad">IsThereAnyDeal</a></div>`);
+          // (IsThereAnyDeal: «You SHOULD provide a link to IsThereAnyDeal.com or mention IsThereAnyDeal API» -recomendado, no obligatorio-)
+          // (11-12-2026: de IsThereAnyDeal ya solo sale el precio de Epic Games; su mención está en Ajustes › Tienda › De dónde salen los
+          // precios y en las licencias, no al final de cada ficha: el usuario no la quería ahí)
           // (sin conexión, o las tiendas sin contestar al servidor: los últimos precios que había de las demás tiendas, con su fecha)
           if (d.stale && d.pricesAt) buy.push(`<div class="buyhead muted">${I('wifi-off')} Precios de otras tiendas del ${esc(new Date(d.pricesAt).toLocaleString(i18n.loc(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}: ahora no se pueden actualizar</div>`);
           // (10-12-2026; sin conexión) el precio de la tienda es el último guardado (el de la fila o el de su ficha), con su fecha

@@ -2230,5 +2230,9 @@
   "Webs de CLAVES (te dan una clave para canjear en Steam, Epic…; no una cuenta). Instant Gaming sale siempre.": "키 사이트(Steam, Epic…에서 등록할 키를 줍니다. 계정 아님). Instant Gaming은 항상 표시됩니다.",
   "Los precios de las webs de claves vienen de los catálogos que las propias tiendas dan a sus afiliados (el de Epic Games, de IsThereAnyDeal), en la moneda de tu región (si una tienda no la usa, en la suya). Los de consola, Steam y GOG, de sus tiendas de tu región (": "키 사이트 가격은 각 스토어가 제휴사에 제공하는 카탈로그에서(Epic Games는 IsThereAnyDeal에서) 내 지역 통화로 가져옵니다(그 통화를 쓰지 않는 스토어는 그 스토어의 통화로). 콘솔, Steam, GOG 가격은 내 지역의 각 스토어에서(",
   "Este juego no trae escalado (DLSS, FSR ni XeSS): va a su resolución de siempre.": "이 게임에는 업스케일링(DLSS, FSR, XeSS)이 없습니다: 평소 해상도로 실행됩니다.",
-  "Sin generación de fotogramas: el juego no la trae y no es DirectX 12 (la de OptiScaler solo va en DirectX 12).": "프레임 생성 없음: 게임에 없고 DirectX 12도 아닙니다(OptiScaler의 프레임 생성은 DirectX 12에서만 작동)."
+  "Sin generación de fotogramas: el juego no la trae y no es DirectX 12 (la de OptiScaler solo va en DirectX 12).": "프레임 생성 없음: 게임에 없고 DirectX 12도 아닙니다(OptiScaler의 프레임 생성은 DirectX 12에서만 작동).",
+  "Se canjean en Steam, PlayStation, Xbox…: las webs de claves con las que colabora Playnido, de más barata a más cara": "Steam, PlayStation, Xbox…에서 등록: Playnido와 제휴한 키 사이트, 싼 순서로",
+  "Este juego no trae escalado (DLSS, FSR ni XeSS): va a su resolución de siempre. OptiScaler no puede generar fotogramas en él, porque los saca de ese escalado: los genera Smooth Motion, del driver de NVIDIA.": "이 게임에는 업스케일링(DLSS, FSR, XeSS)이 없습니다: 평소 해상도로 실행됩니다. OptiScaler는 그 업스케일링에서 프레임을 만들기 때문에 이 게임에서는 생성할 수 없습니다: NVIDIA 드라이버의 Smooth Motion이 생성합니다.",
+  "OptiScaler solo genera fotogramas en juegos DirectX 12 y este no lo es: los genera Smooth Motion, del driver de NVIDIA.": "OptiScaler는 DirectX 12 게임에서만 프레임을 생성하는데 이 게임은 아닙니다: NVIDIA 드라이버의 Smooth Motion이 생성합니다.",
+  "El juego tiene antitrampas y OptiScaler podría tomarse por trampa: los fotogramas los genera Smooth Motion, del driver de NVIDIA.": "게임에 안티치트가 있어 OptiScaler가 치트로 간주될 수 있습니다: 프레임은 NVIDIA 드라이버의 Smooth Motion이 생성합니다."
 }
