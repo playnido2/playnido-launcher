@@ -2251,5 +2251,19 @@
   "Abriendo el desinstalador…": "正在打开卸载程序…",
   "Abriendo Steam para desinstalar…": "正在打开 Steam 以卸载…",
   "Si lo has aceptado, Steam lo está desinstalando": "如果你已确认，Steam 正在卸载",
-  "Steam no ha abierto la ventana de desinstalar": "Steam 没有打开卸载窗口"
+  "Steam no ha abierto la ventana de desinstalar": "Steam 没有打开卸载窗口",
+  "Calidad gráfica del juego: {0} niveles por debajo de la tuya, para llegar al objetivo": "游戏画质：比你的设置低 {0} 级，以达到目标",
+  "Calidad gráfica del juego: un nivel por debajo de la tuya, para llegar al objetivo": "游戏画质：比你的设置低 1 级，以达到目标",
+  "VSync del juego apagado: lo pone el driver de NVIDIA, que va mejor con la generación de fotogramas": "已关闭游戏内垂直同步：改由 NVIDIA 驱动开启，更适合帧生成",
+  "Límite de FPS del propio juego quitado: el límite lo pone Playnido": "已移除游戏自带的帧率上限：由 Playnido 设置上限",
+  "Al abrirlo, Playnido le pone OptiScaler para cambiar el escalado del juego por el que va mejor con tu gráfica.": "打开时，Playnido 会放入 OptiScaler，把游戏的超分辨率换成最适合你显卡的那种。",
+  "La gráfica iba al máximo y no llegaba: la próxima vez, un nivel menos de calidad gráfica en el juego.": "显卡已满载仍未达到：下次会把游戏画质降低一级。",
+  "Sobraba gráfica: la próxima vez se le devuelve un nivel de calidad gráfica al juego.": "显卡还有余量：下次会把游戏画质调回一级。",
+  "OptiScaler {0}, puesto por FPS objetivo para el escalado: se quita solo cuando ya no hace falta.": "OptiScaler {0}，由目标帧率为超分辨率而放入：不再需要时会自动移除。",
+  "OptiScaler se está descargando de fondo para ponérselo la próxima vez que abras el juego.": "OptiScaler 正在后台下载，下次打开游戏时放入。",
+  "Playnido le pone OptiScaler al abrirlo para el escalado (el del juego no es el que va mejor con tu gráfica) y se lo quita cuando ya no hace falta.": "Playnido 会在打开时为超分辨率放入 OptiScaler（游戏自带的并不最适合你的显卡），不再需要时移除。",
+  "Web de claves que colabora con Playnido": "与 Playnido 合作的密钥网站",
+  "La más barata": "最便宜",
+  "Comprar en Instant Gaming": "在 Instant Gaming 购买",
+  "Su precio para este juego, en su web": "此游戏的价格请在其网站查看"
 }

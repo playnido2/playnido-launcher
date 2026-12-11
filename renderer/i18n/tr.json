@@ -2251,5 +2251,19 @@
   "Abriendo el desinstalador…": "Kaldırma programı açılıyor…",
   "Abriendo Steam para desinstalar…": "Kaldırmak için Steam açılıyor…",
   "Si lo has aceptado, Steam lo está desinstalando": "Kabul ettiysen Steam onu kaldırıyor",
-  "Steam no ha abierto la ventana de desinstalar": "Steam kaldırma penceresini açmadı"
+  "Steam no ha abierto la ventana de desinstalar": "Steam kaldırma penceresini açmadı",
+  "Calidad gráfica del juego: {0} niveles por debajo de la tuya, para llegar al objetivo": "Oyunun grafik kalitesi: hedefe ulaşmak için seninkinden {0} seviye düşük",
+  "Calidad gráfica del juego: un nivel por debajo de la tuya, para llegar al objetivo": "Oyunun grafik kalitesi: hedefe ulaşmak için seninkinden bir seviye düşük",
+  "VSync del juego apagado: lo pone el driver de NVIDIA, que va mejor con la generación de fotogramas": "Oyunun VSync’i kapalı: kare oluşturmayla daha iyi çalışan NVIDIA sürücüsü açıyor",
+  "Límite de FPS del propio juego quitado: el límite lo pone Playnido": "Oyunun kendi FPS sınırı kaldırıldı: sınırı Playnido koyuyor",
+  "Al abrirlo, Playnido le pone OptiScaler para cambiar el escalado del juego por el que va mejor con tu gráfica.": "Açılırken Playnido, oyunun ölçeklemesini ekran kartına en uygun olanla değiştirmek için OptiScaler ekler.",
+  "La gráfica iba al máximo y no llegaba: la próxima vez, un nivel menos de calidad gráfica en el juego.": "Ekran kartı sonuna kadar çalıştı ama yetmedi: bir dahaki sefere oyunda bir seviye daha düşük grafik kalitesi.",
+  "Sobraba gráfica: la próxima vez se le devuelve un nivel de calidad gráfica al juego.": "Ekran kartının payı vardı: bir dahaki sefere oyuna bir seviye grafik kalitesi geri verilecek.",
+  "OptiScaler {0}, puesto por FPS objetivo para el escalado: se quita solo cuando ya no hace falta.": "OptiScaler {0}, Hedef FPS tarafından ölçekleme için eklendi: artık gerekmediğinde kendiliğinden kaldırılır.",
+  "OptiScaler se está descargando de fondo para ponérselo la próxima vez que abras el juego.": "OptiScaler arka planda indiriliyor; oyunu bir sonraki açışında eklenecek.",
+  "Playnido le pone OptiScaler al abrirlo para el escalado (el del juego no es el que va mejor con tu gráfica) y se lo quita cuando ya no hace falta.": "Playnido açılışta ölçekleme için OptiScaler ekler (oyunun kendi ölçeklemesi ekran kartına en uygun olan değil) ve gerekmediğinde kaldırır.",
+  "Web de claves que colabora con Playnido": "Playnido ile iş birliği yapan anahtar sitesi",
+  "La más barata": "En ucuz",
+  "Comprar en Instant Gaming": "Instant Gaming’den satın al",
+  "Su precio para este juego, en su web": "Bu oyunun fiyatı kendi sitesinde"
 }

@@ -2251,5 +2251,19 @@
   "Abriendo el desinstalador…": "A abrir o desinstalador…",
   "Abriendo Steam para desinstalar…": "A abrir o Steam para desinstalar…",
   "Si lo has aceptado, Steam lo está desinstalando": "Se aceitaste, o Steam está a desinstalá-lo",
-  "Steam no ha abierto la ventana de desinstalar": "O Steam não abriu a janela de desinstalar"
+  "Steam no ha abierto la ventana de desinstalar": "O Steam não abriu a janela de desinstalar",
+  "Calidad gráfica del juego: {0} niveles por debajo de la tuya, para llegar al objetivo": "Qualidade gráfica do jogo: {0} níveis abaixo da tua, para chegar ao objetivo",
+  "Calidad gráfica del juego: un nivel por debajo de la tuya, para llegar al objetivo": "Qualidade gráfica do jogo: um nível abaixo da tua, para chegar ao objetivo",
+  "VSync del juego apagado: lo pone el driver de NVIDIA, que va mejor con la generación de fotogramas": "VSync do jogo desligado: fica a cargo do driver da NVIDIA, que funciona melhor com a geração de quadros",
+  "Límite de FPS del propio juego quitado: el límite lo pone Playnido": "Limite de FPS do próprio jogo removido: o limite é definido pelo Playnido",
+  "Al abrirlo, Playnido le pone OptiScaler para cambiar el escalado del juego por el que va mejor con tu gráfica.": "Ao abrir, o Playnido coloca o OptiScaler para trocar o upscaling do jogo pelo que funciona melhor com a tua placa gráfica.",
+  "La gráfica iba al máximo y no llegaba: la próxima vez, un nivel menos de calidad gráfica en el juego.": "A placa gráfica ia no máximo e não chegava: da próxima vez, um nível a menos de qualidade gráfica no jogo.",
+  "Sobraba gráfica: la próxima vez se le devuelve un nivel de calidad gráfica al juego.": "A placa gráfica tinha folga: da próxima vez o jogo recupera um nível de qualidade gráfica.",
+  "OptiScaler {0}, puesto por FPS objetivo para el escalado: se quita solo cuando ya no hace falta.": "OptiScaler {0}, colocado pelos FPS objetivo para o upscaling: sai sozinho quando já não é preciso.",
+  "OptiScaler se está descargando de fondo para ponérselo la próxima vez que abras el juego.": "O OptiScaler está a ser descarregado em segundo plano para ser colocado da próxima vez que abrires o jogo.",
+  "Playnido le pone OptiScaler al abrirlo para el escalado (el del juego no es el que va mejor con tu gráfica) y se lo quita cuando ya no hace falta.": "O Playnido coloca o OptiScaler ao abrir, para o upscaling (o do jogo não é o melhor para a tua placa gráfica), e retira-o quando já não é preciso.",
+  "Web de claves que colabora con Playnido": "Site de chaves parceiro do Playnido",
+  "La más barata": "A mais barata",
+  "Comprar en Instant Gaming": "Comprar na Instant Gaming",
+  "Su precio para este juego, en su web": "O preço deste jogo está no site deles"
 }

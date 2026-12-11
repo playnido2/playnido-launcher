@@ -310,7 +310,11 @@ const foB = x => `<b data-noi18n>${x}</b>`;
 const foOsUpN = u => /^dlss/.test(u || '') ? 'DLSS' : /^xess/.test(u || '') ? 'XeSS' : /^fsr/.test(u || '') ? 'FSR' : '';
 function foDidTxt(d) {
   const drv = ' <span>(driver de NVIDIA)</span>';
-  if (d.k === 'gcfg') return d.what === 'dlss' ? '<span>DLSS, elegido en los ajustes del juego</span>' : d.what === 'up' ? '<span>Escalado, elegido en los ajustes del juego</span>' : d.what === 'fs' ? '<span>Pantalla completa en los ajustes del juego (estaba en ventana)</span>' : '';
+  if (d.k === 'gcfg') return d.what === 'dlss' ? '<span>DLSS, elegido en los ajustes del juego</span>' : d.what === 'up' ? '<span>Escalado, elegido en los ajustes del juego</span>' : d.what === 'fs' ? '<span>Pantalla completa en los ajustes del juego (estaba en ventana)</span>'
+    // (11-12-2026, el usuario: «tienes que cambiar tú los ajustes de cualquier juego») la calidad gráfica, el VSync y el límite del propio juego
+    : d.what === 'q' ? (d.n > 1 ? `<span>Calidad gráfica del juego: ${d.n} niveles por debajo de la tuya, para llegar al objetivo</span>` : '<span>Calidad gráfica del juego: un nivel por debajo de la tuya, para llegar al objetivo</span>')
+    : d.what === 'vsync' ? '<span>VSync del juego apagado: lo pone el driver de NVIDIA, que va mejor con la generación de fotogramas</span>'
+    : d.what === 'lim' ? '<span>Límite de FPS del propio juego quitado: el límite lo pone Playnido</span>' : '';
   if (d.k === 'dlss') return foB('DLSS') + (FO_MODE[d.mode] ? ` <span>${FO_MODE[d.mode]}</span>` : '') + drv;
   if (d.k === 'dlssg') return foB('DLSS Frame Generation') + drv;
   if (d.k === 'sm') return foB('Smooth Motion') + drv;
@@ -332,6 +336,7 @@ function foTodoTxt(x, p, os) {
   if (x.k === 'fg') return `<span>En las opciones de gráficos del juego, activa</span> ${foB(FO_FG[x.name] || x.name)}`;
   // (11-12-2026: la generación la pone Playnido y el juego trae la suya: encendidas las dos, chocan)
   if (x.k === 'fgOff') return '<span>Si en las opciones de gráficos del juego está activada su generación de fotogramas, apágala: la pone Playnido.</span>';
+  if (x.k === 'osAdd' && x.up) return '<span>Al abrirlo, Playnido le pone OptiScaler para cambiar el escalado del juego por el que va mejor con tu gráfica.</span>';
   if (x.k === 'osAdd') return `<span>Al abrirlo, Playnido le pone OptiScaler para la generación de fotogramas</span> (${foB(p && p.osOut === 'xefg' ? FO_FG.xefg : FO_FG.fsrfg)})`;
   if (x.k === 'osPrep') return os && os.pre && os.pre.error ? '<span>OptiScaler hace falta para la generación de fotogramas y no se ha podido descargar (¿sin conexión?): se vuelve a probar más tarde.</span>'
     : '<span>Descargando OptiScaler de fondo para darle generación de fotogramas: estará la próxima vez que abras el juego.</span>';
@@ -340,7 +345,7 @@ function foTodoTxt(x, p, os) {
   return '';
 }
 const FO_ERR = { noexe: 'No se ha encontrado el .exe del juego: ábrelo una vez y se aprenderá.', noadmin: 'El driver de NVIDIA no ha dejado guardar el perfil del juego.', drs: 'No se ha podido poner el perfil del driver.', nothing: 'Con esta gráfica no hay nada que poner en este juego.', os: 'No se ha podido preparar OptiScaler.' };
-const FO_NOTE = { cpu: 'La gráfica no va al máximo y aun así no llega: lo que frena es el procesador o el propio juego.', cap30: 'El juego parece tener su propio tope de 30 FPS.', cap60: 'El juego parece tener su propio tope de 60 FPS.', max: 'Ya va con lo más rápido que se puede poner.' };
+const FO_NOTE = { q: 'La gráfica iba al máximo y no llegaba: la próxima vez, un nivel menos de calidad gráfica en el juego.', qUp: 'Sobraba gráfica: la próxima vez se le devuelve un nivel de calidad gráfica al juego.', cpu: 'La gráfica no va al máximo y aun así no llega: lo que frena es el procesador o el propio juego.', cap30: 'El juego parece tener su propio tope de 30 FPS.', cap60: 'El juego parece tener su propio tope de 60 FPS.', max: 'Ya va con lo más rápido que se puede poner.' };
 const OS_NO = { ac: 'Este juego tiene antitrampas: OptiScaler podría tomarse por trampa (riesgo de baneo). No se ofrece.', comp: 'Juego competitivo u online: OptiScaler no se ofrece.', noup: 'Este juego no trae DLSS, FSR ni XeSS: OptiScaler no tiene de dónde sacar la imagen.', nodir: 'No se encuentra la carpeta del juego.', api: 'Este juego no es DirectX 12: OptiScaler no puede generarle fotogramas. No se ofrece.', store: 'Este juego está en una carpeta protegida de Windows (Microsoft Store): OptiScaler no se puede copiar en ella.' };
 const OS_ERR = { offline: 'Sin conexión: la primera vez hace falta internet para descargarlo (70 MB).', verify: 'La descarga no coincide con la oficial: no se ha usado.', download: 'No se ha podido descargar OptiScaler.', extract: 'Windows no ha podido abrir el paquete de OptiScaler. Instala 7-Zip y vuelve a probar.', perm: 'Windows no deja escribir en la carpeta del juego.', other: 'Ya hay un OptiScaler (o algo parecido) puesto a mano en este juego: no se toca.', noproxy: 'La carpeta del juego ya tiene demasiados mods.', noexe: 'No se ha encontrado el .exe del juego: ábrelo una vez y vuelve.', running: 'Cierra el juego primero.', busy: 'Hay archivos en uso: cierra el juego y vuelve a probar.', osoff: 'OptiScaler no está permitido en Ajustes › FPS objetivo.', already: 'OptiScaler ya está puesto en este juego.', copy: 'No se ha podido copiar OptiScaler al juego.', badpkg: 'El paquete de OptiScaler no es el esperado.' };
 async function foGame(key) {
@@ -470,9 +475,10 @@ function foOsHtml(r) {
   // (11-12-2026: auto -puesto por FPS objetivo en un juego sin generación de fotogramas-; p.osAdd / p.osNeed: lo pondrá al abrirlo, o se
   // está descargando de fondo para ponerlo)
   const p = r.plan || {};
-  if (o.installed) h += `<p class="info">${o.broken ? 'Falta OptiScaler en la carpeta del juego (lo habrá quitado una actualización): quítalo aquí y vuelve a ponerlo.' : o.auto ? `<span>OptiScaler ${o.version}, puesto por FPS objetivo para la generación de fotogramas: se quita solo cuando ya no hace falta.</span> <span>Si da problemas en este juego, elige «Generación: nunca».</span>` : `OptiScaler ${o.version} puesto en este juego.`}</p><div class="actions wrap">${btn('Quitar OptiScaler', 'foOs|del|' + r.key, 0, 'trash-2')}</div>`;
+  if (o.installed) h += `<p class="info">${o.broken ? 'Falta OptiScaler en la carpeta del juego (lo habrá quitado una actualización): quítalo aquí y vuelve a ponerlo.' : o.auto ? (p.pick && p.pick.fg === 'os' ? `<span>OptiScaler ${o.version}, puesto por FPS objetivo para la generación de fotogramas: se quita solo cuando ya no hace falta.</span> <span>Si da problemas en este juego, elige «Generación: nunca».</span>` : `<span>OptiScaler ${o.version}, puesto por FPS objetivo para el escalado: se quita solo cuando ya no hace falta.</span>`) : `OptiScaler ${o.version} puesto en este juego.`}</p><div class="actions wrap">${btn('Quitar OptiScaler', 'foOs|del|' + r.key, 0, 'trash-2')}</div>`;
   else if (!o.eligible.ok) h += `<p class="info muted">${OS_NO[o.eligible.why[0]] || 'OptiScaler no se puede poner en este juego.'}</p>`;
-  else if (p.osAdd || p.osNeed) h += `<p class="info muted">${p.osAdd ? 'Este juego no trae generación de fotogramas: Playnido le pone OptiScaler al abrirlo y se lo quita cuando ya no hace falta.' : 'Este juego no trae generación de fotogramas: OptiScaler se está descargando de fondo para ponérselo la próxima vez que lo abras.'}</p>`;
+  // (11-12-2026: también solo para el escalado -en DirectX 11 y Vulkan, o con un escalado del juego que no es el de tu gráfica-)
+  else if (p.osAdd || p.osNeed) h += `<p class="info muted">${p.osAdd ? (p.pick && p.pick.fg === 'os' ? 'Este juego no trae generación de fotogramas: Playnido le pone OptiScaler al abrirlo y se lo quita cuando ya no hace falta.' : 'Playnido le pone OptiScaler al abrirlo para el escalado (el del juego no es el que va mejor con tu gráfica) y se lo quita cuando ya no hace falta.') : 'OptiScaler se está descargando de fondo para ponérselo la próxima vez que abras el juego.'}</p>`;
   else h += '<p class="info">OptiScaler puede darle generación de fotogramas y otro escalado. Es un programa de otros: puede fallar en algunos juegos, y se quita con un botón dejándolo todo como estaba.</p>' +
     (o.cached ? '' : '<p class="info muted">La primera vez se descarga de su GitHub (70 MB).</p>') + `<div class="actions wrap">${btn('Poner OptiScaler', 'foOs|add|' + r.key, 0, 'download')}</div>`;
   if (foG && foG.osErr) h += `<p class="info accWarn">${I('triangle-alert')}<span>${OS_ERR[foG.osErr] || 'No se ha podido.'}</span></p>`;
@@ -628,6 +634,16 @@ function offerRows(list) {
     return `<button class="btn f offer ${cheap ? 'cheap' : ''} ${o.hi ? 'hi' : ''}" data-act="${esc(o.act)}"><span class="ob">${B(SHOP_BRAND[o.id]) || I(o.icon)}</span><span class="on">${esc(o.name)}</span>${o.kplat ? keyBadge(o.kplat) : ''}` +
       `${cheap ? '<span class="tag">Más barato</span>' : ''}${o.disc && o.eur != null ? `<span class="od">−${o.disc} %</span>` : ''}${o.was > o.eur && o.eur > 0 && !o.cur ? `<s class="ow">${eur(o.was)}</s>` : ''}<span class="op${o.eur == null ? ' na' : ''}">${offerPrice(o)}</span></button>`;
   }).join('');
+}
+// (11-12-2026, el usuario: «pon Instant Gaming en grande a la derecha en lo de claves para que llame más la atención y la gente use mi enlace
+// de afiliado») su tarjeta, al lado de las de las tiendas y las claves: su precio en grande (o «Ver precio»), el descuento y su botón. «La
+// más barata» solo si lo es de verdad (o: su oferta, o null sin precio; best: el precio más bajo de todas las de la ficha)
+function igCard(o, id, best) {
+  const has = o && o.eur != null, cheap = has && best != null && o.eur <= best;
+  return `<div class="bgrp igc"><div class="bh"><span class="bhi">${B(SHOP_BRAND.ig) || I('key')}</span><div><b data-noi18n>Instant Gaming</b><small>Web de claves que colabora con Playnido</small></div></div>` +
+    `<div class="igbody">${cheap ? '<span class="tag igtag">La más barata</span>' : ''}${has ? `<div class="igprice">${offerPrice(o)}</div>` : '<div class="igprice na">Su precio para este juego, en su web</div>'}` +
+    `<div class="igmeta">${has && o.disc ? `<span class="od">−${o.disc} %</span>` : ''}${has && o.was > o.eur && o.eur > 0 && !o.cur ? `<s class="ow">${eur(o.was)}</s>` : ''}${has && o.kplat ? keyBadge(o.kplat) : ''}</div>` +
+    `<button class="btn f igb igbig" data-act="${esc(o ? o.act : 'buy|ig|' + id)}">${I('shopping-cart')}${has ? 'Comprar en Instant Gaming' : 'Ver precio en Instant Gaming'}</button></div></div>`;
 }
 const offerCard = (list, cls, icon, title, sub) => !list.length ? '' :
   `<div class="bgrp ${cls}"><div class="bh"><span class="bhi">${I(icon)}</span><div><b>${title}</b><small>${sub}</small></div></div><div class="offers">${offerRows(list)}</div></div>`;
@@ -1940,16 +1956,17 @@ const R = {
           const kb = new Map();
           // (pedido: «sigue apareciendo solo Instant Gaming de keys»: antes, una sola por plataforma, la más barata, y casi siempre ganaba Instant Gaming) ahora, la más barata de cada tienda en cada plataforma
           for (const o of offers.filter(o => isKeyShop(o.id) && o.eur != null)) { const k = o.id + '|' + (o.kplat || 'pc'); if (!kb.has(k) || o.eur < kb.get(k).eur) kb.set(k, o); }
-          // (las webs de claves sin precio -Instant Gaming-, detrás, como enlace)
-          const keys = [...[...kb.values()].sort((a, b) => a.eur - b.eur), ...offers.filter(o => isKeyShop(o.id) && o.eur == null)];
+          // (las webs de claves sin precio, detrás, como enlace. Instant Gaming no: va en su tarjeta, a la derecha -igCard-)
+          const keys = [...[...kb.values()].sort((a, b) => a.eur - b.eur), ...offers.filter(o => isKeyShop(o.id) && o.eur == null)].filter(o => o.id !== 'ig');
+          const igOffer = offers.find(o => o.id === 'ig') || null, bestAll = offers.filter(o => o.eur != null).reduce((m, o) => Math.min(m, o.eur), Infinity);
           const g = offerCard(off, 'shops', 'store', 'Tiendas oficiales', 'El juego va directo a tu cuenta') +
-            offerCard(keys, 'keys', 'key', 'Claves', 'Se canjean en Steam, PlayStation, Xbox…: las webs de claves con las que colabora Playnido, de más barata a más cara');
+            offerCard(keys, 'keys', 'key', 'Claves', 'Se canjean en Steam, PlayStation, Xbox…: las webs de claves con las que colabora Playnido, de más barata a más cara') +
+            igCard(igOffer, id, isFinite(bestAll) ? bestAll : null);
           if (g) { buy.push(`<div class="bgrid">${g}</div>`, affNote()); buy.many = true; }
           // (11-12-2026; Directiva 2005/29 modificada por la Ómnibus: un comparador dice qué tiendas compara) las webs de claves que salen son
           // solo las de los programas de afiliados de Playnido, no todo el mercado: lo dice la tarjeta «Claves» (antes, una línea al final; el
           // usuario: «no me gusta lo de poner IsThereAnyDeal y lo otro al final, quiero que aparezcan en la tienda los precios»)
-          // (Instant Gaming sin precio: su botón, bien visible, «Ver precio en Instant Gaming»)
-          if (!igo) buy.push(btn('Ver precio en Instant Gaming', `buy|ig|${id}`, 1, 'store').replace('class="btn f ', 'class="btn f igb '));
+          // (Instant Gaming sin precio: en su tarjeta, «Ver precio en Instant Gaming» -igCard-)
           if (offers.some(o => o.adj)) buy.push(`<div class="buyhead muted">* Con el descuento del código de afiliado y los gastos de la tienda</div>`);
           // (revisión legal, 10-12-2026: ExchangeRate-API pide «Rates By Exchange Rate API» como enlace en las páginas que usan su cambio)
           // (y si solo se ha usado para ordenar las que vienen en otra moneda, también)

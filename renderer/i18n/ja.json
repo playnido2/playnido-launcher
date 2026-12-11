@@ -2251,5 +2251,19 @@
   "Abriendo el desinstalador…": "アンインストーラーを開いています…",
   "Abriendo Steam para desinstalar…": "アンインストールのため Steam を開いています…",
   "Si lo has aceptado, Steam lo está desinstalando": "確定した場合、Steam がアンインストールしています",
-  "Steam no ha abierto la ventana de desinstalar": "Steam がアンインストール画面を開きませんでした"
+  "Steam no ha abierto la ventana de desinstalar": "Steam がアンインストール画面を開きませんでした",
+  "Calidad gráfica del juego: {0} niveles por debajo de la tuya, para llegar al objetivo": "ゲームのグラフィック品質：目標に届くよう、あなたの設定より {0} 段階下げています",
+  "Calidad gráfica del juego: un nivel por debajo de la tuya, para llegar al objetivo": "ゲームのグラフィック品質：目標に届くよう、あなたの設定より 1 段階下げています",
+  "VSync del juego apagado: lo pone el driver de NVIDIA, que va mejor con la generación de fotogramas": "ゲームの垂直同期をオフ：NVIDIA ドライバーで有効にします。フレーム生成と相性が良いためです",
+  "Límite de FPS del propio juego quitado: el límite lo pone Playnido": "ゲーム自体の FPS 上限を解除：上限は Playnido が設定します",
+  "Al abrirlo, Playnido le pone OptiScaler para cambiar el escalado del juego por el que va mejor con tu gráfica.": "起動時に Playnido が OptiScaler を入れ、ゲームのアップスケーリングをあなたのグラフィックカードに最適なものに置き換えます。",
+  "La gráfica iba al máximo y no llegaba: la próxima vez, un nivel menos de calidad gráfica en el juego.": "グラフィックカードが限界で届きませんでした。次回はゲームのグラフィック品質を 1 段階下げます。",
+  "Sobraba gráfica: la próxima vez se le devuelve un nivel de calidad gráfica al juego.": "グラフィックカードに余裕がありました。次回はゲームのグラフィック品質を 1 段階戻します。",
+  "OptiScaler {0}, puesto por FPS objetivo para el escalado: se quita solo cuando ya no hace falta.": "OptiScaler {0}（目標 FPS がアップスケーリングのために導入）：不要になると自動で外れます。",
+  "OptiScaler se está descargando de fondo para ponérselo la próxima vez que abras el juego.": "OptiScaler をバックグラウンドでダウンロード中です。次にゲームを開くときに入れます。",
+  "Playnido le pone OptiScaler al abrirlo para el escalado (el del juego no es el que va mejor con tu gráfica) y se lo quita cuando ya no hace falta.": "Playnido は起動時にアップスケーリング用の OptiScaler を入れ（ゲーム自体のものはあなたのグラフィックカードに最適ではないため）、不要になれば外します。",
+  "Web de claves que colabora con Playnido": "Playnido と提携しているキー販売サイト",
+  "La más barata": "最安",
+  "Comprar en Instant Gaming": "Instant Gaming で購入",
+  "Su precio para este juego, en su web": "このゲームの価格は公式サイトで確認できます"
 }

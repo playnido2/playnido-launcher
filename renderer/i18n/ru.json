@@ -2251,5 +2251,19 @@
   "Abriendo el desinstalador…": "Открываю программу удаления…",
   "Abriendo Steam para desinstalar…": "Открываю Steam для удаления…",
   "Si lo has aceptado, Steam lo está desinstalando": "Если вы подтвердили, Steam удаляет игру",
-  "Steam no ha abierto la ventana de desinstalar": "Steam не открыл окно удаления"
+  "Steam no ha abierto la ventana de desinstalar": "Steam не открыл окно удаления",
+  "Calidad gráfica del juego: {0} niveles por debajo de la tuya, para llegar al objetivo": "Качество графики игры: на {0} уровня ниже вашего, чтобы достичь цели",
+  "Calidad gráfica del juego: un nivel por debajo de la tuya, para llegar al objetivo": "Качество графики игры: на один уровень ниже вашего, чтобы достичь цели",
+  "VSync del juego apagado: lo pone el driver de NVIDIA, que va mejor con la generación de fotogramas": "VSync игры выключен: его включает драйвер NVIDIA — так лучше для генерации кадров",
+  "Límite de FPS del propio juego quitado: el límite lo pone Playnido": "Собственное ограничение FPS игры снято: ограничение задаёт Playnido",
+  "Al abrirlo, Playnido le pone OptiScaler para cambiar el escalado del juego por el que va mejor con tu gráfica.": "При запуске Playnido ставит OptiScaler, чтобы заменить масштабирование игры на лучшее для вашей видеокарты.",
+  "La gráfica iba al máximo y no llegaba: la próxima vez, un nivel menos de calidad gráfica en el juego.": "Видеокарта работала на пределе и не дотягивала: в следующий раз качество графики в игре будет на уровень ниже.",
+  "Sobraba gráfica: la próxima vez se le devuelve un nivel de calidad gráfica al juego.": "У видеокарты был запас: в следующий раз игре вернётся один уровень качества графики.",
+  "OptiScaler {0}, puesto por FPS objetivo para el escalado: se quita solo cuando ya no hace falta.": "OptiScaler {0}, установлен «Целевым FPS» для масштабирования: удаляется сам, когда больше не нужен.",
+  "OptiScaler se está descargando de fondo para ponérselo la próxima vez que abras el juego.": "OptiScaler скачивается в фоне — он будет установлен при следующем запуске игры.",
+  "Playnido le pone OptiScaler al abrirlo para el escalado (el del juego no es el que va mejor con tu gráfica) y se lo quita cuando ya no hace falta.": "Playnido ставит OptiScaler при запуске для масштабирования (встроенное в игру не лучшее для вашей видеокарты) и убирает, когда он больше не нужен.",
+  "Web de claves que colabora con Playnido": "Магазин ключей — партнёр Playnido",
+  "La más barata": "Дешевле всех",
+  "Comprar en Instant Gaming": "Купить в Instant Gaming",
+  "Su precio para este juego, en su web": "Цена этой игры — на их сайте"
 }

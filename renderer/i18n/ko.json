@@ -2251,5 +2251,19 @@
   "Abriendo el desinstalador…": "제거 프로그램을 여는 중…",
   "Abriendo Steam para desinstalar…": "제거하려고 Steam을 여는 중…",
   "Si lo has aceptado, Steam lo está desinstalando": "확인했다면 Steam이 제거하고 있습니다",
-  "Steam no ha abierto la ventana de desinstalar": "Steam이 제거 창을 열지 않았습니다"
+  "Steam no ha abierto la ventana de desinstalar": "Steam이 제거 창을 열지 않았습니다",
+  "Calidad gráfica del juego: {0} niveles por debajo de la tuya, para llegar al objetivo": "게임 그래픽 품질: 목표에 도달하도록 설정보다 {0}단계 낮춤",
+  "Calidad gráfica del juego: un nivel por debajo de la tuya, para llegar al objetivo": "게임 그래픽 품질: 목표에 도달하도록 설정보다 1단계 낮춤",
+  "VSync del juego apagado: lo pone el driver de NVIDIA, que va mejor con la generación de fotogramas": "게임 수직 동기화 끔: 프레임 생성과 더 잘 맞는 NVIDIA 드라이버가 켭니다",
+  "Límite de FPS del propio juego quitado: el límite lo pone Playnido": "게임 자체 FPS 제한 해제: 제한은 Playnido가 설정합니다",
+  "Al abrirlo, Playnido le pone OptiScaler para cambiar el escalado del juego por el que va mejor con tu gráfica.": "실행할 때 Playnido가 OptiScaler를 넣어 게임의 업스케일링을 그래픽카드에 가장 잘 맞는 것으로 바꿉니다.",
+  "La gráfica iba al máximo y no llegaba: la próxima vez, un nivel menos de calidad gráfica en el juego.": "그래픽카드가 최대로 돌았는데도 도달하지 못했습니다. 다음에는 게임 그래픽 품질을 한 단계 낮춥니다.",
+  "Sobraba gráfica: la próxima vez se le devuelve un nivel de calidad gráfica al juego.": "그래픽카드에 여유가 있었습니다. 다음에는 게임 그래픽 품질을 한 단계 되돌립니다.",
+  "OptiScaler {0}, puesto por FPS objetivo para el escalado: se quita solo cuando ya no hace falta.": "OptiScaler {0}, 목표 FPS가 업스케일링용으로 설치함: 더 필요 없으면 자동으로 제거됩니다.",
+  "OptiScaler se está descargando de fondo para ponérselo la próxima vez que abras el juego.": "OptiScaler를 백그라운드에서 내려받는 중입니다. 다음에 게임을 열 때 넣습니다.",
+  "Playnido le pone OptiScaler al abrirlo para el escalado (el del juego no es el que va mejor con tu gráfica) y se lo quita cuando ya no hace falta.": "Playnido가 실행할 때 업스케일링용으로 OptiScaler를 넣고(게임 자체 것은 그래픽카드에 가장 맞지 않음), 필요 없어지면 제거합니다.",
+  "Web de claves que colabora con Playnido": "Playnido와 협력하는 키 판매 사이트",
+  "La más barata": "최저가",
+  "Comprar en Instant Gaming": "Instant Gaming에서 구매",
+  "Su precio para este juego, en su web": "이 게임의 가격은 해당 사이트에서 확인하세요"
 }
