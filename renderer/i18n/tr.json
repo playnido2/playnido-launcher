@@ -2265,5 +2265,22 @@
   "Web de claves que colabora con Playnido": "Playnido ile iş birliği yapan anahtar sitesi",
   "La más barata": "En ucuz",
   "Comprar en Instant Gaming": "Instant Gaming’den satın al",
-  "Su precio para este juego, en su web": "Bu oyunun fiyatı kendi sitesinde"
+  "Su precio para este juego, en su web": "Bu oyunun fiyatı kendi sitesinde",
+  "Escala de resolución del juego al": "Oyunun çözünürlük ölçeği:",
+  "Escala de resolución del juego:": "Oyunun çözünürlük ölçeği:",
+  "En la última partida el juego pasaba del objetivo: el límite se ha corregido para que no lo pase.": "Son oturumda oyun hedefi aşıyordu: aşmaması için sınır düzeltildi.",
+  "Ya hay un OptiScaler puesto a mano en este juego: quítalo con «Quitar OptiScaler» y Playnido pondrá el suyo.": "Bu oyunda elle kurulmuş bir OptiScaler zaten var: “OptiScaler'ı kaldır” ile kaldır, Playnido kendisininkini koysun.",
+  "Este juego tiene un OptiScaler puesto a mano (o con un mod). Quítalo y, si hace falta, FPS objetivo pondrá el suyo.": "Bu oyunda elle (ya da bir modla) kurulmuş OptiScaler var. Kaldır; gerekirse Hedef FPS kendisininkini koyar.",
+  "Lo quitaste de este juego: FPS objetivo no lo vuelve a poner.": "Bu oyundan kaldırdın: Hedef FPS tekrar eklemeyecek.",
+  "Se quita OptiScaler de la carpeta del juego (lo haya puesto Playnido, tú o un mod) y el juego vuelve a ir sin él. Las DLL de FSR y XeSS se dejan: pueden ser del juego.": "OptiScaler oyun klasöründen kaldırılır (Playnido, sen ya da bir mod koymuş olsun) ve oyun yeniden onsuz çalışır. FSR ve XeSS DLL’leri kalır: oyuna ait olabilirler.",
+  "Se guarda una copia en los datos de Playnido, por si hiciera falta.": "Ne olur ne olmaz diye Playnido verilerinde bir kopyası saklanır.",
+  "No se ha podido quitar OptiScaler": "OptiScaler kaldırılamadı",
+  "OptiScaler quitado: Playnido no lo volverá a poner en este juego": "OptiScaler kaldırıldı: Playnido bu oyuna tekrar eklemeyecek",
+  "OptiScaler quitado del juego": "OptiScaler oyundan kaldırıldı",
+  "FPS objetivo: preparando los ajustes del juego, el escalado y el límite…": "Hedef FPS: oyun ayarları, ölçekleme ve sınır hazırlanıyor…",
+  "FPS objetivo: poniendo OptiScaler en la carpeta del juego…": "Hedef FPS: OptiScaler oyun klasörüne ekleniyor…",
+  "FPS objetivo: poniendo OptiScaler en la carpeta del juego… {0} %": "Hedef FPS: OptiScaler oyun klasörüne ekleniyor… %{0}",
+  "FPS objetivo: descargando OptiScaler para este juego…": "Hedef FPS: bu oyun için OptiScaler indiriliyor…",
+  "FPS objetivo: descargando OptiScaler para este juego… {0} %": "Hedef FPS: bu oyun için OptiScaler indiriliyor… %{0}",
+  "FPS objetivo:": "Hedef FPS:"
 }

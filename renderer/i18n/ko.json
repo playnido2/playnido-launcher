@@ -2265,5 +2265,22 @@
   "Web de claves que colabora con Playnido": "Playnido와 협력하는 키 판매 사이트",
   "La más barata": "최저가",
   "Comprar en Instant Gaming": "Instant Gaming에서 구매",
-  "Su precio para este juego, en su web": "이 게임의 가격은 해당 사이트에서 확인하세요"
+  "Su precio para este juego, en su web": "이 게임의 가격은 해당 사이트에서 확인하세요",
+  "Escala de resolución del juego al": "게임 해상도 배율:",
+  "Escala de resolución del juego:": "게임 해상도 배율:",
+  "En la última partida el juego pasaba del objetivo: el límite se ha corregido para que no lo pase.": "지난 플레이에서 게임이 목표를 넘었습니다. 넘지 않도록 제한을 수정했습니다.",
+  "Ya hay un OptiScaler puesto a mano en este juego: quítalo con «Quitar OptiScaler» y Playnido pondrá el suyo.": "이 게임에는 직접 넣은 OptiScaler가 이미 있습니다. \"OptiScaler 제거\"로 빼면 Playnido가 자체 것을 넣습니다.",
+  "Este juego tiene un OptiScaler puesto a mano (o con un mod). Quítalo y, si hace falta, FPS objetivo pondrá el suyo.": "이 게임에는 직접(또는 모드로) 넣은 OptiScaler가 있습니다. 제거하면 필요할 때 목표 FPS가 자체 것을 넣습니다.",
+  "Lo quitaste de este juego: FPS objetivo no lo vuelve a poner.": "이 게임에서 제거했습니다. 목표 FPS가 다시 넣지 않습니다.",
+  "Se quita OptiScaler de la carpeta del juego (lo haya puesto Playnido, tú o un mod) y el juego vuelve a ir sin él. Las DLL de FSR y XeSS se dejan: pueden ser del juego.": "게임 폴더에서 OptiScaler를 제거합니다(Playnido, 사용자, 모드 중 누가 넣었든). 게임은 다시 OptiScaler 없이 실행됩니다. FSR·XeSS DLL은 게임 것일 수 있어 남겨 둡니다.",
+  "Se guarda una copia en los datos de Playnido, por si hiciera falta.": "혹시 모르니 Playnido 데이터에 사본을 남겨 둡니다.",
+  "No se ha podido quitar OptiScaler": "OptiScaler를 제거하지 못했습니다",
+  "OptiScaler quitado: Playnido no lo volverá a poner en este juego": "OptiScaler 제거됨: Playnido가 이 게임에 다시 넣지 않습니다",
+  "OptiScaler quitado del juego": "게임에서 OptiScaler를 제거했습니다",
+  "FPS objetivo: preparando los ajustes del juego, el escalado y el límite…": "목표 FPS: 게임 설정, 업스케일링, 제한을 준비하는 중…",
+  "FPS objetivo: poniendo OptiScaler en la carpeta del juego…": "목표 FPS: 게임 폴더에 OptiScaler를 넣는 중…",
+  "FPS objetivo: poniendo OptiScaler en la carpeta del juego… {0} %": "목표 FPS: 게임 폴더에 OptiScaler를 넣는 중… {0} %",
+  "FPS objetivo: descargando OptiScaler para este juego…": "목표 FPS: 이 게임용 OptiScaler를 내려받는 중…",
+  "FPS objetivo: descargando OptiScaler para este juego… {0} %": "목표 FPS: 이 게임용 OptiScaler를 내려받는 중… {0} %",
+  "FPS objetivo:": "목표 FPS:"
 }

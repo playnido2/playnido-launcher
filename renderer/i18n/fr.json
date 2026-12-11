@@ -2265,5 +2265,22 @@
   "Web de claves que colabora con Playnido": "Site de clés partenaire de Playnido",
   "La más barata": "La moins chère",
   "Comprar en Instant Gaming": "Acheter sur Instant Gaming",
-  "Su precio para este juego, en su web": "Son prix pour ce jeu est sur son site"
+  "Su precio para este juego, en su web": "Son prix pour ce jeu est sur son site",
+  "Escala de resolución del juego al": "Échelle de résolution du jeu à",
+  "Escala de resolución del juego:": "Échelle de résolution du jeu :",
+  "En la última partida el juego pasaba del objetivo: el límite se ha corregido para que no lo pase.": "Lors de la dernière partie, le jeu dépassait l’objectif : la limite a été corrigée pour qu’il ne le dépasse plus.",
+  "Ya hay un OptiScaler puesto a mano en este juego: quítalo con «Quitar OptiScaler» y Playnido pondrá el suyo.": "Ce jeu a déjà un OptiScaler installé à la main : retire-le avec « Retirer OptiScaler » et Playnido mettra le sien.",
+  "Este juego tiene un OptiScaler puesto a mano (o con un mod). Quítalo y, si hace falta, FPS objetivo pondrá el suyo.": "Ce jeu a un OptiScaler installé à la main (ou par un mod). Retire-le et, si besoin, FPS cible mettra le sien.",
+  "Lo quitaste de este juego: FPS objetivo no lo vuelve a poner.": "Tu l’as retiré de ce jeu : FPS cible ne le remettra pas.",
+  "Se quita OptiScaler de la carpeta del juego (lo haya puesto Playnido, tú o un mod) y el juego vuelve a ir sin él. Las DLL de FSR y XeSS se dejan: pueden ser del juego.": "OptiScaler est retiré du dossier du jeu (qu’il ait été mis par Playnido, par toi ou par un mod) et le jeu refonctionne sans. Les DLL FSR et XeSS restent : elles peuvent appartenir au jeu.",
+  "Se guarda una copia en los datos de Playnido, por si hiciera falta.": "Une copie est gardée dans les données de Playnido, au cas où.",
+  "No se ha podido quitar OptiScaler": "Impossible de retirer OptiScaler",
+  "OptiScaler quitado: Playnido no lo volverá a poner en este juego": "OptiScaler retiré : Playnido ne le remettra pas dans ce jeu",
+  "OptiScaler quitado del juego": "OptiScaler retiré du jeu",
+  "FPS objetivo: preparando los ajustes del juego, el escalado y el límite…": "FPS cible : préparation des réglages du jeu, de l’upscaling et de la limite…",
+  "FPS objetivo: poniendo OptiScaler en la carpeta del juego…": "FPS cible : ajout d’OptiScaler dans le dossier du jeu…",
+  "FPS objetivo: poniendo OptiScaler en la carpeta del juego… {0} %": "FPS cible : ajout d’OptiScaler dans le dossier du jeu… {0} %",
+  "FPS objetivo: descargando OptiScaler para este juego…": "FPS cible : téléchargement d’OptiScaler pour ce jeu…",
+  "FPS objetivo: descargando OptiScaler para este juego… {0} %": "FPS cible : téléchargement d’OptiScaler pour ce jeu… {0} %",
+  "FPS objetivo:": "FPS cible :"
 }

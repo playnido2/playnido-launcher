@@ -1040,10 +1040,18 @@ ipcMain.handle('launch', async (e, key) => {
   if (tracker) tracker.unghost(key);
   watchLaunch(key, g.dir); steamUpdWatch(g);
   if (g.store === 'steam') { try { steamLaunchWatch(g); } catch (err) { logErr(err); } }   // (lo que va haciendo Steam para abrirlo)
-  // (FPS objetivo, el límite de FPS puesto a mano y el RTX HDR: el perfil del driver de este juego antes de que arranque, que es cuando lo lee;
-  // como mucho 20 s, y se abre igual. Lo normal es 1-3 s; más solo la primera vez que FPS objetivo le pone OptiScaler -copiar ~280 MB a la
-  // carpeta del juego, en un disco lento- o con el HDR de Windows recién encendido, y el juego tiene que encontrarlo ya puesto al arrancar)
-  if (fpsobj.wants(g)) { try { await Promise.race([fpsobj.beforeLaunch(g), sleep(20000)]); } catch (err) { logErr(err); } }
+  // (FPS objetivo, el límite de FPS puesto a mano y el RTX HDR: el perfil del driver de este juego antes de que arranque, que es cuando lo lee.
+  // Lo normal es 1-3 s; más la primera vez que FPS objetivo le pone OptiScaler -descargarlo, 70 MB, y copiar ~280 MB a la carpeta del juego,
+  // en un disco lento- o con el HDR de Windows recién encendido. (12-12-2026, el usuario: «no activas por tu cuenta el reescalado ni cambias
+  // ajustes ni activas FG ni nada») antes, como mucho 20 s y el juego se abría igual, sin nada puesto: ahora se espera a que esté todo -la
+  // pantalla de «Abriendo…» dice qué se está haciendo-, hasta FO_WAIT. Con B se cancela y no se abre)
+  if (fpsobj.wants(g)) {
+    // (mientras, el tiempo para verlo abrirse -watchLaunch, 90 s- no corre: cuenta desde que se abre de verdad)
+    const t0 = Date.now(), keep = setInterval(() => { if (launching && launching.key === key) launching.t0 = Date.now(); }, 3000);
+    try { await Promise.race([fpsobj.beforeLaunch(g), sleep(FO_WAIT)]); } catch (err) { logErr(err); } finally { clearInterval(keep); }
+    if (launchCancelAt > t0) return 'cancel';
+    if (launching && launching.key === key) launching.t0 = Date.now();
+  }
   // (Steam cerrado al abrir un juego suyo: se le quita el botón central antes de que arranque, que es al momento)
   if (g.store === 'steam' && uiMode() === 'consola') { try { await Promise.race([steamGuideOff({ closedOnly: true }), sleep(1500)]); } catch {} }
   if (l.uri && /^steam:/i.test(l.uri)) await steamUri(l.uri);
@@ -1054,7 +1062,10 @@ ipcMain.handle('launch', async (e, key) => {
   return true;
 });
 ipcMain.handle('fpsObj', (e, op, a) => fpsobj.ipc(String(op || ''), a));   // (Ajustes › FPS objetivo y la ficha del juego: lib/fpsobjetivo.js)
-ipcMain.handle('cancelLaunch', () => { if (launching) { clearInterval(launching.t); launching = null; } apStop(); if (steamLW) steamLW.stop(); return true; });
+// (FO_WAIT: lo más que se espera a FPS objetivo antes de abrir el juego; launchCancelAt: cuándo se canceló con B -para no abrirlo después-)
+const FO_WAIT = 240000;
+let launchCancelAt = 0;
+ipcMain.handle('cancelLaunch', () => { launchCancelAt = Date.now(); if (launching) { clearInterval(launching.t); launching = null; } apStop(); if (steamLW) steamLW.stop(); return true; });
 
 // Instalar de Steam con el mando: se abre su diálogo de instalar, se acepta solo (Intro) y se vuelve a Playnido.
 // Si el diálogo sigue abierto (o sale otro), el mando lo maneja desde Playnido: A = aceptar, B = cancelar, cruceta = moverse.

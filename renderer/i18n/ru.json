@@ -2265,5 +2265,22 @@
   "Web de claves que colabora con Playnido": "Магазин ключей — партнёр Playnido",
   "La más barata": "Дешевле всех",
   "Comprar en Instant Gaming": "Купить в Instant Gaming",
-  "Su precio para este juego, en su web": "Цена этой игры — на их сайте"
+  "Su precio para este juego, en su web": "Цена этой игры — на их сайте",
+  "Escala de resolución del juego al": "Масштаб разрешения игры:",
+  "Escala de resolución del juego:": "Масштаб разрешения игры:",
+  "En la última partida el juego pasaba del objetivo: el límite se ha corregido para que no lo pase.": "В прошлый раз игра превышала цель: ограничение исправлено, чтобы этого не было.",
+  "Ya hay un OptiScaler puesto a mano en este juego: quítalo con «Quitar OptiScaler» y Playnido pondrá el suyo.": "В этой игре уже есть OptiScaler, установленный вручную: уберите его кнопкой «Убрать OptiScaler», и Playnido поставит свой.",
+  "Este juego tiene un OptiScaler puesto a mano (o con un mod). Quítalo y, si hace falta, FPS objetivo pondrá el suyo.": "В этой игре OptiScaler установлен вручную (или модом). Удалите его — при необходимости «Целевой FPS» поставит свой.",
+  "Lo quitaste de este juego: FPS objetivo no lo vuelve a poner.": "Вы удалили его из этой игры: «Целевой FPS» больше его не поставит.",
+  "Se quita OptiScaler de la carpeta del juego (lo haya puesto Playnido, tú o un mod) y el juego vuelve a ir sin él. Las DLL de FSR y XeSS se dejan: pueden ser del juego.": "OptiScaler удаляется из папки игры (кто бы его ни поставил: Playnido, вы или мод), и игра снова работает без него. DLL FSR и XeSS остаются: они могут принадлежать игре.",
+  "Se guarda una copia en los datos de Playnido, por si hiciera falta.": "Копия сохраняется в данных Playnido на всякий случай.",
+  "No se ha podido quitar OptiScaler": "Не удалось удалить OptiScaler",
+  "OptiScaler quitado: Playnido no lo volverá a poner en este juego": "OptiScaler удалён: Playnido больше не поставит его в эту игру",
+  "OptiScaler quitado del juego": "OptiScaler удалён из игры",
+  "FPS objetivo: preparando los ajustes del juego, el escalado y el límite…": "Целевой FPS: настраиваю игру, масштабирование и ограничение…",
+  "FPS objetivo: poniendo OptiScaler en la carpeta del juego…": "Целевой FPS: ставлю OptiScaler в папку игры…",
+  "FPS objetivo: poniendo OptiScaler en la carpeta del juego… {0} %": "Целевой FPS: ставлю OptiScaler в папку игры… {0} %",
+  "FPS objetivo: descargando OptiScaler para este juego…": "Целевой FPS: скачиваю OptiScaler для этой игры…",
+  "FPS objetivo: descargando OptiScaler para este juego… {0} %": "Целевой FPS: скачиваю OptiScaler для этой игры… {0} %",
+  "FPS objetivo:": "Целевой FPS:"
 }

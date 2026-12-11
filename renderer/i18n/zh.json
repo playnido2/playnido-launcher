@@ -2265,5 +2265,22 @@
   "Web de claves que colabora con Playnido": "与 Playnido 合作的密钥网站",
   "La más barata": "最便宜",
   "Comprar en Instant Gaming": "在 Instant Gaming 购买",
-  "Su precio para este juego, en su web": "此游戏的价格请在其网站查看"
+  "Su precio para este juego, en su web": "此游戏的价格请在其网站查看",
+  "Escala de resolución del juego al": "游戏分辨率缩放：",
+  "Escala de resolución del juego:": "游戏分辨率缩放：",
+  "En la última partida el juego pasaba del objetivo: el límite se ha corregido para que no lo pase.": "上次游戏时超过了目标：已修正上限，不会再超过。",
+  "Ya hay un OptiScaler puesto a mano en este juego: quítalo con «Quitar OptiScaler» y Playnido pondrá el suyo.": "此游戏已有手动安装的 OptiScaler：用“移除 OptiScaler”移除后，Playnido 会放入自己的。",
+  "Este juego tiene un OptiScaler puesto a mano (o con un mod). Quítalo y, si hace falta, FPS objetivo pondrá el suyo.": "此游戏有手动（或通过模组）安装的 OptiScaler。移除后，如有需要，目标帧率会放入自己的。",
+  "Lo quitaste de este juego: FPS objetivo no lo vuelve a poner.": "你已从此游戏移除：目标帧率不会再放入。",
+  "Se quita OptiScaler de la carpeta del juego (lo haya puesto Playnido, tú o un mod) y el juego vuelve a ir sin él. Las DLL de FSR y XeSS se dejan: pueden ser del juego.": "从游戏文件夹移除 OptiScaler（无论是 Playnido、你还是模组放入的），游戏恢复为不使用它。FSR 和 XeSS 的 DLL 会保留：它们可能属于游戏本身。",
+  "Se guarda una copia en los datos de Playnido, por si hiciera falta.": "会在 Playnido 的数据中保留一份副本，以备不时之需。",
+  "No se ha podido quitar OptiScaler": "无法移除 OptiScaler",
+  "OptiScaler quitado: Playnido no lo volverá a poner en este juego": "已移除 OptiScaler：Playnido 不会再把它放入此游戏",
+  "OptiScaler quitado del juego": "已从游戏中移除 OptiScaler",
+  "FPS objetivo: preparando los ajustes del juego, el escalado y el límite…": "目标帧率：正在准备游戏设置、超分辨率和上限…",
+  "FPS objetivo: poniendo OptiScaler en la carpeta del juego…": "目标帧率：正在把 OptiScaler 放入游戏文件夹…",
+  "FPS objetivo: poniendo OptiScaler en la carpeta del juego… {0} %": "目标帧率：正在把 OptiScaler 放入游戏文件夹… {0} %",
+  "FPS objetivo: descargando OptiScaler para este juego…": "目标帧率：正在为此游戏下载 OptiScaler…",
+  "FPS objetivo: descargando OptiScaler para este juego… {0} %": "目标帧率：正在为此游戏下载 OptiScaler… {0} %",
+  "FPS objetivo:": "目标帧率："
 }

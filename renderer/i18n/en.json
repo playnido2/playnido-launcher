@@ -2265,5 +2265,22 @@
   "Web de claves que colabora con Playnido": "Key store that partners with Playnido",
   "La más barata": "Cheapest",
   "Comprar en Instant Gaming": "Buy on Instant Gaming",
-  "Su precio para este juego, en su web": "Its price for this game is on its website"
+  "Su precio para este juego, en su web": "Its price for this game is on its website",
+  "Escala de resolución del juego al": "Game resolution scale at",
+  "Escala de resolución del juego:": "Game resolution scale:",
+  "En la última partida el juego pasaba del objetivo: el límite se ha corregido para que no lo pase.": "Last session the game went over the target: the cap has been corrected so it doesn’t.",
+  "Ya hay un OptiScaler puesto a mano en este juego: quítalo con «Quitar OptiScaler» y Playnido pondrá el suyo.": "This game already has a manually installed OptiScaler: remove it with “Remove OptiScaler” and Playnido will add its own.",
+  "Este juego tiene un OptiScaler puesto a mano (o con un mod). Quítalo y, si hace falta, FPS objetivo pondrá el suyo.": "This game has OptiScaler installed manually (or by a mod). Remove it and, if needed, Target FPS will add its own.",
+  "Lo quitaste de este juego: FPS objetivo no lo vuelve a poner.": "You removed it from this game: Target FPS won’t add it again.",
+  "Se quita OptiScaler de la carpeta del juego (lo haya puesto Playnido, tú o un mod) y el juego vuelve a ir sin él. Las DLL de FSR y XeSS se dejan: pueden ser del juego.": "OptiScaler is removed from the game folder (whether Playnido, you or a mod added it) and the game runs without it again. The FSR and XeSS DLLs stay: they may belong to the game.",
+  "Se guarda una copia en los datos de Playnido, por si hiciera falta.": "A copy is kept in Playnido’s data, just in case.",
+  "No se ha podido quitar OptiScaler": "Couldn’t remove OptiScaler",
+  "OptiScaler quitado: Playnido no lo volverá a poner en este juego": "OptiScaler removed: Playnido won’t add it to this game again",
+  "OptiScaler quitado del juego": "OptiScaler removed from the game",
+  "FPS objetivo: preparando los ajustes del juego, el escalado y el límite…": "Target FPS: preparing the game settings, upscaling and cap…",
+  "FPS objetivo: poniendo OptiScaler en la carpeta del juego…": "Target FPS: adding OptiScaler to the game folder…",
+  "FPS objetivo: poniendo OptiScaler en la carpeta del juego… {0} %": "Target FPS: adding OptiScaler to the game folder… {0} %",
+  "FPS objetivo: descargando OptiScaler para este juego…": "Target FPS: downloading OptiScaler for this game…",
+  "FPS objetivo: descargando OptiScaler para este juego… {0} %": "Target FPS: downloading OptiScaler for this game… {0} %",
+  "FPS objetivo:": "Target FPS:"
 }

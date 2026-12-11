@@ -2265,5 +2265,22 @@
   "Web de claves que colabora con Playnido": "Playnido と提携しているキー販売サイト",
   "La más barata": "最安",
   "Comprar en Instant Gaming": "Instant Gaming で購入",
-  "Su precio para este juego, en su web": "このゲームの価格は公式サイトで確認できます"
+  "Su precio para este juego, en su web": "このゲームの価格は公式サイトで確認できます",
+  "Escala de resolución del juego al": "ゲームの解像度スケール：",
+  "Escala de resolución del juego:": "ゲームの解像度スケール：",
+  "En la última partida el juego pasaba del objetivo: el límite se ha corregido para que no lo pase.": "前回のプレイでは目標を超えていました。超えないように上限を修正しました。",
+  "Ya hay un OptiScaler puesto a mano en este juego: quítalo con «Quitar OptiScaler» y Playnido pondrá el suyo.": "このゲームには手動で入れた OptiScaler があります。「OptiScaler を削除」で削除すると、Playnido が自分のものを入れます。",
+  "Este juego tiene un OptiScaler puesto a mano (o con un mod). Quítalo y, si hace falta, FPS objetivo pondrá el suyo.": "このゲームには手動（または MOD）で入れた OptiScaler があります。外すと、必要に応じて目標 FPS が自分のものを入れます。",
+  "Lo quitaste de este juego: FPS objetivo no lo vuelve a poner.": "このゲームから外しました。目標 FPS が再び入れることはありません。",
+  "Se quita OptiScaler de la carpeta del juego (lo haya puesto Playnido, tú o un mod) y el juego vuelve a ir sin él. Las DLL de FSR y XeSS se dejan: pueden ser del juego.": "ゲームフォルダーから OptiScaler を外します（Playnido、あなた、MOD のどれが入れたものでも）。ゲームは元どおり OptiScaler なしで動きます。FSR と XeSS の DLL はゲームのものかもしれないので残します。",
+  "Se guarda una copia en los datos de Playnido, por si hiciera falta.": "念のため、Playnido のデータにコピーを残します。",
+  "No se ha podido quitar OptiScaler": "OptiScaler を外せませんでした",
+  "OptiScaler quitado: Playnido no lo volverá a poner en este juego": "OptiScaler を外しました。Playnido がこのゲームに再び入れることはありません",
+  "OptiScaler quitado del juego": "ゲームから OptiScaler を外しました",
+  "FPS objetivo: preparando los ajustes del juego, el escalado y el límite…": "目標 FPS：ゲーム設定、アップスケーリング、上限を準備しています…",
+  "FPS objetivo: poniendo OptiScaler en la carpeta del juego…": "目標 FPS：ゲームフォルダーに OptiScaler を入れています…",
+  "FPS objetivo: poniendo OptiScaler en la carpeta del juego… {0} %": "目標 FPS：ゲームフォルダーに OptiScaler を入れています… {0} %",
+  "FPS objetivo: descargando OptiScaler para este juego…": "目標 FPS：このゲーム用に OptiScaler をダウンロードしています…",
+  "FPS objetivo: descargando OptiScaler para este juego… {0} %": "目標 FPS：このゲーム用に OptiScaler をダウンロードしています… {0} %",
+  "FPS objetivo:": "目標 FPS："
 }
