@@ -71,7 +71,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05070b;color:var(--in
 .panel{background:rgba(20,26,38,.96);border:1px solid var(--line);border-radius:24px;padding:4vh 3vw;width:min(820px,92vw)}
 .panel h2{margin:0 0 1vh;font-size:clamp(22px,2vw,38px)}
 .panel p{color:var(--mute);font-size:clamp(14px,1.1vw,20px)}
-.toast{position:fixed;left:50%;top:3vh;transform:translateX(-50%);background:var(--ink);color:#05070b;padding:1.2vh 2vw;border-radius:999px;font-weight:700;opacity:0;transition:opacity .25s;z-index:10;pointer-events:none}
+.toast{position:fixed;left:50%;top:3vh;transform:translateX(-50%) translateY(-1.4vh) scale(.96);background:var(--ink);color:#05070b;padding:1.2vh 2vw;border-radius:999px;font-weight:700;opacity:0;transition:opacity .22s,transform .34s cubic-bezier(.2,1.2,.4,1);z-index:10;pointer-events:none}
 .toast.show{opacity:1}
 .spin{display:inline-block;animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important;animation:none!important}}
@@ -878,9 +878,7 @@ body[data-tab=noticias] #rail{display:block;overflow-x:hidden;overflow-y:auto;ma
 .nList{flex:1;min-width:0;display:flex;gap:1vw;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:1.2vh .6vw;scroll-behavior:smooth}
 .nList::-webkit-scrollbar{display:none}
 .nList>.tile.wide{width:clamp(150px,12vw,250px)}
-.tabs.mR{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 6vw),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 6vw),transparent)}
-.tabs.mL{-webkit-mask-image:linear-gradient(90deg,transparent,#000 6vw);mask-image:linear-gradient(90deg,transparent,#000 6vw)}
-.tabs.mL.mR{-webkit-mask-image:linear-gradient(90deg,transparent,#000 6vw,#000 calc(100% - 6vw),transparent);mask-image:linear-gradient(90deg,transparent,#000 6vw,#000 calc(100% - 6vw),transparent)}
+/* (11-12-2026: ya no hay difuminado en los bordes de las pestañas: solo se ven pestañas enteras, tabsLayout en app.js) */
 /* (el usuario: «que al desplazarse por las pestañas se vea que hay más cosas a la derecha, como Ajustes») una flecha con cuántas quedan */
 .tabMore{display:none;cursor:pointer;align-items:center;gap:.25vw;flex:none;white-space:nowrap;padding:.55vh .6vw;border-radius:99px;background:rgba(122,162,255,.2);color:#fff;font-weight:800;font-size:clamp(12px,.95vw,18px);line-height:1}
 .tabMore.on{display:inline-flex;animation:tmPulse 1.4s ease-in-out 2}
@@ -1049,3 +1047,34 @@ body[data-tab=noticias] .hero h1:not(.sm){margin-bottom:1.5vh}
 @keyframes ovIn{from{opacity:0}to{opacity:1}}
 @keyframes panelIn{from{opacity:0;transform:translateY(2.2vh) scale(.985)}to{opacity:1;transform:none}}
 body.lowfx #ov.show,body.lowfx #ov.show>.panel:not(.ccPanel){animation:none}
+
+/* ---------- (11-12-2026) pasada de interfaz y animaciones ---------- */
+/* Pestañas: solo enteras (las que no caben, invisibles mientras se desplaza la fila) y una sola píldora blanca que se desliza de una a
+   otra (tabPillPut). La pestaña elegida ya no lleva fondo propio: se lo pone la píldora */
+.tabs{position:relative}
+.tabs .tab{position:relative;z-index:1;transition:opacity .16s}
+.tabs .tab.cut{opacity:0}
+.tabPill{position:absolute;z-index:0;border-radius:999px;background:var(--ink);pointer-events:none}
+.tabs.pilled .tab.on{background:transparent}
+/* Lo de arriba (#hero) se puede bajar si no cabe, sin barra; se difumina por el borde por el que sigue (heroFit), y lo elegido con la
+   cruceta no se queda en la parte difuminada */
+.hero{overflow-x:hidden;overflow-y:auto;scrollbar-width:none;scroll-padding:6vh 0 10vh}
+.hero::-webkit-scrollbar{display:none}
+#hero.ovB{-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 9vh),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 9vh),transparent)}
+#hero.ovT{-webkit-mask-image:linear-gradient(180deg,transparent,#000 6vh);mask-image:linear-gradient(180deg,transparent,#000 6vh)}
+#hero.ovT.ovB{-webkit-mask-image:linear-gradient(180deg,transparent,#000 6vh,#000 calc(100% - 9vh),transparent);mask-image:linear-gradient(180deg,transparent,#000 6vh,#000 calc(100% - 9vh),transparent)}
+.actions.regionList{scroll-padding:3vh}
+.actions.regionList.ovB{-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 5vh),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 5vh),transparent)}
+.actions.regionList.ovT{-webkit-mask-image:linear-gradient(180deg,transparent,#000 4vh);mask-image:linear-gradient(180deg,transparent,#000 4vh)}
+.actions.regionList.ovT.ovB{-webkit-mask-image:linear-gradient(180deg,transparent,#000 4vh,#000 calc(100% - 5vh),transparent);mask-image:linear-gradient(180deg,transparent,#000 4vh,#000 calc(100% - 5vh),transparent)}
+/* Un texto justo debajo de una fila de botones iba pegado a ellos («No hay dispositivos…», «Necesita internet…») */
+:is(#hero,#panel) .actions + :is(p,.info,.kicker,.cfgLab){margin-top:1.6vh}
+/* Con un tráiler de fondo, la parte de arriba se oscurece más: sus letras se metían detrás de los filtros (Tiendas, Categorías…) */
+#bgImg:has(> #bgVid.on, > #bgYt.on)::before{background:linear-gradient(180deg,rgba(5,7,11,.92) 0%,rgba(5,7,11,.74) 15%,rgba(5,7,11,0) 33%)}
+/* La ayuda de abajo: «X Tráiler» solo si lo elegido tiene tráiler */
+body.noTr .glyphs .trG{display:none!important}
+/* Un aviso entra bajando un poco, con un pequeño rebote */
+.toast.show{transform:translateX(-50%)}
+/* La copia de la ventana que se cierra (ovGhost): debajo de una ventana nueva, sin repetir la animación de entrada */
+#ov.ghost{z-index:8;pointer-events:none;animation:none}
+#ov.ghost>.panel{animation:none!important}

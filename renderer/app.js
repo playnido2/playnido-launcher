@@ -42,6 +42,9 @@ function dispHtml() {
   for (const [w, h] of d.modes.slice().sort((a, b) => b[0] * b[1] - a[0] * a[1] || b[0] - a[0])) { const k = w + 'x' + h; if (!seen.has(k) && Math.abs(w / h - ar) < 0.02 && w >= 1280) { seen.add(k); res.push([w, h]); } }
   if (!seen.has(d.cur[0] + 'x' + d.cur[1])) res.unshift([d.cur[0], d.cur[1]]);
   const hz = [...new Set(d.modes.filter(m => m[0] === d.cur[0] && m[1] === d.cur[1]).map(m => m[2]))].filter(v => v >= 50 || v === 24 || v === 30 || v === d.cur[2]).sort((a, b) => b - a);
+  // (11-12-2026: una vez llegó la lista de modos sin los de la resolución que se está usando y la fila de hercios salió vacía; al
+  // menos los de ahora)
+  if (!hz.length) hz.push(d.cur[2]);
   return head + `<p class="info"><b>${d.cur[0]}×${d.cur[1]} · ${d.cur[2]} Hz${d.hdr.on ? ' · HDR' : ''}</b></p>` +
     (dispInfo.length > 1 ? `<div class="actions wrap" data-noi18n>${dispInfo.map((x, i) => btn(esc(x.name || 'Pantalla ' + (i + 1)), 'dispPick|' + i, i === dispSel, i === dispSel ? 'check' : 'monitor')).join('')}</div>` : '') +
     `<p class="info">Resolución</p><div class="actions dispRow" data-noi18n>${res.slice(0, 8).map(([w, h]) => btn(w + '×' + h, `dispRes|${w}|${h}`, w === d.cur[0] && h === d.cur[1], w === d.cur[0] && h === d.cur[1] ? 'check' : '')).join('')}</div>` +
@@ -1357,6 +1360,7 @@ function vidBad(v) {
 }
 function trailer(q) {
   trCalled = true;
+  document.body.classList.toggle('noTr', !q);   // (la ayuda de abajo solo enseña «X Tráiler» si lo elegido tiene)
   if (gameOpen()) { trKill(); return; }
   if (q && fullTr && fullTr.k === String(q.id || q.title || '')) return;   // (sigue el completo)
   stopFull();
@@ -2879,11 +2883,13 @@ function render() {
   ceButton();
   document.body.dataset.tab = tab;
   if (tab === 'consola' && !conOK()) tab = 'juegos';
+  // (dónde estaba la píldora blanca, para que se deslice a la pestaña nueva: tabPillPut)
+  { const po = $('tabs').querySelector('.tab.on'), pm = $('tabs').querySelector('.tab:not(.on)'); tabPillFrom = po ? { l: po.offsetLeft, w: po.offsetWidth, k: po.dataset.act, c: pm ? getComputedStyle(pm).color : null } : null; }
   $('tabs').innerHTML = tabList().map(([k, l]) => `<button class="tab f ${k === tab ? 'on' : ''}" data-act="tab|${k}">${l}</button>`).join('');
   tabsScroll();
   // (si la fila sale igual que la última vez -datos que llegan solos y no la cambian-, no se vuelve a construir: con cientos de juegos
   // eran 50-100 ms de tirón y las carátulas parpadeaban al volver a cargarse)
-  const rh = R[tab].rail(), railEl = $('rail');
+  const rh = R[tab].rail(), railEl = $('rail'), prevTab = railLast.tab;
   if (rh !== railLast.html || tab !== railLast.tab || railEl.childElementCount !== railLast.n) {
     // (las filas grandes -cientos de juegos- se guardan al cambiar de pestaña: al volver, si no han cambiado, se ponen tal cual, con
     // sus carátulas ya cargadas; antes se construían otra vez -20 ms más- y las carátulas volvían a aparecer una a una)
@@ -2901,6 +2907,7 @@ function render() {
     // (el orden y los filtros, cada uno en su grupo: si los filtros no caben, bajan a otra línea debajo de los filtros, no de Recientes)
     : tab === 'juegos' && lib() ? subLt(gamesBar()) : tab === 'amigos' ? friendsBar() : '';
   subFit();
+  if (prevTab && prevTab !== tab) tabEnter(prevTab, tab);
   for (const t of $('rail').querySelectorAll('[data-img]')) lazy.observe(t);
   if ($('ov').classList.contains('show')) return;
   const want = lastKey[tab];
@@ -2940,12 +2947,42 @@ function refreshHero() { if (lastKey[tab]) hero(lastKey[tab]); }
 let trCalled = false;
 function hero(k) {
   if (deskLib()) return;   // (en la biblioteca del modo escritorio, la ficha va en su panel)
+  const changed = lastKey[tab] !== k && !!$('hero').innerHTML;
   if (lastKey[tab] !== k) $('hero').scrollTop = 0;
   lastKey[tab] = k; trCalled = false;
   const wantBt = tab === 'ajustes' && k === 'bt';
   if (wantBt && !btLive) { btLive = true; api.bt('start'); } else if (!wantBt && btLive) { btLive = false; bt = null; btForget = null; api.bt('stop'); }
   $('hero').innerHTML = R[tab].hero(k); if (!trCalled) trailer(null);
+  heroFit();
+  if (changed) heroIn();
 }
+// (11-12-2026, pasada de interfaz) Al pasar de una cosa a otra en la fila, lo de arriba entra con un fundido corto y sube un poco,
+// en vez de cambiar de golpe (como en las consolas). No se repite si lo de arriba solo se vuelve a pintar con datos nuevos
+function heroIn() {
+  const h = $('hero'); if (fxOff() || !h.animate || (h._in && h._in.tab && h._in.playState === 'running')) return;
+  if (h._in) h._in.cancel();
+  h._in = h.animate([{ opacity: 0.35, transform: 'translateY(0.7vh)' }, { opacity: 1, transform: 'none' }], { duration: 230, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
+// Al cambiar de sección (LB / RB), la fila entra desde el lado hacia el que vas y lo de arriba con ella, un poco detrás
+function tabEnter(a, b) {
+  const h = $('hero'); if (fxOff() || !h.animate) return;
+  const L = tabList().map(x => x[0]), d = L.indexOf(b) < L.indexOf(a) ? -1 : 1, E = 'cubic-bezier(.2,.85,.25,1)';
+  if (h._in) h._in.cancel();
+  $('rail').animate([{ opacity: 0, transform: `translateX(${d * 4}vw)` }, { opacity: 1, transform: 'none' }], { duration: 420, easing: E });
+  h._in = h.animate([{ opacity: 0, transform: `translateX(${d * 1.6}vw)` }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 40, easing: E, fill: 'backwards' }); h._in.tab = true;
+  const s = $('sub'); if (s && s.innerHTML) s.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
+}
+// Si lo de arriba no cabe (Ajustes con muchas opciones, la lista de países…), antes se cortaba a media línea detrás de la fila; ahora
+// se difumina por el borde por el que sigue y se puede bajar (con el stick derecho o al ir con la cruceta a lo de abajo)
+function heroFit() {
+  const h = $('hero'); if (!h) return;
+  const f = b => { const o = b.scrollHeight > b.clientHeight + 4; b.classList.toggle('ovT', o && b.scrollTop > 4); b.classList.toggle('ovB', o && b.scrollTop + b.clientHeight < b.scrollHeight - 4); };
+  f(h); for (const b of h.querySelectorAll('.regionList')) f(b);
+}
+(() => { const h = $('hero'); if (!h) return; let raf = 0; const q = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; heroFit(); }); };
+  h.addEventListener('scroll', q, { capture: true, passive: true });
+  new MutationObserver(q).observe(h, { childList: true, subtree: true, characterData: true });
+  if (window.ResizeObserver) new ResizeObserver(q).observe(h); })();
 function backToRail() {
   document.body.classList.remove('gdetail');   // (se cierra la ficha del juego)
   if (deskLib()) { const c = $('dGrid').querySelector(`[data-k="${CSS.escape(dSel || '')}"]`) || $('dGrid').querySelector('.f'); c && c.focus({ preventScroll: false }); return; }
@@ -3000,10 +3037,21 @@ function overlay(html, noFocus) {
 }
 function closeOv() {
   if (!$('ov').classList.contains('show')) return false;
+  ovGhost();
   $('ov').classList.remove('show');
   const p = ovStack.pop();
   p && document.body.contains(p) ? p.focus({ preventScroll: true }) : backToRail();
   return true;
+}
+// (la ventana que se cierra se desvanece: una copia quieta e inerte que se funde en 0,16 s; la de verdad ya está cerrada y el foco ya ha
+// vuelto, así que no cambia nada de cómo funciona)
+function ovGhost() {
+  const o = $('ov'); if (fxOff() || !o.animate) return;
+  const g = o.cloneNode(true); g.classList.add('ghost'); g.inert = true; g.setAttribute('aria-hidden', 'true');
+  for (const e of g.querySelectorAll('iframe,video,audio,webview')) e.remove();
+  o.after(g);
+  const end = () => g.remove();
+  g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in' }).onfinish = end; setTimeout(end, 500);
 }
 
 // ---------- elegir un programa de este PC (Añadir un juego / Añadir un programa) ----------
@@ -5535,27 +5583,73 @@ document.addEventListener('error', e => { const t = e.target; if (t && t.tagName
 
 // (el usuario: «arregla el desplazamiento, que Ajustes y Apagar están tapados por Crear perfil») la fila de secciones se desplaza
 // sola para que la sección en la que estás se vea siempre entera (al pasar con LB / RB o con la cruceta)
-function tabsScroll() {
-  const w = $('tabs'), on = w && w.querySelector('.tab.on'); if (!on) return;
-  const wr = w.getBoundingClientRect(), r = on.getBoundingClientRect(), pad = 24;
-  if (r.left < wr.left + pad) w.scrollLeft -= wr.left + pad - r.left;
-  else if (r.right > wr.right - pad) w.scrollLeft += r.right - (wr.right - pad);
-  setTimeout(tabsEdge, 400);
+// (11-12-2026, pasada de interfaz) Antes se veían trozos de pestañas en los bordes («Noti», «gos»), difuminados, y en Noticias la
+// pestaña elegida quedaba medio tapada por el difuminado. Ahora solo se ven pestañas enteras: la fila empieza justo en una pestaña y
+// se corta justo después de la última que cabe (la flecha «+N» va pegada a ella); la elegida -o la que tiene el foco- siempre entera.
+// tabsGoal: adónde va el desplazamiento suave que está en marcha (para que dos llamadas seguidas no se peleen)
+// (var y no let: render() puede llamar aquí al arrancar, antes de que el script llegue a estas líneas)
+var tabsGoal = null, tabsBusy = 0;
+function tabsLayout() {
+  const w = $('tabs'); if (!w || desk()) return;
+  const tabs = [...w.querySelectorAll('.tab')]; if (!tabs.length) return;
+  const a = document.activeElement, want = a && a.classList && a.classList.contains('tab') && w.contains(a) ? a : w.querySelector('.tab.on');
+  const cs = getComputedStyle(w), pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0;
+  let first = 0, last = tabs.length - 1, S = 0;
+  // (hasta tres vueltas: la flecha «+N» que aparece o se va cambia el sitio que queda para las pestañas)
+  for (let pass = 0; pass < 3; pass++) {
+    w.style.maxWidth = '';
+    const avail = w.clientWidth, pos = tabs.map(t => [t.offsetLeft, t.offsetLeft + t.offsetWidth]), wi = tabs.indexOf(want);
+    S = tabsGoal != null ? tabsGoal : w.scrollLeft;
+    if (wi >= 0) { if (pos[wi][0] - pl < S) S = pos[wi][0] - pl; else if (pos[wi][1] + pr > S + avail) S = pos[wi][1] + pr - avail; }
+    first = 0; while (first < tabs.length - 1 && pos[first][0] - pl < S - 1) first++;
+    S = first ? pos[first][0] - pl : 0;
+    last = first; while (last + 1 < tabs.length && pos[last + 1][1] + pr <= S + avail + 0.5) last++;
+    const hadL = $('tabMoreL').classList.contains('on'), hadR = $('tabMoreR').classList.contains('on');
+    tabsMore(tabs, first, last);
+    if (last < tabs.length - 1) w.style.maxWidth = Math.ceil(pos[last][1] + pr - S) + 'px';
+    if (hadL === first > 0 && hadR === last < tabs.length - 1) break;
+  }
+  tabs.forEach((t, i) => t.classList.toggle('cut', i < first || i > last));
+  if (Math.abs(w.scrollLeft - S) > 1) { tabsGoal = S; tabsBusy = performance.now(); w.scrollLeft = S; } else tabsGoal = null;
+  tabPillPut();
 }
-// (y un difuminado en el borde por el que quedan más secciones, para que se vea que hay más)
-function tabsEdge() {
-  const w = $('tabs'); if (!w) return;
-  const l = w.scrollLeft > 2, r = w.scrollLeft + w.clientWidth < w.scrollWidth - 2;
-  w.classList.toggle('mL', l); w.classList.toggle('mR', r);
-  // (y una flecha con cuántas secciones quedan por ese lado, con sus nombres al pasar el ratón)
-  const wr = w.getBoundingClientRect(), tabs = [...w.querySelectorAll('.tab')];
-  const hidR = tabs.filter(t => t.getBoundingClientRect().right > wr.right - 8), hidL = tabs.filter(t => t.getBoundingClientRect().left < wr.left + 8);
+// (la flecha con cuántas secciones quedan por ese lado, con sus nombres al pasar el ratón)
+function tabsMore(tabs, first, last) {
   const put = (id, on, list, html) => { const e = $(id); if (!e) return; const was = e.classList.contains('on'); e.classList.toggle('on', on); if (on) { e.innerHTML = html; e.title = list.map(t => t.textContent.trim()).join(' · '); } else if (was) e.innerHTML = ''; };
-  put('tabMoreR', r && hidR.length > 0, hidR, `+${hidR.length}${I('chevron-right')}`);
-  put('tabMoreL', l && hidL.length > 0, hidL, `${I('chevron-left')}+${hidL.length}`);
+  put('tabMoreR', last < tabs.length - 1, tabs.slice(last + 1), `+${tabs.length - 1 - last}${I('chevron-right')}`);
+  put('tabMoreL', first > 0, tabs.slice(0, first), `${I('chevron-left')}+${first}`);
 }
-for (const [id, dx] of [['tabMoreR', 1], ['tabMoreL', -1]]) { const e = $(id); if (e) e.onclick = () => { const w = $('tabs'); if (w) w.scrollLeft += dx * w.clientWidth * 0.6; }; }
-$('tabs') && $('tabs').addEventListener('scroll', () => { clearTimeout(tabsEdge.t); tabsEdge.t = setTimeout(tabsEdge, 60); }, { passive: true });
+function tabsScroll() { tabsLayout(); }
+function tabsEdge() { tabsLayout(); }
+// (sin animaciones con «menos efectos» o con el ajuste de Windows de reducir el movimiento)
+function fxOff() { return document.body.classList.contains('lowfx') || matchMedia('(prefers-reduced-motion: reduce)').matches; }
+// La píldora blanca de la pestaña elegida es una sola que se desliza de una pestaña a otra (antes saltaba de golpe); el nombre de la
+// nueva pasa de gris a oscuro mientras llega. tabPillFrom: dónde estaba (render() lo apunta antes de volver a pintar las pestañas)
+var tabPillFrom = null;
+function tabPillPut() {
+  const w = $('tabs'), on = w && w.querySelector('.tab.on'); if (!on) return;
+  let p = w.querySelector(':scope > .tabPill'); if (!p) { p = document.createElement('i'); p.className = 'tabPill'; w.prepend(p); }
+  const to = { l: on.offsetLeft, w: on.offsetWidth };
+  p.style.cssText = `left:${to.l}px;top:${on.offsetTop}px;width:${to.w}px;height:${on.offsetHeight}px`;
+  w.classList.add('pilled');
+  const f = tabPillFrom; tabPillFrom = null;
+  if (f && f.k !== on.dataset.act && !fxOff() && p.animate) {
+    p.animate([{ transform: `translateX(${f.l - to.l}px)`, width: f.w + 'px' }, { transform: 'translateX(0)', width: to.w + 'px' }], { duration: 360, easing: 'cubic-bezier(.3,.9,.25,1)' });
+    if (f.c) on.animate([{ color: f.c }, { color: getComputedStyle(on).color }], { duration: 320, easing: 'ease-out' });
+  }
+}
+// («+N»: va a la primera sección que no se ve por ese lado)
+for (const [id, dx] of [['tabMoreR', 1], ['tabMoreL', -1]]) { const e = $(id); if (e) e.onclick = () => {
+  const tabs = [...$('tabs').querySelectorAll('.tab')], vis = tabs.filter(t => !t.classList.contains('cut')); if (!vis.length) return;
+  const t = tabs[dx > 0 ? tabs.indexOf(vis[vis.length - 1]) + 1 : tabs.indexOf(vis[0]) - 1]; if (t) { t.focus({ preventScroll: true }); tabsLayout(); } }; }
+$('tabs') && $('tabs').addEventListener('scroll', () => { clearTimeout(tabsEdge.t); tabsEdge.t = setTimeout(() => {
+  const w = $('tabs'); if (!w) return;
+  // (el desplazamiento suave que se pidió aquí: al llegar, nada que hacer; mientras va, se le deja)
+  if (tabsGoal != null) { if (Math.abs(w.scrollLeft - tabsGoal) <= 1) { tabsGoal = null; return; } if (performance.now() - tabsBusy < 700) return; tabsGoal = null; }
+  tabsLayout();
+}, 90); }, { passive: true });
+// (lo de la derecha -Crear perfil, el mando, la hora- cambia de ancho sin que cambie la ventana: se vuelve a repartir el sitio)
+if (window.ResizeObserver && document.querySelector('.tabsWrap')) new ResizeObserver(() => { clearTimeout(tabsLayout.r); tabsLayout.r = setTimeout(tabsLayout, 60); }).observe(document.querySelector('.tabsWrap'));
 
 // (el usuario: «arregla en la tienda que lo de buscar no cabe en la pantalla») si la barra de filtros no cabe, los botones se quedan
 // solo con su icono: primero los de plataformas / consolas y, si aún no cabe, todos menos el elegido (con pantallas o escalas pequeñas)
