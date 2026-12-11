@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('nexo', {
   cancelLaunch: () => inv('cancelLaunch'),
   fpsObj: (op, a) => inv('fpsObj', op, a),   // (Ajustes › FPS objetivo y la ficha del juego)
   install: g => inv('install', g),
+  uninstall: k => inv('uninstall', k),
   padKey: k => inv('padKey', k),
   storeSection: (k, start) => inv('storeSection', k, start),
   storeSearch: q => inv('storeSearch', q),

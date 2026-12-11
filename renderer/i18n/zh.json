@@ -2234,5 +2234,22 @@
   "Se canjean en Steam, PlayStation, Xbox…: las webs de claves con las que colabora Playnido, de más barata a más cara": "在 Steam、PlayStation、Xbox…上兑换：与 Playnido 合作的密钥网站，从便宜到贵",
   "Este juego no trae escalado (DLSS, FSR ni XeSS): va a su resolución de siempre. OptiScaler no puede generar fotogramas en él, porque los saca de ese escalado: los genera Smooth Motion, del driver de NVIDIA.": "这款游戏没有超分辨率（DLSS、FSR 或 XeSS）：以平常的分辨率运行。OptiScaler 的插帧依赖这种超分辨率，所以在这款游戏里无法插帧：由 NVIDIA 驱动的 Smooth Motion 来插帧。",
   "OptiScaler solo genera fotogramas en juegos DirectX 12 y este no lo es: los genera Smooth Motion, del driver de NVIDIA.": "OptiScaler 只能在 DirectX 12 游戏中插帧，而这款不是：由 NVIDIA 驱动的 Smooth Motion 来插帧。",
-  "El juego tiene antitrampas y OptiScaler podría tomarse por trampa: los fotogramas los genera Smooth Motion, del driver de NVIDIA.": "游戏有反作弊，OptiScaler 可能被当成作弊：由 NVIDIA 驱动的 Smooth Motion 来插帧。"
+  "El juego tiene antitrampas y OptiScaler podría tomarse por trampa: los fotogramas los genera Smooth Motion, del driver de NVIDIA.": "游戏有反作弊，OptiScaler 可能被当成作弊：由 NVIDIA 驱动的 Smooth Motion 来插帧。",
+  "Sin generación de fotogramas: el juego no la trae y está en una carpeta protegida de Windows (Microsoft Store), donde no se puede poner OptiScaler.": "无帧生成：游戏本身没有，且位于受保护的 Windows 文件夹（Microsoft Store）中，无法放入 OptiScaler。",
+  "Si en las opciones de gráficos del juego está activada su generación de fotogramas, apágala: la pone Playnido.": "如果游戏图形选项中开启了游戏自带的帧生成，请关闭：由 Playnido 来提供。",
+  "Este juego no es DirectX 12: OptiScaler no puede generarle fotogramas. No se ofrece.": "此游戏不是 DirectX 12：OptiScaler 无法为其生成帧。不提供。",
+  "Este juego está en una carpeta protegida de Windows (Microsoft Store): OptiScaler no se puede copiar en ella.": "此游戏位于受保护的 Windows 文件夹（Microsoft Store）中：无法将 OptiScaler 复制进去。",
+  "Desinstalar": "卸载",
+  "Se abre": "将打开",
+  "para desinstalarlo: te pide confirmarlo antes de borrar nada.": "来卸载：删除任何内容前都会请你确认。",
+  "En la ventana de Steam: A acepta, B cancela.": "在 Steam 窗口中：A 确认，B 取消。",
+  "No se ha encontrado el desinstalador de este juego: desinstálalo desde su tienda.": "未找到此游戏的卸载程序：请在其商店中卸载。",
+  "Epic Games no tiene desinstalador aparte: en su biblioteca, los tres puntos del juego › Desinstalar.": "Epic Games 没有单独的卸载程序：在其库中点游戏的三个点 › 卸载。",
+  "En Configuración de Windows, pulsa «Desinstalar».": "在 Windows 设置中，点按“卸载”。",
+  "Configuración de Windows": "Windows 设置",
+  "su desinstalador": "其卸载程序",
+  "Abriendo el desinstalador…": "正在打开卸载程序…",
+  "Abriendo Steam para desinstalar…": "正在打开 Steam 以卸载…",
+  "Si lo has aceptado, Steam lo está desinstalando": "如果你已确认，Steam 正在卸载",
+  "Steam no ha abierto la ventana de desinstalar": "Steam 没有打开卸载窗口"
 }

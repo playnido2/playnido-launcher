@@ -2234,5 +2234,22 @@
   "Se canjean en Steam, PlayStation, Xbox…: las webs de claves con las que colabora Playnido, de más barata a más cara": "Steam, PlayStation, Xbox… üzerinde kullanılır: Playnido'nun iş ortağı anahtar siteleri, en ucuzdan başlayarak",
   "Este juego no trae escalado (DLSS, FSR ni XeSS): va a su resolución de siempre. OptiScaler no puede generar fotogramas en él, porque los saca de ese escalado: los genera Smooth Motion, del driver de NVIDIA.": "Bu oyunda ölçekleme yok (DLSS, FSR veya XeSS): her zamanki çözünürlüğünde çalışır. OptiScaler kareleri bu ölçeklemeden ürettiği için bu oyunda üretemez: kareleri NVIDIA sürücüsündeki Smooth Motion üretir.",
   "OptiScaler solo genera fotogramas en juegos DirectX 12 y este no lo es: los genera Smooth Motion, del driver de NVIDIA.": "OptiScaler yalnızca DirectX 12 oyunlarında kare üretir ve bu oyun öyle değil: kareleri NVIDIA sürücüsündeki Smooth Motion üretir.",
-  "El juego tiene antitrampas y OptiScaler podría tomarse por trampa: los fotogramas los genera Smooth Motion, del driver de NVIDIA.": "Oyunda hile koruması var ve OptiScaler hile sanılabilir: kareleri NVIDIA sürücüsündeki Smooth Motion üretir."
+  "El juego tiene antitrampas y OptiScaler podría tomarse por trampa: los fotogramas los genera Smooth Motion, del driver de NVIDIA.": "Oyunda hile koruması var ve OptiScaler hile sanılabilir: kareleri NVIDIA sürücüsündeki Smooth Motion üretir.",
+  "Sin generación de fotogramas: el juego no la trae y está en una carpeta protegida de Windows (Microsoft Store), donde no se puede poner OptiScaler.": "Kare oluşturma yok: oyunda bulunmuyor ve oyun, OptiScaler’ın kurulamadığı korumalı bir Windows klasöründe (Microsoft Store).",
+  "Si en las opciones de gráficos del juego está activada su generación de fotogramas, apágala: la pone Playnido.": "Oyunun grafik seçeneklerinde kendi kare oluşturması açıksa kapat: onu Playnido sağlıyor.",
+  "Este juego no es DirectX 12: OptiScaler no puede generarle fotogramas. No se ofrece.": "Bu oyun DirectX 12 değil: OptiScaler onun için kare oluşturamaz. Sunulmuyor.",
+  "Este juego está en una carpeta protegida de Windows (Microsoft Store): OptiScaler no se puede copiar en ella.": "Bu oyun korumalı bir Windows klasöründe (Microsoft Store): OptiScaler oraya kopyalanamaz.",
+  "Desinstalar": "Kaldır",
+  "Se abre": "Açılır:",
+  "para desinstalarlo: te pide confirmarlo antes de borrar nada.": "kaldırmak için: bir şey silmeden önce onaylamanı ister.",
+  "En la ventana de Steam: A acepta, B cancela.": "Steam penceresinde: A kabul eder, B iptal eder.",
+  "No se ha encontrado el desinstalador de este juego: desinstálalo desde su tienda.": "Bu oyunun kaldırma programı bulunamadı: mağazasından kaldır.",
+  "Epic Games no tiene desinstalador aparte: en su biblioteca, los tres puntos del juego › Desinstalar.": "Epic Games’in ayrı bir kaldırma programı yok: kütüphanesinde oyunun üç noktası › Kaldır.",
+  "En Configuración de Windows, pulsa «Desinstalar».": "Windows Ayarları’nda “Kaldır”a bas.",
+  "Configuración de Windows": "Windows Ayarları",
+  "su desinstalador": "kaldırma programı",
+  "Abriendo el desinstalador…": "Kaldırma programı açılıyor…",
+  "Abriendo Steam para desinstalar…": "Kaldırmak için Steam açılıyor…",
+  "Si lo has aceptado, Steam lo está desinstalando": "Kabul ettiysen Steam onu kaldırıyor",
+  "Steam no ha abierto la ventana de desinstalar": "Steam kaldırma penceresini açmadı"
 }

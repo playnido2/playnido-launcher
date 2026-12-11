@@ -2234,5 +2234,22 @@
   "Se canjean en Steam, PlayStation, Xbox…: las webs de claves con las que colabora Playnido, de más barata a más cara": "Steam, PlayStation, Xbox…에서 등록: Playnido와 제휴한 키 사이트, 싼 순서로",
   "Este juego no trae escalado (DLSS, FSR ni XeSS): va a su resolución de siempre. OptiScaler no puede generar fotogramas en él, porque los saca de ese escalado: los genera Smooth Motion, del driver de NVIDIA.": "이 게임에는 업스케일링(DLSS, FSR, XeSS)이 없습니다: 평소 해상도로 실행됩니다. OptiScaler는 그 업스케일링에서 프레임을 만들기 때문에 이 게임에서는 생성할 수 없습니다: NVIDIA 드라이버의 Smooth Motion이 생성합니다.",
   "OptiScaler solo genera fotogramas en juegos DirectX 12 y este no lo es: los genera Smooth Motion, del driver de NVIDIA.": "OptiScaler는 DirectX 12 게임에서만 프레임을 생성하는데 이 게임은 아닙니다: NVIDIA 드라이버의 Smooth Motion이 생성합니다.",
-  "El juego tiene antitrampas y OptiScaler podría tomarse por trampa: los fotogramas los genera Smooth Motion, del driver de NVIDIA.": "게임에 안티치트가 있어 OptiScaler가 치트로 간주될 수 있습니다: 프레임은 NVIDIA 드라이버의 Smooth Motion이 생성합니다."
+  "El juego tiene antitrampas y OptiScaler podría tomarse por trampa: los fotogramas los genera Smooth Motion, del driver de NVIDIA.": "게임에 안티치트가 있어 OptiScaler가 치트로 간주될 수 있습니다: 프레임은 NVIDIA 드라이버의 Smooth Motion이 생성합니다.",
+  "Sin generación de fotogramas: el juego no la trae y está en una carpeta protegida de Windows (Microsoft Store), donde no se puede poner OptiScaler.": "프레임 생성 없음: 게임에 없고, OptiScaler를 넣을 수 없는 Windows 보호 폴더(Microsoft Store)에 있습니다.",
+  "Si en las opciones de gráficos del juego está activada su generación de fotogramas, apágala: la pone Playnido.": "게임 그래픽 옵션에서 게임 자체 프레임 생성이 켜져 있으면 끄세요. Playnido가 대신 켭니다.",
+  "Este juego no es DirectX 12: OptiScaler no puede generarle fotogramas. No se ofrece.": "이 게임은 DirectX 12가 아니어서 OptiScaler로 프레임을 생성할 수 없습니다. 제공하지 않습니다.",
+  "Este juego está en una carpeta protegida de Windows (Microsoft Store): OptiScaler no se puede copiar en ella.": "이 게임은 Windows 보호 폴더(Microsoft Store)에 있어 OptiScaler를 복사할 수 없습니다.",
+  "Desinstalar": "제거",
+  "Se abre": "열리는 항목:",
+  "para desinstalarlo: te pide confirmarlo antes de borrar nada.": "에서 제거합니다. 삭제하기 전에 확인을 요청합니다.",
+  "En la ventana de Steam: A acepta, B cancela.": "Steam 창에서: A 확인, B 취소.",
+  "No se ha encontrado el desinstalador de este juego: desinstálalo desde su tienda.": "이 게임의 제거 프로그램을 찾지 못했습니다. 해당 스토어에서 제거하세요.",
+  "Epic Games no tiene desinstalador aparte: en su biblioteca, los tres puntos del juego › Desinstalar.": "Epic Games에는 별도 제거 프로그램이 없습니다. 라이브러리에서 게임의 점 세 개 › 제거.",
+  "En Configuración de Windows, pulsa «Desinstalar».": "Windows 설정에서 \"제거\"를 누르세요.",
+  "Configuración de Windows": "Windows 설정",
+  "su desinstalador": "게임의 제거 프로그램",
+  "Abriendo el desinstalador…": "제거 프로그램을 여는 중…",
+  "Abriendo Steam para desinstalar…": "제거하려고 Steam을 여는 중…",
+  "Si lo has aceptado, Steam lo está desinstalando": "확인했다면 Steam이 제거하고 있습니다",
+  "Steam no ha abierto la ventana de desinstalar": "Steam이 제거 창을 열지 않았습니다"
 }

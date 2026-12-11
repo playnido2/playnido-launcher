@@ -1093,6 +1093,89 @@ async function installSteamRun(id) {
   bringBack();
 }
 ipcMain.handle('padKey', async (e, k) => { if (!padTarget) return false; await ww.front(padTarget); await sleep(60); await ww.key(k); return true; });
+// ---------- desinstalar un juego del PC ----------
+// (11-12-2026, el usuario: «dándole a Opciones sobre un juego de nuestro ordenador, da opción de desinstalar») lo hace su tienda o el
+// desinstalador que el juego dejó apuntado en Windows (los dos preguntan antes): Playnido nunca borra nada por su cuenta. Steam: su ventana
+// de desinstalar, con el mando (A acepta, B cancela; no se acepta solo, al revés que al instalar). Xbox / Microsoft Store: sus opciones en
+// Configuración de Windows (con el botón Desinstalar). Epic no tiene desinstalador propio: su biblioteca
+async function uninstallSteamRun(id) {
+  const before = new Set((await ww.list()).map(w => w.hwnd));
+  send('install', { stage: 'waiting', un: true });
+  await steamUri(`steam://uninstall/${id}`);
+  const find = async () => {
+    const all = await ww.list();
+    for (const w of all) if (isSteamMain(w) && !w.min && !before.has(w.hwnd)) await ww.minimize(w.hwnd);
+    return all.filter(w => isSteamDialog(w, before));
+  };
+  let dlg = null;
+  for (let t0 = Date.now(); Date.now() - t0 < 45000 && !dlg;) { await sleep(500); dlg = (await find())[0]; }
+  if (!dlg) { send('install', { stage: 'nodialog', un: true }); toFront(); return; }
+  await ww.front(dlg.hwnd).catch(() => {});
+  let quiet = 0;
+  for (let t0 = Date.now(); Date.now() - t0 < 5 * 60e3;) {
+    await sleep(700);
+    const open = await find();
+    if (!open.length) { if (++quiet >= 3) break; padTarget = null; continue; }
+    quiet = 0;
+    if (!padTarget || !open.some(w => w.hwnd === padTarget)) { padTarget = open[0].hwnd; send('install', { stage: 'pad', un: true, title: open[0].title }); }
+  }
+  padTarget = null;
+  send('install', { stage: 'ok', un: true });
+  bringBack();
+}
+// El desinstalador apuntado en Windows (HKLM / HKCU …\Uninstall) de este juego: por su carpeta o por su nombre. null si no hay
+function uninstEntry(g) {
+  const dir = String(g.dir ? (/\.exe$/i.test(g.dir) ? path.dirname(g.dir) : g.dir) : '').replace(/[\\/]+$/, '');
+  const script = `$ErrorActionPreference='SilentlyContinue'
+$r=@()
+foreach($k in 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'){
+  foreach($e in Get-ItemProperty $k){ if([string]$e.UninstallString){ $r+=[pscustomobject]@{n=[string]$e.DisplayName;d=[string]$e.InstallLocation;u=[string]$e.UninstallString;q=[string]$e.QuietUninstallString} } }
+}
+ConvertTo-Json -InputObject $r -Compress`;
+  return new Promise(res => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 30000, maxBuffer: 16 * 1024 * 1024 }, (e, out) => {
+    let l = []; try { l = JSON.parse(String(out || '').trim() || '[]'); } catch {} if (!Array.isArray(l)) l = [l];
+    const norm = x => String(x || '').trim().replace(/^"|"$/g, '').replace(/[\\/]+$/, '').toLowerCase();
+    const tn = x => String(x || '').toLowerCase().replace(/[™®©]/g, '').replace(/[^a-z0-9]+/g, '');
+    const d = norm(dir), t = tn(g.title);
+    // (por la carpeta, solo la misma -una que la contenga sería la de una tienda con sus juegos dentro; una de dentro, otro juego-; por el
+    // nombre, solo si es exacto. Nunca los programas de las tiendas)
+    const STORE_RX = /^(steam|epic games launcher|ea app|ea|origin|ubisoft connect|uplay|battle\.net|riot client|rockstar games launcher|gog galaxy|xbox|amazon games)$/i;
+    const ok = x => !STORE_RX.test(String(x.n || '').trim());
+    const hit = (d && d.length > 3 && l.find(x => ok(x) && norm(x.d) && norm(x.d) === d))
+      || (t && l.find(x => ok(x) && tn(x.n) === t));
+    res(hit ? hit.u : null);
+  }));
+}
+// Abre un desinstalador («"C:\…\unins000.exe" /args» o «MsiExec.exe /X{…}») con ShellExecute: si pide administrador, sale el aviso de Windows
+function runUninst(cmd) {
+  const s = String(cmd || '').trim();
+  let m = s.match(/^"([^"]+)"\s*(.*)$/) || s.match(/^(.+?\.exe)(?:\s+(.*))?$/i);
+  if (!m) return false;
+  const file = m[1], args = (m[2] || '').trim();
+  extAllow(120000, true);
+  const ps = '$a = @{ FilePath = $env:PN_UF }; if ($env:PN_UA) { $a.ArgumentList = $env:PN_UA }; Start-Process @a';
+  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, env: { ...process.env, PN_UF: file, PN_UA: args } }, err => { if (err) logErr(err); });
+  return true;
+}
+ipcMain.handle('uninstall', async (e, key) => {
+  const g = (games || []).find(x => x.key === String(key || ''));
+  if (!g || String(g.key).startsWith('own:')) return { ok: false, why: 'nogame' };
+  logErr(`[desinstalar] ${g.title} (${g.store})`);
+  if (g.store === 'steam') { uninstallSteamRun(g.id).catch(logErr); return { ok: true, how: 'steam' }; }
+  if (g.store === 'xbox') { await shell.openExternal('ms-settings:appsfeatures-app?' + encodeURIComponent(g.id)).catch(logErr); return { ok: true, how: 'settings' }; }
+  if (g.store === 'riot') {
+    const rc = library.riotClient();
+    if (rc) { launchDetached(rc, [`--uninstall-product=${g.id}`, '--uninstall-patchline=live'], path.dirname(rc)); return { ok: true, how: 'riot' }; }
+  }
+  const u = await uninstEntry(g).catch(() => null);
+  if (u && runUninst(u)) return { ok: true, how: 'uninst' };
+  // (GOG sin entrada en Windows: el desinstalador de su instalador -Inno Setup- en la carpeta del juego)
+  const dir = g.dir ? (/\.exe$/i.test(g.dir) ? path.dirname(g.dir) : g.dir) : null;
+  const inno = dir && ['unins000.exe', 'unins001.exe'].map(n => path.join(dir, n)).find(f => fs.existsSync(f));
+  if (inno && runUninst('"' + inno + '"')) return { ok: true, how: 'uninst' };
+  if (g.store === 'epic') { await shell.openExternal('com.epicgames.launcher://store/library').catch(logErr); return { ok: true, how: 'epic' }; }
+  return { ok: false, why: 'none' };
+});
 // Instalar un juego que tienes pero no está instalado: lo hace el cliente de su tienda.
 ipcMain.handle('install', async (e, g) => {
   const enc = encodeURIComponent;
@@ -1815,7 +1898,8 @@ ipcMain.handle('updInstall', async () => {
   try {
     const r = await require('./lib/updater').install(p => send('updProgress', p));
     send('updProgress', { stage: 'restart', pct: 100 });
-    setTimeout(() => { try { tracker && tracker.stop(); taskbar.stop(); ww.stop(); } catch {} r.run(); app.exit(0); }, 1200);
+    // (r.run: el script que pone la nueva, abierto sin ventanas; se espera a que esté en marcha antes de cerrar -lib/updater.js runHidden-)
+    setTimeout(async () => { try { tracker && tracker.stop(); taskbar.stop(); ww.stop(); } catch {} try { await r.run(); } catch {} app.exit(0); }, 1200);
     return { ok: true, version: r.version };
   } catch (err) { logErr('[actualizar] ' + (err && err.stack || err)); return { error: err.message }; }
 });
@@ -2722,6 +2806,14 @@ ipcMain.handle('qc', async (e, cmd, a) => {
       const was = !!(qcAppNow && qcAppNow.front && qcAppNow.id === id) || (prev ? (await apps.openWins(true).catch(() => [])).some(x => x.id === id && String(x.hwnd) === prev) : false);
       await apps.closeApp(id);
       // (o si la de delante ya no está; listx: también las ventanas sin título, como la de algún juego)
+      // (11-12-2026, el usuario: «le he dado a cerrar Discord y no sé por qué se ha salido del juego también al menú del launcher») con un juego
+      // abierto que no es lo que se cierra, se vuelve a él aunque su ventana no salga en la lista (a pantalla completa exclusiva se minimiza al
+      // salir el menú, o la cambia): solo se va a Playnido si lo cerrado era lo de delante o ya no queda ningún juego con ventana
+      if (qcFrom === 'other' && prev && !was) {
+        const run = tracker ? [...tracker.running] : [];
+        const gw = run.length ? (await Promise.all(run.map(k => gameWindow(k).catch(() => null)))).find(Boolean) : null;
+        if (gw) { if (String(gw.hwnd) !== prev) qcPrevFg = Object.assign({}, qcPrevFg, { hwnd: gw.hwnd }); return true; }
+      }
       if (qcFrom === 'other' && prev && (was || !(await ww.listx().catch(() => [{ hwnd: prev }])).some(w => String(w.hwnd) === prev))) qcFrom = 'playnido';
       return true;
     }

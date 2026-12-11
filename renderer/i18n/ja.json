@@ -2234,5 +2234,22 @@
   "Se canjean en Steam, PlayStation, Xbox…: las webs de claves con las que colabora Playnido, de más barata a más cara": "Steam、PlayStation、Xbox…で引き換え：Playnido と提携しているキーサイトを安い順に",
   "Este juego no trae escalado (DLSS, FSR ni XeSS): va a su resolución de siempre. OptiScaler no puede generar fotogramas en él, porque los saca de ese escalado: los genera Smooth Motion, del driver de NVIDIA.": "このゲームにはアップスケーリング（DLSS、FSR、XeSS）がありません：いつもの解像度で動きます。OptiScaler はそのアップスケーリングからフレームを作るため、このゲームでは生成できません：NVIDIA ドライバーの Smooth Motion が生成します。",
   "OptiScaler solo genera fotogramas en juegos DirectX 12 y este no lo es: los genera Smooth Motion, del driver de NVIDIA.": "OptiScaler がフレームを生成できるのは DirectX 12 のゲームだけで、このゲームは違います：NVIDIA ドライバーの Smooth Motion が生成します。",
-  "El juego tiene antitrampas y OptiScaler podría tomarse por trampa: los fotogramas los genera Smooth Motion, del driver de NVIDIA.": "このゲームにはアンチチートがあり、OptiScaler がチートと見なされるおそれがあります：フレームは NVIDIA ドライバーの Smooth Motion が生成します。"
+  "El juego tiene antitrampas y OptiScaler podría tomarse por trampa: los fotogramas los genera Smooth Motion, del driver de NVIDIA.": "このゲームにはアンチチートがあり、OptiScaler がチートと見なされるおそれがあります：フレームは NVIDIA ドライバーの Smooth Motion が生成します。",
+  "Sin generación de fotogramas: el juego no la trae y está en una carpeta protegida de Windows (Microsoft Store), donde no se puede poner OptiScaler.": "フレーム生成なし：このゲームには搭載されておらず、Windows の保護されたフォルダー（Microsoft Store）にあるため OptiScaler を入れられません。",
+  "Si en las opciones de gráficos del juego está activada su generación de fotogramas, apágala: la pone Playnido.": "ゲームのグラフィック設定でゲーム自身のフレーム生成がオンになっている場合はオフにしてください。Playnido が代わりに入れます。",
+  "Este juego no es DirectX 12: OptiScaler no puede generarle fotogramas. No se ofrece.": "このゲームは DirectX 12 ではないため、OptiScaler ではフレームを生成できません。提供しません。",
+  "Este juego está en una carpeta protegida de Windows (Microsoft Store): OptiScaler no se puede copiar en ella.": "このゲームは Windows の保護されたフォルダー（Microsoft Store）にあるため、OptiScaler をコピーできません。",
+  "Desinstalar": "アンインストール",
+  "Se abre": "開くもの：",
+  "para desinstalarlo: te pide confirmarlo antes de borrar nada.": "でアンインストールします。何かを削除する前に確認を求められます。",
+  "En la ventana de Steam: A acepta, B cancela.": "Steam のウィンドウで：A で決定、B でキャンセル。",
+  "No se ha encontrado el desinstalador de este juego: desinstálalo desde su tienda.": "このゲームのアンインストーラーが見つかりません。ストアからアンインストールしてください。",
+  "Epic Games no tiene desinstalador aparte: en su biblioteca, los tres puntos del juego › Desinstalar.": "Epic Games には個別のアンインストーラーがありません。ライブラリでゲームの「…」› アンインストール。",
+  "En Configuración de Windows, pulsa «Desinstalar».": "Windows の設定で「アンインストール」を押してください。",
+  "Configuración de Windows": "Windows の設定",
+  "su desinstalador": "ゲームのアンインストーラー",
+  "Abriendo el desinstalador…": "アンインストーラーを開いています…",
+  "Abriendo Steam para desinstalar…": "アンインストールのため Steam を開いています…",
+  "Si lo has aceptado, Steam lo está desinstalando": "確定した場合、Steam がアンインストールしています",
+  "Steam no ha abierto la ventana de desinstalar": "Steam がアンインストール画面を開きませんでした"
 }

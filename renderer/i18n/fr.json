@@ -2234,5 +2234,22 @@
   "Se canjean en Steam, PlayStation, Xbox…: las webs de claves con las que colabora Playnido, de más barata a más cara": "À activer sur Steam, PlayStation, Xbox… : les sites de clés partenaires de Playnido, du moins cher au plus cher",
   "Este juego no trae escalado (DLSS, FSR ni XeSS): va a su resolución de siempre. OptiScaler no puede generar fotogramas en él, porque los saca de ese escalado: los genera Smooth Motion, del driver de NVIDIA.": "Ce jeu n'a pas de mise à l'échelle (DLSS, FSR ou XeSS) : il tourne à sa résolution habituelle. OptiScaler ne peut pas y générer d'images, car il les tire de cette mise à l'échelle : c'est Smooth Motion, du pilote NVIDIA, qui les génère.",
   "OptiScaler solo genera fotogramas en juegos DirectX 12 y este no lo es: los genera Smooth Motion, del driver de NVIDIA.": "OptiScaler ne génère des images que dans les jeux DirectX 12, et celui-ci n'en est pas un : c'est Smooth Motion, du pilote NVIDIA, qui les génère.",
-  "El juego tiene antitrampas y OptiScaler podría tomarse por trampa: los fotogramas los genera Smooth Motion, del driver de NVIDIA.": "Le jeu utilise un anti-triche et OptiScaler pourrait être pris pour de la triche : c'est Smooth Motion, du pilote NVIDIA, qui génère les images."
+  "El juego tiene antitrampas y OptiScaler podría tomarse por trampa: los fotogramas los genera Smooth Motion, del driver de NVIDIA.": "Le jeu utilise un anti-triche et OptiScaler pourrait être pris pour de la triche : c'est Smooth Motion, du pilote NVIDIA, qui génère les images.",
+  "Sin generación de fotogramas: el juego no la trae y está en una carpeta protegida de Windows (Microsoft Store), donde no se puede poner OptiScaler.": "Pas de génération d’images : le jeu n’en a pas et se trouve dans un dossier protégé de Windows (Microsoft Store), où OptiScaler ne peut pas être installé.",
+  "Si en las opciones de gráficos del juego está activada su generación de fotogramas, apágala: la pone Playnido.": "Si la génération d’images du jeu est activée dans ses options graphiques, désactive-la : Playnido s’en charge.",
+  "Este juego no es DirectX 12: OptiScaler no puede generarle fotogramas. No se ofrece.": "Ce jeu n’est pas en DirectX 12 : OptiScaler ne peut pas lui générer d’images. Non proposé.",
+  "Este juego está en una carpeta protegida de Windows (Microsoft Store): OptiScaler no se puede copiar en ella.": "Ce jeu se trouve dans un dossier protégé de Windows (Microsoft Store) : OptiScaler ne peut pas y être copié.",
+  "Desinstalar": "Désinstaller",
+  "Se abre": "S’ouvre",
+  "para desinstalarlo: te pide confirmarlo antes de borrar nada.": "pour le désinstaller : il te demande de confirmer avant de supprimer quoi que ce soit.",
+  "En la ventana de Steam: A acepta, B cancela.": "Dans la fenêtre de Steam : A accepte, B annule.",
+  "No se ha encontrado el desinstalador de este juego: desinstálalo desde su tienda.": "Le programme de désinstallation de ce jeu est introuvable : désinstalle-le depuis sa boutique.",
+  "Epic Games no tiene desinstalador aparte: en su biblioteca, los tres puntos del juego › Desinstalar.": "Epic Games n’a pas de programme de désinstallation à part : dans sa bibliothèque, les trois points du jeu › Désinstaller.",
+  "En Configuración de Windows, pulsa «Desinstalar».": "Dans les Paramètres de Windows, appuie sur « Désinstaller ».",
+  "Configuración de Windows": "Paramètres de Windows",
+  "su desinstalador": "son programme de désinstallation",
+  "Abriendo el desinstalador…": "Ouverture du programme de désinstallation…",
+  "Abriendo Steam para desinstalar…": "Ouverture de Steam pour désinstaller…",
+  "Si lo has aceptado, Steam lo está desinstalando": "Si tu as accepté, Steam est en train de le désinstaller",
+  "Steam no ha abierto la ventana de desinstalar": "Steam n’a pas ouvert la fenêtre de désinstallation"
 }
