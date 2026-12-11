@@ -1042,3 +1042,10 @@ body[data-tab=noticias] .hero h1:not(.sm){margin-bottom:1.5vh}
 .stoGb i{display:block;height:100%;background:var(--acc);border-radius:99px}
 .stoGs{text-align:right;font-variant-numeric:tabular-nums}
 .stoGame.f:focus{outline:3px solid var(--acc);background:rgba(122,162,255,.14)}
+/* (11-12-2026) las ventanas de Playnido (FPS objetivo, avisos, confirmaciones…) entran suaves: el fondo se oscurece y el panel sube un poco.
+   Antes aparecían de golpe. Solo al abrirse (cambiar lo de dentro no la repite); el menú rápido ya tenía la suya (ccIn) */
+#ov.show{animation:ovIn .16s ease-out}
+#ov.show>.panel:not(.ccPanel){animation:panelIn .24s cubic-bezier(.2,.8,.2,1)}
+@keyframes ovIn{from{opacity:0}to{opacity:1}}
+@keyframes panelIn{from{opacity:0;transform:translateY(2.2vh) scale(.985)}to{opacity:1;transform:none}}
+body.lowfx #ov.show,body.lowfx #ov.show>.panel:not(.ccPanel){animation:none}

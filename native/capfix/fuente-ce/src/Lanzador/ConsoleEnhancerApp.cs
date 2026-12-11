@@ -89,6 +89,13 @@ namespace ConsoleEnhancer
             // (2.2.1, AMD; el usuario: "que con una tarjeta AMD funcione la capturadora con reescalado AMD y FSR FG") sin NVIDIA (sin NGX: ni DLSS
             // ni DLSS 5), el reescalado bueno del fabricante: en AMD el de la FidelityFX API oficial ("ffx": FSR 4 en RDNA 4 si el driver lo da,
             // si no FSR 3.1; amd_fidelityfx_upscaler_dx12.dll de fsr\), en Intel XeSS; el motor cae solo a FSR 1 si faltan las DLL
+            // (Playnido 11-12-2026, el usuario: «mejora la resolucion del remoteplay») con Remote Play (la PS5 integrada, la Xbox o una app de
+            // navegador) lo que llega es VIDEO comprimido (HEVC / H.264, 1080p como mucho: la PS5 no da mas por Remote Play), no la imagen de un
+            // juego: DLSS lo reconstruye como si lo fuera (vectores propios, sin jitter) y deja los bloques y el emborronado del codec. Con DLSS
+            // de serie (sin otro escalador elegido), VFG Upscaling: el Video Super Resolution de NVIDIA (el de RTX Video, el que usa GeForce NOW
+            // para su stream), hecho para video comprimido: quita los artefactos del codec y saca el detalle. Solo si estan sus DLL
+            // (Config.VfgSrDir); remoteplay_vsr=0 lo deja en DLSS
+            if (s == "dlss" && !NoNvidia && RemotePlay.On && RemotePlay.Vsr && cfg.ScalerPick.Length == 0 && Config.VfgSrDir().Length > 0) return "vfgsr";
             if (s == "dlss" || s == Config.VfgSrId) return !NoNvidia ? (s == "dlss" ? "dlss" : "vfgsr") : GpuAmd ? "ffx" : GpuIntel ? "xess" : "fsr1";
             // 21-11 (1.0.9, src\Motor\Engine\EngineSr.cs): XeSS SR y FSR 3.1 / 4 ya los hace el motor propio (con las DLL de magpie\)
             if (s == "xess") return "xess";

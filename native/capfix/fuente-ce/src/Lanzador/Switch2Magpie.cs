@@ -1331,6 +1331,7 @@ namespace ConsoleEnhancer
                         case "consola": if (!RemotePlay.On) Consolas.Configurar(val); break;   // (2.2.40: con Remote Play, la consola de Remote Play)
                         case "remoteplay": RemotePlay.Poner(val); break;   // (2.2.40 REMOTEPLAY: no | ps5 | xbox, RemotePlay.cs)
                         case "remoteplay_ventana": RemotePlay.VentanaIni = val.Trim(); break;
+                        case "remoteplay_vsr": RemotePlay.Vsr = val.Trim() != "0"; break;   // (Playnido 11-12-2026, RemotePlay.cs)
                         case "remoteplay_tam": { string t = val.Trim().ToLowerInvariant(); if (t == "1920x1080" || t == "1280x720") RemotePlay.Tam = t; break; }   // (2.2.42) // (18-11, CONSOLAS: auto | switch2 | ps5... docs\CONSOLAS.md)
                         // ---- Magpie ----
                         case "magpie_origen": c.MagpieSource = val; break;
@@ -7441,6 +7442,7 @@ namespace ConsoleEnhancer
         int ocrState = -1;              // la captura anterior por OCR: 1 pantalla de la consola, 0 no, -1 sin OCR (una quieta lo repite)
         bool ocrPicker;                 // (y si era la de elegir usuario)
         int startHits, startMoves;      // recien abierta la app, sin ver el HOME: capturas de juego seguidas y cuantas se movian
+        DateTime startPsBienv = DateTime.MinValue;   // (Playnido 11-12-2026) recien abierta la app: la Bienvenida de PlayStation vista (StartGrab)
         DateTime startFirst = DateTime.MinValue; // la primera de esas capturas
         bool startWoke;                 // recien abierta la app no se veia la consola (apagada, en reposo, arrancando o negro)
         int startKind = -1;             // lo ultimo visto recien abierta la app (para el log)
@@ -7766,6 +7768,25 @@ namespace ConsoleEnhancer
                     // leido: sin identificar, mejor que los ajustes de otro
                     string last = LoadText(Paths.LastGameFile) ?? "", pend = LoadPending(TimeSpan.FromMinutes(3));
                     enter = pend ?? last;
+                    // (Playnido 11-12-2026, el usuario: «reduce fallos de deteccion de juegos de la capturadora»; 11-12 01:02: la PS5 encendida con
+                    // su Bienvenida, la Switch 2 aun puesta y su ultimo juego -Zelda- supuesto con sus ajustes 13 minutos) el juego supuesto tiene
+                    // que ser de la consola puesta: si es de otra, el ultimo de esta (games\console_last_game.txt) o ninguno. Y con la Bienvenida
+                    // de PlayStation vista al abrir sin una PlayStation puesta, ninguno: sin identificar, mejor que los ajustes de otro
+                    {
+                        ConsolaPerfil ca = Consolas.Actual;
+                        string antesSup = enter;
+                        if (enter.Length > 0 && startPsBienv != DateTime.MinValue && (now - startPsBienv).TotalMinutes < 5 && (ca == null || ca.Familia != "playstation"))
+                            enter = "";
+                        else if (enter.Length > 0 && ca != null && !JuegoDeConsola(enter, ca))
+                        {
+                            string u = AjustesDeConsolaUltimo(ca);
+                            enter = u != null && JuegoDeConsola(u, ca) ? u : "";
+                        }
+                        if (enter != antesSup)
+                            Log.Write("Sin el HOME: \"" + antesSup + "\" no es de la consola que se ve (" + (startPsBienv != DateTime.MinValue ? "la Bienvenida de PlayStation al abrir" : (ca != null ? ca.Corto : "?")) +
+                                      "): " + (enter.Length > 0 ? "se supone \"" + enter + "\", el ultimo de " + ca.Corto : "sin suponer ninguno"));
+                    }
+                    startPsBienv = DateTime.MinValue;
                     enterGuess = true;
                     // (1.3.13, DETECCION: sin haber visto el HOME no se sabe que se juega: hasta que la imagen lo confirme no se guarda en el)
                     if (enter.Length > 0) JuegoSupuesto(enter);
@@ -7781,6 +7802,19 @@ namespace ConsoleEnhancer
             }
             if (enter != null) lastEnterAt = now; // (16-11 tarde: hasta volver al HOME, ya no es "en el HOME sin nada arrancando")
             return enter;
+        }
+
+        // (Playnido 11-12-2026) ¿El perfil juego es de la consola c? "PS5: ..." / "Xbox Series: ..." por su etiqueta; sin etiqueta, de la
+        // Switch (la 2 o la 1); el perfil "Consola", de cualquiera
+        static bool JuegoDeConsola(string juego, ConsolaPerfil c)
+        {
+            if (string.IsNullOrEmpty(juego) || c == null || juego == c.PerfilConsola) return true;
+            string tag = JuegoConsola.TagConsola(juego);
+            return tag != null ? tag == c.Corto : c.Familia == "nintendo";
+        }
+        static string AjustesDeConsolaUltimo(ConsolaPerfil c)
+        {
+            try { return c != null ? UltimoJuegoDe(c.Clave) : null; } catch { return null; }
         }
 
         static string KindName(int k)
@@ -8459,6 +8493,9 @@ namespace ConsoleEnhancer
             {
                 // (sin la consola segun el script de mpv: negro = arrancando; con imagen, el aviso del script aun no ha llegado)
                 if (!consoleOn) { if (kind == KBlack) startWoke = true; }
+                // (Playnido 11-12-2026) la Bienvenida / elegir usuario de PlayStation: la consola que se enciende es una PlayStation, sea cual
+                // sea la puesta (ver abajo, «Sin el HOME desde que se abrio la app», y Consolas.VistoTexto)
+                if (kind == KConsole && screen != null && JuegoConsola.EsBienvenida(screen) && DetectorMenu.Normal(screen).Contains("playstation")) startPsBienv = now;
                 else if (kind != startKind)
                     Log.Write("Recien abierta la app: " + KindName(kind) + (screen != null ? " (\"" + ShortText(screen) + "\")" : "") +
                               ": todavia no se sabe si se esta jugando");

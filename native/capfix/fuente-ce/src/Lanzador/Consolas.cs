@@ -886,6 +886,11 @@ namespace ConsoleEnhancer
             if (Contiene(n, "ps4") || Contiene(n, "playstation 4") || Contiene(n, "dualshock")) return Pista("\"PS4\" en pantalla", true, "ps4", 1.5);
             if (Contiene(n, "xbox series")) return Pista("\"Xbox Series\" en pantalla", true, "xboxseries", 1.5);
             if (Contiene(n, "xbox one")) return Pista("\"Xbox One\" en pantalla", true, "xboxone", 1.5);
+            // (Playnido 11-12-2026, el usuario: «reduce fallos de deteccion de juegos de la capturadora»; 11-12 01:02:22: «Te damos la bienvenida
+            // de nuevo a PlayStation ¿Quien esta usando este...» con la Switch 2 puesta solo sumo "PlayStation" de apoyo, se siguio con la Switch 2
+            // y a los 4 s se supuso su ultimo juego -Zelda- con sus ajustes 13 minutos, hasta ver el menu de la PS5) la Bienvenida / elegir
+            // usuario con "PlayStation" es la pantalla de encender de la PlayStation: prueba concluyente (a la segunda captura, como su menu)
+            if (Contiene(n, "playstation") && JuegoConsola.EsBienvenida(ocr)) return Pista("la Bienvenida de PlayStation (elegir usuario)", true, "ps5", PuntosCambio, "ps4", 0.5);
             if (Contiene(n, "playstation")) return Pista("\"PlayStation\" en pantalla", false, "ps5", 0.6, "ps4", 0.3);
             // 19-11 (DETECCION): pantallas que solo tiene una (sin la marca escrita)
             if (Contiene(n, "centro de control") || Contiene(n, "game base") || Contiene(n, "tu coleccion") || Contiene(n, "control center"))
@@ -1143,6 +1148,18 @@ namespace ConsoleEnhancer
                 now = now.AddSeconds(6);
                 check("auto: ...y otra a los 6 s (concluyente, aunque la PS5 se viera hace nada) -> Switch 2", VistoHomeNintendo(true, 2160) == Switch2 && Actual == Switch2);
                 now = now.AddMinutes(40); // (las pistas de antes ya casi no cuentan)
+                // (Playnido 11-12-2026) la Bienvenida de PlayStation con la Switch 2 puesta (11-12 01:02:22): dos capturas -> PS5, sin los 5 s
+                {
+                    const string bienv = "Te damos la bienvenida de nuevo a PlayStation ¿Quién está usando este mando?";
+                    check("auto: la Bienvenida de PlayStation una vez, con la Switch 2: aun no", VistoTexto(bienv) == null && Actual == Switch2);
+                    now = now.AddSeconds(0.5);
+                    check("auto: ...y otra captura de la Bienvenida (concluyente) -> PS5", VistoTexto(bienv) == Ps5 && Actual == Ps5);
+                    check("auto: \"Bienvenida\" sin PlayStation no es prueba", Normaliza("Bienvenida Grand Theft Auto VI").Length > 0 && !JuegoConsola.EsBienvenida("Juegos Contenido multimedia Bienvenida Grand Theft Auto VI"));
+                    now = now.AddMinutes(40);
+                    VistoHomeNintendo(true, 2160); now = now.AddSeconds(6); VistoHomeNintendo(true, 2160);
+                    check("auto: de vuelta a la Switch 2 con su HOME (para seguir)", Actual == Switch2);
+                    now = now.AddMinutes(40);
+                }
                 VistoHomeNintendo(false, 1080);
                 now = now.AddSeconds(10);
                 bool sw1Antes = VistoHomeNintendo(false, 1080) == null && Actual == Switch2;

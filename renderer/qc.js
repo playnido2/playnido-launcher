@@ -284,6 +284,7 @@ function foBody(key) {
   const notes = [a ? `<span>Puesto ahora:</span> ${a.T} FPS${parts.length ? ' · ' + parts.join(' · ') : ''}` : '<span>Se pone al abrir el juego desde Playnido.</span>',
     ...gdid.map(x => `<span>${x}</span>`), ...(f.todo || []).slice(0, 2).map(foTodoQ).filter(Boolean),
     a && f.nv && f.T !== a.T ? '<span>El driver de NVIDIA solo lo lee al abrir el juego: el nuevo objetivo vale desde la próxima vez.</span>' : '',
+    f.lock && f.T > f.lock ? `<span>Este juego no pasa de ${f.lock} FPS (es su propio tope).</span>` : '',
     '<span>(puede que no se llegue a esos FPS en todos los juegos o equipos)</span>'];
   return `<div class="sub" style="margin-top:2.2vh">FPS objetivo</div><div class="row">` +
     btn('', 'foFps|' + key + '|-1', 'round', 'minus') + `<span class="pfv"><span>Objetivo:</span> <b>${f.T} FPS</b>${f.auto ? ' · <span>automático</span>' : ''}</span>` + btn('', 'foFps|' + key + '|1', 'round', 'plus') +

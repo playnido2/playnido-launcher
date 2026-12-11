@@ -2222,5 +2222,13 @@
   "Ver precio en Instant Gaming": "Цена на Instant Gaming",
   "Webs de claves: solo se comparan las tiendas oficiales con las que colabora Playnido, no todas las que hay.": "Сайты ключей: сравниваются только официальные магазины, с которыми сотрудничает Playnido, а не все существующие.",
   "Precio de Epic Games:": "Цена в Epic Games:",
-  "desde {0}": "от {0}"
+  "desde {0}": "от {0}",
+  "Este juego no pasa de {0} FPS (es su propio tope): con generación de fotogramas llega a {1} en pantalla.": "Эта игра не выходит за {0} FPS (её собственный предел): с генерацией кадров на экране будет {1}.",
+  "Este juego no pasa de {0} FPS (es su propio tope).": "Эта игра не выходит за {0} FPS (её собственный предел).",
+  "Según el cálculo, en este juego llegará a unos {0} FPS.": "По расчёту, в этой игре будет около {0} FPS.",
+  "Precios de las webs de claves: los catálogos que las propias tiendas dan a sus afiliados, e Instant Gaming; el de Epic Games, de IsThereAnyDeal. Cambio de moneda: Rates By Exchange Rate API y el Banco Central Europeo (Frankfurter).": "Цены сайтов ключей: каталоги, которые сами магазины дают партнёрам, и Instant Gaming; цена Epic Games — из IsThereAnyDeal. Курсы валют: Rates By Exchange Rate API и Европейский центральный банк (Frankfurter).",
+  "Webs de CLAVES (te dan una clave para canjear en Steam, Epic…; no una cuenta). Instant Gaming sale siempre.": "Сайты ключей (дают ключ для активации в Steam, Epic…; не аккаунт). Instant Gaming показывается всегда.",
+  "Los precios de las webs de claves vienen de los catálogos que las propias tiendas dan a sus afiliados (el de Epic Games, de IsThereAnyDeal), en la moneda de tu región (si una tienda no la usa, en la suya). Los de consola, Steam y GOG, de sus tiendas de tu región (": "Цены сайтов ключей берутся из каталогов, которые сами магазины дают партнёрам (цена Epic Games — из IsThereAnyDeal), в валюте твоего региона (если магазин её не использует — в его собственной). Цены консолей, Steam и GOG — из их магазинов твоего региона (",
+  "Este juego no trae escalado (DLSS, FSR ni XeSS): va a su resolución de siempre.": "В этой игре нет масштабирования (DLSS, FSR или XeSS): она идёт в своём обычном разрешении.",
+  "Sin generación de fotogramas: el juego no la trae y no es DirectX 12 (la de OptiScaler solo va en DirectX 12).": "Без генерации кадров: в игре её нет, и игра не на DirectX 12 (генерация OptiScaler работает только в DirectX 12)."
 }

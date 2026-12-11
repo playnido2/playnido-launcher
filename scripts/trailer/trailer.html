@@ -9,6 +9,9 @@
 // de verdad, como si se usara con el mando. Se enciende, el logo se va a su sitio en la barra de arriba y se pasa de sección en sección
 // (la píldora blanca de la pestaña se mueve, el contenido se desliza, como con RB), con un titular corto en cada una. Luego «y más»
 // y el final con la descarga. Música hecha aquí, a 120 bpm (un compás = 2 s): los cortes caen a tiempo.
+// (v4, 11-12-2026, el usuario: «actualiza el trailer y la web») tras Juegos, FPS objetivo (la ficha de un juego de PC, fps.png: la de la
+// app recortada y puesta a la izquierda; su barra de arriba, la de Juegos: top), la Tienda de ahora (los precios de las tiendas oficiales)
+// y «y más» con Remote Play y Almacenamiento
 const W = 1920, H = 1080, FPS = 30;
 const c = document.getElementById('c'), x = c.getContext('2d', { alpha: false });
 const F = '"Saira","Segoe UI",sans-serif', ACC = '#7aa2ff', BG = '#05070c', INK = '#0b0f18';
@@ -19,18 +22,19 @@ const IMG = {};
 // subtítulo (solo en las largas), duración y dónde va el texto (tr: arriba a la derecha, br: abajo a la derecha)
 const SEG = [
   { img: 'juegos',   tab: 'Games',    px: 342,  pw: 112, f: 0.33, t: 'Every game.\nOne place.',       s: 'Steam, Epic, GOG, Xbox, EA, Ubisoft, Battle.net and more, next to your PlayStation and Switch games.', d: 4 },
+  { img: 'fps',      tab: 'Games',    px: 342,  pw: 112, f: 0.3,  t: 'Your target FPS.\nIn every PC game.', s: 'Playnido picks the upscaling and frame generation for each game and graphics card: DLSS, FSR, XeSS, Smooth Motion or OptiScaler.', d: 4, top: 'juegos' },
   { img: 'consola',  tab: 'Console',  px: 467,  pw: 122, f: 0.3,  t: 'Your consoles,\non your PC.',   s: 'PS5, Xbox Series and Switch 2 through a capture card, or PS5 and Xbox over Remote Play.', d: 4 },
   { img: 'amigos',   tab: 'Friends',  px: 596,  pw: 120, f: 0.5,  t: "See who's\nplaying.", d: 2 },
   { img: 'progreso', tab: 'Progress', px: 729,  pw: 132, f: 0.3,  t: 'Every hour.\nEvery trophy.', d: 2 },
-  { img: 'tienda2',  tab: 'Store',    px: 814,  pw: 94,  f: 0.75, t: 'Always the\nbest price.', d: 4, pos: 'tr2' },
+  { img: 'tienda2',  tab: 'Store',    px: 590,  pw: 99,  f: 0.75, t: 'Always the\nbest price.', d: 4, pos: 'tr2' },
   { img: 'apps',     tab: 'Apps',     px: 1068, pw: 92,  f: 0.15, t: 'Apps, on the\ncontroller.', d: 2 },
   { img: 'noticias', tab: 'News',     px: 962,  pw: 100, f: 0.4,  t: 'News,\nbuilt in.', d: 2 },
   { img: 'pantalla', tab: 'Settings', px: 1325, pw: 118, f: 0.4,  t: 'Your screen,\nyour way.', d: 2 },
 ];
 const INTRO = 4; let acc = INTRO; for (const s of SEG) { s.at = acc; acc += s.d; }
-const T_MORE = acc, MORE = 6, T_OUT = T_MORE + MORE, OUTRO = 8, TOTAL = T_OUT + OUTRO;   // 26, 32, 40
-const MORE_W = ['Quick menu', 'Volume mixer', 'Multi-monitor', 'Works offline', '11 languages', 'No ads'];
-const WALL = ['juegos', 'pn_friend', 'tienda2', 'consola', 'progreso', 'apps', 'noticias', 'offline', 'amigos', 'pantalla'];
+const T_MORE = acc, MORE = 6, T_OUT = T_MORE + MORE, OUTRO = 8, TOTAL = T_OUT + OUTRO;   // 30, 36, 44
+const MORE_W = ['Quick menu', 'Remote Play', 'Volume mixer', 'Storage', 'Works offline', '11 languages'];
+const WALL = ['juegos', 'pn_friend', 'tienda2', 'fps', 'consola', 'progreso', 'apps', 'noticias', 'offline', 'amigos', 'pantalla'];
 const TR = 0.5;   // lo que dura el paso de una sección a otra
 
 // ---------- utilidades ----------
@@ -153,7 +157,7 @@ function segments(t) {
   } else shot(s.img, tf, 1);
   caption(s, lt);
   // los botones del mando, en los dos primeros cambios de sección y al elegir el primer juego
-  if (i === 1 || i === 2) hud('Next section', 'RB', eo(lt / 0.15) * (1 - clamp((lt - 0.75) / 0.25)), clamp(lt / 0.25));
+  if (i === 2 || i === 3) hud('Next section', 'RB', eo(lt / 0.15) * (1 - clamp((lt - 0.75) / 0.25)), clamp(lt / 0.25));
   if (i === 0 && lt > 2.9) hud('Play', 'A', eo((lt - 2.9) / 0.15) * (1 - clamp((lt - 3.7) / 0.2)), clamp((lt - 3.05) / 0.25));
 }
 // «y más»: un muro de capturas que se mueve despacio, y una cosa más en cada tiempo
@@ -183,7 +187,7 @@ function outro(lt) {
   const g = x.createRadialGradient(W / 2, H * 0.92, 40, W / 2, H * 0.92, W * 0.6); g.addColorStop(0, `rgba(70,100,200,${0.32 * eo(lt / 1.2)})`); g.addColorStop(1, 'rgba(70,100,200,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
   const cy = H / 2 - 150, ls = lerp(1.18, 1, eo5(lt / 0.9));
   x.save(); x.translate(W / 2, cy); x.scale(ls, ls); logo(0, 0, 190, 1, clamp(lt / 0.8)); x.restore();
-  txt('Free. No ads. No account.', W / 2, H / 2 + 10, 58, 700, '#ffffff', eo((lt - 0.9) / 0.5), { align: 'center' });
+  txt('Free. No ads. No account needed.', W / 2, H / 2 + 10, 58, 700, '#ffffff', eo((lt - 0.9) / 0.5), { align: 'center' });
   txt('All your games, your consoles, your apps and your friends.', W / 2, H / 2 + 70, 32, 500, '#a9b8d8', eo((lt - 1.2) / 0.5), { align: 'center' });
   const a = back((lt - 1.8) / 0.55), bw = 660, bh = 104, by = H / 2 + 140;
   if (a > 0) { x.save(); x.translate(W / 2, by + bh / 2); x.scale(a, a); rr(-bw / 2, -bh / 2, bw, bh, bh / 2); x.fillStyle = '#f3f6fb'; x.fill();
@@ -272,6 +276,7 @@ window.LOAD = async () => {
   const f = new FontFace('Saira', `url(${window.MEDIA_DIR}/saira.woff2)`, { weight: '100 900' }); await f.load(); document.fonts.add(f);
   const names = new Set([...SEG.map(s => s.img), ...WALL]);
   await Promise.all([...names].map(n => new Promise(r => { const i = new Image(); i.onload = () => { IMG[n] = i; mkTop(n); r(); }; i.onerror = () => { console.log('falta ' + n); r(); }; i.src = window.MEDIA_DIR + '/' + n + '.png'; })));
+  for (const sg of SEG) if (sg.top && TOP[sg.top]) TOP[sg.img] = TOP[sg.top];
   return 1;
 };
 window.SHOT = (t, type, q) => { draw(t); return c.toDataURL(type, q); };

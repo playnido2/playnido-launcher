@@ -196,7 +196,7 @@ function foHtml() {
     ft.os && f.os && 'OptiScaler', (ft.frl || ft.capGlobal) && 'Límite de FPS'].filter(Boolean);
   let h = head + (f.on ? `<p class="foBig" data-noi18n>${f.fps} FPS · ${foRes(f.res)}</p>` : '') +
     '<p class="info"><span>Cada juego de PC llega a los FPS que elijas: Playnido pone el escalado y, por encima de 60 FPS, la generación de fotogramas, con un límite para que vaya estable.</span> <span>Lo del driver se quita al cerrar el juego; lo puesto en los ajustes del juego y OptiScaler, al dejar de usar FPS objetivo en él.</span></p>' +
-    `<p class="info muted"><span>Tu gráfica:</span> <b data-noi18n>${g ? esc(g.name) + (g.vram > 0 ? ' · ' + Math.round(g.vram / 1024) + ' GB' : '') + (f.driver ? ' · ' + (f.driver / 100).toFixed(2) : '') : '—'}</b> · ${can.length ? can.map(x => `<span>${x}</span>`).join(' · ') : '<span>Nada</span>'}</p>` +
+    `<p class="info muted"><span>Tu gráfica:</span> <b data-noi18n>${g ? esc(g.name) + (g.vram > 0 ? ' · ' + Math.round(g.vram / 1024) + ' GB' : '') + (f.driver ? ' · driver ' + (f.driver / 100).toFixed(2) : '') : '—'}</b> · ${can.length ? can.map(x => `<span>${x}</span>`).join(' · ') : '<span>Nada</span>'}</p>` +
     `<div class="actions wrap">${btn('Activado', 'foSet|on|1', f.on, f.on ? 'check' : 'gauge')}${btn('Desactivado', 'foSet|on|0', !f.on, !f.on ? 'check' : '')}</div>`;
   if (f.on) {
     // (la pantalla admite más hercios de los que lleva puestos -una tele de 120 Hz puesta a 60-: los FPS que se pueden elegir llegan
@@ -292,6 +292,8 @@ const FO_SRC = { est: 'Calculado con tu gráfica y los requisitos del juego.', e
 const FO_WHY = { ac: 'antitrampas', pvp: 'JcJ online', lan: 'JcJ en red local', vac: 'Valve Anti-Cheat', mmo: 'multijugador masivo', list: 'lista de Playnido' };
 const FO_HINT = {
   noUp: 'Este juego no trae escalado (DLSS, FSR ni XeSS): Playnido solo le pone el límite de FPS.',
+  // (11-12-2026: con generación de fotogramas -Smooth Motion- no es verdad que solo se ponga el límite)
+  noUpFg: 'Este juego no trae escalado (DLSS, FSR ni XeSS): va a su resolución de siempre.',
   afmf: 'En AMD también está AFMF, la generación de fotogramas del driver: se activa en AMD Software para todos los juegos (Playnido no la cambia).',
   compLatency: 'Competitivo: modo de baja latencia del driver activado. Si el juego tiene NVIDIA Reflex, actívalo también.',
 };
@@ -312,7 +314,7 @@ function foDidTxt(d) {
   if (d.k === 'os') return foB('OptiScaler') + (foOsUpN(d.up) ? ` ${foB(foOsUpN(d.up))}` : '') + (d.mode && FO_MODE[d.mode] ? ` <span>${foModeTxt(d.mode, foOsUpN(d.up))}</span>` : '') + (d.fg ? ` + ${foB(FO_FG[d.fg] || d.fg)}` : '');
   return '';
 }
-const FO_NOFG = { ac: 'Sin generación de fotogramas: el juego no la trae y tiene antitrampas (OptiScaler podría tomarse por trampa).', osOff: 'Sin generación de fotogramas: el juego no la trae y OptiScaler no está permitido en Ajustes › FPS objetivo.', noUp: 'Sin generación de fotogramas: el juego no la trae ni tiene escalado del que sacarla.', osFail: 'Sin generación de fotogramas: OptiScaler no se ha podido poner en este juego hace poco. Se vuelve a probar en unos días.', gpu: 'Sin generación de fotogramas: con esta gráfica no hay ninguna que se pueda poner.', dir: 'Sin generación de fotogramas: no se encuentra la carpeta del juego.' };
+const FO_NOFG = { ac: 'Sin generación de fotogramas: el juego no la trae y tiene antitrampas (OptiScaler podría tomarse por trampa).', osOff: 'Sin generación de fotogramas: el juego no la trae y OptiScaler no está permitido en Ajustes › FPS objetivo.', noUp: 'Sin generación de fotogramas: el juego no la trae ni tiene escalado del que sacarla.', osFail: 'Sin generación de fotogramas: OptiScaler no se ha podido poner en este juego hace poco. Se vuelve a probar en unos días.', gpu: 'Sin generación de fotogramas: con esta gráfica no hay ninguna que se pueda poner.', api: 'Sin generación de fotogramas: el juego no la trae y no es DirectX 12 (la de OptiScaler solo va en DirectX 12).', dir: 'Sin generación de fotogramas: no se encuentra la carpeta del juego.' };
 // (os: el estado de OptiScaler -lib/optiscaler.js, status-: si se está descargando de fondo o no se ha podido)
 function foTodoTxt(x, p, os) {
   if (x.k === 'up') {
@@ -374,7 +376,8 @@ function foGameHtml(r) {
   if (!r.on) h += '<p class="info">FPS objetivo está desactivado: los juegos van como siempre. Al activarlo vale para todos los juegos de PC, y en cada uno se puede quitar.</p>' +
     `<div class="actions wrap">${btn('Activar FPS objetivo', 'foOnHere', 0, 'gauge')}</div>`;
   else {
-    h += on ? `<p class="foBig" data-noi18n>${p.T} FPS · ${foRes(p.H)}</p>` + FO_MAYBE : '<p class="foBig">No se usa en este juego</p>';
+    // (11-12-2026: si el cálculo dice que no llega -un juego con tope de 60, una gráfica justa-, lo que se espera, en vez del aviso general)
+    h += on ? `<p class="foBig" data-noi18n>${p.T} FPS · ${foRes(p.H)}</p>` + (pk.out > 0 && pk.out < p.T * 0.9 ? `<p class="info muted">Según el cálculo, en este juego llegará a unos ${pk.out} FPS.</p>` : FO_MAYBE) : '<p class="foBig">No se usa en este juego</p>';
     if (on) {
       // (con el nombre de su gráfica: DLSS, FSR o XeSS; el del juego, el que hay que elegir en su menú)
       const upT = foUpTxt(p, p.gpu);
@@ -388,7 +391,9 @@ function foGameHtml(r) {
       if (what.length) h += `<p class="info muted">${what.map(x => `<span>${x}</span>`).join(' ')}</p>`;
       if (sm) h += `<p class="info muted">Con Smooth Motion, el juego va a ${p.cap} FPS y el driver crea una imagen entre cada dos: ${p.cap * 2} FPS en pantalla.</p>`;
       if (r.meas) h += `<p class="info">${r.meas.gpu >= 0 ? `Última partida: ${r.meas.out} FPS, ${Math.round(r.meas.reached * 100)} % del tiempo en el objetivo, GPU al ${r.meas.gpu} %` : `Última partida: ${r.meas.out} FPS, ${Math.round(r.meas.reached * 100)} % del tiempo en el objetivo`}</p>`;
-      if (r.note && FO_NOTE[r.note]) h += `<p class="info muted">${FO_NOTE[r.note]}</p>`;
+      // (11-12-2026, juegos con los FPS atados al motor, como Dark Souls III -lib/fpsobjetivo.js, lockOf-: de dónde sale lo que se ve)
+      if (p.lock && p.T > p.lock) h += `<p class="info muted">${pk.fg && !sm ? `Este juego no pasa de ${p.lock} FPS (es su propio tope): con generación de fotogramas llega a ${Math.min(p.T, p.lock * pk.mult)} en pantalla.` : `Este juego no pasa de ${p.lock} FPS (es su propio tope).`}</p>`;
+      if (r.note && FO_NOTE[r.note] && !(p.lock && /^cap/.test(r.note))) h += `<p class="info muted">${FO_NOTE[r.note]}</p>`;
       if (p.comp.v) h += `<p class="info">${I('shield-alert')} <span>Juego competitivo u online: sin generación de fotogramas ni OptiScaler.</span> ${p.comp.why.length ? `<span class="muted">(${p.comp.why.map(w => `<span>${FO_WHY[w] || w}</span>`).join(', ')})</span>` : '<span class="muted">(lo has marcado tú)</span>'}</p>`;
       // lo que Playnido puso la última vez que se abrió y lo que le falta al usuario (lo del plan de ahora; de la última vez, si era el mismo
       // plan, lo que no se pudo poner: los ajustes del juego, OptiScaler)
@@ -400,7 +405,7 @@ function foGameHtml(r) {
       h += todo.map(x => foTodoTxt(x, p, r.os)).filter(Boolean).map(x => `<p class="info accWarn">${I('info')}<span>${x}</span></p>`).join('');
       // (11-12-2026, «el kcd2 se abre en ventana (con bordes)»: la última vez su ventana no ocupaba toda la pantalla -lib/fpsobjetivo.js, winCheck-)
       if (r.winSmall) h += `<p class="info accWarn">${I('info')}<span>La última vez el juego no ocupaba toda la pantalla: si se abre en ventana, elige «Pantalla completa» en sus opciones de pantalla.</span></p>`;
-      h += (p.hints || []).filter(x => FO_HINT[x]).map(x => `<p class="info muted">${FO_HINT[x]}</p>`).join('');
+      h += (p.hints || []).map(x => x === 'noUp' && pk.fg ? 'noUpFg' : x).filter(x => FO_HINT[x]).map(x => `<p class="info muted">${FO_HINT[x]}</p>`).join('');
       if (r.last && r.last.err && FO_ERR[r.last.err]) h += `<p class="info accWarn">${I('triangle-alert')}<span>${FO_ERR[r.last.err]}</span></p>`;
       if (r.applied && r.running) h += '<p class="info muted">Está abierto: lo puesto vale para esta partida y se quita al cerrarlo.</p>';
     }
@@ -2114,14 +2119,14 @@ const R = {
         <p class="info">Launcher gratuito para Windows, de un desarrollador independiente. No está afiliado, patrocinado ni respaldado por Sony, Microsoft, Nintendo, Valve, Epic Games, GOG, Riot Games, NVIDIA, AMD, Intel ni ninguna otra empresa que salga en la app.</p>
         <p class="info muted">PlayStation, Xbox, Nintendo Switch, Steam y las demás marcas y logotipos son de sus dueños: aquí solo identifican sus servicios. Las carátulas, tráilers, precios y noticias también son de sus dueños y se cargan desde su origen.</p>
         <div class="actions wrap">${btn('Licencias y avisos', 'openLic', 1, 'scale')}${btn('Términos de uso', 'openDoc|terms', 0, 'file-text')}${btn('Privacidad', 'openDoc|privacy', 0, 'shield-check')}</div>
-        <p class="info muted">Precios de otras tiendas de PC: IsThereAnyDeal y Fanatical. Cambio de moneda: Rates By Exchange Rate API y el Banco Central Europeo (Frankfurter).</p>
+        <p class="info muted">Precios de las webs de claves: los catálogos que las propias tiendas dan a sus afiliados, e Instant Gaming; el de Epic Games, de IsThereAnyDeal. Cambio de moneda: Rates By Exchange Rate API y el Banco Central Europeo (Frankfurter).</p>
         <div class="actions wrap">${btn('IsThereAnyDeal', 'openDoc|itad', 0, 'link')}${btn('Rates By Exchange Rate API', 'openDoc|rates', 0, 'link')}</div>`;
       if (k === 'shops') return `<div class="kicker">Ajustes · Tienda</div><h1>Tiendas del comparador</h1><p class="info">Las que salen al comparar el precio de un juego.</p>
         <p class="info muted">Tiendas (el juego va directo a tu cuenta)</p>
         <div class="actions wrap">${SHOPS.filter(z => !z[2]).map(([id, n]) => btn(esc(n), `shopTog|${id}`, shopOn(id), shopOn(id) ? 'check' : 'plus')).join('')}</div>
-        <p class="info muted">Webs de CLAVES (te dan una clave para canjear en Steam, Epic…; no una cuenta). Instant Gaming sale siempre, como enlace a su web (sin precio).</p>
+        <p class="info muted">Webs de CLAVES (te dan una clave para canjear en Steam, Epic…; no una cuenta). Instant Gaming sale siempre.</p>
         <div class="actions wrap">${SHOPS.filter(z => z[2] && z[0] !== 'ig').map(([id, n]) => btn(esc(n), `shopTog|${id}`, shopOn(id), shopOn(id) ? 'check' : 'plus')).join('')}</div>
-        <p class="info muted">Los precios de las demás tiendas de PC vienen de IsThereAnyDeal y de Fanatical, en la moneda de tu región (si una tienda no la usa, en la suya). Los de consola, Steam y GOG, de sus tiendas de tu región (<b>Ajustes › Región</b>).</p>
+        <p class="info muted">Los precios de las webs de claves vienen de los catálogos que las propias tiendas dan a sus afiliados (el de Epic Games, de IsThereAnyDeal), en la moneda de tu región (si una tienda no la usa, en la suya). Los de consola, Steam y GOG, de sus tiendas de tu región (<b>Ajustes › Región</b>).</p>
         <div class="actions wrap">${btn('IsThereAnyDeal', 'openDoc|itad', 0, 'link')}${btn('Cambio: Rates By Exchange Rate API', 'openDoc|rates', 0, 'link')}</div>`;
       if (k === 'cons') return `<div class="kicker">Ajustes · Consolas</div><h1>Mis consolas</h1><p class="info">Solo salen los juegos de las que marques. Las horas y logros del resto siguen en <b>Progreso</b>.</p>
         <div class="actions wrap">${CON_GROUPS.map(([g, n]) => { const on = myGroups().includes(g); return btn(n, `consTog|${g}`, on, on ? 'check' : 'plus'); }).join('')}</div>

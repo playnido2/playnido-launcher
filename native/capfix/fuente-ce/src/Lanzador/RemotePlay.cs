@@ -36,6 +36,10 @@ namespace ConsoleEnhancer
         // (2.2.42) el tamaño del stream (PS Remote Play y Xbox: 1080p como mucho): la ventana de la app se pone a esto y la app lo trata
         // como el tamaño de la captura (Config.VideoSize). remoteplay_tam=1280x720 si la conexion solo da 720p
         public static volatile string Tam = "1920x1080";
+        // (Playnido 11-12-2026, el usuario: «mejora la resolucion del remoteplay») remoteplay_vsr=1 (de serie): con Remote Play y DLSS de
+        // escalador (el de serie), el motor escala con VFG Upscaling (Video Super Resolution de NVIDIA) si estan sus DLL: ver Ce.EngineUpscaler.
+        // remoteplay_vsr=0: como antes (DLSS)
+        public static volatile bool Vsr = true;
         // (10-12-2026, Playnido, el usuario: «se sigue viendo borroso») lo que llega de verdad con el Remote Play INTEGRADO: el puente pide
         // siempre 1080p a 60 (CePuentePs5.cpp: CHIAKI_VIDEO_RESOLUTION_PRESET_1080p, CHIAKI_VIDEO_FPS_PRESET_60) y la imagen llega en NV12
         // (PuenteAv.cpp). El motor se abre, se despierta y se relanza (tambien sin telon) con esto y nunca con lo de la capturadora: antes
