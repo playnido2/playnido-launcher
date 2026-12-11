@@ -15,6 +15,49 @@ pedirán una web: usa `https://playnido2.github.io/playnido/` y di que es un lan
    enlace de redirección que te dé su red con `{url}` donde va la dirección de la tienda.
 4. `npm run pack` (y comprobar el asar, como siempre).
 
+## Para que salgan los precios de las webs de claves
+
+El servidor de Playnido lee cada 10 minutos, por trozos, el **feed de productos** de cada red (el catálogo de sus tiendas con precio y
+con tu enlace de afiliado ya hecho) y la app enseña esos precios en la ficha de cada juego y en las tarjetas de la Tienda («desde 12,99 €
+en Fanatical»), con tu enlace tal cual. Solo guarda tiendas **oficiales que venden ellas mismas** (Fanatical, Key4Games, Green Man Gaming,
+Humble, GOG, Ubisoft, Gamesplanet, GamersGate, Voidu, WinGameStore, IndieGala, 2Game, GameBillet, AllYouPlay, DreamGame, Instant
+Gaming); los mercados de vendedores (Eneba, Kinguin, G2A, Gamivo, K4G…) y los revendedores (Loaded/CDKeys…) se descartan aunque el feed
+los traiga (lista en `server/worker.js`: `FEED_SHOPS` y `FEED_NEVER`). En las redes, pide feed **solo** de esas tiendas.
+
+Todo se hace desde la carpeta `server` (los secretos no van nunca en la app ni en GitHub):
+
+1. **Una vez**: `npx wrangler d1 execute playnido --remote --file migrate-feeds.sql` (las tablas de los feeds) y `npx wrangler deploy`.
+2. **Awin** (Fanatical, Key4Games… cuando te acepten): en el panel de Awin, *Toolbox → Create-a-Feed* (feed de productos). Elige los
+   anunciantes aceptados, formato **CSV** (con o sin gzip) y, como mínimo, las columnas `aw_deep_link`, `merchant_deep_link`,
+   `aw_product_id`, `product_name`, `search_price`, `rrp_price`, `product_price_old`, `currency`, `merchant_name`, `merchant_category`,
+   `category_name`, `in_stock` e `is_for_sale` (y, si las ofrece, las de plataforma o número de Steam). Copia el **enlace de descarga**
+   que te da (lleva tu clave: es secreto) y ponlo: `npx wrangler secret put FEED_AWIN` (pega el enlace cuando lo pida).
+3. **Admitad / Mitgo** (Green Man Gaming, Humble, GOG, Ubisoft… cuando te acepten): en el programa aceptado (*Programas → Mis
+   programas → el programa*), su apartado de **feeds de productos** (*Product feeds*; el nombre del menú puede cambiar), con tu espacio
+   «Playnido» y formato **XML/YML**. Copia el enlace de descarga y ponlo: `npx wrangler secret put FEED_ADMITAD`.
+   Cada programa de Admitad suele dar su propio feed: los demás van en secretos con otro final, uno por feed, p. ej.
+   `npx wrangler secret put FEED_ADMITAD_GMG`, `npx wrangler secret put FEED_ADMITAD_HUMBLE`, `npx wrangler secret put FEED_ADMITAD_GOG`
+   (igual en Awin: `FEED_AWIN_2`…). Tiene que empezar por `FEED_AWIN` o `FEED_ADMITAD`: así sabe si es CSV o XML.
+4. **Fanatical** (aparte, más al día): cuando te acepten en Awin, pide su clave de la *Affiliate Products API* a
+   affiliates@fanatical.com y ponla: `npx wrangler secret put FANATICAL_KEY`.
+5. **Epic Games** (no tiene programa ni feed): su precio sale de IsThereAnyDeal, con su enlace y su nombre al lado. Registra una app en
+   https://isthereanydeal.com/apps/my/ y pon su clave: `npx wrangler secret put ITAD_KEY`.
+6. **Instant Gaming en Reino Unido, Polonia y Portugal** (en dinero, no en saldo): en Admitad, pide la oferta **«Instant Gaming [CPS]
+   UK, PL, PT»**; antes, comprueba en sus condiciones que acepta tráfico de **aplicaciones / software** (no solo webs). Cuando la
+   aprueben, pega su deeplink (con `{url}` en `ulp=`) en `lib/affiliate.js`, línea de Instant Gaming, en `byRegion: { …, wrap: '' }`.
+   Con eso, quien tenga Playnido en esos tres países compra con el enlace de Admitad; el resto, con tu `igr`.
+
+El precio de **Instant Gaming** no viene de ningún feed (no tiene): la app lo pide al servicio de su extensión oficial, desde el PC de
+cada uno y solo al abrir un juego (`lib/keyprices.js`). Para apagarlo en todas las apps al momento (si Instant lo pidiera):
+`npx wrangler secret put IG_EXT_OFF` con `1`; para volver a encenderlo, `npx wrangler secret delete IG_EXT_OFF`.
+
+Para ver si un feed va bien: `npx wrangler d1 execute playnido --remote --command "SELECT feed, v FROM feed_state"` (por dónde va, cuántos
+productos ha leído -`n`- y cuántos ha guardado -`ok`-; `err` si la red no lo da). Sin ningún feed ni clave puestos, la app enseña las
+webs de claves como enlace («Ver precio»), como hasta ahora.
+
+Loaded (antes CDKeys) es un revendedor de claves: sus precios no salen aunque su feed esté puesto (decisión: «solo ponemos llaves
+oficiales»).
+
 ## Tiendas
 
 | Tienda | Dónde darse de alta | Qué pegar en `lib/affiliate.js` | Cómo queda el enlace |
@@ -61,6 +104,9 @@ desactivar en Ajustes».
   de Awin de Playnido (`awinPublisherId=3180989`). Solo para afiliados: cuando Fanatical acepte a Playnido en Awin, pedir la clave a
   affiliates@fanatical.com (decir que se usa desde un servidor propio, con caché, para enseñar el precio en la app y enlazar a su ficha;
   sus condiciones no dejan dar el feed a terceros por una API pública) y ponerla como secreto del servidor (`FANATICAL_KEY`).
-- **Instant Gaming**: ya no se leen precios de su web (su `robots.txt` no deja leer sus búsquedas). Sale como enlace, sin precio, con
-  el código `igr`. Si su panel de afiliados da un feed o una API de precios, se podría pedir desde el servidor, como la de Fanatical.
+- **Instant Gaming**: ya no se leen precios de su web (su `robots.txt` no deja leer sus búsquedas). Su panel no tiene feed ni API de
+  precios. Desde el 11-12-2026 su precio sale con el servicio de su extensión oficial (ver arriba), con el código `igr`; sin precio, sale
+  como enlace («Ver precio en Instant Gaming»). Si un día dan un feed, va como los demás (`FEED_AWIN_IG` o `FEED_ADMITAD_IG`); si dan
+  una API, el conector `instant` del servidor (`igAdapt` en `server/worker.js`, con `IG_API_URL` e `IG_API_KEY`) está preparado.
+- **IsThereAnyDeal**, desde el 11-12-2026, solo para el precio de **Epic Games**: las webs de claves salen de los feeds de afiliado.
 - **Green Man Gaming, Humble…** (Mitgo): cuando acepten, mirar si dan un catálogo o feed de precios para afiliados.

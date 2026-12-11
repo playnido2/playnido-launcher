@@ -13,6 +13,16 @@ let where = null, scFlow = null, mix = null;
 let pf = null, pfT = null;   // (rendimiento del juego: límite de FPS y contador)
 let fo = null;   // (FPS objetivo: lo puesto en el juego abierto -lib/fpsobjetivo.js-)
 let scr = null, quick = null, appsList = null, bt = null, btOn = false, wifiSt = null, wifiNets = null, wifiBusy = '', confirmClose = null, vol = null;
+// (11-12-2026) la música: lo que suena según la sesión multimedia de Windows (main.js padMedia: { app, id, status, title, artist }). La
+// tarjeta se llama «Spotify»; si los botones van a otra app (la que suena: Edge, Chrome…), esa
+let media = null;
+const musicName = () => media && media.app && media.app !== 'Spotify' ? media.app : 'Spotify';
+function mediaSet(r) {
+  if (!r || typeof r !== 'object') return;
+  media = r;
+  const c = cards.find(x => x.kind === 'music'); if (c) c.label = musicName();
+  redraw('music');
+}
 
 // ---------- reloj ----------
 const tick = () => { $('clock').textContent = new Date().toLocaleTimeString(i18n.loc(), { hour: '2-digit', minute: '2-digit' }); };
@@ -25,7 +35,12 @@ function buildCards() {
   cards = [];
   // (10-12-2026, el usuario: «si he abierto Netflix, lo primero que tiene que salir si quiero cerrar y eso en el menú rápido es Netflix») la
   // app de delante, la primera (como un juego: volver, minimizarla o cerrarla); sin ninguna delante, la última usada va detrás de los juegos
-  const app = ctx.app ? { id: 'app', kind: 'app', a: ctx.app, label: ctx.app.n, html: appIco(ctx.app.id) } : null;
+  // (11-12-2026, el usuario: «al abrir Spotify no abras en el menú rápido otra pestaña de Spotify, ya que ya está la de música; aun así, a la
+  // de música llámala Spotify y ya») Spotify no tiene tarjeta de app aparte: es la de música (la primera, si Spotify está delante)
+  const spot = !!(ctx.app && ctx.app.id === 'spotify'), spotFront = spot && !!ctx.app.front;
+  const app = ctx.app && !spot ? { id: 'app', kind: 'app', a: ctx.app, label: ctx.app.n, html: appIco(ctx.app.id) } : null;
+  const music = { id: 'music', kind: 'music', label: musicName(), html: BR('spotify') || I('music') };
+  if (spotFront) cards.push(music);
   if (app && app.a.front) cards.push(app);
   for (const g of ctx.games || []) cards.push({ id: 'game:' + g.key, kind: 'game', g, label: g.title, html: g.tile ? '' : I('gamepad-2'), bg: g.tile || g.hero });
   if (app && !app.a.front) cards.push(app);
@@ -35,7 +50,7 @@ function buildCards() {
   const yt = !!(ctx.app && ctx.app.front && ctx.app.yt);
   if (ctx.ce && ctx.ceMode !== 'web') cards.push({ id: 'ce', kind: 'ce', label: 'Consola', html: I('tv') });
   else if (ctx.vfg && ((ctx.ce && ctx.ceMode === 'web') || (yt && ctx.vfg.app && !ctx.vfg.app.drm))) cards.push({ id: 'webvfg', kind: 'webvfg', label: 'Imagen', html: I('sparkles') });
-  cards.push({ id: 'music', kind: 'music', label: 'Música', html: BR('spotify') || I('music') });
+  if (!spotFront) cards.push(music);
   cards.push({ id: 'discord', kind: 'discord', label: 'Discord', html: BR('discord') || I('chat') });
   // (con más de una pantalla: pasar Playnido, las apps o el juego a la otra)
   // (y las apps abiertas: ir a ellas, minimizarlas o cerrarlas)
@@ -104,9 +119,12 @@ function showPanel(keepFocus) {
     h = `<h2>Consola</h2><div class="sub">${ctx.ceMode === 'ps5' ? 'PS5 Remote Play' : ctx.ceMode === 'xbox' ? 'Xbox Remote Play' : 'Capturadora'}</div><div class="row">${btn('Volver a la consola', 'close', 'p', 'play')}` +
       (confirmClose === 'ce' ? btn('Pulsa otra vez para cerrarla', 'closeCe', 'bad', 'x') : btn('Cerrar la consola', 'askClose|ce', '', 'x')) + '</div>';
   } else if (c.kind === 'music') {
-    const sp = quick && quick.spotify;
-    h = `<h2>${BR('spotify')} Música</h2><div class="sub">${!quick ? 'Mirando…' : sp.song ? `Suena: <b>${esc(sp.song)}</b>` : sp.running ? 'Spotify está abierto' : 'Spotify no está abierto'}</div>` +
-      `<div class="row">${btn('', 'key|prev', 'round', 'skip-back')}${btn('', 'key|play', 'round p', 'play-pause')}${btn('', 'key|next', 'round', 'skip-forward')}` +
+    // (11-12-2026) lo que suena de verdad (la sesión multimedia de Windows: título, artista, en pausa o no) y el botón de reproducir / pausa
+    // con el icono de lo que va a hacer; sin sesión, lo de antes (el título de la ventana de Spotify)
+    const sp = quick && quick.spotify, name = musicName(), m = media && media.title ? media : null, playing = !!(media && media.status === 'Playing');
+    const sub = m ? `${playing ? 'Suena' : 'En pausa'}: <b>${esc(m.title)}</b>${m.artist ? ' · ' + esc(m.artist) : ''}` : !quick ? 'Mirando…' : sp.song ? `Suena: <b>${esc(sp.song)}</b>` : sp.running ? 'Spotify está abierto' : 'Spotify no está abierto';
+    h = `<h2>${name === 'Spotify' ? BR('spotify') : I('music')} ${esc(name)}</h2><div class="sub">${sub}</div>` +
+      `<div class="row">${btn('', 'key|prev', 'round', 'skip-back')}${btn('', 'key|play', 'round p', media && media.id ? (playing ? 'pause' : 'play') : 'play-pause')}${btn('', 'key|next', 'round', 'skip-forward')}` +
       `${btn(sp && sp.running ? 'Ir a Spotify' : 'Abrir Spotify', 'app|spotify', '', 'music')}${sp && sp.running ? btn('Cerrar Spotify', 'closeApp|spotify', '', 'x') : ''}</div>` +
       padMouseRow() +
       `<p class="muted">Los botones de música también van con YouTube, el navegador y otras apps que estén sonando.</p>`;
@@ -228,7 +246,23 @@ function perfBody(key) {
 }
 // ---------- FPS objetivo (Ajustes › FPS objetivo): lo puesto en este juego y dejar de usarlo ----------
 const FO_MODE = { dlaa: 'DLAA', q: 'Calidad', b: 'Equilibrado', p: 'Rendimiento', up: 'Ultra rendimiento' };
-const FO_FG = { sm: 'Smooth Motion', dlssg: 'DLSS Frame Generation', os: 'OptiScaler' };
+const FO_FG = { sm: 'Smooth Motion', dlssg: 'DLSS Frame Generation', fsrfg: 'FSR Frame Generation', xefg: 'XeSS Frame Generation', os: 'OptiScaler' };
+// (11-12-2026, el usuario: «pone dlss pero hay gente que usará amd e intel») el escalado con el nombre de su gráfica (como en la ficha,
+// renderer/app.js foUpTxt): el del driver de NVIDIA (DLSS), el de OptiScaler (DLSS en NVIDIA RTX, XeSS en Intel, FSR en las demás) o
+// el del juego (upName)
+const FO_UPN = { dlss: 'DLSS', fsr: 'FSR', xess: 'XeSS' };
+function foUpQ(a, f) { return a.up === 'dlss' ? 'DLSS' : a.up === 'os' ? `OptiScaler (${f.vendor === 'nvidia' && f.rtx ? 'DLSS' : f.vendor === 'intel' ? 'XeSS' : 'FSR'})` : a.up === 'game' ? FO_UPN[a.upName] || '' : ''; }
+// (lo que le falta al usuario por hacer en el menú del juego -todo, lib/fpsobjetivo.js-, en corto: el detalle, en la ficha)
+function foTodoQ(x) {
+  if (x.k === 'up') return x.name && x.mode && FO_UPN[x.name] ? `<span>Falta, en las opciones del juego:</span> <b data-noi18n>${FO_UPN[x.name]}</b> <span>${FO_MODE[x.mode] || ''}</span>`
+    : x.name === 'dlss' ? '<span>Falta: elige DLSS en las opciones del juego.</span>' : '<span>Falta: elige un escalado (DLSS, FSR o XeSS) en las opciones del juego.</span>';
+  if (x.k === 'fg') return `<span>Falta, en las opciones del juego:</span> <b data-noi18n>${FO_FG[x.name] || x.name}</b>`;
+  if (x.k === 'osPrep') return '<span>OptiScaler se está descargando: la generación de fotogramas, la próxima vez que lo abras.</span>';
+  if (x.k === 'noFg') return '<span>Este juego se queda sin generación de fotogramas (el porqué, en su ficha: botón FPS objetivo).</span>';
+  if (x.k === 'osErr') return '<span>No se ha podido poner OptiScaler (el porqué, en su ficha: botón FPS objetivo).</span>';
+  return '';
+}
+const FO_DIDQ = { dlss: 'Escalado elegido en los ajustes del juego.', up: 'Escalado elegido en los ajustes del juego.', fs: 'Pantalla completa puesta en los ajustes del juego.' };
 // (10-12-2026, el usuario: los FPS de cada juego, en su menú de FPS objetivo) también aquí, con − y + (lo mismo que en su ficha). En
 // NVIDIA el perfil del driver se lee al abrir el juego: el nuevo objetivo vale desde la próxima vez, y se dice; en AMD / Intel, ya
 function foBody(key) {
@@ -239,12 +273,18 @@ function foBody(key) {
   const a = f.applied, parts = [];
   if (a) {
     const p = a.pick || {};
-    if (p.mode && FO_MODE[p.mode]) parts.push((a.up === 'os' ? 'OptiScaler' : 'DLSS') + ` <span>${FO_MODE[p.mode]}</span>`);
-    if (p.fg) parts.push(`<span>${FO_FG[p.fg] || p.fg}</span> x${p.mult}`);
+    const up = foUpQ(a, f);
+    if (up && p.mode && FO_MODE[p.mode]) parts.push(`<b data-noi18n>${up}</b> <span>${p.mode === 'dlaa' && !/DLSS/.test(up) ? 'AA nativo' : FO_MODE[p.mode]}</span>`);
+    if (p.fg) parts.push(`<span>${p.fg === 'os' ? `OptiScaler (${a.osOut === 'xefg' ? FO_FG.xefg : FO_FG.fsrfg})` : FO_FG[p.fg] || p.fg}</span> x${p.mult}`);
     if (a.cap) parts.push(`<span>límite</span> ${a.cap} FPS`);
   }
+  // (11-12-2026: lo puesto en los ajustes del propio juego y lo que le falta al usuario -did / todo, lib/fpsobjetivo.js qcInfo-; y que el
+  // objetivo puede no alcanzarse: el usuario, «pon aun así entre paréntesis que puede ser que no se puedan conseguir los fps objetivo»)
+  const gdid = [...new Set((f.did || []).filter(x => x.k === 'gcfg' && FO_DIDQ[x.what]).map(x => FO_DIDQ[x.what]))].concat((f.did || []).some(x => x.k === 'osAdd') ? ['OptiScaler puesto en el juego.'] : []);
   const notes = [a ? `<span>Puesto ahora:</span> ${a.T} FPS${parts.length ? ' · ' + parts.join(' · ') : ''}` : '<span>Se pone al abrir el juego desde Playnido.</span>',
-    a && f.nv && f.T !== a.T ? '<span>El driver de NVIDIA solo lo lee al abrir el juego: el nuevo objetivo vale desde la próxima vez.</span>' : ''];
+    ...gdid.map(x => `<span>${x}</span>`), ...(f.todo || []).slice(0, 2).map(foTodoQ).filter(Boolean),
+    a && f.nv && f.T !== a.T ? '<span>El driver de NVIDIA solo lo lee al abrir el juego: el nuevo objetivo vale desde la próxima vez.</span>' : '',
+    '<span>(puede que no se llegue a esos FPS en todos los juegos o equipos)</span>'];
   return `<div class="sub" style="margin-top:2.2vh">FPS objetivo</div><div class="row">` +
     btn('', 'foFps|' + key + '|-1', 'round', 'minus') + `<span class="pfv"><span>Objetivo:</span> <b>${f.T} FPS</b>${f.auto ? ' · <span>automático</span>' : ''}</span>` + btn('', 'foFps|' + key + '|1', 'round', 'plus') +
     btn('No usarlo en este juego', 'foOff|' + key, '', 'x') + '</div>' +
@@ -261,6 +301,8 @@ function needFor(c) {
   clearInterval(pfT); pfT = null;
   if (c.kind === 'game') { const key = c.g.key; once('perf:' + key, () => perfLoad(key)); once('fo:' + key, () => foLoad(key)); pfT = setInterval(() => { if (open && cards[cur] === c && !osk) perfLoad(key); }, 1500); }
   if (c.kind === 'music' || c.kind === 'discord') once('quick', async () => { quick = await call('quick'); redraw(); });
+  // (lo que suena, al abrirla y cada 3 s mientras se ve: la canción que cambia sola)
+  if (c.kind === 'music') { once('media', () => call('media').then(mediaSet)); pfT = setInterval(() => { if (open && cards[cur] === c && !osk) call('media').then(mediaSet); }, 3000); }
   if (c.kind === 'screens') once('screens', async () => { scr = await call('screens'); redraw('screens'); });
   if (c.kind === 'apps') once('apps', async () => { appsList = await call('apps'); redraw('apps'); });
   if (c.kind === 'friends') once('friends', async () => { const l = await call('friends'); if (l) { ctx.friends = l; redraw('friends'); } });
@@ -365,7 +407,7 @@ async function act(a, el) {
   else if (k === 'vfgOff') call('vfgSet', 0);
   else if (k === 'webVfg') call('webVfg');
   else if (k === 'ask') { ctx.ask = null; call('askAnswer', v); }
-  else if (k === 'key') call('key', v);
+  else if (k === 'key') call('key', v).then(mediaSet);   // (anterior / reproducir / siguiente: la tarjeta, con lo que suena ahora)
   else if (k === 'perfLim') { const r = await call('perfLimit', { key: v, dir: +w }); if (r && r.r && r.r !== 'ok' && r.r !== 'next') sfx('error'); if (pf) pf.err = r && r.r && r.r !== 'ok' && r.r !== 'next' && r.r !== 'fo' ? (r.r === 'none' || r.r === 'nonvidia' ? 'La gráfica de este PC no deja poner un límite de FPS desde Playnido.' : r.r === 'noadmin' ? 'Windows no ha dejado guardar el límite (hace falta abrir Playnido como administrador).' : 'No se ha podido poner el límite.') : ''; await perfLoad(v); if (fo && fo.key === v) await foLoad(v); }   // (FPS objetivo: su línea, al día con el límite nuevo)
   else if (k === 'perfPerm') { if (pf) { pf.err = 'Windows te pedirá permiso…'; redraw('game'); } const r = await call('perfPerm'); if (pf) pf.err = r && (r.r === 'ok' || r.r === 'already') ? 'Hecho. Los FPS se verán después de reiniciar el PC.' : r && r.r === 'cancel' ? 'Has dicho que no: los FPS no se pueden contar sin ese permiso.' : 'No se ha podido dar el permiso.'; await perfLoad(cards[cur] && cards[cur].g ? cards[cur].g.key : ''); }
   else if (k === 'foOff') { const r = await call('fpsObj', { op: 'gameSet', a: { key: v, mode: 'off', quick: true } }); fo = Object.assign({ key: v, was: true }, r || {}); redraw('game'); perfLoad(v); }   // (sin FPS objetivo: vuelve el límite a mano, con − y +)
@@ -536,7 +578,7 @@ addEventListener('mousedown', e => { if (!e.target.closest('#wrap') && !e.target
 // ---------- abrir y cerrar ----------
 window.qc.on('qc:show', c => {
   ctx = c || ctx;
-  open = true; pf = null; fo = null; inPanel = false; confirmClose = null; where = null; scFlow = null; mix = null; scr = null; asked.clear(); quick = null; wifiBusy = ''; vol = null; osk = null; $('osk').classList.remove('on');
+  open = true; pf = null; fo = null; inPanel = false; confirmClose = null; where = null; scFlow = null; mix = null; scr = null; asked.clear(); quick = null; media = null; wifiBusy = ''; vol = null; osk = null; $('osk').classList.remove('on');
   $('hb').textContent = ctx.from === 'playnido' ? 'Volver a Playnido' : 'Volver';
   buildCards();
   // (empieza en el juego si lo hay; si no, en la música)

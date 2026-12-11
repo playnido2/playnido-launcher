@@ -35,6 +35,21 @@ function noPasskeys() {
 const LOGIN = 'input[type=password],input[type=email],input[autocomplete~=username],input[autocomplete~=webauthn],input[name*=user i],input[name*=login i]';
 addEventListener('DOMContentLoaded', () => { if (document.querySelector(LOGIN)) noPasskeys(); else setTimeout(() => { if (document.querySelector(LOGIN)) noPasskeys(); }, 1500); });
 addEventListener('focusin', e => { const t = e.target; if (t && (t.tagName === 'INPUT' || t.isContentEditable)) noPasskeys(); }, true);
+// (11-12-2026, el usuario: «el cursor del ratón de las apps hazlo en todas como el de Discord, que es azul y redondo») el cursor de la página,
+// también con un ratón de verdad, es el círculo azul con borde blanco del mando (.cur), con el centro como punta. Solo en la raíz: lo que
+// la página pone a propósito (la mano en un enlace, nada sobre el vídeo) se respeta. Hoja construida (la CSP de las webs no la bloquea);
+// si la página no deja imágenes «data:», el de siempre
+function blueCursor() {
+  try {
+    if (!document.documentElement || blueCursor.done) return;
+    blueCursor.done = true;
+    const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><circle cx='16.4' cy='17.6' r='12.5' fill='rgba(0,0,0,.28)'/><circle cx='16' cy='16' r='11' fill='rgba(122,162,255,.6)' stroke='white' stroke-width='3'/></svg>";
+    const sh = new CSSStyleSheet();
+    sh.replaceSync(`html{cursor:url("data:image/svg+xml,${encodeURIComponent(svg)}") 16 16,auto}`);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh];
+  } catch {}
+}
+addEventListener('DOMContentLoaded', blueCursor);
 
 const KEYS = [
   ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],

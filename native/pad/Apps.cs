@@ -106,6 +106,8 @@ static class NoJoy {
     return false;
   }
   static IntPtr Kb(int code, IntPtr w, IntPtr l) {
+    // (11-12-2026) Alt+F4 con el escritorio delante no llega -saldría «Apagar Windows»- y, tras cerrar una app, Playnido delante (Consola.cs)
+    if (code >= 0 && AltF4.On) { var k0 = (KB)Marshal.PtrToStructure(l, typeof(KB)); try { if (AltF4.OnKey(k0.vk, k0.flags, w.ToInt32(), k0.extra == Inj.Mark)) return new IntPtr(1); } catch { } }
     if (code >= 0 && NoShrink && Shrink((KB)Marshal.PtrToStructure(l, typeof(KB)), w.ToInt32())) return new IntPtr(1);
     if (code >= 0 && On) {
       var k = (KB)Marshal.PtrToStructure(l, typeof(KB));
@@ -185,11 +187,14 @@ static class AppMode {
     lock (sync) {
       tv = tvs.Contains(fg.ToInt64()) || tvs.Contains(root.ToInt64());
       own = owns.Contains(fg.ToInt64()) || owns.Contains(root.ToInt64());
-      if (hwnds.Contains(fg.ToInt64()) || hwnds.Contains(root.ToInt64())) return true; if (names.Count == 0) return false;
+      if (hwnds.Contains(fg.ToInt64()) || hwnds.Contains(root.ToInt64())) return true;
     }
     uint pid; GetWindowThreadProcessId(fg, out pid);
     string n = NameOf(pid);
-    lock (sync) return n.Length > 0 && names.Contains(n);
+    lock (sync) if (n.Length > 0 && names.Contains(n)) return true;
+    // (11-12-2026, el usuario: «en Riot he clicado en iniciar sesión con Google y no va con mando») una ventana para iniciar sesión (la página de
+    // Google, Apple, Microsoft… que abre un lanzador en el navegador, o su ventana de cuenta): también, en el modo consola (Consola.cs)
+    return ConsoleUi && Login.Is(fg, root);
   }
 
   // Lo que hace el mando en la app de delante: nada · ratón · tele (flechas e Intro: webs para teles) · sin ratón (el recuadro, Nav.cs) ·
@@ -219,6 +224,7 @@ static class AppMode {
   // (con 2 o más pantallas, cada una con su escala: el cursor y las pantallas se miran «por monitor», con sus coordenadas de verdad)
   public static void Feed(PadSnapshot s, bool guideHeld) {
     IntPtr old = IntPtr.Zero; try { old = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
+    try { BlueCursor.Watch(); } catch { }   // (apartado y sin verse: un ratón de verdad lo mueve → se ve)
     try { Feed2(s, guideHeld); }
     finally { if (old != IntPtr.Zero) try { SetThreadDpiAwarenessContext(old); } catch { } }
   }
@@ -313,6 +319,7 @@ static class AppMode {
     if (was == NAV && (m != NAV || root != wasWin)) Nav.Leave();
     mode = m; modeWin = m == NONE ? IntPtr.Zero : root;
     parked = false; seenOk = false; idleFrom = DateTime.UtcNow; held = 0; navHeld = 0; wy = wx = 0; navScroll = 0; navScrolling = false;
+    BlueCursor.Park(false);   // (sin ratón -NAV, abajo- se vuelve a apartar)
     trig = (s.LT > 140 ? 0x0400u : 0) | (s.RT > 140 ? 0x0800u : 0);   // (un gatillo que ya estaba apretado no cuenta)
     if (m == NONE) { monB = Rectangle.Empty; return; }
     try { monB = Screen.FromHandle(root).Bounds; } catch { monB = Rectangle.Empty; }
@@ -368,13 +375,14 @@ static class AppMode {
   static bool parked, seenOk; static Pt saved, parkAt, seen; static DateTime idleFrom = DateTime.MinValue;
   static void Cursor(DateTime now, bool use) {
     Pt p; if (!GetCursorPos(out p)) return;
-    if (parked && (p.X != parkAt.X || p.Y != parkAt.Y)) { parked = false; idleFrom = now; }   // (lo ha movido un ratón de verdad)
-    if (parked && use) { SetCursorPos(saved.X, saved.Y); parked = false; idleFrom = now; GetCursorPos(out p); }
+    if (parked && (p.X != parkAt.X || p.Y != parkAt.Y)) { parked = false; idleFrom = now; BlueCursor.Park(false); }   // (lo ha movido un ratón de verdad)
+    if (parked && use) { SetCursorPos(saved.X, saved.Y); parked = false; idleFrom = now; BlueCursor.Park(false); GetCursorPos(out p); }
     if (!parked && (use || !seenOk || p.X != seen.X || p.Y != seen.Y)) idleFrom = now;
     if (!parked && (now - idleFrom).TotalMilliseconds > 3000) {
       saved = p; Point a = ParkPoint(monB.IsEmpty ? Screen.FromPoint(new Point(p.X, p.Y)).Bounds : monB);
       SetCursorPos(a.X, a.Y);
       GetCursorPos(out parkAt); parked = true;
+      BlueCursor.Park(true);   // (11-12-2026: el cursor azul y redondo, apartado, no se ve -medio círculo en el borde-; Consola.cs)
     }
     if (!parked) { GetCursorPos(out seen); seenOk = true; }
   }
@@ -399,10 +407,11 @@ static class AppMode {
     if (!w.Contains(p.X, p.Y)) return;
     Point a = ParkPoint(Screen.FromHandle(h).Bounds);
     SetCursorPos(a.X, a.Y);
+    BlueCursor.Park(true);
   }
   public static void ParkOn(IntPtr h) {
     IntPtr old = IntPtr.Zero; try { old = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
-    try { if (IsWindow(h)) { Point a = ParkPoint(Screen.FromHandle(h).Bounds); SetCursorPos(a.X, a.Y); } }
+    try { if (IsWindow(h)) { Point a = ParkPoint(Screen.FromHandle(h).Bounds); SetCursorPos(a.X, a.Y); BlueCursor.Park(true); } }
     catch { }
     finally { if (old != IntPtr.Zero) try { SetThreadDpiAwarenessContext(old); } catch { } }
   }

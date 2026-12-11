@@ -223,6 +223,13 @@ static class PadMain {
     else ShowWindowAsync(h, 9);   // SW_RESTORE
     n++;
   }
+  // (11-12-2026) lo del modo consola anclado de Consola.cs: el cursor azul, Alt+F4 sin Windows a la vista y las ventanas de iniciar sesión
+  // tapando su pantalla. En modo escritorio o consola «libre», nada
+  static void Consola() {
+    bool on = AppMode.ConsoleUi && NoJoy.NoShrink;
+    AltF4.On = on; Login.Anchored = on;
+    BlueCursor.Set(on);
+  }
   static void FrontSure(IntPtr h, string why) {
     if (h == IntPtr.Zero) return;
     AllowSetForegroundWindow(-1);
@@ -478,6 +485,15 @@ static class PadMain {
     }
     if (args.Length > 0 && args[0] == "--audio") { Console.WriteLine(Audio.ActivePids()); return; }   // (diagnóstico: quién suena)
     if (args.Length > 0 && args[0] == "--tareastest") { Environment.Exit(TareasXbox.Test() == 0 ? 0 : 1); }   // (prueba: el ajuste de la vista de tareas, en una clave de prueba)
+    // (11-12-2026, pruebas de Consola.cs: el cursor azul -lo pone, lo dibuja y lo quita-, qué ve en una ventana para iniciar sesión, la música)
+    if (args.Length > 1 && args[0] == "--cursortest") { BlueCursor.Log = m => Console.WriteLine("log: " + m); Console.WriteLine(BlueCursor.Test(args[1])); return; }
+    if (args.Length > 1 && args[0] == "--logintest") { long lh; if (long.TryParse(args[1], out lh)) Console.WriteLine(Login.Test(new IntPtr(lh))); return; }
+    if (args.Length > 0 && args[0] == "--mediatest") {
+      Media.Log = m => Console.WriteLine("log: " + m);
+      var done = new ManualResetEvent(false);
+      Media.Ask(args.Length > 1 ? args[1] : "", r => { Console.WriteLine("media " + r.Replace("\x1f", " | ")); done.Set(); });
+      done.WaitOne(10000); return;
+    }
     // (10-12-2026) antes de leer la entrada -una de las primeras órdenes es «uimode»-: la vista de tareas del botón Xbox, como estaba si el
     // pad.exe de antes se cerró de golpe con ella quitada (TareasXbox, Apps.cs); y al apagar Windows o cerrar la sesión, también como estaba
     {
@@ -485,6 +501,13 @@ static class PadMain {
       if (!string.IsNullOrEmpty(d0)) { logFile = System.IO.Path.Combine(d0, "pad.log"); TareasXbox.File = System.IO.Path.Combine(d0, "tareas-xbox.txt"); }
       TareasXbox.Log = Log; TareasXbox.Recover();
       try { Microsoft.Win32.SystemEvents.SessionEnded += (o, e) => TareasXbox.Dejar("Windows se apaga o se cierra la sesión"); } catch { }
+      // (11-12-2026) el cursor de Windows, como estaba si el pad.exe de antes se cerró de golpe con el azul puesto (Consola.cs)
+      if (!string.IsNullOrEmpty(d0)) BlueCursor.File = System.IO.Path.Combine(d0, "cursor-azul.txt");
+      BlueCursor.Log = Log; BlueCursor.Recover();
+      try { Microsoft.Win32.SystemEvents.SessionEnded += (o, e) => BlueCursor.Set(false); } catch { }
+      AltF4.Log = Log; AltF4.Say = Say; AltF4.Win = () => win; AltF4.Qc = () => qcWin; AltF4.Front = why => { if (win != IntPtr.Zero && IsWindow(win) && IsWindowVisible(win)) FrontSure(win, why); };
+      Login.Log = Log; Login.Say = Say; Login.Win = () => win; Login.Qc = () => qcWin; Login.Cover = h => Cover(h); Login.Front = (h, why) => FrontSure(h, why);
+      Media.Log = Log;
     }
     // Lo que manda Playnido por la entrada (una orden por línea). Cuando se cierra la entrada (Playnido se ha cerrado), este programa también.
     new Thread(() => {
@@ -505,12 +528,15 @@ static class PadMain {
           else if (l.StartsWith("fronth ") && long.TryParse(l.Substring(7), out n)) FrontSure(new IntPtr(n), "menú rápido delante");
           else if (l.StartsWith("key ")) { int vk; if (int.TryParse(l.Substring(4), out vk) && vk > 0 && vk < 256) { keybd_event((byte)vk, 0, 0, Inj.Mark); keybd_event((byte)vk, 0, 2, Inj.Mark); } }
           else if (l.StartsWith("appmode ")) AppMode.Enabled = l.EndsWith("1");
-          else if (l.StartsWith("uimode ")) { AppMode.ConsoleUi = l.EndsWith("1"); TareasXbox.Consola(AppMode.ConsoleUi); }   // (modo consola o escritorio; y la vista de tareas del botón Xbox, Apps.cs)
+          else if (l.StartsWith("uimode ")) { AppMode.ConsoleUi = l.EndsWith("1"); TareasXbox.Consola(AppMode.ConsoleUi); Consola(); }   // (modo consola o escritorio; y la vista de tareas del botón Xbox, Apps.cs)
           else if (l.StartsWith("txt ")) Tx.Set(l.Substring(4));                     // (los textos que se ven, en el idioma de Playnido)
           // (una ventanita que no se deja esconder -va como administrador- ha salido encima de la app de delante: la app, otra vez encima,
           // sin cambiar el foco)
           else if (l.StartsWith("raise ") && long.TryParse(l.Substring(6), out n)) { IntPtr rh = new IntPtr(n); if (IsWindow(rh)) SetWindowPos(rh, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); }
-          else if (l.StartsWith("noshrink ")) NoJoy.NoShrink = l.EndsWith("1");
+          else if (l.StartsWith("noshrink ")) { NoJoy.NoShrink = l.EndsWith("1"); Consola(); }
+          // (11-12-2026) la música del menú rápido: «media» (qué suena) y «media play|next|prev» (Consola.cs). La respuesta, en base64 de
+          // UTF-8 (la salida de pad.exe va en la página de códigos de la consola: «Canción» llegaba rota)
+          else if (l == "media" || l.StartsWith("media ")) Media.Ask(l.Length > 6 ? l.Substring(6).Trim() : "", r => Say("media " + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(r ?? ""))));
           else if (l.StartsWith("cemode")) { ceMode = l.Length > 7 ? l.Substring(7).Trim() : ""; ProcNames.Clear(); }   // (con qué está abierta la consola: cap, ps5, xbox, web; sus ventanas son de procesos nuevos)
           else if (l.StartsWith("appnames")) AppMode.SetNames(l.Length > 9 ? l.Substring(9) : "");
           else if (l.StartsWith("apphwnd ")) AppMode.Hwnd(l.Substring(8).Trim());
@@ -546,6 +572,7 @@ static class PadMain {
       } catch { }
       try { Freeze.Off(); Audio.Unmute(); } catch { }   // (Playnido se ha cerrado: el juego, como estaba)
       try { TareasXbox.Dejar("Playnido se ha cerrado"); } catch { }   // (y la vista de tareas del botón Xbox)
+      try { BlueCursor.Set(false); } catch { }                         // (y el cursor de Windows)
       Environment.Exit(0);
     }) { IsBackground = true }.Start();
     string dir = Environment.GetEnvironmentVariable("PLAYNIDO_DATA");
@@ -565,7 +592,7 @@ static class PadMain {
       bool g = (s.Buttons & PadBtn.Guide) != 0;
       try { AppMode.Feed(s, g || prev); } catch { }
       DateTime now = DateTime.UtcNow;
-      if ((now - sampleAt).TotalMilliseconds >= 50) { sampleAt = now; try { Sample(); SteamGuard(); HomeGuard(); } catch { } }
+      if ((now - sampleAt).TotalMilliseconds >= 50) { sampleAt = now; try { Sample(); SteamGuard(); HomeGuard(); AltF4.Tick(); } catch { } }
       if (g && !prev) {
         at = now; fired = false; ce = CeDelante();
         Interlocked.Increment(ref tvGen);   // (una vuelta de la consola pendiente de la pulsación de antes ya no vale)

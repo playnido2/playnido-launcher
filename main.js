@@ -238,13 +238,28 @@ async function steamGuideOff(opt) {
     for (const d of libs) { let l = []; try { l = fs.readdirSync(d); } catch {} for (const f of l) { const m = f.match(/^appmanifest_(\d+)\.acf$/i); if (m && !ids.includes(m[1])) ids.push(m[1]); } }
   } catch {}
   const locals = () => { try { const u = path.join(path.dirname(exe), 'userdata'); return fs.readdirSync(u).map(d => path.join(u, d, 'config', 'localconfig.vdf')).filter(f => fs.existsSync(f)); } catch { return []; } };
-  const localsDone = () => locals().every(f => { try { return !steamInputPatch(fs.readFileSync(f, 'utf8'), ids); } catch { return true; } });
+  const localsDone = () => locals().every(f => { try { return !steamLocalPatch(fs.readFileSync(f, 'utf8'), ids); } catch { return true; } });
   if (done(txt) && localsDone()) return;
+  // (qué falta, para error.log: si en otro PC no se queda, ahí se ve qué es lo que Steam quita)
+  const falta = [...KEYS.filter(k => !new RegExp('"' + k + '"\\s+"0"').test(txt)), ...(locals().some(f => { try { return !!steamOverlayOff(fs.readFileSync(f, 'utf8')); } catch { return false; } }) ? ['EnableGameOverlay'] : []),
+    ...(locals().some(f => { try { return !!steamInputPatch(fs.readFileSync(f, 'utf8'), ids); } catch { return false; } }) ? ['juegos'] : [])].join(', ');
   const was = await procRunning('steam.exe');
   if (was && opt && opt.closedOnly) return;   // (al abrir un juego: solo si Steam está cerrado, sin esperar a cerrarlo)
   if (was) {
     // (jugando, aunque sea un juego de Steam abierto fuera de Playnido: su menú gameoverlayui está cargado): luego
     if ((tracker && tracker.running.size) || await procRunning('gameoverlayui64.exe') || await procRunning('gameoverlayui.exe')) { logErr('[steam] botón central: jugando, se pone luego'); return; }
+    // (11-12-2026, el usuario acepta que Steam se cierre y se vuelva a abrir en silencio, pero solo cuando haga falta y sin juego: tampoco
+    // mientras Playnido abre un juego o instala uno de Steam, con un juego de Steam abierto fuera de Playnido -RunningAppID, ahora que sin
+    // menú de Steam en el juego ya no hay gameoverlayui- ni con Steam descargando: luego)
+    if (launching || installing) return;
+    if (steamRunningApp()) { logErr('[steam] botón central: Steam tiene un juego abierto, se pone luego'); return; }
+    if (steamDownloading()) { logErr('[steam] botón central: Steam está descargando, se pone luego'); return; }
+    // (si Steam lo vuelve a quitar cada vez que arranca -la nube de Steam, otro programa…-, no se le cierra una y otra vez: dos veces en 6 h
+    // como mucho; queda dicho en error.log)
+    const now = Date.now(); steamRestarts = steamRestarts.filter(t => now - t < 6 * 3600e3);
+    if (steamRestarts.length >= 2) { if (!steamRestartsSaid) { steamRestartsSaid = true; logErr('[steam] botón central: Steam lo vuelve a quitar al arrancar (falta ' + falta + '): no se le cierra más por ahora'); } return; }
+    steamRestarts.push(now);
+    logErr('[steam] botón central: falta ' + falta + ': se cierra Steam para ponerlo');
     launchDetached(exe, ['-shutdown'], path.dirname(exe), null, true);
     for (let i = 0; i < 90 && await procRunning('steam.exe'); i++) await sleep(1000);
     if (await procRunning('steam.exe')) { logErr('[steam] botón central: Steam no se ha cerrado, se pone luego'); return; }
@@ -259,10 +274,91 @@ async function steamGuideOff(opt) {
     if (!done(txt)) try { fs.writeFileSync(cfg, txt.slice(0, at) + KEYS.map(k => '\t\t\t\t"' + k + '"\t\t"0"' + nl).join('') + txt.slice(at)); } catch {}
   }
   for (const f of locals()) {
-    try { const t = fs.readFileSync(f, 'utf8'), n = steamInputPatch(t, ids); if (n) { if (!fs.existsSync(f + '.antes-playnido')) fs.copyFileSync(f, f + '.antes-playnido'); fs.writeFileSync(f, n); } } catch (err) { logErr(err); }
+    try { const t = fs.readFileSync(f, 'utf8'), n = steamLocalPatch(t, ids); if (n) { if (!fs.existsSync(f + '.antes-playnido')) fs.copyFileSync(f, f + '.antes-playnido'); fs.writeFileSync(f, n); } } catch (err) { logErr(err); }
   }
-  if (was) launchDetached(exe, ['-silent'], path.dirname(exe), null, true);
-  try { logErr('[steam] botón central: ' + (done(fs.readFileSync(cfg, 'utf8')) ? 'quitado de Steam' : 'no se ha podido escribir config.vdf')); } catch {}
+  if (was) { steamCheckAfterStart = true; launchDetached(exe, ['-silent'], path.dirname(exe), null, true); }
+  try { logErr('[steam] botón central: ' + (done(fs.readFileSync(cfg, 'utf8')) ? 'quitado de Steam' : 'no se ha podido escribir config.vdf') + (localsDone() ? ' · menú de Steam en el juego quitado' : ' · no se ha podido escribir localconfig.vdf') + (was ? ' · Steam se vuelve a abrir en silencio' : '')); } catch {}
+}
+// (11-12-2026, el usuario: «sigue abriéndose la mierda de Steam de la hora y resumen de juego y volver al juego y una barra de tareas
+// rápida y una de amigos al pulsar una vez el botón del centro en un juego de Steam») eso es la interfaz de Steam en el juego (el
+// «overlay»). Comprobado en este PC: con los ajustes del mando quitados, Steam sigue leyendo el botón Guía (steam/logs/controller_ui.txt:
+// «Guide button sent to JS» en cada pulsación) y la interfaz del juego, si está cargada, se abre y se cierra con él sin mirar ningún
+// ajuste (gameoverlay_renderer.txt: «Showing overlay»). OverlayAppEnable "0" por juego NO la quita: Steam lo guarda pero carga igual
+// gameoverlayui64.exe (probado con Duck Game y Dark Souls III). Lo que sí: «Activar la interfaz de Steam en el juego» de Steam › Ajustes
+// › En el juego, EnableGameOverlay "0" en el bloque "system" de localconfig.vdf (UserLocalConfigStore): con él Steam ya no abre
+// gameoverlayui64 en ningún juego y no hay nada que se pueda abrir. Steam lo tiene en memoria y lo vuelve a escribir al cerrarse, así que
+// se pone con Steam cerrado (steamGuideOff). Devuelve el texto cambiado o null si ya está
+function steamOverlayOff(t) {
+  const nl = t.includes('\r\n') ? '\r\n' : '\n';
+  const m = t.match(/\n\t"system"[ \t]*\r?\n\t\{[ \t]*\r?\n/i);
+  if (!m) {
+    const r = t.match(/"UserLocalConfigStore"[ \t]*\r?\n\{[ \t]*\r?\n/i);
+    if (!r) return null;
+    const at = r.index + r[0].length;
+    return t.slice(0, at) + '\t"system"' + nl + '\t{' + nl + '\t\t"EnableGameOverlay"\t\t"0"' + nl + '\t}' + nl + t.slice(at);
+  }
+  const open = m.index + m[0].length, close = t.indexOf('\n\t}', open - 1);
+  if (close < 0) return null;
+  const body = t.slice(open, close);
+  if (/^\t\t"EnableGameOverlay"\s+"0"/m.test(body)) return null;
+  if (/^\t\t"EnableGameOverlay"/m.test(body)) return t.slice(0, open) + body.replace(/^(\t\t"EnableGameOverlay"\s+)"[^"]*"/m, '$1"0"') + t.slice(close);
+  return t.slice(0, open) + '\t\t"EnableGameOverlay"\t\t"0"' + nl + t.slice(open);
+}
+// localconfig.vdf con todo lo de Playnido puesto (null si ya estaba): la interfaz de Steam en el juego, quitada; y en cada juego, su Steam Input
+function steamLocalPatch(t, ids) {
+  const a = steamOverlayOff(t) || t, b = steamInputPatch(a, ids) || a;
+  return b === t ? null : b;
+}
+// ¿Steam tiene un juego abierto? (HKCU › Software › Valve › Steam › RunningAppID: el número del juego, 0 sin ninguno)
+function steamRunningApp() {
+  try { const out = require('child_process').execFileSync('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'RunningAppID'], { windowsHide: true, timeout: 5000 }).toString(); const m = out.match(/RunningAppID\s+REG_DWORD\s+0x([0-9a-f]+)/i); return m ? parseInt(m[1], 16) : 0; } catch { return 0; }
+}
+// ¿Steam está descargando, instalando o verificando algo? (StateFlags del appmanifest: actualización en marcha, empezada, descargando,
+// preparando, aplicando, verificando…; «hace falta actualizar» a secas no, que puede estar así días)
+// (1024, «actualización empezada», no: se queda así con la descarga en pausa)
+const STEAM_BUSY_FLAGS = 256 | 65536 | 131072 | 262144 | 524288 | 1048576 | 2097152 | 4194304;
+function steamDownloading() {
+  for (const d of steamAppsDirs()) {
+    let l = []; try { l = fs.readdirSync(d); } catch {}
+    for (const f of l) {
+      if (!/^appmanifest_\d+\.acf$/i.test(f)) continue;
+      try { const m = fs.readFileSync(path.join(d, f), 'utf8').match(/"StateFlags"\s+"(\d+)"/); if (m && (+m[1] & STEAM_BUSY_FLAGS)) return true; } catch {}
+    }
+  }
+  return false;
+}
+// Después de cada arranque de Steam (lo abra Playnido o no) se mira que lo puesto sigue: steam/logs/configstore_log.txt apunta cada vez que
+// Steam carga la configuración de un usuario («Loaded store 'userlocal'»). Si Steam lo ha quitado, se apunta en error.log y se vuelve a
+// poner (steamGuideOff: con Steam cerrado y sin juego). Mirar el tamaño del archivo cada 15 s no cuesta nada
+let steamCheckAfterStart = false, steamCfgLog = null, steamRestarts = [], steamRestartsSaid = false;
+function steamStartWatch() {
+  const exe = steamExe(); if (!exe) return;
+  const f = path.join(path.dirname(exe), 'logs', 'configstore_log.txt');
+  let size = -1;
+  try { size = fs.statSync(f).size; } catch {}
+  steamCfgLog = setInterval(() => {
+    let st; try { st = fs.statSync(f); } catch { return; }
+    if (size < 0 || st.size < size) { size = st.size; return; }   // (primera vez, o Steam ha empezado el archivo de nuevo)
+    if (st.size === size) return;
+    let add = '';
+    try { const fd = fs.openSync(f, 'r'); const b = Buffer.alloc(Math.min(st.size - size, 256 * 1024)); fs.readSync(fd, b, 0, b.length, st.size - b.length); fs.closeSync(fd); add = b.toString('utf8'); } catch {}
+    size = st.size;
+    if (!/Loaded store 'userlocal'/i.test(add)) return;
+    // (Steam acaba de arrancar o de entrar con un usuario: se mira cuando ya ha cargado todo)
+    setTimeout(() => steamCheckSettings(), 20000);
+  }, 15000);
+}
+function steamCheckSettings() {
+  if (uiMode() !== 'consola') return;
+  const exe = steamExe(); if (!exe) return;
+  const sp = path.dirname(exe);
+  let cfgOk = false, ovOk = true;
+  try { const t = fs.readFileSync(path.join(sp, 'config', 'config.vdf'), 'utf8'); cfgOk = ['Controller_CheckGuideButton', 'SteamController_XBoxSupport', 'SteamController_Enable_Chord'].every(k => new RegExp('"' + k + '"\\s+"0"').test(t)); } catch {}
+  try { for (const d of fs.readdirSync(path.join(sp, 'userdata'))) { const f = path.join(sp, 'userdata', d, 'config', 'localconfig.vdf'); if (fs.existsSync(f) && steamOverlayOff(fs.readFileSync(f, 'utf8'))) ovOk = false; } } catch {}
+  const after = steamCheckAfterStart; steamCheckAfterStart = false;
+  if (cfgOk && ovOk) { if (after) logErr('[steam] tras volver a abrir Steam: botón central y menú de Steam en el juego siguen quitados'); return; }
+  logErr(`[steam] Steam ha arrancado sin lo de Playnido (${[cfgOk ? '' : 'botón Guía', ovOk ? '' : 'menú de Steam en el juego'].filter(Boolean).join(' y ')}): se vuelve a poner`);
+  steamGuideOff().catch(() => {});
 }
 // localconfig.vdf con Steam Input y el menú de Steam dentro del juego quitados a esos juegos (null si ya lo están): en su bloque
 // "apps" (Software › Valve › Steam › apps).
@@ -271,6 +367,7 @@ async function steamGuideOff(opt) {
 // de atajos del botón Guía va aparte) y abre su menú DENTRO del juego (steam/logs/gameoverlay_renderer.txt: «Showing overlay» justo
 // después de pulsarlo). Ese menú no es una ventana: no se puede esconder desde fuera. Se quita en cada juego (OverlayAppEnable "0",
 // lo mismo que desmarcar «Activar la interfaz de Steam en el juego» en sus propiedades): en modo consola el menú es el de Playnido.
+// (11-12-2026: ese ajuste por juego no basta -Steam carga su interfaz igual-; lo que la quita es el general: steamOverlayOff)
 const STEAM_APP_KV = [['UseSteamControllerConfig', '0'], ['OverlayAppEnable', '0']];
 function steamInputPatch(t, ids) {
   const m = t.match(/\n(\t{4})"apps"\s*\r?\n\t{4}\{/i);
@@ -310,16 +407,22 @@ let launching = null;
 // Lanzadores (el de Rockstar, Paradox, 2K, CD Projekt…): pad.exe esconde su ventana y pulsa «Jugar» solo; si piden iniciar sesión, la
 // enseña con el teclado de Playnido. Sus ventanas (apWins: hwnd → 'hide' | 'login') no cuentan como el juego.
 const apWins = new Map();
+// (apShown: ventanas de lanzador que pad.exe ha enseñado porque no ha encontrado su botón de jugar: esas sí cuentan, las maneja la persona)
+const apShown = new Set();
+// Lanzadores por el nombre de su .exe (el de CD Projekt -REDprelauncher, REDlauncher-, Rockstar, Paradox, GTA V, RDR2…): parte del arranque
+const LAUNCHER_EXE_RX = /\\[^\\]*(launcher|dowser|playgtav|playrdr2)[^\\]*\.exe$/i;
+// (fuera de la carpeta del juego, solo los que son lanzadores de un juego -el de Rockstar es «Launcher.exe»-, no las tiendas: Epic, EA…)
+const LAUNCHER_OUT_RX = /\\(launcher|redlauncher|redprelauncher|paradox launcher|dowser)\.exe$/i;
 const padSend = l => { try { if (padProc && padProc.stdin.writable) padProc.stdin.write(l + '\n'); } catch {} };
 function apMsg(l) {
   const [, what, h, ...rest] = l.split(' ');
   if (what === 'hide') apWins.set(h, 'hide');
   else if (what === 'login') { apWins.set(h, 'login'); send('launchNote', 'login'); }
   else if (what === 'loginend') { apWins.delete(h); if (launching) launching.t0 = Date.now(); }
-  else if (what === 'show') apWins.delete(h);
+  else if (what === 'show') { apWins.delete(h); apShown.add(h); }
   else if (what === 'click') send('launchNote', 'click');
 }
-function apStop() { padSend('autoplay stop'); apWins.clear(); }
+function apStop() { padSend('autoplay stop'); apWins.clear(); apShown.clear(); }
 // Se dio por abierto sin ver su ventana (su proceso arrancó, u otra ventana se puso delante): si en 45 s no sale ninguna ventana
 // del juego, Playnido vuelve delante y pregunta si cerrarlo (el proceso colgado seguía marcando «Jugando» sin que se viera nada).
 // Si el proceso se cierra solo antes, se quita la marca y se avisa de que no se ha abierto.
@@ -360,25 +463,163 @@ function steamManifest(id) {
   return null;
 }
 const steamUpdW = new Map();
-function steamUpdWatch(g) {
-  if (!g || g.store !== 'steam' || !/^\d+$/.test(String(g.id)) || steamUpdW.has(g.key)) return;
-  const st = { t0: Date.now(), seen: false, last: -1 }; steamUpdW.set(g.key, st);
+// (11-12-2026, el usuario: «he dado a abrir Crimson Desert y ha salido que se está actualizando, me he salido porque tardaba mucho y al de
+// unos minutos he vuelto a darle a abrir y no ha vuelto a avisar de que se está actualizando cuando debería») el vigilante de la primera vez
+// seguía en marcha y solo avisaba si cambiaba el tanto por ciento (Steam lo apunta en el appmanifest de vez en cuando): ahora en CADA intento
+// de abrirlo se avisa al momento de lo que va (force) y, con lo que ha bajado en los últimos minutos, de cuánto falta (eta, en segundos).
+// dl: Steam dice en su registro que lo está descargando para abrirlo (steamLaunchWatch), aunque el appmanifest aún no lo diga
+function steamUpdWatch(g, dl) {
+  if (!g || g.store !== 'steam' || !/^\d+$/.test(String(g.id))) return;
+  const old = steamUpdW.get(g.key);
+  if (old) { old.force = true; old.t0 = Date.now(); if (dl) old.dl = true; old.tick(); return; }
+  const st = { t0: Date.now(), seen: false, last: -1, force: true, dl: !!dl, samples: [], sentAt: 0 }; steamUpdW.set(g.key, st);
   const end = () => { clearInterval(st.t); steamUpdW.delete(g.key); };
-  st.t = setInterval(() => {
-    const m = steamManifest(g.id), age = Date.now() - st.t0;
+  st.tick = () => {
+    const m = steamManifest(g.id), age = Date.now() - st.t0, now = Date.now();
     if (!m) return end();
-    const busy = m.flags !== 4 && (m.toDl > 0 || m.toSt > 0 || (m.flags & 2));
+    const run = !!(m.flags & STEAM_BUSY_FLAGS), part = (m.flags & 2) && (m.toDl > m.dl || m.toSt > m.st);
+    // (st.dl: Steam ya dice que lo descarga aunque el appmanifest aún sea el de antes -listo, con los bytes de la vez anterior-: 0 %)
+    const stale = st.dl && m.flags === 4;
+    const busy = st.dl || (m.flags !== 4 && (run || part || ((m.flags & 1024) && (m.toDl > m.dl || m.toSt > m.st))));
     if (busy) {
-      if (launching && launching.key === g.key) launching.t0 = Date.now();   // (actualizando no se acaba el tiempo de «Abriendo…»)
-      const tot = m.toDl + m.toSt, pct = tot ? Math.min(99, Math.floor((m.dl + m.st) / tot * 100)) : 0;
-      if (!st.seen || pct !== st.last) send('steamUpd', { key: g.key, pct, size: m.toDl });
-      st.seen = true; st.last = pct;
+      if (launching && launching.key === g.key) launching.t0 = now;   // (actualizando no se acaba el tiempo de «Abriendo…»)
+      const tot = stale ? 0 : m.toDl + m.toSt, got = stale ? 0 : m.dl + m.st, pct = tot ? Math.min(99, Math.floor(got / tot * 100)) : 0;
+      // (cuánto falta: lo que ha bajado en los últimos 3 min, entre lo que queda)
+      // (empieza otra descarga, o lleva minuto y medio parada -en pausa, sin red-: se mide de nuevo, sin mezclar lo de antes)
+      if (got !== st.gotLast) { st.gotLast = got; st.moveAt = now; }
+      if (stale || (st.samples.length && got < st.samples[st.samples.length - 1][1]) || now - (st.moveAt || now) > 90000) st.samples = [];
+      if (!stale) st.samples.push([now, got]);
+      while (st.samples.length > 2 && now - st.samples[0][0] > 180000) st.samples.shift();
+      const [t1, b1] = st.samples[0] || [now, got], rate = now - t1 > 15000 && got > b1 ? (got - b1) / ((now - t1) / 1000) : 0;
+      const eta = rate > 0 && tot > got ? Math.round((tot - got) / rate) : 0;
+      if (st.force || !st.seen || pct !== st.last || (eta && now - st.sentAt > 15000)) { send('steamUpd', { key: g.key, pct, size: stale ? 0 : m.toDl, eta, again: st.seen && st.force }); st.sentAt = now; }
+      if (!st.seen) logErr(`[steam] ${g.title}: Steam lo está actualizando (${pct} %, estado ${m.flags})`);
+      st.seen = true; st.last = pct; st.force = false;
     } else if (st.seen && m.flags === 4) {
       end(); send('steamUpd', { key: g.key, done: true });
       notifyOverlay({ where: 'Steam', name: g.title, text: tx('Actualización terminada'), icon: g.tile || g.hero || '' });
     } else if (!st.seen && age > 25000) end();
     if (age > 6 * 3600e3) end();
-  }, 2000);
+  };
+  st.t = setInterval(st.tick, 2000);
+  st.tick();
+}
+// (steamLaunchWatch: Steam ha dejado de descargar para abrirlo)
+const steamUpdTaskOff = key => { const s = steamUpdW.get(key); if (s) s.dl = false; };
+
+// ---------- abrir un juego de Steam: lo que va haciendo Steam ----------
+// (11-12-2026, el usuario: «he dado a abrir Kingdom Come 2 en mi otro PC y no abre a la primera, he tenido que intentarlo otra vez y a la
+// segunda ponía no sé qué de script de Microsoft en lo de Steam de abriendo juego»; «The Witcher 3 también me ha abierto a la segunda»)
+// antes de abrir el juego Steam puede tardar minutos: actualizarlo, instalar lo que necesita la primera vez («Ejecutando script de
+// instalación (Microsoft Visual C++…)», DirectX, .NET), sincronizar la nube o preguntar algo (la nube no ha podido sincronizar, otra sesión
+// jugando…). Playnido no lo sabía: a los 90 s daba el juego por «tardando», quitaba su pantalla y lo de Steam se quedaba detrás (o se
+// minimizaba, si era su ventana grande). Steam apunta cada paso en steam/logs/console_log.txt («GameAction [AppID N, ActionID M] :
+// LaunchApp changed task to RunningInstallScript», «… waiting for user response to SynchronizingCloud "syncfailed"», «… failed with
+// AppError_16»): mientras se abre se lee lo nuevo de ese archivo, se dice en la pantalla de «Abriendo…» qué hace Steam, no se acaba el
+// tiempo mientras Steam trabaja y, si Steam pregunta algo, su ventana se pone delante y se contesta con el mando (A, B y la cruceta, como al
+// instalar). Si Steam no puede abrirlo, se dice. (Comprobado en este PC con Duck Game: «RunningInstallScript» 20 s la primera vez)
+const STEAM_AUTO_WAIT = /^(ShowInterstitials|CreatingProcess)$/;   // (Steam las da por contestadas al momento)
+const STEAM_NOTE = { DownloadingDepots: 'update', DownloadingWorkshop: 'update', RunningInstallScript: 'script', SynchronizingCloud: 'cloud', ProcessingShaderCache: 'shaders', WaitingPrevProcess: 'prev', UpdatingAppInfo: 'steam', UpdatingDRM: 'steam', VerifyingFiles: 'steam' };
+let steamLW = null;
+function steamLaunchWatch(g) {
+  if (steamLW) steamLW.stop();
+  const exe = steamExe(); if (!exe || !/^\d+$/.test(String(g.id))) return;
+  const f = path.join(path.dirname(exe), 'logs', 'console_log.txt');
+  let pos = 0; try { pos = fs.statSync(f).size; } catch {}
+  const id = String(g.id), key = g.key, t0 = Date.now();
+  const s = { task: '', taskAt: 0, wait: null, waitAt: 0, asked: false, note: '', gotAny: false, before: null };
+  steamLW = s;
+  ww.list().then(l => { s.before = new Set(l.map(w => w.hwnd)); }).catch(() => { s.before = new Set(); });
+  const note = (n, extra) => { if (s.note === n && !extra) return; s.note = n; send('launchNote', { key, note: n, ...(extra || {}) }); };
+  const askEnd = () => {
+    if (!s.asked) return;
+    s.asked = false; padTarget = null;
+    if (launching && launching.key === key) { launching.ask = false; launching.t0 = Date.now(); }
+    note('', { ask: false });
+    toFront();
+  };
+  s.stop = () => { clearInterval(s.t); if (steamLW === s) steamLW = null; askEnd(); };
+  const line = l => {
+    let m = l.match(/GameAction \[AppID (\d+), ActionID \d+\] : LaunchApp changed task to (\w+)/);
+    if (m && m[1] === id) { s.gotAny = true; if (m[2] !== s.task) { s.task = m[2]; s.taskAt = Date.now(); } s.wait = null; return; }
+    m = l.match(/GameAction \[AppID (\d+), ActionID \d+\] : LaunchApp waiting for user response to (\w+) "([^"]*)"/);
+    if (m && m[1] === id) { s.gotAny = true; if (!STEAM_AUTO_WAIT.test(m[2])) { s.wait = { task: m[2], what: m[3] }; s.waitAt = Date.now(); } return; }
+    m = l.match(/GameAction \[AppID (\d+), ActionID \d+\] : LaunchApp continues with user response/);
+    if (m && m[1] === id) { s.wait = null; return; }
+    m = l.match(/GameAction \[AppID (\d+), ActionID \d+\] : LaunchApp failed with (\w+)/);
+    if (m && m[1] === id) { s.failed = m[2]; }
+  };
+  // (otro intento mientras Steam sigue con el de antes -actualizándolo, o esperando una respuesta-: Steam no vuelve a apuntar los pasos. Se
+  // parte de lo último que apuntó de ese juego, si es de la última hora y Steam no se ha vuelto a abrir después)
+  try {
+    const n = Math.min(pos, 256 * 1024), b = Buffer.alloc(n), fd = fs.openSync(f, 'r'); fs.readSync(fd, b, 0, n, pos - n); fs.closeSync(fd);
+    for (const l of b.toString('utf8').split(/\r?\n/)) {
+      if (/System startup time/i.test(l)) { s.task = ''; s.wait = null; s.failed = null; continue; }
+      if (!l.includes('GameAction [AppID ' + id + ',')) continue;
+      const t = l.match(/^\[(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)\]/);
+      if (t && Date.now() - new Date(t[1] + 'T' + t[2]).getTime() > 3600e3) continue;
+      line(l);
+    }
+    if (/^(Completed|Failed)$/.test(s.task) || s.failed) { s.task = ''; s.wait = null; s.failed = null; }
+    s.gotAny = false;
+    if (s.task) logErr(`[steam] ${g.title}: Steam sigue con el intento de antes (${s.task}${s.wait ? ', esperando respuesta' : ''})`);
+  } catch {}
+  s.t = setInterval(async () => {
+    try {
+      const lg = launching && launching.key === key ? launching : null;
+      if (!lg || Date.now() - t0 > 60 * 60e3) return s.stop();   // (cancelado, ya abierto o una hora: se deja de mirar)
+      let st; try { st = fs.statSync(f); } catch { return; }
+      if (st.size < pos) pos = 0;   // (Steam ha empezado el archivo de nuevo; el de antes es console_log.previous.txt)
+      if (st.size > pos) {
+        const n = Math.min(st.size - pos, 512 * 1024), b = Buffer.alloc(n);
+        try { const fd = fs.openSync(f, 'r'); fs.readSync(fd, b, 0, n, st.size - n); fs.closeSync(fd); } catch { return; }
+        pos = st.size;
+        for (const l of b.toString('utf8').split(/\r?\n/)) if (l.includes('GameAction [AppID ' + id + ',')) line(l);
+      }
+      if (s.failed) {
+        logErr(`[steam] ${g.title}: Steam no lo ha podido abrir (${s.failed}, en ${s.task || '?'})`);
+        note('failed', { code: s.failed });
+        const why = s.failed; s.stop(); if (lg.done) lg.done('steamfail:' + why); return;
+      }
+      // Steam pregunta algo (no lo que contesta él solo): su ventana delante y el mando para ella
+      if (s.wait && !s.asked && Date.now() - s.waitAt > 1200) {
+        const all = await ww.list().catch(() => []);
+        const ok = w => STEAM_RX.test(w.path) && w.w >= 200 && w.h >= 120 && !/^(lista de amigos|friends list|amigos|friends)$/i.test(String(w.title).trim());
+        const nw = all.filter(w => ok(w) && !w.min && !isSteamMain(w) && !(s.before && s.before.has(w.hwnd)));
+        const dlg = nw[0] || all.find(w => ok(w) && !w.min && !isSteamMain(w)) || all.find(w => ok(w) && isSteamMain(w));
+        s.asked = true; lg.ask = true;
+        logErr(`[steam] ${g.title}: Steam pregunta algo para abrirlo (${s.wait.task} «${s.wait.what}»)${dlg ? ': su ventana «' + String(dlg.title).slice(0, 60) + '» delante, con el mando' : ': no se encuentra su ventana'}`);
+        if (dlg) { padTarget = dlg.hwnd; await ww.front(dlg.hwnd).catch(() => {}); }
+        note('ask', { ask: true, what: s.wait.task, found: !!dlg });
+      } else if (s.asked && !s.wait) askEnd();
+      else if (s.asked && padTarget) {
+        // (su ventana se ha cerrado sin que Steam apunte la respuesta -cancelada-: el mando vuelve a Playnido y el tiempo vuelve a contar)
+        const open = (await ww.list().catch(() => [])).some(w => w.hwnd === padTarget);
+        if (open) s.goneAt = 0; else if (!s.goneAt) s.goneAt = Date.now(); else if (Date.now() - s.goneAt > 3000) { s.wait = null; s.goneAt = 0; s.task = ''; s.gotAny = true; askEnd(); return; }
+      }
+      if (s.asked) { lg.t0 = Date.now(); return; }   // (contestando: no se acaba el tiempo)
+      if (s.task === 'Completed') {
+        // (el proceso del juego ya está creado: desde aquí cuenta el tiempo para ver su ventana; si Steam ha tardado, pad.exe vuelve a
+        // vigilar el lanzador del juego, que solo vigila 2 min)
+        lg.t0 = Date.now(); note('');
+        if (Date.now() - (lg.apAt || 0) > 60000) { lg.apAt = Date.now(); padSend('autoplay ' + (lg.pre || '-')); }
+        steamUpdTaskOff(key); return s.stop();
+      }
+      if (s.task) {
+        lg.t0 = Date.now();   // (Steam trabaja: no se acaba el tiempo de «Abriendo…»)
+        const n = STEAM_NOTE[s.task] || '';
+        // (actualizándolo: lo dice el aviso de la actualización, con lo que va -steamUpdWatch-)
+        if (n === 'update' && !s.updOn) { s.updOn = true; steamUpdWatch(g, true); }
+        else if (n !== 'update' && s.updOn) { s.updOn = false; steamUpdTaskOff(key); }
+        // (lo que pasa al momento -casi siempre- no se dice: solo si dura)
+        if (n && n !== 'update' && Date.now() - s.taskAt > 1500) note(n); else if (!n) note('');
+      } else if (!s.gotAny && Date.now() - t0 > 8000) {
+        // (Steam aún no ha empezado: se está abriendo, se actualiza él mismo o pide iniciar sesión)
+        note('steamwait');
+        if (Date.now() - t0 < 4 * 60e3) lg.t0 = Date.now();
+      }
+    } catch {}
+  }, 700);
 }
 
 function watchLaunch(key, dir) {
@@ -386,14 +627,17 @@ function watchLaunch(key, dir) {
   let pre = String(dir || '').toLowerCase().replace(/\//g, '\\');
   if (pre.endsWith('.exe')) pre = pre.replace(/[^\\]+$/, '');
   if (pre && !pre.endsWith('\\')) pre += '\\';
-  const st = { key, t0: Date.now(), busy: false };
+  // (ask: Steam está preguntando algo -steamLaunchWatch-: su ventana no se minimiza; apAt: cuándo empezó pad.exe a vigilar lanzadores)
+  const st = { key, t0: Date.now(), busy: false, pre, ask: false, apAt: Date.now() };
   launching = st;
-  apWins.clear(); padSend('autoplay ' + (pre || '-'));
+  apWins.clear(); apShown.clear(); padSend('autoplay ' + (pre || '-'));
   // Con el juego ya abierto, Playnido se queda detrás SIN minimizarse (preparado en negro para la animación de vuelta): así vuelve al
   // instante con el botón central (una ventana minimizada tarda ~1 s en volver a pintarse). Se pone delante la ventana del juego;
   // si no se encuentra ninguna, se minimiza como antes.
   const done = async (why, gw) => {
     if (launching !== st) return;
+    // (11-12-2026: para saber en otro PC por qué no se abrió a la primera: qué hacía Steam, si había un lanzador escondido, si su proceso estaba)
+    if (why !== 'game') { try { logErr(`[juego] ${key}: no se ha visto abrirse (${why}${steamLW && steamLW.task ? ', Steam en ' + steamLW.task : ''}${apWins.size ? ', lanzador escondido' : ''}${tracker && tracker.running.has(key) ? ', su proceso está abierto' : ''})`); } catch {} }
     clearInterval(st.t); launching = null; apStop();
     send('launched', { key, why });
     if (why !== 'game' || !win || win.isDestroyed()) return;
@@ -437,26 +681,40 @@ function watchLaunch(key, dir) {
     win.minimize();
     dormantOn('juego');
   };
+  st.done = done;   // (steamLaunchWatch: Steam dice que no ha podido abrirlo)
+  // (11-12-2026, el usuario: «The Witcher 3 no sé por qué pero también me ha abierto a la segunda») con Steam, The Witcher 3 abre primero el
+  // lanzador de CD Projekt (REDprelauncher / REDlauncher, en la carpeta del juego), y otros el suyo (Rockstar, Paradox…). Su proceso en la
+  // carpeta del juego hacía que el juego se diese por abierto antes de que pad.exe escondiera su ventana y pulsara «Jugar» (y entonces
+  // dejaba de vigilar): ahora el lanzador es parte del arranque y se espera al juego de verdad. Sus ventanas solo cuentan como el juego si
+  // pad.exe las enseña (no ha encontrado su botón de jugar: «ap show») o si llevan 30 s a la vista
+  const lpOnly = () => { const ps = pre.length > 3 && tracker && tracker.paths ? tracker.paths.filter(p => p.startsWith(pre)) : []; return ps.length > 0 && ps.every(p => LAUNCHER_EXE_RX.test(p)); };
+  const lSeen = new Map();
+  const notLauncher = w => { const p = String(w.path || ''); if (!(pre.length > 3 && p.toLowerCase().startsWith(pre) ? LAUNCHER_EXE_RX : LAUNCHER_OUT_RX).test(p) || apShown.has(String(w.hwnd))) return true; const h = String(w.hwnd); if (!lSeen.has(h)) lSeen.set(h, Date.now()); return Date.now() - lSeen.get(h) > 30000; };
   st.t = setInterval(async () => {
     if (launching !== st || st.busy) return;
     st.busy = true;
     try {
       const age = Date.now() - st.t0;
-      if (tracker && tracker.running.has(key) && !apWins.size) return done('game');   // (con un lanzador escondido, se espera a la ventana del juego)
+      const onlyL = lpOnly();
+      if (tracker && tracker.running.has(key) && !apWins.size && !onlyL) return done('game');   // (con un lanzador escondido, se espera a la ventana del juego)
+      // (el lanzador ya está en marcha y pad.exe lleva rato vigilando -Steam tardó en abrirlo-: que vuelva a empezar, que solo vigila 2 min)
+      if (onlyL && Date.now() - st.apAt > 90000) { st.apAt = Date.now(); st.t0 = Date.now(); padSend('autoplay ' + (pre || '-')); logErr('[juego] lanzador del juego en marcha: se vuelve a vigilar para pulsar «Jugar»'); }
       const all = await ww.list();
       if (launching !== st) return;
       // La ventana grande de Steam no se enseña: se minimiza y Playnido vuelve delante con su "Abriendo…"
+      // (salvo si Steam está preguntando algo para poder abrir el juego: entonces se contesta en su ventana, con el mando)
       let hid = false;
-      for (const w of all) if (isSteamMain(w) && !w.min) { await ww.minimize(w.hwnd); hid = true; }
+      for (const w of all) if (isSteamMain(w) && !w.min && !st.ask) { await ww.minimize(w.hwnd); hid = true; }
       // (Playnido delante otra vez solo si lo que hay delante es Steam o nada: si el juego ya ha sacado su ventana, quitarle el foco mientras
       // arranca lo dejaba minimizado o en negro -Dark Souls III-)
       if (hid) { const f = await ww.fg().catch(() => null); if (!f || !f.path || STEAM_RX.test(f.path) || isMine(f.path) || SHELLISH_RX.test(f.path)) toFront(); }
-      const gw = pre.length > 3 && all.find(w => w.path.toLowerCase().startsWith(pre) && !w.min && w.w >= 320 && w.h >= 200 && !apWins.has(String(w.hwnd)));
+      const gw = pre.length > 3 && all.find(w => w.path.toLowerCase().startsWith(pre) && !w.min && w.w >= 320 && w.h >= 200 && !apWins.has(String(w.hwnd)) && notLauncher(w));
       if (gw) { await done('game', gw); return; }
       // Otra ventana delante que no es Playnido, Steam ni Windows (el juego o el lanzador de su tienda)
       const fg = await ww.fg();
-      if (age > 1500 && fg && fg.path && !apWins.has(String(fg.hwnd)) && !isMine(fg.path) && !STEAM_RX.test(fg.path) && !SHELLISH_RX.test(fg.path) && fg.w >= 320 && fg.h >= 200) return done('game');
-      if (age > 90000 && ![...apWins.values()].includes('login')) done('timeout');   // (iniciando sesión en el lanzador no se acaba el tiempo)
+      if (age > 1500 && fg && fg.path && !apWins.has(String(fg.hwnd)) && !isMine(fg.path) && !STEAM_RX.test(fg.path) && !SHELLISH_RX.test(fg.path) && fg.w >= 320 && fg.h >= 200 && notLauncher(fg)) return done('game');
+      // (con el t0 de ahora, no el del principio de la vuelta: el lanzador solo o Steam trabajando lo acaban de mover)
+      if (Date.now() - st.t0 > 90000 && ![...apWins.values()].includes('login')) done('timeout');   // (iniciando sesión en el lanzador no se acaba el tiempo)
     } catch {} finally { st.busy = false; }
   }, 500);
 }
@@ -697,6 +955,7 @@ app.whenReady().then(() => {
     setTimeout(extStart, 3000);   // (modo consola: las ventanas de otros programas que salgan solas, escondidas)
   }, 400));
   setTimeout(() => steamGuideOff().catch(() => {}), 8000);   // (el botón central del mando no abre Steam)
+  setTimeout(() => { try { steamStartWatch(); } catch (err) { logErr(err); } }, 9000);   // (y después de cada arranque de Steam, que sigue)
   // (el usuario: «la app de la capturadora, que venga ya de serie») el .zip completo ya la trae; si falta (se actualizó desde una versión
   // sin ella, o es una copia sin la carpeta «capture»), se instala sola en segundo plano, sin preguntar
   // (el usuario: «la app de capturadora no sé por qué pone para instalarla en Ajustes si se supone que ya viene instalada») mientras se
@@ -780,9 +1039,11 @@ ipcMain.handle('launch', async (e, key) => {
   const l = g.launch;
   if (tracker) tracker.unghost(key);
   watchLaunch(key, g.dir); steamUpdWatch(g);
+  if (g.store === 'steam') { try { steamLaunchWatch(g); } catch (err) { logErr(err); } }   // (lo que va haciendo Steam para abrirlo)
   // (FPS objetivo, el límite de FPS puesto a mano y el RTX HDR: el perfil del driver de este juego antes de que arranque, que es cuando lo lee;
-  // como mucho 8 s, y se abre igual)
-  if (fpsobj.wants(g)) { try { await Promise.race([fpsobj.beforeLaunch(g), sleep(8000)]); } catch (err) { logErr(err); } }
+  // como mucho 20 s, y se abre igual. Lo normal es 1-3 s; más solo la primera vez que FPS objetivo le pone OptiScaler -copiar ~280 MB a la
+  // carpeta del juego, en un disco lento- o con el HDR de Windows recién encendido, y el juego tiene que encontrarlo ya puesto al arrancar)
+  if (fpsobj.wants(g)) { try { await Promise.race([fpsobj.beforeLaunch(g), sleep(20000)]); } catch (err) { logErr(err); } }
   // (Steam cerrado al abrir un juego suyo: se le quita el botón central antes de que arranque, que es al momento)
   if (g.store === 'steam' && uiMode() === 'consola') { try { await Promise.race([steamGuideOff({ closedOnly: true }), sleep(1500)]); } catch {} }
   if (l.uri && /^steam:/i.test(l.uri)) await steamUri(l.uri);
@@ -793,7 +1054,7 @@ ipcMain.handle('launch', async (e, key) => {
   return true;
 });
 ipcMain.handle('fpsObj', (e, op, a) => fpsobj.ipc(String(op || ''), a));   // (Ajustes › FPS objetivo y la ficha del juego: lib/fpsobjetivo.js)
-ipcMain.handle('cancelLaunch', () => { if (launching) { clearInterval(launching.t); launching = null; } apStop(); return true; });
+ipcMain.handle('cancelLaunch', () => { if (launching) { clearInterval(launching.t); launching = null; } apStop(); if (steamLW) steamLW.stop(); return true; });
 
 // Instalar de Steam con el mando: se abre su diálogo de instalar, se acepta solo (Intro) y se vuelve a Playnido.
 // Si el diálogo sigue abierto (o sale otro), el mando lo maneja desde Playnido: A = aceptar, B = cancelar, cruceta = moverse.
@@ -857,9 +1118,17 @@ ipcMain.handle('storeSearch', async (e, q) => { try { return { items: await stor
 // (10-12-2026, el usuario: «haz que haya los precios de todo») los precios de Steam que no llegaron con la lista: la Tienda los pide aquí
 ipcMain.handle('storePrices', async (e, ids) => { try { return await capped(storeapi.prices(Array.isArray(ids) ? ids.slice(0, 200) : []), 20000, null); } catch { return null; } });
 ipcMain.handle('storeDetails', (e, id, hint, prio) => capped(storeapi.details(id, hint ? String(hint).slice(0, 120) : null, !!prio), 20000, null));   // (prio: la ficha que miras; la precarga, no)
+// (11-12-2026) las webs de claves de los juegos de una fila (las tarjetas: «desde 12,99 € en Fanatical») y las de un juego que no es de
+// Steam (las secciones Epic y GOG), por su nombre: ver keyBatch y titleOffers en lib/storeapi.js
+ipcMain.handle('storeKeyPrices', async (e, items) => { try { return await capped(storeapi.keyBatch(Array.isArray(items) ? items.slice(0, 200) : []), 25000, null); } catch { return null; } });
+ipcMain.handle('storeTitleOffers', (e, title, prio) => capped(storeapi.titleOffers(String(title || '').slice(0, 120), !!prio).catch(() => null), 20000, null));
 ipcMain.handle('trailer', async (e, q) => { try { return await require('./lib/trailers').get(q); } catch { return null; } });
 ipcMain.handle('trailerInfo', async (e, q) => { try { return await require('./lib/trailers').info(q); } catch { return null; } });
 ipcMain.handle('ytTrailer', async (e, t) => { try { return await require('./lib/trailers').yt(t); } catch { return null; } });
+// (11-12-2026) notas de la interfaz para error.log (lo que no se puede reproducir aquí: un tráiler sin imagen en otro PC…): cada una una vez
+// por sesión y como mucho 20
+const noteSeen = new Set();
+ipcMain.handle('logNote', (e, m) => { m = String(m || '').slice(0, 300); if (!m || noteSeen.has(m) || noteSeen.size >= 20) return; noteSeen.add(m); logErr('[interfaz] ' + m); });
 // Aviso de Playnido por encima de todo (también encima de un juego), sin quitarle el foco. Se va solo.
 let ntfWin = null, ntfQueue = [], ntfBusy = false;
 const escH = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -945,11 +1214,12 @@ ipcMain.handle('openStore', async (e, d) => {
   // (revisión legal, 10-12-2026) Las ofertas que vienen de IsThereAnyDeal se abren con su enlace tal cual: sus condiciones no dejan quitar
   // ni cambiar su afiliado («you can't remove affiliate tags from the URLs»), así que a esas no se les pone el de Playnido. Las de la API
   // de Fanatical ya traen el de Playnido (Awin: no se le vuelve a poner); con los enlaces de afiliado desactivados (Ajustes), se abre su
-  // página sin él (url0) o, si no la trae, su búsqueda
+  // página sin él (url0) o, si no la trae, su búsqueda. (11-12-2026) Lo mismo las de los feeds de afiliado (src 'feed': su enlace es el de
+  // Awin o Admitad, tal cual). Las de Instant Gaming (src 'ig': su ficha) llevan el afiliado como cualquier enlace suyo (affiliate.apply)
   const src = String(d.src || '');
   let u;
   if (src === 'itad') u = await storeUrl(d);
-  else if (src === 'fan') u = affiliate.isOn() ? await storeUrl(d) : /^https:\/\//i.test(String(d.url0 || '')) ? String(d.url0) : await storeUrl({ ...d, url: null });
+  else if (src === 'fan' || src === 'feed') u = affiliate.isOn() ? await storeUrl(d) : /^https:\/\//i.test(String(d.url0 || '')) ? String(d.url0) : await storeUrl({ ...d, url: null });
   else u = affiliate.apply(await storeUrl(d));
   if (EXT_SHOPS[String(d.storeID)]) { apps.openWeb(u, EXT_SHOPS[String(d.storeID)]).catch(logErr); return true; }
   browser.open(win, u); return true;
@@ -1612,7 +1882,9 @@ async function diag() {
     const exe = steamExe();
     if (!exe) st.push('Steam: no instalado');
     else { let t = ''; try { t = fs.readFileSync(path.join(path.dirname(exe), 'config', 'config.vdf'), 'utf8'); } catch {}
-      st.push('Steam: ' + ['Controller_CheckGuideButton', 'SteamController_XBoxSupport', 'SteamController_Enable_Chord'].map(k => k + '=' + ((t.match(new RegExp('"' + k + '"\\s+"(\\d)"')) || [])[1] || 'falta')).join(' ') + (await procRunning('steam.exe') ? ' (abierto)' : ' (cerrado)')); }
+      // (11-12-2026: y la interfaz de Steam en el juego -EnableGameOverlay de cada usuario de Steam: 0 = quitada-)
+      let ov = []; try { const u = path.join(path.dirname(exe), 'userdata'); ov = fs.readdirSync(u).map(d => path.join(u, d, 'config', 'localconfig.vdf')).filter(f => fs.existsSync(f)).map(f => steamOverlayOff(fs.readFileSync(f, 'utf8')) ? '1' : '0'); } catch {}
+      st.push('Steam: ' + ['Controller_CheckGuideButton', 'SteamController_XBoxSupport', 'SteamController_Enable_Chord'].map(k => k + '=' + ((t.match(new RegExp('"' + k + '"\\s+"(\\d)"')) || [])[1] || 'falta')).join(' ') + ' EnableGameOverlay=' + (ov.join('/') || 'falta') + (await procRunning('steam.exe') ? ' (abierto)' : ' (cerrado)')); }
     const gb = await new Promise(r => execFile('reg', ['query', 'HKCU\\Software\\Microsoft\\GameBar', '/v', 'UseNexusForGameBarEnabled'], { windowsHide: true }, (e, out) => r(e ? 'falta' : (String(out).match(/0x(\d+)/) || [])[1])));
     st.push('Game Bar con el botón Xbox: ' + (gb === '0' ? 'quitada' : gb === 'falta' ? 'sin ajuste (se pone ahora)' : 'PUESTA'));
     logErr('[diagnóstico] Playnido ' + app.getVersion() + ' · ' + st.join(' · '));
@@ -1716,6 +1988,11 @@ function padStart() {
       else if (l.startsWith('url')) { const u = l.slice(4).trim(); const ws = urlWait; urlWait = []; for (const f of ws) f(u); }
       else if (l.startsWith('mixer')) { const rows = l.slice(6).split('|').filter(Boolean).map(x => { const [n, title, v, m, on] = x.split('/'); return { n, title, vol: +v, mute: m === '1', on: on === '1' }; }); const ws = mixerWait; mixerWait = []; for (const f of ws) f(rows); }
       else if (l.startsWith('vol ')) { const [v, m] = l.slice(4).split(' ').map(Number); const st = { vol: v, mute: !!m }; const ws = volWait; volWait = []; for (const f of ws) f(st); }
+      // (11-12-2026, pad.exe Consola.cs) la música del menú rápido (qué suena, en base64), las ventanas para iniciar sesión que maneja con el
+      // mando (no se esconden) y Alt+F4 que habría dejado ver Windows (Playnido delante, con algo elegido)
+      else if (l.startsWith('media ')) mediaMsg(l.slice(6));
+      else if (l.startsWith('login ')) { const h = l.slice(7).trim(); if (l[6] === '+') loginWins.add(h); else loginWins.delete(h); }
+      else if (l === 'altf4') { if (qcOpen) qcClose(false, true); if (win && !win.isDestroyed() && uiMode() === 'consola') bringBack(true); }
     }
   });
   p.on('error', () => {});
@@ -2085,6 +2362,13 @@ ipcMain.handle('myPlatIds', async () => { const st = consoles.status(); let psn 
 ipcMain.handle('pnSync', pnsWrap(s => pns().sync(s)));
 // (tu biblioteca para verla en la web: «Tu biblioteca en la web: No» en tu perfil la borra del servidor)
 ipcMain.handle('pnLib', pnsWrap((d, off) => pns().lib(off ? null : d, !!off)));
+// (tus listas de juegos en la cuenta -Jugando, Pasados y No lo tengo-: set = lo que acabas de cambiar; off = «Tus listas en tu cuenta»; si no, subir y traer)
+// Ajustes › Almacenamiento (lib/almacen.js): tus discos y lo que ocupan los juegos instalados. Contesta al momento con lo que ya sabe y lo
+// nuevo lo mira detrás (la página vuelve a preguntar mientras busy)
+const almacen = () => { const m = require('./lib/almacen'); m.setLog(logErr); return m; };
+ipcMain.handle('storage', (e, o) => { try { return almacen().info(games || [], { force: !!(o && o.force), games: !!(o && o.games) }); } catch (err) { logErr(err); return { error: 'fail' }; } });
+app.on('will-quit', () => { try { if (require.cache[require.resolve('./lib/almacen')]) require('./lib/almacen').stop(); } catch {} });
+ipcMain.handle('pnMarks', pnsWrap(o => { o = o && typeof o === 'object' ? o : {}; return Array.isArray(o.set) ? pns().marksSet(o.set) : typeof o.off === 'boolean' ? pns().marksOff(o.off) : o.state ? pns().marksState() : pns().marksSync({ mk: typeof o.mk === 'number' ? o.mk : undefined, mko: o.mko === true, local: Array.isArray(o.local) ? o.local : undefined, force: !!o.force }); }));
 ipcMain.handle('pnList', pnsWrap(() => pns().list()));
 ipcMain.handle('pnAdd', pnsWrap(c => pns().add(c)));
 ipcMain.handle('pnPlatLink', pnsWrap((p, h, n, id) => pns().platLink(String(p || ''), String(h || ''), String(n || '').slice(0, 40), String(id || ''))));
@@ -2097,6 +2381,23 @@ ipcMain.handle('pnSteamPoll', pnsWrap(n => pns().steamPoll(String(n || ''))));
 ipcMain.handle('pnSteamBrowser', async (e, url) => {
   url = String(url || '');
   if (!url.startsWith(pns().SERVER + '/steam/go/') || !/\/steam\/go\/[a-f0-9]{32}$/.test(url)) return { error: 'bad' };
+  // (11-12-2026, el usuario: «lo de vincular Steam abre en navegador normal en vez de modo para mando») en modo consola, en el navegador de
+  // Playnido (el mismo de iniciar sesión en PSN, GOG o Riot: a pantalla completa, con el mando y su teclado). La seguridad es la misma:
+  // Steam le confirma al servidor qué cuenta es (OpenID) y la contraseña se escribe en la página de Steam. Al acabar -la página del
+  // servidor a la que vuelve Steam, /steam/cb/<código>, ya dice cómo ha ido- se cierra sola a los pocos segundos y se vuelve a Playnido,
+  // que se entera con su consulta de cada 4 s. En modo escritorio, en tu navegador, como antes
+  if (uiMode() === 'consola') {
+    const cb = url.replace('/steam/go/', '/steam/cb/');
+    let seen = 0, mine = null;
+    browser.open(win, url, { watch: wc => {
+      if (!wc || (mine && wc !== mine)) return;
+      mine = wc;
+      if (!String(wc.getURL()).startsWith(cb) || wc.isLoading()) { seen = 0; return; }
+      if (!seen) { seen = Date.now(); return; }
+      if (Date.now() - seen >= 2000 && browser.current() === wc) browser.close();
+    } });
+    return { ok: true, inApp: true };
+  }
   try { await shell.openExternal(url); return { ok: true }; } catch (err) { logErr(err); return { error: 'fail' }; }
 });
 ipcMain.handle('pnAnswer', pnsWrap((id, a) => pns().answer(id, a)));
@@ -2316,6 +2617,34 @@ async function gameWindow(key) {
   return l.sort((a, b) => b.w * b.h - a.w * a.h)[0] || all.find(w => w.min && String(w.title || '').trim()) || null;
 }
 const VK = { play: 0xB3, next: 0xB0, prev: 0xB1, volUp: 0xAF, volDown: 0xAE, mute: 0xAD };
+// (11-12-2026, el usuario: «los atajos de donde pone música de pasar canción y eso no funcionan») anterior / reproducir / siguiente van a la
+// sesión multimedia de Windows de la app que suena (pad.exe, Consola.cs: como el panel multimedia de Windows), y la tarjeta enseña lo que
+// suena de verdad: { app, id, status: Playing|Paused|Stopped…, title, artist, how }. Sin pad.exe, la tecla multimedia de antes
+let mediaWait = [];
+const MEDIA_APPS = [[/spotify/i, 'Spotify'], [/msedge|microsoftedge/i, 'Edge'], [/chrome/i, 'Chrome'], [/firefox|308046B0AF4A39CB/i, 'Firefox'],
+  [/brave/i, 'Brave'], [/opera/i, 'Opera'], [/vivaldi/i, 'Vivaldi'], [/zunemusic|zunevideo|mediaplayer/i, 'Reproductor multimedia'], [/discord/i, 'Discord'],
+  [/playnido|electron/i, 'Playnido'], [/vlc/i, 'VLC'], [/applemusic|itunes/i, 'Apple Music'], [/deezer/i, 'Deezer'], [/tidal/i, 'TIDAL'],
+  [/amazonmusic/i, 'Amazon Music'], [/youtube/i, 'YouTube'], [/twitch/i, 'Twitch'], [/foobar/i, 'foobar2000'], [/aimp/i, 'AIMP']];
+function mediaName(id) {
+  if (!id) return '';
+  for (const [rx, n] of MEDIA_APPS) if (rx.test(id)) return n;
+  // (un AUMID de la Store -Empresa.App_xxxx!App- o un programa -App.exe-: lo legible)
+  const s = String(id).replace(/^.*!/, '').replace(/_[a-z0-9]{13}$/i, '').replace(/\.exe$/i, '').split(/[.\\/]/).pop();
+  return s.length > 1 && s.length < 40 ? s : '';
+}
+function mediaMsg(b64) {
+  let s = ''; try { s = Buffer.from(b64, 'base64').toString('utf8'); } catch {}
+  const [id, status, title, artist, how] = s.split('\x1f');
+  const f = mediaWait.shift();
+  if (f) f({ app: mediaName(id), id: id || '', status: status || '', title: title || '', artist: artist || '', how: how || '' });
+}
+const padMedia = cmd => new Promise(res => {
+  if (!padProc) return res(null);
+  const done = st => { clearTimeout(t); res(st); };
+  const t = setTimeout(() => { mediaWait = mediaWait.filter(f => f !== done); res(null); }, cmd ? 7000 : 5000);
+  mediaWait.push(done);
+  padSend('media' + (cmd ? ' ' + cmd : ''));
+});
 ipcMain.handle('qc', async (e, cmd, a) => {
   if (!qcWin || e.sender !== qcWin.webContents) return null;
   switch (cmd) {
@@ -2351,7 +2680,8 @@ ipcMain.handle('qc', async (e, cmd, a) => {
       return true;
     }
     case 'friends': return (await friendsGet(a ? 0 : 60e3, true)).list;
-    case 'key': if (VK[a]) padSend('key ' + VK[a]); return true;
+    case 'key': if ((a === 'play' || a === 'next' || a === 'prev') && padProc) return (await padMedia(a)) || true; if (VK[a]) padSend('key ' + VK[a]); return true;
+    case 'media': return padMedia('');   // (qué suena: la tarjeta de música)
     // (el usuario: "lo del sonido del menú rápido no va": las teclas de volumen simuladas no le llegaban a Windows; ahora el volumen
     // se pone de verdad, con su número)
     case 'vol': return volume(a);
@@ -2601,6 +2931,13 @@ const EXT_BG_RX = /\\(FanControl|MSIAfterburner|HWiNFO(32|64)?|HWMonitor(_x64|_x
 // (siguen a la vista tras intentarlo dos veces) se tapan: Playnido se pone encima de todo mientras está delante sin nada abierto, y si
 // la ventanita le ha quitado el foco (el mando dejaba de ir), se lo devuelve
 let extStub = new Map(), extCover = false, steamShowUntil = 0;   // (steamShowUntil: Steam abierto a propósito desde Playnido, p. ej. añadir un amigo)
+// (11-12-2026) las ventanas para iniciar sesión (navegadores y lanzadores) que pad.exe está manejando con el mando («login +<hwnd>»), y cómo
+// reconocerlas antes de que llegue su aviso: un navegador o un lanzador delante, o con un título de iniciar sesión
+const loginWins = new Set();
+const LOGIN_EXE_RX = /\\(chrome|msedge|firefox|brave|opera|vivaldi|chromium|iexplore|msedgewebview2|RiotClient[^\\]*|Riot Client|EpicGamesLauncher|EpicWebHelper|EADesktop|EALauncher|upc|UbisoftConnect|UplayWebCore|Battle\.net|Rockstar[^\\]*|SocialClubHelper|LauncherPatcher|GalaxyClient[^\\]*|Amazon Games[^\\]*|WWAHost|Microsoft\.AAD\.BrokerPlugin|CredentialUIBroker)\.exe$/i;
+const LOGIN_TITLE_RX = /iniciar sesi|inicia sesi|sign ?in|log ?in|acceder|anmelden|connexion|se connecter|accedi|entrar|accounts\.google|cuenta de google|google account|apple ?id|cuenta microsoft|microsoft account|oauth|authorize|autoriza/i;
+const loginSeen = new Map();
+const loginWait = h => { if (loginSeen.size > 200) loginSeen.clear(); const t = loginSeen.get(h) || Date.now(); loginSeen.set(h, t); return Date.now() - t < 3500; };
 function extCoverOff() {
   if (!extCover) return;
   extCover = false;
@@ -2627,10 +2964,19 @@ async function extTick() {
     const ow = await apps.openWins(true).catch(() => []);
     const mine = new Set(ow.map(x => String(x.hwnd))), mineExe = new Set(ow.map(x => String(x.exe || '').toLowerCase()).filter(Boolean));
     const seen = new Set();
+    const fg0 = await ww.fg().catch(() => null), fg0H = fg0 && String(fg0.hwnd);
     for (const w of all) {
       const h = String(w.hwnd);
-      if (w.min || extOk.has(h)) continue;
+      // (11-12-2026, el usuario: «me ha vuelto a pasar lo de que se abra Fan Control en pequeño y luego aparece abajo a la izquierda en la
+      // esquina en minimizado») minimizarla no basta: sin botón en la barra de tareas, Windows la deja abajo a la izquierda como una barrita.
+      // nxhelper la lleva fuera de la pantalla (lib/taskbar.js, MinSweep); si no se deja (va como administrador), Playnido la tapa
+      const bar = w.min && w.x > -10000 && w.y > -10000;
+      if ((w.min && !bar) || extOk.has(h)) continue;
       const exeL = String(w.path || '').toLowerCase();
+      // (11-12-2026, el usuario: «en Riot he clicado en iniciar sesión con Google y no va con mando») la página para iniciar sesión que abre
+      // un programa (Riot Client, Epic, EA…) en el navegador o en una ventana suya no se esconde: pad.exe la maneja con el mando (loginWins)
+      // (mientras lo es; un navegador o lanzador recién puesto delante, 3,5 s para que pad.exe lo mire. Después, como cualquier otra)
+      if (!bar && (loginWins.has(h) || (LOGIN_EXE_RX.test(w.path || '') && (LOGIN_TITLE_RX.test(w.title || '') || (h === fg0H && loginWait(h)))))) continue;
       // (el usuario: «he cerrado Expedition 33 y se ha abierto la ventana de Steam, bloquea por completo lo de Steam») en modo consola la
       // ventana grande de Steam (su biblioteca, la que sale al cerrar un juego o al arrancar) no se enseña nunca sola; sus diálogos
       // (instalar, la nube) sí, que hacen falta
@@ -2644,7 +2990,7 @@ async function extTick() {
         || (cePath && exeL.startsWith(path.dirname(cePath).toLowerCase()))) { extOk.add(h); continue; }
       // (sin ruta: un proceso protegido del sistema; o uno que ya se ha cerrado. Si es una ventana normal, se deja; si es una ventanita, se intenta)
       if (!w.path && !w.tool && !w.noact) { extOk.add(h); continue; }
-      if (w.w < 120 || w.h < 60) continue;
+      if (!bar && (w.w < 120 || w.h < 60)) continue;
       seen.add(h);
       // (intentos seguidos: una ventana que se esconde bien y que el programa vuelve a enseñar mucho después empieza de cero)
       const rec = extHid.get(h) || { n: 0, at: 0 };
@@ -2652,9 +2998,10 @@ async function extTick() {
       rec.n++; rec.at = Date.now(); extHid.set(h, rec);
       const n = rec.n;
       if (n > 2) {   // (ya se ha intentado y sigue a la vista: no se deja)
-        if (!extStub.has(h)) { extStub.set(h, w); logErr(`[ventanas] no se deja esconder (¿va como administrador?): ${path.basename(w.path || '?')} «${String(w.title).slice(0, 60)}» ${w.w}x${w.h}${w.top ? ', siempre encima' : ''}${w.noact ? ', aviso' : ''}: Playnido se pone encima`); }
+        if (!extStub.has(h)) { extStub.set(h, w); logErr(`[ventanas] no se deja esconder (¿va como administrador?): ${path.basename(w.path || '?')} «${String(w.title).slice(0, 60)}» ${w.w}x${w.h}${bar ? ', minimizada a la vista' : ''}${w.top ? ', siempre encima' : ''}${w.noact ? ', aviso' : ''}: Playnido se pone encima`); }
         continue;
       }
+      if (bar) continue;   // (ya minimizada: la lleva fuera de la pantalla nxhelper)
       // (las normales, minimizadas; las de herramientas y los avisos no se pueden minimizar: escondidas, como si se cerraran)
       await (w.tool || w.noact ? ww.hide(w.hwnd) : ww.minimize(w.hwnd)).catch(() => {});
       if (n === 1) logErr(`[ventanas] escondida: ${path.basename(w.path || '?')} «${String(w.title).slice(0, 60)}»${w.tool ? ' (ventanita)' : ''}${w.noact ? ' (aviso)' : ''}`);

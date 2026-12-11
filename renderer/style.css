@@ -215,6 +215,7 @@ body.trview #trHint{opacity:1;animation:trHintOut .6s 3.5s forwards}
 #launch .upd{width:min(40vw,520px);margin-top:1.5vh}#launch .upd .vbar{height:.9vh;min-height:6px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden}#launch .upd .vbar span{display:block;height:100%;width:0;background:#f3f6fb;border-radius:99px;transition:width .4s}
 #launch .lbox{position:relative;text-align:center;display:flex;flex-direction:column;align-items:center;max-width:80vw}
 #launch .kicker{justify-content:center}
+#launch .lnote{max-width:min(62vw,980px);color:var(--ink);text-wrap:balance}
 #launch h1{font-size:clamp(30px,3.6vw,72px);line-height:1.05;margin:0 0 2vh;letter-spacing:-.02em;text-wrap:balance}
 #launch .lring{width:clamp(48px,4.4vw,84px);aspect-ratio:1;border-radius:50%;border:4px solid rgba(255,255,255,.15);border-top-color:var(--ink);animation:sp 1s linear infinite;margin-bottom:3vh}
 @keyframes lfade{from{opacity:0}to{opacity:1}}
@@ -277,6 +278,10 @@ body[data-tab=consola] .rail{justify-content:center;padding-bottom:7vh}
    elegido; con descuento, en verde */
 .tile.pr small{opacity:1;transform:none}
 .tile.pr.dc small{background:rgba(18,96,46,.9);border-color:rgba(110,231,150,.45)}
+/* (11-12-2026) la web de claves más barata, encima del precio: «desde 12,99 €» y la tienda, en dos líneas (app.js: keyPill) */
+.tile small.k2,.tile.pr.dc small.k2{bottom:calc(22px + 1.2em);max-width:calc(100% - 16px);white-space:normal;overflow:hidden;line-height:1.25;border-radius:10px;background:rgba(58,36,110,.88);border-color:rgba(190,160,255,.4)}
+.tile:not(.img) small.k2{top:calc(clamp(10px,1.4vh,18px) + 1.2em + 14px);bottom:auto}
+.tile small.k2.off{display:none}
 .tile.dim{filter:saturate(.35) brightness(.8)}
 .tile.dim:focus{filter:none}
 
@@ -634,6 +639,10 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipGrp.end{margin-right:.2vw
 .btn.offer .ow{flex:none;font-size:.88em;font-weight:600;opacity:.6;font-variant-numeric:tabular-nums}   /* (el precio de antes, tachado) */
 .btn.offer .tag{margin:0;background:rgb(var(--g));color:#0a0d12}
 .btn.offer.cheap{background:rgba(var(--g),.16);box-shadow:0 0 0 2px rgba(var(--g),.85) inset}
+/* (11-12-2026) Instant Gaming, destacada: su fila en «Claves» (solo el color, no el orden) y su botón «Ver precio en Instant Gaming» */
+.btn.offer.hi:not(.cheap){background:rgba(255,106,26,.13);box-shadow:0 0 0 2px rgba(255,122,48,.75) inset}
+.btn.igb{background:linear-gradient(135deg,#ff7a1a,#ff4d1a);color:#fff}
+.btn.igb.f:focus{background:linear-gradient(135deg,#ff8f3a,#ff6a2a);color:#fff;box-shadow:0 0 0 3px var(--acc)}
 .btn.offer.f:focus{transform:scale(1.025);box-shadow:0 0 0 3px var(--acc);background:rgba(255,255,255,.16)}
 /* (las dos tarjetas lado a lado, con la ficha más ancha para que quepan; con una sola, a todo lo ancho) */
 .hero:has(.bgrid){max-width:min(88vw,1900px)}
@@ -994,3 +1003,42 @@ body[data-tab=noticias] .hero h1:not(.sm){margin-bottom:1.5vh}
 .foVal b{font-family:var(--fontD);font-size:clamp(17px,1.5vw,28px);color:var(--ink)}
 .foVal small{color:var(--mute);font-size:clamp(11px,.82vw,15px);font-weight:600}
 .info.foLab{color:var(--ink);font-weight:700;margin:1.2vh 0 .5vh}
+/* Ajustes › Almacenamiento: cada disco en una tarjeta con su icono y su barra (juegos / otros / libre) y, debajo, los juegos del elegido */
+.stoDrives{display:flex;flex-wrap:wrap;gap:1vw;margin:.4vh 0 .2vh;max-width:min(62vw,1150px)}
+.stoDrive{display:flex;align-items:center;gap:1vw;flex:1 1 clamp(250px,24vw,420px);max-width:clamp(320px,30vw,520px);text-align:left;border:0;border-radius:18px;padding:1.4vh 1.2vw;background:rgba(255,255,255,.06);color:var(--ink);font-family:inherit;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);transition:transform .18s,background .18s,box-shadow .18s}
+.stoDrive.on{background:rgba(122,162,255,.14);box-shadow:inset 0 0 0 1.5px rgba(122,162,255,.55)}
+.stoDrive.f:focus{outline:none;transform:scale(1.03);box-shadow:0 0 0 4px var(--acc),0 14px 40px rgba(0,0,0,.45)}
+.stoIco{flex:none;width:clamp(44px,3.6vw,64px);height:clamp(44px,3.6vw,64px);border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,#1d3f7a,#4a7ce0);color:#fff}
+.stoIco .ico{width:58%;height:58%}
+.stoIco.k-hdd,.stoIco.k-disk,.stoIco.k-virt{background:linear-gradient(135deg,#2a2f3e,#5b6680)}
+.stoIco.k-usb,.stoIco.k-sd{background:linear-gradient(135deg,#0f3a2a,#2fae73)}
+.stoIco.k-net{background:linear-gradient(135deg,#2a1a40,#7a4fd0)}
+.stoIco.k-cd{background:linear-gradient(135deg,#3a2a10,#c08a2a)}
+.stoMain{display:flex;flex-direction:column;gap:.45vh;min-width:0;flex:1}
+.stoTop{font-size:clamp(14px,1.1vw,20px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stoTop em{font-style:normal;font-size:.66em;font-weight:800;letter-spacing:.06em;text-transform:uppercase;margin-left:.6em;padding:.15em .55em;border-radius:99px;background:rgba(255,255,255,.14);vertical-align:.15em}
+.stoKind{color:var(--mute);font-size:clamp(11px,.82vw,15px);font-weight:600}
+.stoBar{display:flex;height:clamp(8px,.7vw,12px);border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;margin:.3vh 0 .1vh}
+.stoBar i{display:block;height:100%;flex:none}
+.stoBar .g,.stoLeg .g{background:var(--acc)}
+.stoBar .o,.stoLeg .o{background:rgba(235,240,250,.55)}
+.stoDrive.low .stoBar .o,.stoLeg.low .o{background:#ff8a6a}
+.stoNums{color:var(--mute);font-size:clamp(12px,.9vw,16px)}
+.stoNums b{color:var(--ink)}
+.stoDrive.low .stoNums b{color:#ffb39a}
+.stoBusy{white-space:nowrap}.stoBusy .spin{margin-right:.35em}.stoBusy .ico{width:1em;height:1em;vertical-align:-.12em}
+.stoLeg{display:flex;flex-wrap:wrap;gap:.5vh 1.6vw;color:var(--mute);font-size:clamp(12px,.9vw,16px);margin:0 0 .6vh}
+.stoLeg span{display:inline-flex;align-items:center;gap:.45em}
+.stoLeg b{color:var(--ink)}
+.stoLeg i{display:block;width:.8em;height:.8em;border-radius:3px}
+.stoLeg .fr{background:rgba(255,255,255,.14)}
+.alist.stoGames{grid-template-columns:1fr;max-height:30vh;max-width:min(62vw,1150px);gap:6px;margin-top:.4vh}
+.stoGame{display:grid;grid-template-columns:clamp(22px,1.6vw,30px) minmax(0,1fr) minmax(60px,22%) clamp(74px,6vw,110px);align-items:center;gap:1vw;text-align:left;border:0;border-radius:12px;padding:.9vh 1vw;background:rgba(255,255,255,.05);color:var(--ink);font-family:inherit;font-size:clamp(13px,.95vw,18px);cursor:pointer}
+.stoGame>i{width:clamp(22px,1.6vw,30px);height:clamp(22px,1.6vw,30px);border-radius:50%;display:grid;place-items:center;color:#fff;box-shadow:0 0 0 1.5px rgba(255,255,255,.2)}
+.stoGame>i .brand,.stoGame>i .ico{width:62%;height:62%}
+.stoGame>i.stoNo{background:#2a3142}
+.stoGt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.stoGb{height:6px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+.stoGb i{display:block;height:100%;background:var(--acc);border-radius:99px}
+.stoGs{text-align:right;font-variant-numeric:tabular-nums}
+.stoGame.f:focus{outline:3px solid var(--acc);background:rgba(122,162,255,.14)}
