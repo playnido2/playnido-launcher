@@ -534,6 +534,8 @@ function steamLaunchWatch(g) {
   const askEnd = () => {
     if (!s.asked) return;
     s.asked = false; padTarget = null;
+    if (s.dlgPad) padSend('apphwnd -' + s.dlgH);
+    s.dlgH = null; s.dlgPad = false;
     if (launching && launching.key === key) { launching.ask = false; launching.t0 = Date.now(); }
     note('', { ask: false });
     toFront();
@@ -589,12 +591,13 @@ function steamLaunchWatch(g) {
         const dlg = nw[0] || all.find(w => ok(w) && !w.min && !isSteamMain(w)) || all.find(w => ok(w) && isSteamMain(w));
         s.asked = true; lg.ask = true;
         logErr(`[steam] ${g.title}: Steam pregunta algo para abrirlo (${s.wait.task} «${s.wait.what}»)${dlg ? ': su ventana «' + String(dlg.title).slice(0, 60) + '» delante, con el mando' : ': no se encuentra su ventana'}`);
-        if (dlg) { padTarget = dlg.hwnd; await ww.front(dlg.hwnd).catch(() => {}); }
-        note('ask', { ask: true, what: s.wait.task, found: !!dlg });
+        // (el mando en su ventana: pad.exe -«appdlg»- o, sin él, desde la ventana de Playnido; padDlg)
+        if (dlg) { await ww.front(dlg.hwnd).catch(() => {}); s.dlgH = dlg.hwnd; s.dlgPad = padDlg(dlg.hwnd); }
+        note('ask', { ask: true, what: s.wait.task, found: !!dlg, pad: !!s.dlgPad });
       } else if (s.asked && !s.wait) askEnd();
-      else if (s.asked && padTarget) {
+      else if (s.asked && s.dlgH) {
         // (su ventana se ha cerrado sin que Steam apunte la respuesta -cancelada-: el mando vuelve a Playnido y el tiempo vuelve a contar)
-        const open = (await ww.list().catch(() => [])).some(w => w.hwnd === padTarget);
+        const open = (await ww.list().catch(() => [])).some(w => w.hwnd === s.dlgH);
         if (open) s.goneAt = 0; else if (!s.goneAt) s.goneAt = Date.now(); else if (Date.now() - s.goneAt > 3000) { s.wait = null; s.goneAt = 0; s.task = ''; s.gotAny = true; askEnd(); return; }
       }
       if (s.asked) { lg.t0 = Date.now(); return; }   // (contestando: no se acaba el tiempo)
@@ -930,7 +933,8 @@ app.whenReady().then(() => {
     // (10-12-2026: el contador solo con un juego de PC delante -perf.exe mira si lo de delante es de la carpeta de un juego abierto- y, con
     // FPS objetivo en el juego, el límite es el suyo y no se cambia a mano)
     dirOf: key => { const t = tracker && tracker.targets.find(x => x.key === key); return t ? t.dir : null; }, game: key => (games || []).find(g => g.key === key) || null,
-    foCap: key => fpsobj.isActive && fpsobj.isActive(key) ? fpsobj.limitFor(key) : null });
+    foCap: key => fpsobj.isActive && fpsobj.isActive(key) ? fpsobj.limitFor(key) : null,
+    gen: key => fpsobj.genFor ? fpsobj.genFor(key) : null });   // (Smooth Motion / AFMF puestos en el juego: el contador, con los FPS de la pantalla)
   fpsobj.init({ readJ, writeJ, perf, send, display, dir: app.getPath('userData'), log: logErr, apps, browser,   // (apps, browser: RTX HDR en las apps de vídeo, qué hay abierto)
     running: () => tracker ? [...tracker.running] : [], game: key => (games || []).find(g => g.key === key) || null,
     // (la pantalla de Playnido, que es donde se juega: en píxeles de verdad y sus hercios)
@@ -1090,7 +1094,17 @@ ipcMain.handle('cancelLaunch', () => { launchCancelAt = Date.now(); if (launchin
 
 // Instalar de Steam con el mando: se abre su diálogo de instalar, se acepta solo (Intro) y se vuelve a Playnido.
 // Si el diálogo sigue abierto (o sale otro), el mando lo maneja desde Playnido: A = aceptar, B = cancelar, cruceta = moverse.
+// (12-12-2026, el usuario: «al dar a desinstalar se abre bien lo de desinstalar pero no se puede dar con el mando») con la ventana de Steam
+// delante, la de Playnido no recibe el mando (Chromium lo lee con Windows.Gaming.Input, que solo se lo da a la ventana activa): lo lleva
+// pad.exe, que lo lee siempre («appdlg <hwnd>»: A Intro, B Esc, arriba / abajo flechas). padTarget + padKey (la ventana de Playnido
+// leyendo el mando) solo queda para cuando pad.exe no está en marcha
 let padTarget = null;
+const padDlgOk = () => !!(padProc && padProc.stdin && padProc.stdin.writable);
+// (la ventana de Steam al mando: por pad.exe -devuelve true- o, sin él, desde la ventana de Playnido -padTarget-)
+function padDlg(h) {
+  if (padDlgOk()) { padSend('appdlg +' + h); padSend('fronth ' + h); return true; }
+  padTarget = h; return false;
+}
 const isSteamDialog = (w, before) => STEAM_RX.test(w.path) && !before.has(w.hwnd) && !isSteamMain(w) && !w.min && w.w >= 200 && w.h >= 120 &&
   !/^(lista de amigos|friends list|amigos|friends|steam big picture.*)$/i.test(w.title.trim());
 async function installSteam(id) {
@@ -1112,14 +1126,20 @@ async function installSteamRun(id) {
   await sleep(900);   // (que termine de pintarse)
   await ww.front(dlg.hwnd); await sleep(300); await ww.key('enter');
   // Se espera a que no quede ningún diálogo nuevo de Steam; mientras haya alguno, se maneja con el mando
-  let quiet = 0;
+  let quiet = 0, cur = null;
+  const mine = new Set();
   for (let t0 = Date.now(); Date.now() - t0 < 10 * 60e3;) {
     await sleep(700);
     const open = await find();
-    if (!open.length) { if (++quiet >= 3) break; padTarget = null; continue; }
+    if (!open.length) { if (++quiet >= 3) break; padTarget = null; cur = null; continue; }
     quiet = 0;
-    if (!padTarget || !open.some(w => w.hwnd === padTarget)) { padTarget = open[0].hwnd; send('install', { stage: 'pad', title: open[0].title }); }
+    if (!cur || !open.some(w => w.hwnd === cur)) {
+      cur = open[0].hwnd;
+      const byPad = padDlg(cur); if (byPad) mine.add(cur);
+      send('install', { stage: 'pad', title: open[0].title, pad: byPad });
+    }
   }
+  for (const h of mine) padSend('apphwnd -' + h);
   padTarget = null;
   send('install', { stage: 'ok' });
   bringBack();
@@ -1135,6 +1155,7 @@ ipcMain.handle('padKey', async (e, k) => { if (!padTarget) return false; await w
 const uninst = require('./lib/uninst');
 uninst.init({
   ww, padSend, log: logErr, steamUri, isMine, procRunning,
+  padOk: () => padDlgOk(),   // (pad.exe en marcha: el mando en la ventana de Steam lo lleva él -«appdlg»-)
   send: d => send('uninst', d),
   // (Steam: sus diálogos nuevos; su ventana grande, si sale, minimizada -como al instalar-)
   steamFind: async before => { const all = await ww.list(); for (const w of all) if (isSteamMain(w) && !w.min && !before.has(String(w.hwnd))) await ww.minimize(w.hwnd); return all.filter(w => isSteamDialog(w, { has: h => before.has(String(h)) })); },

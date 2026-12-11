@@ -5361,7 +5361,8 @@ function unText(j) {
     case 'open': return { ...busy, st: UN_OPEN[how] || UN_OPEN.uninst,
       hint: how === 'epic' ? 'Si Epic Games estaba cerrado, tarda un poco: se pone al día e inicia sesión.' : how === 'settings' ? 'Windows no ha podido quitarlo solo: hazlo en Configuración.' : how === 'xbox' ? 'Lo hace Windows, como el botón «Desinstalar» de Configuración.' : how === 'steam' ? '' : 'Si Windows pide permiso de administrador, acéptalo.' };
     case 'dialog':
-      if (how === 'steam') return { ...busy, st: 'Steam pregunta si lo desinstalas', hint: 'En su ventana: Ⓐ acepta · Ⓑ cancela · cruceta para moverte.' };
+      // (12-12-2026: sin «cruceta para moverte»: Steam no marca qué botón está elegido; Ⓐ es siempre «Desinstalar» -pad.exe, «appdlg»-)
+      if (how === 'steam') return { ...busy, st: 'Steam pregunta si lo desinstalas', hint: 'En su ventana: Ⓐ desinstala · Ⓑ cancela.' };
       if (how === 'epic') return { ...busy, st: 'Tu biblioteca de Epic Games está abierta', hint: 'Busca el juego, pulsa sus tres puntos › Desinstalar y confírmalo. ' + UN_PAD };
       if (how === 'settings') return { ...busy, st: 'Configuración de Windows está abierta', hint: 'Pulsa «Desinstalar» y confírmalo. ' + UN_PAD };
       return { ...busy, st: 'Su desinstalador está abierto', hint: j.admin ? 'Confírmalo en su ventana con el ratón o el teclado: va como administrador y Windows no deja usar el mando en ella.' : 'Confírmalo en su ventana. ' + UN_PAD };
@@ -5582,7 +5583,7 @@ function fxMeter(t) {
 
 // ---------- mando ----------
 let prev = [], held = null, next = 0;
-let padFwd = false;   // (diálogo de instalar de Steam delante: el mando lo maneja desde aquí)
+let padFwd = false;   // (diálogo de instalar de Steam delante: el mando lo maneja desde aquí; solo sin pad.exe -main.js, padDlg-)
 function poll(t) {
   fxMeter(t);
   const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
@@ -5711,8 +5712,8 @@ api.on('launchNote', d => {
   if (!d || !launchingNow || d.key !== launchingNow) return;
   const box = $('launch').querySelector('.lbox'), p = box && box.querySelector('.lnote'); if (!p) return;
   if (d.ask === true) {
-    // Steam pregunta algo: su ventana está delante; el mando la maneja desde aquí (como al instalar)
-    padFwd = true; sound('error');
+    // Steam pregunta algo: su ventana está delante; el mando la maneja pad.exe (d.pad) o, sin él, desde aquí (como al instalar)
+    padFwd = !d.pad; sound('error');
     p.textContent = d.found ? 'Steam pregunta algo para abrir el juego: A acepta · B cancela · cruceta para moverte' : 'Steam pregunta algo para abrir el juego. Contesta en su ventana.';
     p.hidden = false; toast('Steam: A acepta · B cancela · cruceta para moverte');
     return;
@@ -5741,7 +5742,7 @@ api.on('launched', d => {
 });
 api.on('install', d => {
   if (d.stage === 'waiting') toast(d.un ? 'Abriendo Steam para desinstalar…' : 'Abriendo Steam para instalar…');
-  else if (d.stage === 'pad') { padFwd = true; toast('Steam: A acepta · B cancela · cruceta para moverte'); }
+  else if (d.stage === 'pad') { padFwd = !d.pad; toast('Steam: A acepta · B cancela · cruceta para moverte'); }   // (d.pad: lo lleva pad.exe)
   else if (d.stage === 'ok') { padFwd = false; if (d.un) { toast('Si lo has aceptado, Steam lo está desinstalando'); setTimeout(() => loadGames().catch(() => {}), 8000); } else toast('Si lo has aceptado, Steam ya lo está descargando'); }
   else if (d.stage === 'nodialog') { padFwd = false; sound('error'); toast(d.un ? 'Steam no ha abierto la ventana de desinstalar' : 'Steam no ha abierto la ventana de instalar'); }
 });

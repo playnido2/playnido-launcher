@@ -456,18 +456,20 @@ static class PadMain {
       var rest = new string[args.Length - 2]; Array.Copy(args, 2, rest, 0, rest.Length);
       Nav.Test(new IntPtr(th), rest); return;
     }
-    if (args.Length > 1 && args[0] == "--apptest") {   // (prueba sin mando del modo de las apps, con pulsaciones de mentira: pad.exe --apptest <hwnd> d r rs …)
+    // (--dlgtest: lo mismo con un diálogo -«appdlg»-; «a» = A, «b» = B)
+    if (args.Length > 1 && (args[0] == "--apptest" || args[0] == "--dlgtest")) {   // (prueba sin mando del modo de las apps, con pulsaciones de mentira: pad.exe --apptest <hwnd> d r rs …)
       long th; if (!long.TryParse(args[1], out th)) return;
       Action<string> pr = m => Console.WriteLine("log: " + m);
       AppMode.Log = pr; Nav.Log = pr;
-      AppMode.Enabled = false; AppMode.ConsoleUi = true; AppMode.Hwnd("+" + th);
+      AppMode.Enabled = false; AppMode.ConsoleUi = true;
+      if (args[0] == "--dlgtest") AppMode.Dlg("+" + th); else AppMode.Hwnd("+" + th);
       Nav.TestFront(new IntPtr(th));
       Func<uint, PadSnapshot> snap = b => new PadSnapshot { Buttons = b, Count = 1 };
       for (int i = 0; i < 90; i++) { AppMode.Feed(snap(0), false); Thread.Sleep(10); }
       Console.WriteLine("empieza: " + Nav.TestDesc());
       for (int k = 2; k < args.Length; k++) {
         string c = args[k];
-        uint b = c == "d" ? PadBtn.Down : c == "u" ? PadBtn.Up : c == "l" ? PadBtn.Left : c == "r" ? PadBtn.Right : c == "rb" ? PadBtn.RB : c == "b" ? PadBtn.B : 0;
+        uint b = c == "d" ? PadBtn.Down : c == "u" ? PadBtn.Up : c == "l" ? PadBtn.Left : c == "r" ? PadBtn.Right : c == "rb" ? PadBtn.RB : c == "b" ? PadBtn.B : c == "a" ? PadBtn.A : 0;
         if (c == "rs" || c == "rs+") { for (int i = 0; i < 60; i++) { var sn = snap(0); sn.RY = (short)(c == "rs" ? -30000 : 30000); AppMode.Feed(sn, false); Thread.Sleep(10); } }
         else if (c == "wait") { for (int i = 0; i < 400; i++) { AppMode.Feed(snap(0), false); Thread.Sleep(10); } }
         else if (c == "held") { for (int i = 0; i < 120; i++) { AppMode.Feed(snap(PadBtn.Down), false); Thread.Sleep(10); } }
@@ -541,6 +543,7 @@ static class PadMain {
           else if (l.StartsWith("appnames")) AppMode.SetNames(l.Length > 9 ? l.Substring(9) : "");
           else if (l.StartsWith("apphwnd ")) AppMode.Hwnd(l.Substring(8).Trim());
           else if (l.StartsWith("apptv ")) AppMode.Tv(l.Substring(6).Trim());
+          else if (l.StartsWith("appdlg ")) AppMode.Dlg(l.Substring(7).Trim());   // (un diálogo de Steam: A Intro, B Esc)
           else if (l.StartsWith("appown ")) AppMode.Own(l.Substring(7).Trim());
           else if (l.StartsWith("webtop ")) { ProcNames.Clear(); WebTop.Set(l.Substring(7)); }
           else if (l == "audio") new Thread(() => Say("audio " + Audio.ActivePids())) { IsBackground = true }.Start();

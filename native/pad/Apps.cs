@@ -158,6 +158,11 @@ static class AppMode {
   static readonly HashSet<long> tvs = new HashSet<long>();
   // («appown +<hwnd>»: una ventana de Playnido con una app dentro -Discord-: sin ratón, el mando lo lleva su página -browserpad.js-)
   static readonly HashSet<long> owns = new HashSet<long>();
+  // (12-12-2026, el usuario: «al dar a desinstalar se abre bien lo de desinstalar pero no se puede dar con el mando») «appdlg +<hwnd>»: un
+  // diálogo de otro programa que se contesta con el teclado (el de desinstalar o instalar de Steam): A = Intro, B = Esc, arriba / abajo =
+  // flechas, sin ratón ni recuadro (FeedDlg). Antes lo hacía la ventana de Playnido leyendo el
+  // mando, pero con otra ventana delante Chromium no recibe el mando (Windows.Gaming.Input solo da el mando a la ventana activa): aquí sí
+  static readonly HashSet<long> dlgs = new HashSet<long>();
 
   public static void SetNames(string csv) {
     lock (sync) { names.Clear(); foreach (string n in (csv ?? "").Split(',')) { string t = n.Trim(); if (t.Length > 0) names.Add(t); } }
@@ -166,7 +171,11 @@ static class AppMode {
     if (string.IsNullOrEmpty(arg)) return;
     long h; bool add = arg[0] != '-';
     if (!long.TryParse(arg.TrimStart('+', '-'), out h)) return;
-    lock (sync) { if (add) hwnds.Add(h); else { hwnds.Remove(h); tvs.Remove(h); owns.Remove(h); } }
+    lock (sync) { if (add) hwnds.Add(h); else { hwnds.Remove(h); tvs.Remove(h); owns.Remove(h); dlgs.Remove(h); } }
+  }
+  public static void Dlg(string arg) {
+    Hwnd(arg);
+    long h; if (!string.IsNullOrEmpty(arg) && arg[0] != '-' && long.TryParse(arg.TrimStart('+'), out h)) lock (sync) dlgs.Add(h);
   }
   public static void Own(string arg) {
     Hwnd(arg);
@@ -178,8 +187,8 @@ static class AppMode {
   }
   static string NameOf(uint pid) { return ProcNames.Of(pid); }   // (10-12-2026: sin guardarlo para siempre; ProcNames)
   // ¿La ventana de delante es de una app de Playnido? (root: su ventana principal; tv: de una web para teles)
-  static bool AppFront(out IntPtr root, out bool tv, out bool own) {
-    root = IntPtr.Zero; tv = false; own = false;
+  static bool AppFront(out IntPtr root, out bool tv, out bool own, out bool dlg) {
+    root = IntPtr.Zero; tv = false; own = false; dlg = false;
     IntPtr fg = GetForegroundWindow();
     if (fg == IntPtr.Zero) return false;
     root = GetAncestor(fg, 2);   // GA_ROOT
@@ -187,6 +196,7 @@ static class AppMode {
     lock (sync) {
       tv = tvs.Contains(fg.ToInt64()) || tvs.Contains(root.ToInt64());
       own = owns.Contains(fg.ToInt64()) || owns.Contains(root.ToInt64());
+      dlg = dlgs.Contains(fg.ToInt64()) || dlgs.Contains(root.ToInt64());
       if (hwnds.Contains(fg.ToInt64()) || hwnds.Contains(root.ToInt64())) return true;
     }
     uint pid; GetWindowThreadProcessId(fg, out pid);
@@ -199,7 +209,8 @@ static class AppMode {
 
   // Lo que hace el mando en la app de delante: nada · ratón · tele (flechas e Intro: webs para teles) · sin ratón (el recuadro, Nav.cs) ·
   // página (sin ratón en una ventana de Playnido: lo lleva su página; aquí nada, pero Joyxoff sigue sin llegar)
-  const int NONE = 0, MOUSE = 1, TV = 2, NAV = 3, PAGE = 4;
+  // · diálogo (DLG: Intro, Esc y Tab; «appdlg»)
+  const int NONE = 0, MOUSE = 1, TV = 2, NAV = 3, PAGE = 4, DLG = 5;
   static int mode, want; static IntPtr modeWin, wantWin;
   static Rectangle monB;   // (la pantalla de la app, en píxeles de verdad)
   public static bool Active { get { return mode != NONE; } }
@@ -233,9 +244,9 @@ static class AppMode {
     if (QcOpen) { if (mode != NONE) SetMode(NONE, IntPtr.Zero, s); want = NONE; prev = s.Buttons; return; }
     if (now >= nextCheck) {
       nextCheck = now.AddMilliseconds(150);
-      IntPtr root = IntPtr.Zero; bool tv = false, own = false, a = false;
-      try { a = AppFront(out root, out tv, out own); } catch { }
-      want = !a ? NONE : tv ? TV : Enabled ? MOUSE : own ? PAGE : NAV; wantWin = a ? root : IntPtr.Zero;
+      IntPtr root = IntPtr.Zero; bool tv = false, own = false, dlg = false, a = false;
+      try { a = AppFront(out root, out tv, out own, out dlg); } catch { }
+      want = !a ? NONE : dlg ? DLG : tv ? TV : Enabled ? MOUSE : own ? PAGE : NAV; wantWin = a ? root : IntPtr.Zero;
       if (mode != NONE && want == mode && wantWin == modeWin) {
         if (mode == NAV) Nav.Tick();
         // (la app se ha ido a otra pantalla -menú rápido › Pasar a la otra pantalla-: el cursor va con ella y ya no se sale de la nueva)
@@ -252,6 +263,7 @@ static class AppMode {
     }
     if (mode == NONE || mode == PAGE || Osk.On || guideHeld) { prev = s.Buttons; if (mode == MOUSE && (Osk.On || guideHeld)) { parked = false; seenOk = false; } return; }
     if (mode == NAV) { FeedNav(s, now); return; }
+    if (mode == DLG) { FeedDlg(s, now); return; }
     uint b = s.Buttons;
     // (web para teles: el stick izquierdo, como la cruceta)
     if (TvFront) {
@@ -325,8 +337,8 @@ static class AppMode {
     try { monB = Screen.FromHandle(root).Bounds; } catch { monB = Rectangle.Empty; }
     if (m == NAV) { Nav.Enter(root); ParkAway(root); }
     if (m != was) {
-      Log(m == TV ? "mando como en una tele en una app" : m == MOUSE ? "mando como ratón en una app" : m == PAGE ? "mando sin ratón en una app de Playnido: lo lleva su página" : "mando sin ratón en una app: un recuadro por sus botones");
-      if (m != PAGE) Pista.Mostrar(m, root);
+      Log(m == TV ? "mando como en una tele en una app" : m == MOUSE ? "mando como ratón en una app" : m == PAGE ? "mando sin ratón en una app de Playnido: lo lleva su página" : m == DLG ? "mando en un diálogo (A Intro, B Esc)" : "mando sin ratón en una app: un recuadro por sus botones");
+      if (m != PAGE && m != DLG) Pista.Mostrar(m, root);   // (un diálogo: lo que hace cada botón lo dice Playnido, en su aviso)
     }
   }
 
@@ -364,6 +376,23 @@ static class AppMode {
     } else { navScroll = 0; if (navScrolling) { navScrolling = false; Nav.Settle(); } }
     prev = b;
   }
+  // ---------- un diálogo («appdlg»: el de Steam al desinstalar o instalar) ----------
+  //   A / Menú = Intro (aceptar: su botón principal) · B = Esc (cancelar) · arriba / abajo (cruceta o stick) = flechas (desplazar un texto)
+  // (probado el 12-12-2026 con el «Desinstalar» de Steam: B lo cierra sin desinstalar nada. Cambiar de botón -Tab- no: Steam no marca cuál
+  // está elegido -ni lo da por accesibilidad-, y Ⓐ podía pulsar uno distinto del que se cree. Solo aceptar o cancelar, como dice Playnido)
+  static void FeedDlg(PadSnapshot s, DateTime now) {
+    uint b = s.Buttons;
+    double sy = s.LY / 32768.0;
+    if (Math.Abs(sy) > 0.6 && Math.Abs(sy) > Math.Abs(s.LX / 32768.0)) b |= sy > 0 ? PadBtn.Up : PadBtn.Down;
+    uint down = b & ~prev, dir = b & (PadBtn.Up | PadBtn.Down);
+    if ((down & (PadBtn.Up | PadBtn.Down)) != 0) { held = dir; rep = now.AddMilliseconds(400); DlgDir(down); }
+    else if (dir != 0 && dir == held && now >= rep) { rep = now.AddMilliseconds(120); DlgDir(dir); }
+    else if (dir == 0) held = 0;
+    if ((down & (PadBtn.A | PadBtn.Start)) != 0) Key(0x0D);      // Intro
+    if ((down & PadBtn.B) != 0) Key(0x1B);                        // Esc
+    prev = b;
+  }
+  static void DlgDir(uint d) { if ((d & PadBtn.Up) != 0) Key(0x26, true); else if ((d & PadBtn.Down) != 0) Key(0x28, true); }
   static void NavDir(uint d) {
     if ((d & PadBtn.Up) != 0) Nav.Move('u'); else if ((d & PadBtn.Down) != 0) Nav.Move('d');
     else if ((d & PadBtn.Left) != 0) Nav.Move('l'); else if ((d & PadBtn.Right) != 0) Nav.Move('r');

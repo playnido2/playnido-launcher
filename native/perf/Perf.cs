@@ -18,7 +18,8 @@
 //    driver falla: así no se cae el contador.
 // Órdenes por la entrada (UTF-8), una por línea: «stats 0|fps|full» (una línea JSON por segundo; «stats 1» = full), «fps <n> [nvidia|amd|rtss]»
 // (0 = sin límite), «getfps [..]», «caps», «permfps», «games <carpeta>|<carpeta o .exe>…» (los juegos de PC abiertos: solo con uno de
-// ellos delante se mide y se ve el contador), «quit».
+// ellos delante se mide y se ve el contador; cada uno puede llevar «*<por cuánto>*<nombre>»: la generación de fotogramas del driver puesta
+// en él -Games.Set-), «quit».
 // Respuestas: «{...}» (los datos), «limit <ok|none|noadmin|error> <n> <quién|-> [con qué]», «curfps <n|-1> <quién|-> [estado]», «caps {...}»,
 // «perm <ok|already|cancel|error>».
 // (12-12-2026) En AMD, «getfps» da también el estado de antes (Chill, FRTC, Anti-Lag, Boost: AmdX.cs) y «fps <n> amd <estado>» lo devuelve
@@ -207,13 +208,17 @@ static class Stats {
     else { string a3; Rtss.Fps(0, out a3); }   // (solo para saber si RivaTuner está abierto)
     var sb = new StringBuilder("{");
     sb.Append("\"fps\":").Append(N(fps, 0));
+    // (la generación del driver en este juego -Games.GenOf-: «fps» sigue siendo lo del juego -FPS objetivo aprende con eso-; «fpsOut», lo que
+    // se ve en pantalla)
+    Games.Gen gen = game ? Games.GenOf(Games.DirOf(fgPid)) : null;
+    if (gen != null && fps >= 0) sb.Append(",\"fpsOut\":").Append(N(fps * gen.Mult, 0)).Append(",\"gen\":").Append(gen.Mult);
     sb.Append(",\"etw\":\"").Append(Etw.State).Append("\",\"rtss\":").Append(Rtss.Running ? "true" : "false").Append(",\"game\":").Append(game ? "true" : "false");
     if (src != null) sb.Append(",\"src\":\"").Append(src).Append("\"");
     if (app != null) sb.Append(",\"app\":\"").Append(Perf.Esc(app)).Append("\"");
     int[] mon = Mon(game, fg);
     if (mon != null) sb.Append(",\"mon\":[").Append(mon[0]).Append(',').Append(mon[1]).Append(',').Append(mon[2]).Append(',').Append(mon[3]).Append(']');
     if (Lim.IsKnown) { string lim = Lim.Known(); sb.Append(",\"lim\":").Append(lim == null ? "null" : "\"" + lim + "\""); }
-    var hs = new Hud.Snap { fps = fps, etw = Etw.State, rtss = Rtss.Running, mon = mon, fg = Names.Of(fgPid), game = game };
+    var hs = new Hud.Snap { fps = fps, etw = Etw.State, rtss = Rtss.Running, mon = mon, fg = Names.Of(fgPid), game = game, gen = gen != null ? gen.Mult : 1, genName = gen != null ? gen.Name : null };
     if (lv >= 2 && !game) pKer = 0;   // (sin juego delante no se mide la CPU: al volver, la primera cifra no es la media de todo ese rato)
     if (lv >= 2 && game) {
       double cpu = Cpu();
@@ -240,7 +245,7 @@ static class Stats {
 // dan tirones (lo mismo que pasa con Discord). Ahora es una ventana por capas de Windows de toda la vida (como los contadores que no se
 // meten en el juego): se dibuja con GDI+ una vez por segundo, solo si cambia algo, sin GPU ni Chromium. No coge el foco ni el ratón.
 static class Hud {
-  public class Snap { public double fps = -1, cpu = -1, gpu = -1, gpuTemp = -1, cpuTemp = -1, ram = -1, ramT = -1, vram = -1, vramT = -1; public string etw, fg; public bool rtss, full, game; public int[] mon; }
+  public class Snap { public double fps = -1, cpu = -1, gpu = -1, gpuTemp = -1, cpuTemp = -1, ram = -1, ramT = -1, vram = -1, vramT = -1; public string etw, fg, genName; public bool rtss, full, game; public int[] mon; public int gen = 1; }
   [StructLayout(LayoutKind.Sequential)] struct PT { public int x, y; }
   [StructLayout(LayoutKind.Sequential)] struct SZ { public int cx, cy; }
   [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BLEND { public byte op, flags, alpha, fmt; }
@@ -314,8 +319,15 @@ static class Hud {
       if (!s.game || Names.IsPlaynido(s.fg) || !FrontIsGame()) { HideNow(); return; }
       var rows = new List<KeyValuePair<string, List<KeyValuePair<string, Color>>>>();
       Func<string, Color, List<KeyValuePair<string, Color>>> one = (t, c) => new List<KeyValuePair<string, Color>> { new KeyValuePair<string, Color>(t, c) };
-      string fps = s.fps >= 0 ? R(s.fps) : (s.etw == "denied" && !s.rtss ? "Sin permiso" : "—");
+      // (con la generación del driver -Smooth Motion, AFMF-: los FPS que se ven en pantalla; en «Avanzado», debajo, cuál y los del juego)
+      bool gen = s.gen > 1 && s.fps >= 0;
+      string fps = s.fps >= 0 ? R(s.fps * (gen ? s.gen : 1)) : (s.etw == "denied" && !s.rtss ? "Sin permiso" : "—");
       rows.Add(new KeyValuePair<string, List<KeyValuePair<string, Color>>>("FPS", one(fps, Color.White)));
+      if (gen && m == "full") {
+        var fgr = one(string.IsNullOrEmpty(s.genName) ? "×" + s.gen : s.genName, Color.White);
+        fgr.Add(new KeyValuePair<string, Color>(" · " + R(s.fps) + " ×" + s.gen, Key));
+        rows.Add(new KeyValuePair<string, List<KeyValuePair<string, Color>>>("FG", fgr));
+      }
       if (m == "full") {
         var cpu = one(s.cpu >= 0 ? R(s.cpu) + " %" : "—", Color.White);
         if (s.cpuTemp >= 0) { cpu.Add(new KeyValuePair<string, Color>(" · ", Color.White)); cpu.Add(new KeyValuePair<string, Color>(R(s.cpuTemp) + " °C", Heat(s.cpuTemp))); }
@@ -439,12 +451,25 @@ static class Games {
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int QueryDosDeviceW(string dev, StringBuilder buf, int max);
   static volatile string[] dirs = new string[0];
   public static volatile bool Known;   // (false: las pruebas --watch / --once, sin lista: vale todo lo que no está en Names.NotGame)
+  // (12-12-2026, el usuario: «si activas Smooth Motion o AFMF o lo que sea, muestra los FPS que se tienen con él puesto») la generación de
+  // fotogramas del driver que FPS objetivo ha puesto en un juego: «carpeta*2*Smooth Motion». Esas imágenes las crea el driver después del
+  // Present del juego: ETW y RivaTuner solo cuentan las del juego (medido en Dark Souls III: 60 con ~120 en pantalla). La generación que va
+  // dentro del juego (OptiScaler, DLSS FG, FSR FG) sí la cuentan: esa no viene aquí
+  public class Gen { public int Mult; public string Name; }
+  static volatile Dictionary<string, Gen> gens = new Dictionary<string, Gen>(StringComparer.OrdinalIgnoreCase);
   public static void Set(string list) {
-    var l = new List<string>();
-    foreach (string s in (list ?? "").Split('|')) { string d = s.Trim().Replace('/', '\\'); if (d.Length >= 4) l.Add(d); }
-    dirs = l.ToArray(); Known = true;
+    var l = new List<string>(); var g = new Dictionary<string, Gen>(StringComparer.OrdinalIgnoreCase);
+    foreach (string s in (list ?? "").Split('|')) {
+      string[] a = s.Split('*'); string d = a[0].Trim().Replace('/', '\\');
+      if (d.Length < 4) continue;
+      l.Add(d);
+      int m; if (a.Length >= 3 && int.TryParse(a[1].Trim(), out m) && m >= 2 && m <= 4) g[d] = new Gen { Mult = m, Name = a[2].Trim() };
+    }
+    dirs = l.ToArray(); gens = g; Known = true;
     lock (paths) paths.Clear();
   }
+  // La generación del driver en el juego de esa carpeta (null: ninguna)
+  public static Gen GenOf(string dir) { Gen v; return dir != null && gens.TryGetValue(dir, out v) ? v : null; }
   // La ruta del .exe de un proceso (sin administrador; otra vez a los 5 s, que Windows reutiliza los números de proceso)
   class P { public string path; public int at; }
   static readonly Dictionary<int, P> paths = new Dictionary<int, P>();

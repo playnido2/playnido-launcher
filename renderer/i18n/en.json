@@ -2377,5 +2377,6 @@
   "No se ha podido abrir el chat de Steam": "Couldn't open Steam chat",
   "Abriendo el chat de Steam…": "Opening Steam chat…",
   "Chat de Steam: muévete con el mando y pulsa A en «Aceptar» · botón central para volver": "Steam chat: move with the controller and press A on “Accept” · center button to go back",
-  "Steam no ha abierto el chat: ¿has iniciado sesión en Steam?": "Steam didn't open the chat: are you signed in to Steam?"
+  "Steam no ha abierto el chat: ¿has iniciado sesión en Steam?": "Steam didn't open the chat: are you signed in to Steam?",
+  "En su ventana: Ⓐ desinstala · Ⓑ cancela.": "In its window: Ⓐ uninstalls · Ⓑ cancels."
 }
