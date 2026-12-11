@@ -859,18 +859,24 @@ static class Rtss {
 // ---------- el límite de FPS: NVIDIA, AMD o RivaTuner ----------
 static class Lim {
   static string fixedBy, amdVia; static bool fixedKnown;   // nvidia / amd (no cambia mientras perf.exe vive); amdVia: chill / frtc (ADLX) o adl
+  static int amdTries;
   public static bool IsKnown { get { return fixedKnown; } }
   public static string Known() { return fixedKnown ? (fixedBy ?? (RtssLim.Usable() ? "rtss" : null)) : null; }
   public static string Best() {
     if (!fixedKnown) {
+      bool again = false;
       if (Nv.Ok) fixedBy = "nvidia";
       // (AMD: con ADLX -Radeon Chill o FRTC, AmdX.cs- o, si no, el FRTC de ADL. «caps 1 <mín> <máx> [chill|frtc]»)
+      // (el usuario: «en el PC con AMD no se limitan los FPS») antes se esperaba 8 s y el otro perf.exe tiene hasta 9,5 s (Watchdog, AmdX.cs):
+      // con ADLX lenta al arrancar -el driver ocupado, recién encendido el PC- se cortaba y, para toda la vida de este perf.exe, «no hay con
+      // qué». Ahora se le espera entero y, sin respuesta (o «caps 0 timeout»), no se da por sabido: se vuelve a mirar la próxima vez (3 veces)
       else if (AdlLim.Present() || AmdX.Present()) {
-        string[] r = Child("amd caps", 8000);
+        string[] r = Child("amd caps", 11000);
         string c = r != null && r.Length > 0 ? r[r.Length - 1] : "";
         if (c.StartsWith("caps 1")) { fixedBy = "amd"; string[] p = c.Split(' '); amdVia = p.Length > 4 ? p[4] : "adl"; }
+        else if ((r == null || c.StartsWith("caps 0 timeout")) && ++amdTries < 3) again = true;
       }
-      fixedKnown = true;
+      fixedKnown = !again;
     }
     if (fixedBy != null) return fixedBy;
     return RtssLim.Usable() ? "rtss" : null;
@@ -889,7 +895,9 @@ static class Lim {
     by = Pick(want); st = null;
     if (by == "nvidia") return NvLimit.Get();
     if (by == "amd" || by == "rtss") {
-      string[] r = Child(by + " get", 8000);
+      // (10,5 s: lo que puede tardar el otro perf.exe con AMD -Watchdog de 9,5 s, AmdX.cs-; con 8 s se cortaba antes y, sin saber lo de antes,
+      // lib/perf.js no ponía el límite)
+      string[] r = Child(by + " get", 10500);
       if (r != null) foreach (string l in r) if (l.StartsWith("curfps ")) {
         string[] p = l.Substring(7).Trim().Split(' '); int n;
         if (int.TryParse(p[0], out n)) { if (by == "amd" && p.Length > 1 && p[1].Length > 0) st = p[1]; return n; }

@@ -282,6 +282,8 @@ body[data-tab=consola] .rail{justify-content:center;padding-bottom:7vh}
    elegido; con descuento, en verde */
 .tile.pr small{opacity:1;transform:none}
 .tile.pr.dc small{background:rgba(18,96,46,.9);border-color:rgba(110,231,150,.45)}
+/* (12-12-2026) el precio de otra tienda oficial (Epic en un juego de Steam…), con su icono delante (app.js: tilePrices) */
+.tile small .brand{width:1.15em;height:1.15em;vertical-align:-.2em;margin-right:.35em}
 /* (11-12-2026) la web de claves más barata, encima del precio: «desde 12,99 €» y la tienda, en dos líneas (app.js: keyPill) */
 .tile small.k2,.tile.pr.dc small.k2{bottom:calc(22px + 1.2em);max-width:calc(100% - 16px);white-space:normal;overflow:hidden;line-height:1.25;border-radius:10px;background:rgba(58,36,110,.88);border-color:rgba(190,160,255,.4)}
 .tile:not(.img) small.k2{top:calc(clamp(10px,1.4vh,18px) + 1.2em + 14px);bottom:auto}
@@ -679,6 +681,9 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipGrp.end{margin-right:.2vw
 .btn.igp .ipn span{overflow:hidden;text-overflow:ellipsis}
 .btn.igp .ipn .ico,.btn.igp .ipn svg{width:1.25em;height:1.25em;flex:none}
 .btn.igp .ipv{flex:none;font-weight:600;font-size:.95em;opacity:.72}
+/* (12-12-2026) con su precio en esa consola: el precio, bien visible, y su descuento en verde */
+.btn.igp .ipv.has{opacity:1;font-weight:800;font-size:1.05em;display:inline-flex;align-items:center;gap:.45em}
+.btn.igp .ipv .od{background:rgba(61,220,132,.2);color:rgb(61,220,132);border-radius:99px;padding:.05em .5em;font-size:.85em;font-weight:800}
 .btn.igp.f:focus{transform:scale(1.025);background:rgba(255,122,48,.22);box-shadow:0 0 0 3px var(--acc)}
 .actions.buy .btn.offer{padding:.75vh .8vw}
 .offers{gap:.5vh}

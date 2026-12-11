@@ -1266,6 +1266,19 @@ ipcMain.handle('storeDetails', (e, id, hint, prio) => capped(storeapi.details(id
 // Steam (las secciones Epic y GOG), por su nombre: ver keyBatch y titleOffers en lib/storeapi.js
 ipcMain.handle('storeKeyPrices', async (e, items) => { try { return await capped(storeapi.keyBatch(Array.isArray(items) ? items.slice(0, 200) : []), 25000, null); } catch { return null; } });
 ipcMain.handle('storeTitleOffers', (e, title, prio) => capped(storeapi.titleOffers(String(title || '').slice(0, 120), !!prio).catch(() => null), 20000, null));
+// (12-12-2026) el precio de Instant Gaming de un juego en una consola (la tarjeta de Instant Gaming de la ficha; lib/keyprices.js
+// igPlatPrice) → { o: su oferta, como las de storeapi, o null si no lo vende ahí } | { later: true } (ahora no se sabe: en pausa, apagado,
+// tope por hora, sin conexión)
+ipcMain.handle('igPlatPrice', async (e, title, plat) => {
+  try {
+    const r = await capped(require('./lib/keyprices').igPlatPrice(String(title || '').slice(0, 120), String(plat || '')), 30000, undefined);
+    if (r === undefined) return { later: true };
+    if (!r) return { o: null };
+    await money.load().catch(() => {});
+    const v = money.conv(r.price, r.cur), fx = r.cur !== region.currency();
+    return v == null || !isFinite(v) ? { o: null } : { o: { storeID: 'ig', eur: v, cur: fx ? r.cur : null, orig: fx ? r.price : null, disc: r.disc || 0, url: r.url, src: 'ig', drm: r.drm || '' } };
+  } catch { return { later: true }; }
+});
 ipcMain.handle('trailer', async (e, q) => { try { return await require('./lib/trailers').get(q); } catch { return null; } });
 ipcMain.handle('trailerInfo', async (e, q) => { try { return await require('./lib/trailers').info(q); } catch { return null; } });
 ipcMain.handle('ytTrailer', async (e, t) => { try { return await require('./lib/trailers').yt(t); } catch { return null; } });
@@ -1382,6 +1395,9 @@ const REDEEM = {
   nintendo: () => 'https://ec.nintendo.com/redeem',
   ea: () => 'https://www.ea.com/redeem',
   ubisoft: () => `https://store.ubisoft.com/${region.lang() === 'en' ? 'ie' : region.lang()}/redeem`,
+  // (12-12-2026: Tienda › Claves y Cuentas con las mismas plataformas -app.js PLATS-) Riot: sus tarjetas prepago y códigos de contenido, en
+  // su web de canjear (la que da su soporte); el código se escribe en su casilla al aparecer
+  riot: () => 'https://shop.riotgames.com/redeem/',
 };
 ipcMain.handle('redeemKey', (e, plat, key) => {
   const k = String(key || '').trim().slice(0, 64), f = REDEEM[plat];
@@ -1578,31 +1594,67 @@ function ceGpuMal() {
   const v = ce.gpuIni() || 'nvidia';
   return ['nvidia', 'amd', 'intel'].includes(v) && !ceGpuHay.has(v) ? v : '';
 }
-function ceEnsureIni() {
+// (12-12-2026, el usuario: otra vez «Playnido Capture no ha podido prepararse en este PC (vuelve a probar en un momento)», en un PC que no es
+// este: aquí los ajustes ya estaban y en error.log no había ni rastro) dos cosas:
+// - a los 45 s se cortaba la prueba y se volvía a lanzar: en un PC lento (la detección de la gráfica, las pantallas y la capturadora, o el
+//   antivirus mirando el exe recién puesto) no acababa nunca y salía el aviso cada vez. Ahora quien la pide deja de esperar a los «wait» ms
+//   (de serie 60 s) pero ella sigue hasta 3 min y deja los ajustes para la siguiente vez; otro intento, solo si ha terminado sin ellos
+// - si aun así no salen, error.log dice exactamente por qué: qué exe se ha abierto (el de Playnido Capture de esta versión o no -capinstall
+//   estado-), su código de salida explicado, cómo está la carpeta de los ajustes (ce.iniDiag) y lo último de su registro (en settings\ o, si
+//   no escribió ahí, en la raíz)
+const ceCodeWhy = c => ({ 3221225781: 'falta una DLL o .NET Framework (0xC0000135)', 3762504530: 'error de .NET sin controlar (0xE0434352)', 3221225477: 'se ha roto (0xC0000005)',
+  3221226505: 'se ha roto (0xC0000409)', 3221225786: 'cerrada desde fuera', ENOENT: 'el exe no está (¿lo ha quitado el antivirus?)', EPERM: 'Windows no deja abrirlo',
+  EACCES: 'Windows no deja abrirlo', UNKNOWN: 'Windows no deja abrirlo (¿el antivirus?)', tiempo: 'no ha terminado en 3 min' })[c] || '';
+let ceIniProc = null, ceIniCut = false;   // (la prueba que crea los ajustes, mientras sigue: ceIniStop)
+function ceIniStop() { const p = ceIniProc; ceIniProc = null; if (p) { ceIniCut = true; try { p.kill(); } catch {} logErr(new Error('[consola] la prueba que creaba sus ajustes, cortada: la consola se abre y los crea ella')); } }
+function ceEnsureIni(wait = 60000) {
   if (!cePath) return Promise.resolve(true);
   const mal = ceGpuMal();
   if (ce.hasIni() && !mal) return Promise.resolve(true);
-  if (ceIniBusy) return ceIniBusy;
-  if (mal) { ceReplan = true; logErr(new Error(`[consola] sus ajustes son de otra gráfica (${mal}; en este PC: ${[...ceGpuHay].join(', ')}): se rehacen con su plan automático`)); }
-  capPatch();
-  const args = ['--dry-run', '--datos=' + ce.dataDir, ...(mal ? ['--asistente-auto'] : [])];
-  const once = n => new Promise(r => {
+  if (!ceIniBusy) {
+    if (mal) { ceReplan = true; logErr(new Error(`[consola] sus ajustes son de otra gráfica (${mal}; en este PC: ${[...ceGpuHay].join(', ')}): se rehacen con su plan automático`)); }
+    capPatch();
+    const exe = cePath, args = ['--dry-run', '--datos=' + ce.dataDir, ...(mal ? ['--asistente-auto'] : [])];
+    const once = n => new Promise(r => {
+      const t0 = Date.now();
+      let p; try { p = spawn(exe, args, { cwd: path.dirname(exe), env: { ...process.env, CE_SIN_MARCA: '1' }, windowsHide: true, stdio: 'ignore' }); } catch (err) { logErr(err); return r({ ok: false, code: err.code || 'error', ms: 0 }); }
+      ceIniProc = p;
+      let fin = false;
+      const done = c => {
+        if (fin) return; fin = true; clearTimeout(t); if (ceIniProc === p) ceIniProc = null;
+        const ok = ce.hasIni(), why = ok ? '' : ceCodeWhy(c);
+        logErr(new Error(`[consola] ${mal ? 'ajustes de otra gráfica' : 'primera vez en este PC'} (intento ${n}): ajustes automáticos ${ok ? (mal ? 'rehechos' : 'creados') : 'NO creados'} (código ${c}${why ? ': ' + why : ''}, ${Date.now() - t0} ms; gráfica ${ce.gpuVendor() || '?'})`));
+        r({ ok, code: c, ms: Date.now() - t0 });
+      };
+      const t = setTimeout(() => { try { p.kill(); } catch {} done('tiempo'); }, 180000);
+      p.on('exit', (c, sig) => done(c != null ? c : sig || 'cortada')); p.on('error', err => done(err.code || 'error'));
+    });
     const t0 = Date.now();
-    let p; try { p = spawn(cePath, args, { cwd: path.dirname(cePath), env: { ...process.env, CE_SIN_MARCA: '1' }, windowsHide: true, stdio: 'ignore' }); } catch (err) { logErr(err); return r(false); }
-    let fin = false;
-    const done = c => { if (fin) return; fin = true; clearTimeout(t); const ok = ce.hasIni(); logErr(new Error(`[consola] ${mal ? 'ajustes de otra gráfica' : 'primera vez en este PC'} (intento ${n}): ajustes automáticos ${ok ? (mal ? 'rehechos' : 'creados') : 'NO creados'} (código ${c}, ${Date.now() - t0} ms; gráfica ${ce.gpuVendor() || '?'})`)); r(ok); };
-    const t = setTimeout(() => { try { p.kill(); } catch {} done('tiempo'); }, 45000);
-    p.on('exit', done); p.on('error', err => done(err.code || 'error'));
+    ceIniCut = false;
+    ceIniBusy = (async () => {
+      let a = await once(1);
+      if (!a.ok && a.code !== 'tiempo' && !ceIniCut) { await sleep(800); capPatch(); a = await once(2); }
+      if (a.ok || ce.hasIni()) return true;
+      if (ceIniCut) return false;
+      let est = '', dg = '', l = { lines: [], reason: null };
+      try { est = require('./lib/capinstall').estado(exe); } catch {}
+      try { dg = ce.iniDiag(t0); } catch {}
+      try { l = ce.logSince(t0, 30); if (!l.lines.length) l = ce.logSince(t0, 30, ce.pcDir); } catch {}
+      logErr(new Error(`[consola] sin ajustes automáticos (${ceCodeWhy(a.code) || 'código ' + a.code}; ${exe}: ${est}; ${dg})${l.reason ? ': ' + l.reason : ''}` +
+        (l.lines.length ? '\n  ' + l.lines.slice(-25).join('\n  ') : '\n  (la consola no ha escrito nada en su registro)')));
+      // (el exe ya no está: se busca otra vez; sin ninguno, Ajustes › Capturadora ofrece instalarla y no se intenta en vano)
+      if (a.code === 'ENOENT' && !fs.existsSync(exe)) { const again = ce.find(); if (again !== cePath) { logErr(new Error('[consola] Playnido Capture: ' + exe + ' ya no está; ahora: ' + (again || 'ninguna'))); cePath = again; } }
+      return false;
+    })().finally(() => { ceIniBusy = null; });
+  }
+  const busy = ceIniBusy;
+  let tw = null;
+  return Promise.race([busy, new Promise(r => { tw = setTimeout(() => r('espera'), wait); })]).then(v => {
+    clearTimeout(tw);
+    if (v !== 'espera') return v;
+    logErr(new Error(`[consola] sus ajustes automáticos tardan más de ${Math.round(wait / 1000)} s en crearse: se sigue esperando en segundo plano (hasta 3 min) y estarán la próxima vez`));
+    return ce.hasIni();
   });
-  const t0 = Date.now();
-  ceIniBusy = (async () => {
-    if (await once(1)) return true;
-    await sleep(800);
-    if (await once(2)) return true;
-    try { const l = ce.logSince(t0, 30); logErr(new Error('[consola] sin ajustes automáticos: ' + (l.reason || '') + '\n  ' + (l.lines || []).slice(-25).join('\n  '))); } catch {}
-    return false;
-  })().finally(() => { ceIniBusy = null; });
-  return ceIniBusy;
 }
 // (lo mismo: si se cierra nada más abrirse, se apunta en error.log lo último de su registro y se dice por qué, en vez de volver sin más)
 let ceOpenAt = 0, ceOpenMode = null;
@@ -1648,6 +1700,7 @@ async function preStart() {
   if (pre && !pre.shown && !pidAlive(pre.pid)) pre = null;
   if (pre || !preWanted() || await ceRunning()) return;
   await ceEnsureIni();
+  if (ceIniBusy) { preLater(30000); return; }   // (12-12-2026: sus ajustes aún se están creando en segundo plano: la precarga, después)
   try { ce.setRemote('no'); } catch {}   // (la precarga es la de la capturadora)
   const p = launchDetached(cePath, ['--precarga'], path.dirname(cePath), { CE_SIN_MARCA: '1' }, true);
   if (!p || !p.pid) return;
@@ -1815,7 +1868,9 @@ ipcMain.handle('ceLaunch', async (e, mode, title, kicker) => {
     me.shown = false;
   }
   // Sin precarga, o con Remote Play: la precarga fuera antes (si no, la que se abre la enseñaría a ella, con la capturadora)
-  if (!on) { await preStop(); capPatch(); await ceEnsureIni(); nrOffOnce(); }   // (tras crear los ajustes: también la primera vez)
+  // (12-12-2026: si su prueba aún sigue creando los ajustes -PC lento, ceEnsureIni-, se corta: la consola abierta desde Playnido los crea ella
+  // con el mismo plan automático, y las dos a la vez escribirían el mismo archivo)
+  if (!on) { await preStop(); capPatch(); await ceEnsureIni(); ceIniStop(); nrOffOnce(); }   // (tras crear los ajustes: también la primera vez)
   if (!on) {
     // (sin poder apuntar Remote Play en sus ajustes se abriría como capturadora y se cerraría: mejor decirlo)
     try { ce.setRemote(mode === 'cap' ? 'no' : mode); }
@@ -2823,7 +2878,12 @@ async function gameWinAny() {
   return null;
 }
 // (la «X» de una app de Playnido -Discord- o su Alt+F4 con ella delante: Windows pondría delante otra ventana de Playnido)
-function appGoneBack() { if (uiMode() !== 'consola' || qcOpen) return; gameBack().catch(logErr); }
+// (12-12-2026, el usuario, con 2 pantallas: al cerrar Discord se quedaba todo «bloqueado») sin juego al que volver, Playnido delante a
+// propósito: con la app en la otra pantalla, Windows no siempre se lo daba (y sin el foco, el mando no hace nada en Playnido)
+function appGoneBack() {
+  if (uiMode() !== 'consola' || qcOpen) return;
+  gameBack().then(w => { if (!w && !qcOpen && win && !win.isDestroyed() && !win.isFocused()) { bringBack(true); padSend('front'); } }).catch(logErr);
+}
 ipcMain.handle('gameFront', async (e, key) => !!(await gameBack(String(key || '')).catch(() => null)));
 const VK = { play: 0xB3, next: 0xB0, prev: 0xB1, volUp: 0xAF, volDown: 0xAE, mute: 0xAD };
 // (11-12-2026, el usuario: «los atajos de donde pone música de pasar canción y eso no funcionan») anterior / reproducir / siguiente van a la

@@ -241,7 +241,12 @@ static class AppMode {
   }
   static void Feed2(PadSnapshot s, bool guideHeld) {
     DateTime now = DateTime.UtcNow;
-    if (QcOpen) { if (mode != NONE) SetMode(NONE, IntPtr.Zero, s); want = NONE; prev = s.Buttons; return; }
+    if (QcOpen) {
+      if (mode != NONE) SetMode(NONE, IntPtr.Zero, s);
+      want = NONE; prev = s.Buttons;
+      if (now >= nextCheck) { nextCheck = now.AddMilliseconds(150); IdleHide(now); }
+      return;
+    }
     if (now >= nextCheck) {
       nextCheck = now.AddMilliseconds(150);
       IntPtr root = IntPtr.Zero; bool tv = false, own = false, dlg = false, a = false;
@@ -257,6 +262,7 @@ static class AppMode {
           if (moved && mode == MOUSE && GetCursorPos(out p) && !nb.Contains(p.X, p.Y) && GetWindowRect(modeWin, out r)) { parked = false; SetCursorPos((r.L + r.R) / 2, (r.T + r.B) / 2); }
         }
       }
+      if (want == NONE && mode == NONE) IdleHide(now);
     }
     if (want != mode || (want != NONE && wantWin != modeWin)) {
       if (want == NONE || mode != NONE || ConsoleUi || (!guideHeld && Touched(s))) { SetMode(want, wantWin, s); prev = s.Buttons; return; }
@@ -331,11 +337,19 @@ static class AppMode {
     if (was == NAV && (m != NAV || root != wasWin)) Nav.Leave();
     mode = m; modeWin = m == NONE ? IntPtr.Zero : root;
     parked = false; seenOk = false; idleFrom = DateTime.UtcNow; held = 0; navHeld = 0; wy = wx = 0; navScroll = 0; navScrolling = false;
-    BlueCursor.Park(false);   // (sin ratón -NAV, abajo- se vuelve a apartar)
+    // (12-12-2026, el usuario, con 2 pantallas: «al cerrar Discord se queda el cursor azul») antes cada cambio de modo volvía a enseñar el
+    // cursor azul (Park(false)): en Discord -PAGE, con su propio cursor del mando (browserpad.js)- el de Windows se quedaba a la vista y quieto
+    // (donde estaba, o medio círculo en el borde de su pantalla, donde lo había apartado «center») y, al cerrarla o salir el menú rápido
+    // -NONE-, seguía ahí sin que nada lo moviera ni lo escondiera.
+    // Ahora solo se enseña como ratón (MOUSE); sin ratón -NAV, PAGE- se aparta y no se ve; con Playnido o un juego delante se queda como
+    // estaba (IdleHide). Un ratón de verdad lo vuelve a enseñar (BlueCursor.Watch)
+    if (m == MOUSE) BlueCursor.Park(false);
+    stillFrom = DateTime.MinValue;
     trig = (s.LT > 140 ? 0x0400u : 0) | (s.RT > 140 ? 0x0800u : 0);   // (un gatillo que ya estaba apretado no cuenta)
     if (m == NONE) { monB = Rectangle.Empty; return; }
     try { monB = Screen.FromHandle(root).Bounds; } catch { monB = Rectangle.Empty; }
     if (m == NAV) { Nav.Enter(root); ParkAway(root); }
+    if (m == PAGE) ParkAway(root);
     if (m != was) {
       Log(m == TV ? "mando como en una tele en una app" : m == MOUSE ? "mando como ratón en una app" : m == PAGE ? "mando sin ratón en una app de Playnido: lo lleva su página" : m == DLG ? "mando en un diálogo (A Intro, B Esc)" : "mando sin ratón en una app: un recuadro por sus botones");
       if (m != PAGE && m != DLG) Pista.Mostrar(m, root);   // (un diálogo: lo que hace cada botón lo dice Playnido, en su aviso)
@@ -415,6 +429,68 @@ static class AppMode {
     }
     if (!parked) { GetCursorPos(out seen); seenOk = true; }
   }
+  // (12-12-2026, el usuario, con 2 pantallas: al cerrar Discord el cursor azul se quedaba a la vista -y quieto- en la otra pantalla: con
+  // Playnido, un juego o el menú rápido delante -NONE- nada lo movía ni lo escondía) en el modo consola anclado (el cursor azul puesto), si
+  // lleva un momento quieto fuera de la ventana de delante, se esconde donde está, sin moverlo. Encima de ella, no: Playnido lo esconde él
+  // (body.nocur, a los 3 s) y un juego, lo suyo. Un ratón de verdad lo vuelve a enseñar (BlueCursor.Watch)
+  static Pt stillAt; static IntPtr stillFg; static DateTime stillFrom = DateTime.MinValue; static int hideLogs;
+  static void IdleHide(DateTime now) {
+    Pt p;
+    if (!BlueCursor.On || BlueCursor.Parked || !GetCursorPos(out p)) { stillFrom = DateTime.MinValue; return; }
+    IntPtr fg = GetForegroundWindow();
+    if (stillFrom == DateTime.MinValue || p.X != stillAt.X || p.Y != stillAt.Y || fg != stillFg) { stillAt = p; stillFg = fg; stillFrom = now; return; }
+    if ((now - stillFrom).TotalMilliseconds < 1200 || fg == IntPtr.Zero) return;
+    IntPtr root = GetAncestor(fg, 2); if (root == IntPtr.Zero) root = fg;
+    RC r; if (!GetWindowRect(root, out r) || Rectangle.FromLTRB(r.L, r.T, r.R, r.B).Contains(p.X, p.Y)) { stillFrom = DateTime.MaxValue; return; }   // (encima de lo de delante: lo decide eso; hasta que se mueva o cambie)
+    BlueCursor.Park(true);
+    stillFrom = DateTime.MinValue;
+    if (hideLogs < 5) { hideLogs++; Log("cursor: quieto fuera de lo de delante (en otra pantalla): escondido hasta que se mueva"); }
+  }
+  // (prueba sin mando: «pad.exe --cursorapptest». Con el cursor azul puesto y una ventana de prueba delante: quieto fuera de ella se esconde;
+  // un ratón de verdad lo enseña; una app de Playnido sin ratón -PAGE- lo aparta y lo esconde; al cerrarla sigue escondido; vuelve al moverlo.
+  // Mueve el cursor un momento y lo deja donde estaba; el cursor de Windows, como estaba)
+  public static int CursorTest() {
+    IntPtr old = IntPtr.Zero; try { old = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
+    Pt home; GetCursorPos(out home);
+    Form f = null; var ready = new ManualResetEvent(false); int fails = 0;
+    var th = new Thread(() => { f = new Form { Text = "Playnido cursor test", StartPosition = FormStartPosition.Manual, Left = 120, Top = 120, Width = 420, Height = 300, ShowInTaskbar = false }; f.Shown += (o, e) => ready.Set(); Application.Run(f); });
+    th.SetApartmentState(ApartmentState.STA); th.IsBackground = true; th.Start();
+    try {
+      ready.WaitOne(5000); IntPtr h = IntPtr.Zero; f.Invoke((Action)(() => h = f.Handle));
+      Enabled = false; ConsoleUi = true; BlueCursor.Set(true);
+      Nav.TestFront(h);
+      Func<uint, PadSnapshot> snap = b => new PadSnapshot { Buttons = b, Count = 1 };
+      Action<int> feed = ms => { for (int i = 0; i < ms / 10; i++) { Feed(snap(0), false); Thread.Sleep(10); } };
+      Action<string, bool> check = (what, ok) => { Console.WriteLine((ok ? "bien: " : "MAL:  ") + what); if (!ok) fails++; };
+      RC r; GetWindowRect(h, out r);
+      Pt p;
+      feed(300);
+      SetCursorPos(r.R + 60, r.B + 60); feed(1700);
+      check("quieto fuera de lo de delante (NONE): escondido", BlueCursor.Parked);
+      SetCursorPos(r.R + 100, r.B + 100); feed(400);
+      check("movido con un ratón: se ve", !BlueCursor.Parked);
+      SetCursorPos((r.L + r.R) / 2, (r.T + r.B) / 2); feed(400);
+      check("encima de lo de delante (NONE): no se esconde", !BlueCursor.Parked);
+      Own("+" + h); feed(400);
+      GetCursorPos(out p);
+      check("app de Playnido sin ratón (PAGE, " + (mode == PAGE ? "sí" : "modo " + mode) + "): apartado de la ventana y escondido", mode == PAGE && BlueCursor.Parked && !(p.X >= r.L && p.X < r.R && p.Y >= r.T && p.Y < r.B));
+      Hwnd("-" + h); feed(600);
+      check("la app ya no lo es (NONE, como al cerrarla): sigue escondido", mode == NONE && BlueCursor.Parked);
+      GetCursorPos(out p); SetCursorPos(p.X - 80, p.Y - 80); feed(400);
+      check("movido con un ratón: se ve otra vez", !BlueCursor.Parked);
+      Own("+" + h); feed(400); Enabled = true; feed(400);
+      check("como ratón (MOUSE): se ve", mode == MOUSE && !BlueCursor.Parked);
+      Hwnd("-" + h); Enabled = false; feed(300);
+    } catch (Exception e) { Console.WriteLine("error: " + e.Message); fails++; }
+    finally {
+      try { BlueCursor.Set(false); } catch { }
+      SetCursorPos(home.X, home.Y);
+      try { f.Invoke((Action)(() => f.Close())); } catch { }
+      if (old != IntPtr.Zero) try { SetThreadDpiAwarenessContext(old); } catch { }
+    }
+    Console.WriteLine(fails == 0 ? "todo bien" : fails + " mal");
+    return fails;
+  }
   // Dónde se aparta el cursor: un borde de esa pantalla que no dé a otra (si no, la flecha se vería en la de al lado)
   static Point ParkPoint(Rectangle b) {
     var mons = new List<Rectangle>();
@@ -429,11 +505,12 @@ static class AppMode {
     return cand[0];
   }
   // Sin ratón: el cursor, fuera de la app (encima de ella marcaba cosas al pasar por encima); y «center» con «Mando como ratón: No»
+  // (12-12-2026: fuera de la app -en otra pantalla- tampoco se ve: se esconde donde está, sin moverlo)
   static void ParkAway(IntPtr h) {
     Pt p; RC r;
     if (!GetCursorPos(out p) || !GetWindowRect(h, out r)) return;
     var w = Rectangle.FromLTRB(r.L, r.T, r.R, r.B);
-    if (!w.Contains(p.X, p.Y)) return;
+    if (!w.Contains(p.X, p.Y)) { BlueCursor.Park(true); return; }
     Point a = ParkPoint(Screen.FromHandle(h).Bounds);
     SetCursorPos(a.X, a.Y);
     BlueCursor.Park(true);

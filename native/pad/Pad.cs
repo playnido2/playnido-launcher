@@ -489,6 +489,7 @@ static class PadMain {
     if (args.Length > 0 && args[0] == "--tareastest") { Environment.Exit(TareasXbox.Test() == 0 ? 0 : 1); }   // (prueba: el ajuste de la vista de tareas, en una clave de prueba)
     // (11-12-2026, pruebas de Consola.cs: el cursor azul -lo pone, lo dibuja y lo quita-, qué ve en una ventana para iniciar sesión, la música)
     if (args.Length > 1 && args[0] == "--cursortest") { BlueCursor.Log = m => Console.WriteLine("log: " + m); Console.WriteLine(BlueCursor.Test(args[1])); return; }
+    if (args.Length > 0 && args[0] == "--cursorapptest") { BlueCursor.Log = AppMode.Log = m => Console.WriteLine("log: " + m); Environment.Exit(AppMode.CursorTest()); }   // (12-12-2026: el cursor azul al cambiar de app, Apps.cs)
     if (args.Length > 1 && args[0] == "--logintest") { long lh; if (long.TryParse(args[1], out lh)) Console.WriteLine(Login.Test(new IntPtr(lh))); return; }
     if (args.Length > 0 && args[0] == "--mediatest") {
       Media.Log = m => Console.WriteLine("log: " + m);

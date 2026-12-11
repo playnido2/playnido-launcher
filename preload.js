@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('nexo', {
   storePrices: ids => inv('storePrices', ids),
   storeKeyPrices: items => inv('storeKeyPrices', items),
   storeTitleOffers: (title, prio) => inv('storeTitleOffers', title, prio),
+  igPlatPrice: (title, plat) => inv('igPlatPrice', title, plat),
   storeNames: () => inv('storeNames'),
   trailer: q => inv('trailer', q),
   startup: m => inv('startup', m),

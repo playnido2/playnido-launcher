@@ -418,7 +418,8 @@ static class AmdX {
   [HandleProcessCorruptedStateExceptions, SecurityCritical]
   public static int LimChild(string op, int n, string st) {
     if (op == "caps2") return Run(new[] { "--amd", "caps2" });
-    Watchdog(9500, op == "set" ? "limit error " + n + " timeout" : op == "get" ? "curfps -1" : "caps 0");
+    // («caps 0 timeout»: no ha contestado a tiempo -no es que no haya con qué-: Lim.Best en Perf.cs lo vuelve a mirar luego)
+    Watchdog(9500, op == "set" ? "limit error " + n + " timeout" : op == "get" ? "curfps -1" : "caps 0 timeout");
     X x = null;
     try {
       x = Open();

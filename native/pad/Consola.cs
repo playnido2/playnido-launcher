@@ -121,6 +121,7 @@ static class BlueCursor {
   static readonly object lk = new object();
   static bool on, parked; static IntPtr dot, empty; static PT parkAt;
   public static bool Parked { get { return parked; } }
+  public static bool On { get { return on; } }
   // (al arrancar: si se quedó puesto -por la marca de esta carpeta de datos o porque la flecha de Windows es un cuadrado con la punta en el
   // centro, como el nuestro, de otra carpeta de datos o de otro pad.exe cerrado de golpe-, los del usuario otra vez. Recargar los del
   // registro no cambia nada si ya eran esos)

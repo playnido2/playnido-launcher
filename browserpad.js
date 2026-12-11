@@ -45,11 +45,28 @@ function blueCursor() {
     blueCursor.done = true;
     const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><circle cx='16.4' cy='17.6' r='12.5' fill='rgba(0,0,0,.28)'/><circle cx='16' cy='16' r='11' fill='rgba(122,162,255,.6)' stroke='white' stroke-width='3'/></svg>";
     const sh = new CSSStyleSheet();
-    sh.replaceSync(`html{cursor:url("data:image/svg+xml,${encodeURIComponent(svg)}") 16 16,auto}`);
+    sh.replaceSync(`html{cursor:url("data:image/svg+xml,${encodeURIComponent(svg)}") 16 16,auto}html[data-pn-nocur],html[data-pn-nocur] *{cursor:none!important}`);
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh];
   } catch {}
 }
 addEventListener('DOMContentLoaded', blueCursor);
+// (12-12-2026, el usuario, con 2 pantallas: «al cerrar Discord se queda el cursor azul») con el mando, el cursor de la página no se ve: el del
+// mando es el suyo (.cur, sale al mover el stick izquierdo). pad.exe aparta el de Windows a un borde de la pantalla y ahí, encima de la página,
+// se veía medio círculo azul. Un ratón de verdad lo vuelve a enseñar; no cuentan los movimientos que manda Playnido con el mando (pad:hover,
+// pad:click: un momento) ni los de llevarlo a un borde (un atributo y no una clase: la página -Discord- rehace las clases de <html>)
+let synthUntil = 0;
+function noCur(on) {
+  try {
+    const h = document.documentElement;
+    if (!h || h.hasAttribute('data-pn-nocur') === on) return;
+    if (on) h.setAttribute('data-pn-nocur', ''); else h.removeAttribute('data-pn-nocur');
+  } catch {}
+}
+addEventListener('mousemove', e => {
+  if (performance.now() < synthUntil || (!e.movementX && !e.movementY)) return;   // (sin moverse: la ventana ha salido debajo del cursor)
+  if (e.clientX <= 1 || e.clientY <= 1 || e.clientX >= innerWidth - 2 || e.clientY >= innerHeight - 2) return;
+  noCur(false);
+}, true);
 
 const KEYS = [
   ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
@@ -182,6 +199,7 @@ function press() {
   if (!p) return;
   sound('select');
   pressing = true;
+  synthUntil = performance.now() + 800;   // (el ratón que llega al sitio en unos pasos: no es uno de verdad)
   ipcRenderer.send('pad:click', { x: Math.round(p.x), y: Math.round(p.y), phase: 'down' });
 }
 function release() {
@@ -381,6 +399,7 @@ function loop(t) {
   if (TV) { tvPad([...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean), t); requestAnimationFrame(loop); return; }
   // (app de Playnido con el mando como ratón: nada a la vista y el mando no se lee aquí -lo lleva pad.exe-; se mira cada cuarto de segundo)
   if (!padOn()) {
+    noCur(false);   // (como ratón: el cursor de Windows lo mueve pad.exe y se tiene que ver)
     if (host && host.style.display !== 'none') { if (oskOn) openOsk(false); if (pressing) release(); host.style.display = 'none'; }
     const g = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
     prev = g ? g.buttons.map(b => b.pressed) : [];
@@ -388,11 +407,15 @@ function loop(t) {
     return;
   }
   build();
+  if (APP && APP.app && !loop.nc) { loop.nc = true; noCur(true); }   // (una app de Playnido -Discord- con el mando: desde el principio, sin él)
   if (host.style.display === 'none') { host.style.display = ''; hint.style.opacity = '1'; setTimeout(() => { hint.style.opacity = '.35'; }, 6000); }
   const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
   if (gp && gp.buttons.some(b => b.pressed)) padAt = t;
   if (gp && document.hasFocus()) {
     const p = i => gp.buttons[i] && gp.buttons[i].pressed, ed = i => p(i) && !prev[i];
+    // (se usa el mando: sin el cursor de la página. Los ejes, solo los sticks de un mando con la distribución estándar: en otros, alguno
+    // reposa lejos del centro y no dejaría ver nunca el del ratón)
+    if (gp.buttons.some(b => b.pressed) || (gp.mapping === 'standard' && [0, 1, 2, 3].some(i => Math.abs(gp.axes[i] || 0) > 0.3))) noCur(true);
     if (ed(0)) oskOn ? oskPress() : press();
     if (!p(0) && pressing) release();
     if (ed(1)) { if (oskOn) { openOsk(false); sound('back'); } else { sound('back'); ipcRenderer.send('pad:back'); } }
@@ -424,6 +447,7 @@ function loop(t) {
       curs.x = Math.max(0, Math.min(innerWidth, curs.x + lx * sp * 1.4));
       curs.y = Math.max(0, Math.min(innerHeight, curs.y + ly * sp * 1.4));
       curs.t = t;
+      synthUntil = performance.now() + 300;
       ipcRenderer.send('pad:hover', { x: Math.round(curs.x), y: Math.round(curs.y) });
     }
     if (oskOn && Math.hypot(lx, ly) > 0.6 && t > next) { oskMove(Math.abs(lx) > Math.abs(ly) ? (lx > 0 ? 'r' : 'l') : (ly > 0 ? 'd' : 'u')); next = t + 180; }
@@ -443,6 +467,7 @@ function loop(t) {
       const box = document.querySelector('#challenge-stage,#turnstile-wrapper,.main-content,main');
       const r = box && box.getBoundingClientRect();
       curs.x = r && r.width > 0 ? r.left + Math.min(32, r.width / 2) : innerWidth / 2; curs.y = r && r.height > 0 ? r.top + Math.min(r.height / 2, 40) : innerHeight / 2; curs.on = true; curs.t = t + 10000;
+      synthUntil = performance.now() + 300;
       ipcRenderer.send('pad:hover', { x: Math.round(curs.x), y: Math.round(curs.y) });
       if (hint) { hint.textContent = tt('Verificación: mueve el cursor a la casilla con el stick izquierdo y pulsa Ⓐ'); hint.style.opacity = '1'; setTimeout(() => { hint.style.opacity = '.35'; }, 9000); }
     }

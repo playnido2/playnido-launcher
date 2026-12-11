@@ -19,8 +19,33 @@ using System.Text;
 using System.Web.Script.Serialization;
 
 // Las gráficas de este PC por DXGI (cualquier marca): nombre, fabricante, modelo y VRAM dedicada. «perf.exe --gpus» → una línea JSON.
+// (y el procesador -nombre, núcleos de verdad e hilos- y la RAM total: «cpu» y «ramMB», para FPS objetivo)
 static class Gpus {
   [DllImport("dxgi.dll")] static extern int CreateDXGIFactory1(ref Guid riid, out IntPtr f);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetLogicalProcessorInformation(IntPtr buf, ref uint len);
+  [StructLayout(LayoutKind.Sequential)] sealed class MemStatus { public uint len = 64, load; public ulong total, avail, pageTotal, pageAvail, virtTotal, virtAvail, extAvail; }
+  [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx([In, Out] MemStatus m);
+  // (los núcleos de verdad: las entradas RelationProcessorCore -0- de SYSTEM_LOGICAL_PROCESSOR_INFORMATION; su Relationship va detrás de
+  // ProcessorMask y cada una ocupa 32 bytes en 64 bits. 0: no se sabe)
+  static int Cores() {
+    try {
+      uint len = 0; GetLogicalProcessorInformation(IntPtr.Zero, ref len);
+      if (len == 0 || len > (1u << 20)) return 0;
+      IntPtr b = Marshal.AllocHGlobal((int)len);
+      try {
+        if (!GetLogicalProcessorInformation(b, ref len)) return 0;
+        int sz = IntPtr.Size == 8 ? 32 : 24, n = 0;
+        for (int o = 0; o + sz <= (int)len; o += sz) if (Marshal.ReadInt32(b, o + IntPtr.Size) == 0) n++;
+        return n;
+      } finally { Marshal.FreeHGlobal(b); }
+    } catch { return 0; }
+  }
+  static string CpuJson() {
+    string name = null;
+    try { using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0")) if (k != null) name = k.GetValue("ProcessorNameString") as string; } catch { }
+    long ram = 0; try { var m = new MemStatus(); if (GlobalMemoryStatusEx(m)) ram = (long)(m.total / 1048576); } catch { }
+    return ",\"cpu\":{\"name\":" + (string.IsNullOrWhiteSpace(name) ? "null" : "\"" + Perf.Esc(name.Trim()) + "\"") + ",\"cores\":" + Cores() + ",\"threads\":" + Environment.ProcessorCount + "},\"ramMB\":" + ram;
+  }
   [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int FnEnum(IntPtr self, uint i, out IntPtr a);
   [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int FnDesc(IntPtr self, IntPtr desc);
   [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate uint FnRelease(IntPtr self);
@@ -54,7 +79,7 @@ static class Gpus {
       }
     } catch { }
     finally { if (f != IntPtr.Zero) try { Slot<FnRelease>(f, 2)(f); } catch { } }
-    sb.Append("]}");
+    sb.Append(']').Append(CpuJson()).Append('}');
     Console.Out.WriteLine(sb.ToString()); Console.Out.Flush();
     return 0;
   }
