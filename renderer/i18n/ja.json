@@ -2396,5 +2396,10 @@
   "Ajustes de las apps": "アプリの設定",
   "Los juegos que instalas con la EA app salen solos en Juegos y se abren con ella. EA no da una forma oficial de leer tu biblioteca, así que tu cuenta no se conecta aquí.": "EA app でインストールしたゲームは自動で「ゲーム」に表示され、EA app で起動します。EA にはライブラリを読み取る公式の方法がないため、ここではアカウントを連携しません。",
   "Los juegos que instalas con Ubisoft Connect salen solos en Juegos y se abren con él. Ubisoft no da una forma oficial de leer tu biblioteca, así que tu cuenta no se conecta aquí.": "Ubisoft Connect でインストールしたゲームは自動で「ゲーム」に表示され、Ubisoft Connect で起動します。Ubisoft にはライブラリを読み取る公式の方法がないため、ここではアカウントを連携しません。",
-  "Los juegos de PC de Microsoft Store y de la app Xbox salen solos en Juegos al instalarlos. Tu cuenta Microsoft es la de Xbox: conéctala en Xbox para ver tus juegos y tus logros.": "Microsoft Store と Xbox アプリの PC ゲームは、インストールすると自動で「ゲーム」に表示されます。Microsoft アカウントは Xbox のアカウントと同じです。ゲームと実績を見るには Xbox で連携してください。"
+  "Los juegos de PC de Microsoft Store y de la app Xbox salen solos en Juegos al instalarlos. Tu cuenta Microsoft es la de Xbox: conéctala en Xbox para ver tus juegos y tus logros.": "Microsoft Store と Xbox アプリの PC ゲームは、インストールすると自動で「ゲーム」に表示されます。Microsoft アカウントは Xbox のアカウントと同じです。ゲームと実績を見るには Xbox で連携してください。",
+  "Calculado con tu gráfica, los requisitos del juego y lo medido en tus otros juegos.": "お使いのグラフィックカード、ゲームの必要スペック、ほかのゲームでの計測結果から計算しました。",
+  "La última partida fue demasiado corta para medirla: juega algo más de 2 minutos y se ajustará con lo medido.": "前回のプレイは短すぎて計測できませんでした。2 分以上プレイすると、計測結果に合わせて調整されます。",
+  "Al abrirse, el juego (o su lanzador) deshacía lo que Playnido ponía en sus ajustes: durante dos semanas no se cambian. Lo demás sigue igual.": "起動時にゲーム（またはそのランチャー）が Playnido の設定変更を元に戻していました。2 週間は設定を変更しません。それ以外はそのままです。",
+  "Aviso legal": "法的情報",
+  "Playnido Capture usa NVIDIA® DLSS, Intel® XeSS y AMD FidelityFX™ Super Resolution, de sus fabricantes y sin cambios.": "Playnido Capture は、各メーカーの NVIDIA® DLSS、Intel® XeSS、AMD FidelityFX™ Super Resolution を改変せずに使用しています。"
 }

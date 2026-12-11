@@ -151,7 +151,25 @@ static class PadMain {
       } catch (Exception e) { Log("guardia de Steam: no se ha podido poner el aviso de ventanas (" + e.Message + "); queda la de cada 50 ms"); }
     }) { IsBackground = true, Name = "guardia Steam" }.Start();
   }
+  // (12-12-2026, el usuario: «se sigue abriendo la ventana de Fan Control en mi otro PC, tiene que ocultarse todas las apps de ese estilo»)
+  // en modo consola Playnido esconde (o tapa, si van como administrador) las ventanas de otros programas que salen solas, mirándolas cada
+  // 700 ms: hasta entonces se veían. Con «extguard 1» este aviso de Windows le dice al momento que ha aparecido o se ha puesto delante una
+  // ventana de otro programa («extwin <hwnd>»), y Playnido la mira ya. Como mucho un aviso cada 60 ms (los de en medio, juntos en uno)
+  static volatile bool extGuard = false;
+  static int extLast = 0, extPend = 0;
+  static Timer extTimer;
+  static void ExtSee(IntPtr h) {
+    try {
+      if (GetAncestor(h, 2) != h || !IsWindowVisible(h)) return;
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (pid == myPid) return;
+      int now = Environment.TickCount;
+      if (unchecked(now - extLast) >= 60) { extLast = now; Say("extwin " + h.ToInt64()); }
+      else if (Interlocked.Exchange(ref extPend, 1) == 0) extTimer = new Timer(_ => { extPend = 0; extLast = Environment.TickCount; Say("extwin " + h.ToInt64()); }, null, 90, Timeout.Infinite);
+    } catch { }
+  }
   static void OnWinEvent(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time) {
+    if (extGuard && idObject == 0 && hwnd != IntPtr.Zero && hwnd != win && hwnd != qcWin) ExtSee(hwnd);
     try {
       if (idObject != 0 || hwnd == IntPtr.Zero || DateTime.UtcNow > steamGuardUntil) return;   // (solo ventanas, y solo durante la guardia)
       if (hwnd == win || hwnd == qcWin || GetAncestor(hwnd, 2) != hwnd) return;
@@ -481,6 +499,8 @@ static class PadMain {
     }
     if (args.Length > 1 && args[0] == "--covertest") { long ch; if (long.TryParse(args[1], out ch)) { logFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "playnido-covertest.log"); try { System.IO.File.Delete(logFile); } catch { } Cover(new IntPtr(ch)); Thread.Sleep(1500); try { Console.Write(System.IO.File.ReadAllText(logFile)); } catch { Console.WriteLine("(sin log)"); } } return; }   // (prueba: pad.exe --covertest <hwnd>)
     if (args.Length > 0 && args[0] == "--notv") { NoTaskView(); return; }   // (prueba: cierra la vista de tareas si está delante)
+    // (prueba: pad.exe --exttest <segundos>: los avisos «extwin» de las ventanas que aparecen o se ponen delante, sin nada más)
+    if (args.Length > 1 && args[0] == "--exttest") { int s; if (!int.TryParse(args[1], out s)) s = 5; extGuard = true; SteamHookStart(); Thread.Sleep(s * 1000); return; }
     if (args.Length > 0 && args[0] == "--lista") {   // (diagnóstico: los mandos que ve)
       PadHub.Shared.Start(); Thread.Sleep(1500); PadSnapshot q; PadHub.Shared.Poll(out q);
       Console.WriteLine(PadHub.Shared.Inventory()); return;
@@ -525,6 +545,7 @@ static class PadMain {
           else if (l.StartsWith("qcopen ")) AppMode.QcUntil = l.EndsWith("1") ? DateTime.UtcNow.AddMinutes(10) : DateTime.MinValue;
           else if (l.StartsWith("place ")) { string[] p = l.Split(' '); long ph; if (p.Length >= 3 && long.TryParse(p[1], out ph)) { string r = Place(new IntPtr(ph), p[2]); Say("place " + r); Log("ventana a otra pantalla (" + p[2] + "): " + r); } else Say("place no"); }
           else if (l == "guard") { steamGuardBack = win; steamGuardUntil = DateTime.UtcNow.AddMilliseconds(3000); }
+          else if (l.StartsWith("extguard ")) extGuard = l.EndsWith("1");   // (12-12-2026: avisar de las ventanas de otros programas, ExtSee)
           else if (l == "back") Back();
           else if (l.StartsWith("backh ") && long.TryParse(l.Substring(6), out n)) BackTo(new IntPtr(n));
           else if (l == "front") FrontSure(win, "Playnido delante (al cerrar la consola)");

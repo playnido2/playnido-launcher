@@ -48,6 +48,27 @@ public static class NxW {
   // (el usuario: «se siguen abriendo ventanas pequeñas como la de Fan Control») los avisos de esos programas suelen ser ventanas que no
   // cogen el foco (WS_EX_NOACTIVATE) y se saltaban: ahora también salen, con su estilo y posición, para que Playnido decida
   // (tool|estilo extendido en hex|x|y + la info de siempre)
+  // (12-12-2026, el usuario: «se sigue abriendo la ventana de Fan Control en mi otro PC») Fan Control, MSI Afterburner, HWiNFO… van como
+  // administrador, y Windows no deja que un programa sin esos permisos esconda ni minimice sus ventanas (ShowWindow da «acceso denegado»;
+  // comprobado con MSI Afterburner el 12-12-2026). Ahora se sabe de entrada (el proceso va elevado: su TokenElevation) para no perder
+  // intentos y taparla al momento. Un proceso que no se deja mirar (protegido): no se sabe, 0
+  [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr p, uint a, out IntPtr t);
+  [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr t, int c, out int v, int n, out int r);
+  static Dictionary<uint, bool> elev = new Dictionary<uint, bool>();
+  static bool meElev = false, meElevKnown = false;
+  static bool ElevOf(uint pid) {
+    bool e; if (elev.TryGetValue(pid, out e)) return e;
+    e = false; IntPtr p = OpenProcess(0x1000, false, pid);
+    if (p != IntPtr.Zero) { IntPtr t; if (OpenProcessToken(p, 8, out t)) { int v, r; if (GetTokenInformation(t, 20, out v, 4, out r)) e = v != 0; CloseHandle(t); } CloseHandle(p); }
+    if (elev.Count > 500) elev.Clear();
+    elev[pid] = e; return e;
+  }
+  [DllImport("kernel32.dll")] static extern uint GetCurrentProcessId();
+  // (va elevado y este programa no: no se le puede esconder)
+  static bool Untouchable(uint pid) {
+    if (!meElevKnown) { meElev = ElevOf(GetCurrentProcessId()); meElevKnown = true; }
+    return !meElev && ElevOf(pid);
+  }
   public static string ListX() {
     var o = new List<string>();
     EnumWindows((h, l) => {
@@ -56,7 +77,8 @@ public static class NxW {
       if ((ex & 0x20) != 0) return true;   // (WS_EX_TRANSPARENT: capas que no reciben clics, como los overlays)
       bool tool = (ex & 0x80) != 0 || !GetWindowTextLengthOk(h);
       RC r; GetWindowRect(h, out r);
-      o.Add((tool ? "1" : "0") + "|" + ex.ToString("x") + "|" + r.L + "|" + r.T + "\t" + Info(h));
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      o.Add((tool ? "1" : "0") + "|" + ex.ToString("x") + "|" + r.L + "|" + r.T + "|" + (Untouchable(pid) ? "1" : "0") + "\t" + Info(h));
       return true;
     }, IntPtr.Zero);
     return string.Join("\u001e", o);

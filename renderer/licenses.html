@@ -72,17 +72,33 @@ no busca y no pone la DLL de NVIDIA que necesitaba (<code>nvngx_dlssnr.dll</code
 piezas quedan de una versión anterior, al actualizarse las quita de la carpeta <code>capture</code>. Tampoco lleva las DLL de AMD
 modificadas de FSR4Fast ni ningún otro archivo de NVIDIA, AMD o Intel modificado: los suyos que lleva son los originales, con la firma de
 su fabricante. Sin esas piezas, el motor usa el FSR oficial de AMD. Más detalles en <code>capture\licenses\LEEME-Playnido.txt</code>.</li>
+<li>NVIDIA® DLSS es una marca de NVIDIA Corporation; Intel® XeSS, de Intel Corporation; AMD FidelityFX™, de Advanced Micro Devices, Inc.</li>
+</ul>
+
+<h2>FPS objetivo: OptiScaler</h2>
+<ul>
+<li>Playnido no lleva OptiScaler dentro. Cuando FPS objetivo lo necesita en un juego (o lo pones tú), lo baja de su página oficial
+(<a href="https://github.com/optiscaler/OptiScaler">github.com/optiscaler/OptiScaler</a>, una versión fija, tal cual la publican) y lo
+pone en la carpeta de ese juego; «Quitar OptiScaler» lo quita y deja los archivos del juego como estaban. OptiScaler es software libre
+bajo la <b>GPL-3.0</b> (<a href="https://github.com/optiscaler/OptiScaler/blob/master/LICENSE">licencia</a>; su código fuente, en esa
+página). Su paquete trae, con sus licencias, <b>fakenvapi</b> (MIT) y <b>dlssg-to-fsr3</b>, y librerías de AMD, Intel y NVIDIA. No son de
+Playnido ni de esas empresas, y ninguna de ellas los respalda.</li>
+<li>Cambiar archivos o ajustes de un juego puede ir contra sus condiciones o hacer saltar su antitrampas: Playnido no lo pone en juegos
+competitivos u online ni en los que detecta antitrampas, pero puede no detectarlos todos. Úsalo bajo tu responsabilidad (ver los
+<a href="https://playnido2.github.io/playnido/terms.html">términos</a>).</li>
 </ul>
 
 <h2>Datos que muestra la app</h2>
 <ul>
-<li>Precios de las demás tiendas de PC: la API de <a href="https://isthereanydeal.com/">IsThereAnyDeal</a> y la de afiliados de
-<a href="https://www.fanatical.com/">Fanatical</a>, a través del servidor de Playnido. Precios de consola, de Steam y de GOG: cada tienda.
-Instant Gaming sale como enlace, sin precio.</li>
+<li>Precios de las webs de claves: los catálogos que las propias tiendas dan a sus afiliados (por las redes de afiliados Awin y
+Admitad, y el de <a href="https://www.fanatical.com/">Fanatical</a>), a través del servidor de Playnido, y el servicio de precios de
+Instant Gaming (PC y consolas). El de Epic Games: la API de <a href="https://isthereanydeal.com/">IsThereAnyDeal</a>. Precios de consola,
+de Steam y de GOG: cada tienda. Los enlaces a esas tiendas pueden llevar el código de afiliado de Playnido: si compras, la tienda le
+paga una comisión y a ti no te cuesta más.</li>
 <li>Cambio de moneda: <a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a> y
 <a href="https://frankfurter.dev">Frankfurter</a> (tipos del Banco Central Europeo).</li>
 <li>Información de juegos y algunas carátulas: Wikipedia y Wikidata (los textos y datos, con sus licencias libres; las imágenes, de sus dueños).</li>
-<li>Tráilers: Steam, Nintendo y YouTube. Noticias: cada medio (titular y un extracto, con enlace a la noticia en su web).</li>
+<li>Tráilers: Steam, Nintendo y YouTube (los de YouTube, con su reproductor oficial y solo a pantalla completa). Noticias: cada medio (titular y un extracto, con enlace a la noticia en su web).</li>
 </ul>
 
 <h2>Texto de la licencia MIT de psn-api</h2>
@@ -152,9 +168,16 @@ Playnido does not use, look for or add the NVIDIA DLL it needed (<code>nvngx_dls
 comes with; if those pieces are left over from an earlier version, updating removes them from the <code>capture</code> folder. Nor does it
 include the community-modified AMD DLLs of FSR4Fast or any other modified NVIDIA, AMD or Intel file: the vendor files it carries are the
 originals, signed by their vendor. Without those pieces the engine uses AMD's official FSR
-(<code>capture\licenses\LEEME-Playnido.txt</code>). Exchange rates:
+(<code>capture\licenses\LEEME-Playnido.txt</code>). NVIDIA® DLSS is a trademark of NVIDIA Corporation, Intel® XeSS of Intel
+Corporation and AMD FidelityFX™ of Advanced Micro Devices, Inc. Target FPS: Playnido does not include OptiScaler; when needed for a game
+it downloads the pinned official release from <a href="https://github.com/optiscaler/OptiScaler">github.com/optiscaler/OptiScaler</a>
+(GPL-3.0; it bundles fakenvapi, MIT, and dlssg-to-fsr3 under their licences) into that game's folder, and "Remove OptiScaler" restores
+the game's files. Changing a game's files or settings may break its terms or trigger its anti-cheat; Playnido skips competitive and
+online games and those where it detects anti-cheat, but may not detect them all. Exchange rates:
 <a href="https://www.exchangerate-api.com">Rates By Exchange Rate API</a> and Frankfurter (European Central Bank).
-Prices from other PC stores: the <a href="https://isthereanydeal.com/">IsThereAnyDeal</a> API and Fanatical's affiliate API, through
-Playnido's server.</p>
+Key-store prices: the affiliate catalogues the stores provide (through the Awin and Admitad networks, and Fanatical's), via Playnido's
+server, and Instant Gaming's price service (PC and consoles); Epic Games: the <a href="https://isthereanydeal.com/">IsThereAnyDeal</a>
+API. Links to those stores may carry Playnido's affiliate code: if you buy, the store pays Playnido a commission at no extra cost to you.
+YouTube trailers play only full screen, in YouTube's official player.</p>
 </main></body>
 </html>

@@ -876,15 +876,12 @@ ipcMain.on('bootMark', (e, what) => bootMark(String(what)));
 app.whenReady().then(() => {
   bootMark('electron');
   // (tráilers de YouTube: su reproductor para webs pide saber qué web lo usa; Playnido se presenta con su propia web)
-  // (y los de la eShop de Nintendo: su servidor no los da -404- si el navegador se presenta como Electron / Playnido; se piden como Chrome)
-  // (Electron solo admite uno de estos por sesión: los dos van en el mismo)
-  try { require('electron').session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://www.youtube-nocookie.com/embed/*', 'https://assets.nintendo.com/video/*'] }, (d, cb) => {
-    if (d.url.startsWith('https://assets.nintendo.com/')) d.requestHeaders['User-Agent'] = String(d.requestHeaders['User-Agent'] || '').replace(/\s(Playnido|Electron)\/\S+/g, '');
-    else d.requestHeaders.Referer = 'https://playnido2.github.io/';
+  // (12-12-2026, revisión legal: ya no se usan los .mp4 de la eShop de Nintendo América -su servidor solo los daba haciéndose pasar por
+  // Chrome, y sus condiciones de uso prohíben saltarse sus medidas-; los tráilers de Switch van con el reproductor de YouTube, ver
+  // lib/trailers.js)
+  try { require('electron').session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://www.youtube-nocookie.com/embed/*'] }, (d, cb) => {
+    d.requestHeaders.Referer = 'https://playnido2.github.io/';
     cb({ requestHeaders: d.requestHeaders }); }); } catch {}
-  // (tráilers de la eShop de Nintendo, ver lib/trailers.js) su servidor los manda como «video/mp4;codecs=avc1», sin el perfil del códec, y
-  // Chromium no los reproduce («Format error»): a esos vídeos se les deja el tipo en «video/mp4»
-  try { require('electron').session.defaultSession.webRequest.onHeadersReceived({ urls: ['https://assets.nintendo.com/video/*'] }, (d, cb) => { const h = d.responseHeaders || {}; for (const k of Object.keys(h)) if (k.toLowerCase() === 'content-type') h[k] = ['video/mp4']; cb({ responseHeaders: h }); }); } catch {}
   fs.mkdirSync(app.getPath('userData'), { recursive: true });
   // (bajado de Internet y descomprimido con Windows, cada archivo lleva la marca «de Internet»: con ella, Windows puede pedir permiso o
   // frenar los ayudantes de Playnido —mando, barra de tareas, capturadora— en otros PC. Son de Playnido: se les quita)
@@ -957,7 +954,9 @@ app.whenReady().then(() => {
     if (process.env.PLAYNIDO_HOMETEST) setTimeout(() => { try { padProc.stdin.write('home\n'); } catch {} }, +process.env.PLAYNIDO_HOMETEST);   // (prueba: como si se mantuviera el botón)
     setTimeout(() => ww.warm(), 2500);
     preLater(20000);   // (la consola precargada, cuando el arranque ya ha pasado)
-    setTimeout(extStart, 3000);   // (modo consola: las ventanas de otros programas que salgan solas, escondidas)
+    // (modo consola: las ventanas de otros programas que salgan solas, escondidas. 12-12-2026: antes a los 3 s; al encender el PC, lo que
+    // arranca con Windows -Fan Control…- salía en ese rato)
+    setTimeout(extStart, 600);
   }, 400));
   setTimeout(() => steamGuideOff().catch(() => {}), 8000);   // (el botón central del mando no abre Steam)
   setTimeout(() => { try { steamStartWatch(); } catch (err) { logErr(err); } }, 9000);   // (y después de cada arranque de Steam, que sigue)
@@ -2138,7 +2137,7 @@ ipcMain.handle('toggleFs', () => { win.setFullScreen(!win.isFullScreen()); retur
 // Cambiar entre modo consola y modo escritorio (sin cerrar Playnido). Sin argumento, dice cuál hay.
 ipcMain.handle('uiMode', (e, m, anchor) => {
   // (anchor: false = modo consola libre, true = anclado; sin decirlo, como estaba)
-  if (m === 'consola' || m === 'escritorio') { const c = readJ('config.json', {}); c.uiMode = m; if (typeof anchor === 'boolean') c.anchor = anchor; writeJ('config.json', c); applyUiMode(); padSend('noshrink ' + (anchored() ? 1 : 0)); padSend('uimode ' + (uiMode() === 'consola' ? 1 : 0)); syncTaskbar(); if (!anchored()) extCoverOff(); if (m === 'consola') steamGuideOff().catch(() => {}); if (m === 'consola') preLater(5000); else preStop(); }
+  if (m === 'consola' || m === 'escritorio') { const c = readJ('config.json', {}); c.uiMode = m; if (typeof anchor === 'boolean') c.anchor = anchor; writeJ('config.json', c); applyUiMode(); padSend('noshrink ' + (anchored() ? 1 : 0)); padSend('uimode ' + (uiMode() === 'consola' ? 1 : 0)); padSend('extguard ' + (anchored() ? 1 : 0)); syncTaskbar(); if (!anchored()) extCoverOff(); if (m === 'consola') steamGuideOff().catch(() => {}); if (m === 'consola') preLater(5000); else preStop(); }
   return { mode: uiMode(), forced: startup.isShell(), anchor: anchored() };
 });
 // Iniciar con Windows y modo consola (Playnido en lugar del escritorio)
@@ -2229,6 +2228,9 @@ function padStart() {
       else if (l.startsWith('login ')) { const h = l.slice(7).trim(); if (l[6] === '+') loginWins.add(h); else loginWins.delete(h); }
       // (12-12-2026: con un juego abierto -una app cerrada con Alt+F4 encima de él-, al juego: gameBack; si no, Playnido)
       else if (l === 'altf4') { if (qcOpen) qcClose(false, true); if (win && !win.isDestroyed() && uiMode() === 'consola') gameBack().then(w => { if (!w) bringBack(true); }, () => bringBack(true)); }
+      // (12-12-2026) una ventana de otro programa acaba de aparecer o de ponerse delante (pad.exe ExtSee, con «extguard 1»): se mira ya, no a
+      // los 700 ms (Fan Control y los de su estilo se veían hasta entonces)
+      else if (l.startsWith('extwin')) extKick();
     }
   });
   p.on('error', () => {});
@@ -2237,7 +2239,7 @@ function padStart() {
   const tell = () => { try { if (win && !win.isDestroyed()) p.stdin.write('hwnd ' + win.getNativeWindowHandle().readBigUInt64LE(0) + '\n'); else setTimeout(tell, 1000); } catch {} };
   tell();
   // El mando como ratón y teclado en Spotify, Discord y las apps abiertas desde Playnido (y el menú rápido, si ya existe)
-  try { p.stdin.write('appnames ' + apps.names() + '\nappmode ' + (readJ('config.json', {}).appPad === false ? 0 : 1) + '\nuimode ' + (uiMode() === 'consola' ? 1 : 0) + '\nnoshrink ' + (anchored() ? 1 : 0) + '\ncemode ' + (ceMode || '') + '\n' + padTexts() + '\n'); } catch {}
+  try { p.stdin.write('appnames ' + apps.names() + '\nappmode ' + (readJ('config.json', {}).appPad === false ? 0 : 1) + '\nuimode ' + (uiMode() === 'consola' ? 1 : 0) + '\nnoshrink ' + (anchored() ? 1 : 0) + '\nextguard ' + (anchored() ? 1 : 0) + '\ncemode ' + (ceMode || '') + '\n' + padTexts() + '\n'); } catch {}
   try { if (qcWin && !qcWin.isDestroyed()) p.stdin.write('qchwnd ' + qcWin.getNativeWindowHandle().readBigUInt64LE(0) + '\n'); } catch {}
 }
 // Los textos que enseña pad.exe (la pista de los botones al entrar en una app y el teclado en pantalla), en el idioma de Playnido
@@ -3205,11 +3207,32 @@ let extLooseUntil = 0, extLastFg = null;
 const extAllow = (ms = 45000, loose) => { extAllowUntil = Math.max(extAllowUntil, Date.now() + ms); if (loose) extLooseUntil = Date.now() + ms; extCoverOff(); };
 const extKeep = h => { extOk.add(String(h)); extStub.delete(String(h)); };   // (una ventana que el usuario ha pedido ver: «Ir» en el menú rápido)
 // (también los overlays y paneles de las gráficas, la Game Bar y los programas de grabar pantalla: no son ventanas que tapen)
-const EXT_SKIP_RX = /\\(Playnido|electron|pad|nxhelper|bt|ConsoleEnhancer[^\\]*|CePuente[^\\]*|consent|credentialuibroker|LogonUI|UserAccountControlSettings|osk|TabTip|ctfmon|dwm|csrss|winlogon|ApplicationFrameHost|SystemSettings|WindowsTerminal|SecurityHealthSystray|SecHealthUI|ShellExperienceHost|StartMenuExperienceHost|SearchHost|TextInputHost|LockApp|GameBar|GameBarFTServer|XboxGameBarWidgets|XboxPcApp|NVIDIA Overlay|nvcontainer|nvsphelper64|NVIDIA app|RadeonSoftware|AMDRSServ|AMDRSSrcExt|amdow|cncmd|IntelGraphicsSoftware|igfxEM|RTSS|EncoderServer|Magnify|ScreenClippingHost|SnippingTool|obs64|Playnido Capture[^\\]*)\.exe$/i;
+const EXT_SKIP_RX = /\\(Playnido|electron|pad|nxhelper|bt|ConsoleEnhancer[^\\]*|CePuente[^\\]*|consent|credentialuibroker|LogonUI|UserAccountControlSettings|osk|TabTip|ctfmon|dwm|csrss|winlogon|ApplicationFrameHost|SystemSettings|WindowsTerminal|SecurityHealthSystray|SecHealthUI|ShellExperienceHost|StartMenuExperienceHost|SearchHost|TextInputHost|LockApp|GameBar|GameBarFTServer|XboxGameBarWidgets|XboxPcApp|NVIDIA Overlay|nvcontainer|nvsphelper64|AMDRSServ|AMDRSSrcExt|amdow|cncmd|igfxEM|EncoderServer|Magnify|ScreenClippingHost|SnippingTool|obs64|Playnido Capture[^\\]*)\.exe$/i;
+// (12-12-2026, el usuario: «tiene que ocultarse todas las apps de ese estilo») los paneles de las gráficas -AMD Software (RadeonSoftware),
+// NVIDIA app, Intel Graphics Software- y RivaTuner ya no van en la lista de arriba: su ventana grande sale sola al encender el PC o tras
+// actualizar el controlador y se quedaba encima de Playnido. Ahora son programas de fondo (EXT_BG_RX). Sus overlays no cambian: van con un
+// juego abierto -entonces no se esconde nada- o son capas que no reciben clics (lib/winwatch.js ListX no las da)
 // (el usuario: «me ha vuelto a pasar lo de que se abría Fan Control en pequeño») los programas de fondo (ventiladores, luces RGB, sensores,
 // ajustes de la gráfica, sincronizar archivos…) no se enseñan nunca solos en modo consola, aunque su ventana salga justo después de abrir
 // algo desde Playnido. Si los abres tú desde Playnido (un acceso directo a un programa de este PC), sí
-const EXT_BG_RX = /\\(FanControl|MSIAfterburner|HWiNFO(32|64)?|HWMonitor(_x64|_x32)?|iCUE|ArmouryCrate|ArmourySocketServer|LightingService|AuraSync|RazerCentral|Razer Synapse[^\\]*|RazerAppEngine|lghub|lghub_agent|SignalRgb|OpenRGB|NZXT CAM|SteelSeriesGG|SteelSeriesEngine|MSI Center|MSI\.CentralServer|Dragon Center|MysticLight[^\\]*|ThrottleStop|Core Temp|AIDA64|SpeedFan|ArgusMonitor|Argus Monitor|PrecisionX[^\\]*|EVGA Precision[^\\]*|GPUTweak[^\\]*|GPU Tweak[^\\]*|RGBFusion[^\\]*|GigabyteControlCenter|AorusEngine|wallpaper32|wallpaper64|OneDrive|Dropbox|GoogleDriveFS|CCleaner(64)?|Creative Cloud|AdobeIPCBroker|ms-teams|Teams|Skype|LogiOptions[^\\]*|logioptionsplus[^\\]*|WhatsApp)\.exe$/i;
+const EXT_BG_RX = new RegExp('\\\\(' + [
+  /FanControl|MSIAfterburner|HWiNFO(32|64)?|HWMonitor(_x64|_x32)?|iCUE|ArmouryCrate|ArmourySocketServer|LightingService|AuraSync|RazerCentral|Razer Synapse[^\\]*|RazerAppEngine|lghub|lghub_agent|SignalRgb|OpenRGB|NZXT CAM|SteelSeriesGG|SteelSeriesEngine|MSI Center|MSI\.CentralServer|Dragon Center|MysticLight[^\\]*|ThrottleStop|Core Temp|AIDA64|SpeedFan|ArgusMonitor|Argus Monitor|PrecisionX[^\\]*|EVGA Precision[^\\]*|GPUTweak[^\\]*|GPU Tweak[^\\]*|RGBFusion[^\\]*|GigabyteControlCenter|AorusEngine|wallpaper32|wallpaper64|OneDrive|Dropbox|GoogleDriveFS|CCleaner(64)?|Creative Cloud|AdobeIPCBroker|ms-teams|Teams|Skype|LogiOptions[^\\]*|logioptionsplus[^\\]*|WhatsApp/.source,
+  // (12-12-2026) más de los que arrancan con Windows y enseñan su ventana: los paneles de las gráficas y RivaTuner (antes en EXT_SKIP_RX);
+  // ventiladores y sensores (HWiNFO ya estaba; Libre/OpenHardwareMonitor, FanCtrl, SideBar, Open/Libre «Monitor»); luces y periféricos
+  // (Corsair, Lian Li L-Connect, Thermaltake, Cooler Master, HyperX NGENUITY, Glorious, Wooting, ROCCAT Swarm, Elgato, NVIDIA Broadcast);
+  // los centros de los portátiles (Alienware, Lenovo Vantage / Legion Toolkit, G-Helper, OMEN, Acer NitroSense / PredatorSense, MSI
+  // Dragon Center ya estaba); y utilidades de escritorio (Rainmeter, Lively, f.lux, PowerToys, TranslucentTB, gestores de contraseñas,
+  // sincronizar archivos, comprimir y antivirus que abren su panel)
+  /RadeonSoftware|NVIDIA app|IntelGraphicsSoftware|RTSS|LibreHardwareMonitor|OpenHardwareMonitor|FanCtrl|SideBar|Corsair[^\\]*|L-Connect[^\\]*|LConnect[^\\]*/.source,
+  /TT RGB Plus|TTRGBPlus|ThermaltakeRGB[^\\]*|MasterPlus[^\\]*|CMMasterPlus|NGenuity[^\\]*|HyperX NGENUITY|GloriousCore|Wootility[^\\]*|ROCCAT_Swarm[^\\]*|Elgato[^\\]*|StreamDeck/.source,
+  /NVIDIA Broadcast|AWCC[^\\]*|Alienware Command Center|LenovoVantage[^\\]*|Lenovo Legion Toolkit|LegionToolkit|GHelper|OmenCommandCenter[^\\]*|OMEN Gaming Hub|NitroSense|PredatorSense/.source,
+  /Rainmeter|Lively|flux|PowerToys[^\\]*|TranslucentTB|Bitwarden|1Password|KeePassXC|Nextcloud|pCloud|MEGAsync|iCloudDrive|iCloudServices|Box|7zFM|WinRAR/.source,
+  // (los antivirus no: sus ventanas pueden ser avisos de seguridad que hay que ver -van en EXT_AV_RX: no se tocan nunca-)
+  /Wondershare[^\\]*|DriverBooster|IObitUninstaller|AdvancedSystemCare/.source,
+].join('|') + ')\\.exe$', 'i');
+// (12-12-2026) los antivirus: su ventana puede ser un aviso (una amenaza encontrada, algo bloqueado), así que no se esconde ni se tapa
+// nunca, tampoco con la regla de lo que arranca con Windows
+const EXT_AV_RX = /\\(avgui|AvastUI|mbam|mbamtray|MsMpEng|ccSvcHst|NortonUI|McUICnt|bdagent|egui|avpui|avp|SAVAdminService|SophosUI|wsctrlsvc|wsctrl|uiWinMgr|PSUAMain|ekrn|ZAM|HitmanPro[^\\]*)\.exe$/i;
 // (el usuario: «se siguen abriendo ventanas pequeñas como la de Fan Control») Fan Control y otros van como administrador: Windows no deja
 // que Playnido (sin permisos de administrador) minimice ni esconda sus ventanas, y se quedaban encima. Las que no se dejan esconder
 // (siguen a la vista tras intentarlo dos veces) se tapan: Playnido se pone encima de todo mientras está delante sin nada abierto, y si
@@ -3273,8 +3296,8 @@ async function extTick() {
         if (!extHid.has(h)) { extHid.set(h, { n: 0, at: 0 }); logErr('[ventanas] Steam se había abierto solo: minimizado'); }
         continue;
       }
-      const allowThis = allow && !w.tool && !w.noact && w.w >= 400 && w.h >= 260 && (!EXT_BG_RX.test(w.path) || Date.now() < extLooseUntil);
-      if (allowThis || mine.has(h) || mineExe.has(exeL) || isMine(w.path) || STEAM_RX.test(w.path) || SHELLISH_RX.test(w.path) || EXT_SKIP_RX.test(w.path)
+      const allowThis = allow && !w.tool && !w.noact && w.w >= 400 && w.h >= 260 && (!extBgLike(w.path) || Date.now() < extLooseUntil);
+      if (allowThis || mine.has(h) || mineExe.has(exeL) || isMine(w.path) || STEAM_RX.test(w.path) || SHELLISH_RX.test(w.path) || EXT_SKIP_RX.test(w.path) || EXT_AV_RX.test(w.path)
         || (cePath && exeL.startsWith(path.dirname(cePath).toLowerCase()))) { extOk.add(h); continue; }
       // (sin ruta: un proceso protegido del sistema; o uno que ya se ha cerrado. Si es una ventana normal, se deja; si es una ventanita, se intenta)
       if (!w.path && !w.tool && !w.noact) { extOk.add(h); continue; }
@@ -3285,8 +3308,13 @@ async function extTick() {
       if (Date.now() - rec.at > 4000) rec.n = 0;
       rec.n++; rec.at = Date.now(); extHid.set(h, rec);
       const n = rec.n;
-      if (n > 2) {   // (ya se ha intentado y sigue a la vista: no se deja)
-        if (!extStub.has(h)) { extStub.set(h, w); logErr(`[ventanas] no se deja esconder (¿va como administrador?): ${path.basename(w.path || '?')} «${String(w.title).slice(0, 60)}» ${w.w}x${w.h}${bar ? ', minimizada a la vista' : ''}${w.top ? ', siempre encima' : ''}${w.noact ? ', aviso' : ''}: Playnido se pone encima`); }
+      // (12-12-2026, el usuario: «se sigue abriendo la ventana de Fan Control en mi otro PC») va como administrador (w.el, lib/winwatch.js):
+      // Windows no deja esconderla ni minimizarla, así que ni se intenta (antes, dos intentos perdidos: 1,4 s a la vista). Se tapa al momento
+      if (n > 2 || w.el) {   // (ya se ha intentado y sigue a la vista: no se deja)
+        if (!extStub.has(h)) {
+          extStub.set(h, w);
+          if (!extStubLog.has(h)) { if (extStubLog.size > 500) extStubLog.clear(); extStubLog.add(h); logErr(`[ventanas] no se deja esconder (${w.el ? 'va como administrador' : '¿va como administrador?'}): ${path.basename(w.path || '?')} «${String(w.title).slice(0, 60)}» ${w.w}x${w.h}${bar ? ', minimizada a la vista' : ''}${w.top ? ', siempre encima' : ''}${w.noact ? ', aviso' : ''}: Playnido se pone encima`); }
+        }
         continue;
       }
       if (bar) continue;   // (ya minimizada: la lleva fuera de la pantalla nxhelper)
@@ -3298,15 +3326,20 @@ async function extTick() {
     // (lo último que estaba delante que no fuera una de esas ventanitas: si una le quita el foco a una app, vuelve a la app)
     const fg = await ww.fg().catch(() => null);
     const fgH = fg && String(fg.hwnd), stubFg = !!(fgH && extStub.has(fgH));
+    // (12-12-2026) el escritorio delante (Program Manager, la barra de tareas o nada): al encender el PC, antes de que Playnido coja el foco,
+    // es lo que hay. Antes contaba como «lo que había delante» y, al salir Fan Control, se le devolvía el foco AL ESCRITORIO en vez de
+    // tapar la ventanita con Playnido: se quedaba a la vista. Ahora el escritorio delante cuenta como Playnido delante. (Sin saber qué hay
+    // delante -el ayudante no ha contestado-, no: podría ser una app)
+    const fgDesk = !!fg && /\\explorer\.exe$/i.test(fg.path || '') && (!fg.title || fg.title === 'Program Manager');
     const winH = String(win.getNativeWindowHandle().readBigUInt64LE(0));
     // Las que no se dejan: Playnido encima (solo con Playnido delante o con la ventanita quitándole el foco)
     if (extStub.size && !qcOpen && !(browser.isOpen && browser.isOpen() && !browser.isTv())) {
       const backTo = stubFg && extLastFg && extLastFg !== winH && all.some(x => String(x.hwnd) === extLastFg && !x.min) ? extLastFg : null;
       if (backTo) { extCoverOff(); padSend('fronth ' + backTo); padSend('raise ' + backTo); }
-      else if (win.isFocused() || stubFg) {
+      else if (win.isFocused() || stubFg || fgDesk) {
         if (!extCover) { extCover = true; win.setAlwaysOnTop(true, 'pop-up-menu'); }
         win.moveTop();
-        if (fgH && extStub.has(fgH)) padSend('front');
+        if (stubFg || (fgDesk && !win.isFocused())) padSend('front');
       } else {
         extCoverOff();
         // (con una app delante -Spotify, Netflix…-: si la ventanita que no se deja esconder ha salido encima de ella, la app vuelve a ponerse
@@ -3315,12 +3348,52 @@ async function extTick() {
         if (fz > 0 && [...extStub.keys()].some(h => { const z = zi(h); return z >= 0 && z < fz; })) padSend('raise ' + fgH);
       }
     } else extCoverOff();
-    if (fgH && !stubFg) extLastFg = fgH;
+    if (fgH && !stubFg && !fgDesk) extLastFg = fgH;
     if (extOk.size > 3000) extOk = new Set();
     if (extHid.size > 3000) extHid = new Map();
-  } finally { extBusy = false; }
+  } finally {
+    extBusy = false;
+    // (un aviso de pad.exe mientras se miraba: otra vuelta enseguida, por si era una ventana nueva)
+    if (extAgain) { extAgain = false; clearTimeout(extKickT); extKickT = setTimeout(() => extTick().catch(() => {}), 40); }
+  }
 }
-function extStart() { if (!extT) { extT = setInterval(() => extTick().catch(() => {}), 700); extTick().catch(() => {}); } }
+function extStart() { if (!extT) { extRunLoad(); extT = setInterval(() => extTick().catch(() => {}), 700); extTick().catch(() => {}); } }
+// (12-12-2026, el usuario: «tiene que ocultarse todas las apps de ese estilo») además de la lista (EXT_BG_RX), cuentan como programas de
+// fondo los que este PC arranca con Windows (las listas «Run» del registro, de este usuario y de todos; en otro PC, otros): su ventana
+// tampoco se deja ver aunque salga justo después de abrir algo desde Playnido. No cuentan los lanzadores de juegos, Steam, los navegadores
+// ni lo de Playnido, que se abren a propósito; y, como los de la lista, si los abres tú desde Playnido (un acceso directo), sí se ven
+const EXT_RUN_NEVER = /^(playnido|electron|steam|steamwebhelper|epicgameslauncher|eadesktop|ealauncher|upc|ubisoftconnect|battle\.net|galaxyclient|riotclientservices|riot client|amazon games ui|playnite\.desktopapp|playnite\.fullscreenapp|chrome|msedge|firefox|brave|opera|vivaldi|discord|spotify|update|explorer|rundll32|cmd|powershell|pwsh|wscript|cscript|conhost)\.exe$/i;
+let extRunExes = new Set();
+const extBgLike = p => !!p && !EXT_AV_RX.test(p) && (EXT_BG_RX.test(p) || extRunExes.has(path.basename(p).toLowerCase()));
+function extRunLoad() {
+  const got = new Set();
+  const keys = ['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run'];
+  let left = keys.length;
+  for (const k of keys) execFile('reg.exe', ['query', k], { windowsHide: true, timeout: 8000 }, (e, so) => {
+    for (const line of String(so || '').split(/\r?\n/)) {
+      const m = line.match(/\sREG_(?:EXPAND_)?SZ\s+(.+)$/); if (!m) continue;
+      const v = m[1].trim();
+      // (el programa de la orden: «"C:\…\x.exe" -m», «C:\…\x.exe /min»; y los de Squirrel -«Update.exe --processStart "Teams.exe"»-, el de dentro)
+      const q = v.match(/^"([^"]+?\.exe)"/i) || v.match(/^(.+?\.exe)(?=\s|$)/i);
+      if (q) got.add(path.basename(q[1]).toLowerCase());
+      const ps = v.match(/--processStart\s+"?([^"\s]+?\.exe)/i);
+      if (ps) got.add(path.basename(ps[1]).toLowerCase());
+    }
+    if (--left === 0) {
+      for (const x of [...got]) if (EXT_RUN_NEVER.test(x)) got.delete(x);
+      extRunExes = got;
+      if (got.size) logErr(`[ventanas] programas que arrancan con Windows (sus ventanas, escondidas como las de fondo): ${[...got].sort().join(', ')}`);
+    }
+  });
+}
+// (12-12-2026) «extwin» de pad.exe: una ventana de otro programa acaba de salir o de ponerse delante. Se mira ya (si se está mirando, al acabar)
+let extKickT = null, extAgain = false;
+const extStubLog = new Set();   // (las que ya se han apuntado en error.log como «no se deja esconder»: una vez cada una)
+function extKick() {
+  if (!extT || dormant) return;
+  if (extBusy) { extAgain = true; return; }
+  clearTimeout(extKickT); extKickT = setTimeout(() => extTick().catch(() => {}), 25);
+}
 
 // ---------- Ajustes › Pantalla: resolución, hercios y HDR (lib/display.js) ----------
 // Un cambio de resolución o hercios se deshace a los 15 s si no se confirma (por si la pantalla se queda en negro)

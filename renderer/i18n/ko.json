@@ -2396,5 +2396,10 @@
   "Ajustes de las apps": "앱 설정",
   "Los juegos que instalas con la EA app salen solos en Juegos y se abren con ella. EA no da una forma oficial de leer tu biblioteca, así que tu cuenta no se conecta aquí.": "EA app으로 설치한 게임은 자동으로 게임에 표시되고 EA app으로 실행됩니다. EA는 라이브러리를 읽는 공식 방법을 제공하지 않으므로 여기서는 계정을 연결하지 않습니다.",
   "Los juegos que instalas con Ubisoft Connect salen solos en Juegos y se abren con él. Ubisoft no da una forma oficial de leer tu biblioteca, así que tu cuenta no se conecta aquí.": "Ubisoft Connect로 설치한 게임은 자동으로 게임에 표시되고 Ubisoft Connect로 실행됩니다. Ubisoft는 라이브러리를 읽는 공식 방법을 제공하지 않으므로 여기서는 계정을 연결하지 않습니다.",
-  "Los juegos de PC de Microsoft Store y de la app Xbox salen solos en Juegos al instalarlos. Tu cuenta Microsoft es la de Xbox: conéctala en Xbox para ver tus juegos y tus logros.": "Microsoft Store와 Xbox 앱의 PC 게임은 설치하면 자동으로 게임에 표시됩니다. Microsoft 계정은 Xbox 계정과 같습니다. 게임과 업적을 보려면 Xbox에서 연결하세요."
+  "Los juegos de PC de Microsoft Store y de la app Xbox salen solos en Juegos al instalarlos. Tu cuenta Microsoft es la de Xbox: conéctala en Xbox para ver tus juegos y tus logros.": "Microsoft Store와 Xbox 앱의 PC 게임은 설치하면 자동으로 게임에 표시됩니다. Microsoft 계정은 Xbox 계정과 같습니다. 게임과 업적을 보려면 Xbox에서 연결하세요.",
+  "Calculado con tu gráfica, los requisitos del juego y lo medido en tus otros juegos.": "그래픽카드, 게임 요구 사양, 다른 게임에서 측정한 결과로 계산했습니다.",
+  "La última partida fue demasiado corta para medirla: juega algo más de 2 minutos y se ajustará con lo medido.": "마지막 플레이가 너무 짧아 측정하지 못했습니다. 2분 넘게 플레이하면 측정 결과로 조정됩니다.",
+  "Al abrirse, el juego (o su lanzador) deshacía lo que Playnido ponía en sus ajustes: durante dos semanas no se cambian. Lo demás sigue igual.": "실행할 때 게임(또는 런처)이 Playnido가 바꾼 설정을 되돌렸습니다. 2주 동안은 설정을 바꾸지 않습니다. 나머지는 그대로입니다.",
+  "Aviso legal": "법적 고지",
+  "Playnido Capture usa NVIDIA® DLSS, Intel® XeSS y AMD FidelityFX™ Super Resolution, de sus fabricantes y sin cambios.": "Playnido Capture는 각 제조사의 NVIDIA® DLSS, Intel® XeSS, AMD FidelityFX™ Super Resolution을 수정 없이 사용합니다."
 }

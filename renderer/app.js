@@ -314,7 +314,9 @@ function foMarks() {
     if (on && !t) b.insertAdjacentHTML('beforeend', FO_TICK()); else if (!on && t) t.remove();
   });
 }
-const FO_SRC = { est: 'Calculado con tu gráfica y los requisitos del juego.', est0: 'Calculado con tu gráfica, sin los requisitos del juego: se afina con lo medido al jugar.', meas: 'Corregido con lo medido en tus partidas.', learn: 'Ajustado con lo medido en tus partidas.' };
+const FO_SRC = { est: 'Calculado con tu gráfica y los requisitos del juego.', est0: 'Calculado con tu gráfica, sin los requisitos del juego: se afina con lo medido al jugar.', meas: 'Corregido con lo medido en tus partidas.', learn: 'Ajustado con lo medido en tus partidas.',
+  // (12-12-2026: lib/fpsobjetivo.js calibOf -lo calculado con los requisitos, corregido con lo medido en tus otros juegos-)
+  calib: 'Calculado con tu gráfica, los requisitos del juego y lo medido en tus otros juegos.' };
 const FO_WHY = { ac: 'antitrampas', pvp: 'JcJ online', lan: 'JcJ en red local', vac: 'Valve Anti-Cheat', mmo: 'multijugador masivo', list: 'lista de Playnido' };
 const FO_HINT = {
   noUp: 'Este juego no trae escalado (DLSS, FSR ni XeSS): Playnido solo le pone el límite de FPS.',
@@ -390,7 +392,9 @@ function foTodoTxt(x, p, os) {
 }
 const FO_ERR = { noexe: 'No se ha encontrado el .exe del juego: ábrelo una vez y se aprenderá.', noadmin: 'El driver de NVIDIA no ha dejado guardar el perfil del juego.', drs: 'No se ha podido poner el perfil del driver.', nothing: 'Con esta gráfica no hay nada que poner en este juego.', os: 'No se ha podido preparar OptiScaler.' };
 const FO_NOTE = { q: 'La gráfica iba al máximo y no llegaba: la próxima vez, un nivel menos de calidad gráfica en el juego.', qUp: 'Sobraba gráfica: la próxima vez se le devuelve un nivel de calidad gráfica al juego.', cpu: 'La gráfica no va al máximo y aun así no llega: lo que frena es el procesador o el propio juego.', cap30: 'El juego parece tener su propio tope de 30 FPS.', cap60: 'El juego parece tener su propio tope de 60 FPS.', max: 'Ya va con lo más rápido que se puede poner.',
-  over: 'En la última partida el juego pasaba del objetivo: el límite se ha corregido para que no lo pase.' };
+  over: 'En la última partida el juego pasaba del objetivo: el límite se ha corregido para que no lo pase.',
+  // (12-12-2026: lib/fpsobjetivo.js learn -MIN_SAMPLES-: aún sin nada medido en este juego)
+  short: 'La última partida fue demasiado corta para medirla: juega algo más de 2 minutos y se ajustará con lo medido.' };
 const OS_NO = { ac: 'Este juego tiene antitrampas: OptiScaler podría tomarse por trampa (riesgo de baneo). No se ofrece.', comp: 'Juego competitivo u online: OptiScaler no se ofrece.', noup: 'Este juego no trae DLSS, FSR ni XeSS: OptiScaler no tiene de dónde sacar la imagen.', nodir: 'No se encuentra la carpeta del juego.', api: 'Este juego no es DirectX 12: OptiScaler no puede generarle fotogramas. No se ofrece.', store: 'Este juego está en una carpeta protegida de Windows (Microsoft Store): OptiScaler no se puede copiar en ella.' };
 const OS_ERR = { offline: 'Sin conexión: la primera vez hace falta internet para descargarlo (70 MB).', verify: 'La descarga no coincide con la oficial: no se ha usado.', download: 'No se ha podido descargar OptiScaler.', extract: 'Windows no ha podido abrir el paquete de OptiScaler. Instala 7-Zip y vuelve a probar.', perm: 'Windows no deja escribir en la carpeta del juego.', other: 'Ya hay un OptiScaler puesto a mano en este juego: quítalo con «Quitar OptiScaler» y Playnido pondrá el suyo.', noproxy: 'La carpeta del juego ya tiene demasiados mods.', noexe: 'No se ha encontrado el .exe del juego: ábrelo una vez y vuelve.', running: 'Cierra el juego primero.', busy: 'Hay archivos en uso: cierra el juego y vuelve a probar.', osoff: 'OptiScaler no está permitido en Ajustes › FPS objetivo.', already: 'OptiScaler ya está puesto en este juego.', copy: 'No se ha podido copiar OptiScaler al juego.', badpkg: 'El paquete de OptiScaler no es el esperado.' };
 async function foGame(key) {
@@ -468,6 +472,8 @@ function foGameHtml(r) {
       h += todo.map(x => foTodoTxt(x, p, r.os)).filter(Boolean).map(x => `<p class="info accWarn">${I('info')}<span>${x}</span></p>`).join('');
       // (11-12-2026, «el kcd2 se abre en ventana (con bordes)»: la última vez su ventana no ocupaba toda la pantalla -lib/fpsobjetivo.js, winCheck-)
       if (r.winSmall) h += `<p class="info accWarn">${I('info')}<span>La última vez el juego no ocupaba toda la pantalla: si se abre en ventana, elige «Pantalla completa» en sus opciones de pantalla.</span></p>`;
+      // (12-12-2026: lib/fpsobjetivo.js cfgCheck -el juego o su lanzador deshacía lo puesto en sus ajustes al abrirse-)
+      if (r.cfgLost) h += `<p class="info muted">Al abrirse, el juego (o su lanzador) deshacía lo que Playnido ponía en sus ajustes: durante dos semanas no se cambian. Lo demás sigue igual.</p>`;
       h += (p.hints || []).map(x => x === 'noUp' && pk.fg ? (pk.fg === 'sm' ? 'noUpSm' : pk.fg === 'afmf' ? 'noUpAfmf' : 'noUpFg') : x).filter(x => FO_HINT[x]).map(x => `<p class="info muted">${FO_HINT[x]}</p>`).join('');
       if (r.last && r.last.err && FO_ERR[r.last.err]) h += `<p class="info accWarn">${I('triangle-alert')}<span>${FO_ERR[r.last.err]}</span></p>`;
       if (r.applied && r.running) h += '<p class="info muted">Está abierto: lo puesto vale para esta partida y se quita al cerrarlo.</p>';
@@ -1523,10 +1529,9 @@ function trailer(q) {
     if (hoverSound()) { if (trWant === k && document.hasFocus()) trailerFull(true); return; }
     const u = await api.trailer(q);
     if (trWant !== k || !document.hasFocus()) return;
-    if (!u) {   // (no está en Steam: se busca en YouTube)
+    if (!u) {   // (no está en Steam: el de la eShop de Nintendo, de fondo; el de YouTube no va de fondo: solo con Ⓧ, a pantalla completa -ver ytShow-)
       const id = q.title && !q.id ? await api.ytTrailer(q.title) : null;
-      if (!id || trWant !== k || !document.hasFocus() || fullTr) return;
-      if (!/^https:/.test(id)) { ytShow(id, k, false); return; }
+      if (!id || !/^https:/.test(id) || trWant !== k || !document.hasFocus() || fullTr) return;
       v.muted = true; v.loop = false;   // (el vídeo de la eShop de Nintendo: un .mp4, como los de Steam)
       v.onended = () => { if (trWant === k && !fullTr) { v.classList.remove('on'); trEnded = { k, full: false }; } };
       v.src = id; v.currentTime = 0;
@@ -1562,7 +1567,8 @@ function trViewOn() {
   if (!fullTr || fullTr.k !== k) { trWant = k; trailerFull(true); }
   return true;
 }
-function trViewOff() { if (!trView) return false; trView = false; document.body.classList.remove('trview'); return true; }
+// (12-12-2026, revisión legal) al salir de la pantalla completa, el de YouTube se para: no puede seguir sonando por detrás de la app (ver ytShow)
+function trViewOff() { if (!trView) return false; trView = false; document.body.classList.remove('trview'); if (fullTr && fullTr.yt) stopFull(); return true; }
 const hoverSound = () => true;   // (tráiler con sonido ya al pararte en un juego)
 async function trailerFull(hover) {
   if (gameOpen()) return;
@@ -1577,9 +1583,9 @@ async function trailerFull(hover) {
   fullTr = st;
   const inf = await api.trailerInfo(q);
   if (st.dead || !here()) { if (fullTr === st) stopFull(); return; }
-  if (!inf) {   // (no está en Steam: el de YouTube, entero y con sonido)
+  if (!inf) {   // (no está en Steam: el de la eShop de Nintendo o el de YouTube, entero y con sonido; el de YouTube solo a pantalla completa -Ⓧ, trView-, ver ytShow)
     const id = q.title && !q.id ? (yt && yt.k === k ? yt.id : await api.ytTrailer(q.title)) : null;
-    if (st.dead || !id || !here()) { if (fullTr === st) stopFull(); return; }
+    if (st.dead || !id || !here() || (!/^https:/.test(id) && !trView)) { if (fullTr === st) stopFull(); return; }
     clearTimeout(trTimer); $('bgVid').classList.remove('on'); $('bgVid').pause();
     if (/^https:/.test(id)) {   // (el de la eShop de Nintendo: entero y con sonido en el mismo reproductor que los de Steam)
       const v = $('bgVid'); v.loop = false; v.muted = false; v.volume = trVol(); v.src = id;
@@ -1619,29 +1625,29 @@ window.addEventListener('focus', () => { if (gameOpen()) return; const v = $('bg
 // sound: el completo (al entrar en el juego), con sonido desde el principio; si no, el mini sin sonido.
 let yt = null;
 function ytCmd(func, args) { try { yt && yt.el.contentWindow && yt.el.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: args || [] }), '*'); } catch {} }
-// (12-12-2026, el usuario: «los tráilers de Switch cargan en muy baja calidad») el reproductor de YouTube para webs empieza siempre por
-// lo más bajo y lo que ya ha bajado así lo enseña entero aunque pase enseguida a HD (medido en Playnido: unos 8 s a 256x144 o 640x360 y
-// luego 1920x1080; volver atrás con seekTo no lo cambia, vuelve a enseñar lo guardado). Así que se queda sin verse y en silencio hasta
-// que ya va en HD (pide hd720 o más y han pasado esos segundos: ytReady) y entonces se enseña, con su sonido si es el completo. Si no
-// llega a HD, a los 25 s se enseña si va al menos a 480p; si no, se queda el fondo del juego. (Lib/trailers.js: si Nintendo tiene el
-// vídeo de la eShop, va ese, que sale bien desde el primer fotograma; YouTube es para los demás)
-const YT_HD = ['hd720', 'hd1080', 'hd1440', 'hd2160', 'highres'];
+// (12-12-2026, revisión legal) Las condiciones del reproductor de YouTube para webs («Required Minimum Functionality» de las YouTube API
+// Services, developers.google.com/youtube/terms/required-minimum-functionality) no dejan: poner nada delante de ninguna parte del
+// reproductor («overlays, frames, or other visual elements in front of any part of a YouTube embedded player»), ni empezar a reproducir
+// solo hasta que se vea más de la mitad del reproductor. Por eso los de YouTube ya no van de fondo detrás de la app (ni ocultos hasta que
+// cargan en HD, como antes): solo con Ⓧ, a pantalla completa, con la app escondida, sin recortar el reproductor (sin el zoom de los de
+// fondo) y visibles desde el primer momento; al salir se paran (trViewOff). Empiezan en la calidad que elija YouTube y suben solas
 function ytShow(id, k, sound) {
   ytStop();
-  const el = document.createElement('iframe'), me = { id, k, el, sound, start: sound ? 0 : 3 };
+  const el = document.createElement('iframe'), me = { id, k, el, sound };
   el.id = 'bgYt'; el.tabIndex = -1; el.allow = 'autoplay; encrypted-media';
-  el.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&rel=0&playsinline=1&iv_load_policy=3&enablejsapi=1&start=${me.start}`;
+  el.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&rel=0&playsinline=1&iv_load_policy=3&enablejsapi=1&start=0`;
   el.onload = () => { if (yt === me) el.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*'); };
   yt = me;
   $('bgImg').insertBefore(el, $('bgVid').nextSibling);
   $('bgImg').classList.add('on');
-  // (si su reproductor no contesta nada -sin mensajes, no se sabe cómo va-: se enseña a los 6 s, como antes)
+  el.classList.add('on'); document.body.classList.add('trYt');
+  // (su sonido, al empezar a reproducir; si su reproductor no contesta nada -sin mensajes-, a los 6 s)
   me.t = setTimeout(() => { if (yt === me && !me.msg) ytReveal(me); }, 6000);
 }
-const ytReady = me => me.st === 1 && me.ct != null && ((me.hdAt != null && me.ct >= Math.max(me.start + 9.5, me.hdAt + 8)) || (me.ct >= me.start + 25 && ['large', ...YT_HD].includes(me.q)));
+const ytReady = me => me.st === 1;
 function ytReveal(me) {
-  if (yt !== me || me.el.classList.contains('on')) return;
-  me.el.classList.add('on');
+  if (yt !== me || me.snd) return;
+  me.snd = true;
   if (me.sound) {
     // (el volumen se manda antes y después de quitar el silencio: unMute puede volver al volumen guardado de YouTube)
     const vol = () => ytCmd('setVolume', [Math.round(trVol() * 100)]);
@@ -1652,24 +1658,21 @@ function ytReveal(me) {
 function ytStop() {
   if (!yt) return;
   clearTimeout(yt.t); const el = yt.el; yt = null;
-  el.classList.remove('on'); setTimeout(() => el.remove(), 700);
+  el.classList.remove('on'); document.body.classList.remove('trYt'); setTimeout(() => el.remove(), 700);
 }
 window.addEventListener('message', e => {
   if (!yt || e.source !== yt.el.contentWindow) return;
   let d; try { d = JSON.parse(e.data); } catch { return; }
   const st = d.event === 'onStateChange' ? d.info : d.info && d.info.playerState;
-  // (cómo va: estado, calidad que pide y por dónde va; hdAt: por dónde iba al pedir HD. Ver ytShow)
-  const me = yt, inf = d.info && typeof d.info === 'object' ? d.info : {};
+  // (cómo va: su estado; al reproducir, su sonido -ytReveal-. Ver ytShow)
+  const me = yt;
   me.msg = true;
   if (typeof st === 'number') me.st = st;
-  if (inf.playbackQuality) me.q = inf.playbackQuality;
-  if (typeof inf.currentTime === 'number') me.ct = inf.currentTime;
-  if (me.hdAt == null && YT_HD.includes(me.q) && me.ct != null) me.hdAt = me.ct;
-  if (!me.el.classList.contains('on') && ytReady(me)) ytReveal(me);
-  if (st === 0) {   // (al acabar: se queda el fondo del juego hasta que te muevas)
+  if (!me.snd && ytReady(me)) ytReveal(me);
+  if (st === 0) {   // (al acabar: se queda el fondo del juego hasta que te muevas, y se sale de la pantalla completa)
     const k = yt.k, full = yt.sound;
     if (full) stopFull(); else ytStop();
-    trWant = k; trEnded = { k, full };
+    trWant = k; trEnded = { k, full }; trViewOff();
   }
 });
 // Nombre de la plataforma para los botones: "PS4", "PS5", "PS Vita", "Steam", "Xbox" (+ número si hay dos listas)
@@ -2303,7 +2306,8 @@ const R = {
       if (k === 'about') return `<div class="kicker">Ajustes · Acerca de</div><h1>Playnido ${esc(upd.version || '')}</h1>
         <p class="info">Launcher gratuito para Windows, de un desarrollador independiente. No está afiliado, patrocinado ni respaldado por Sony, Microsoft, Nintendo, Valve, Epic Games, GOG, Riot Games, NVIDIA, AMD, Intel ni ninguna otra empresa que salga en la app.</p>
         <p class="info muted">PlayStation, Xbox, Nintendo Switch, Steam y las demás marcas y logotipos son de sus dueños: aquí solo identifican sus servicios. Las carátulas, tráilers, precios y noticias también son de sus dueños y se cargan desde su origen.</p>
-        <div class="actions wrap">${btn('Licencias y avisos', 'openLic', 1, 'scale')}${btn('Términos de uso', 'openDoc|terms', 0, 'file-text')}${btn('Privacidad', 'openDoc|privacy', 0, 'shield-check')}</div>
+        <p class="info muted">Playnido Capture usa NVIDIA® DLSS, Intel® XeSS y AMD FidelityFX™ Super Resolution, de sus fabricantes y sin cambios.</p>
+        <div class="actions wrap">${btn('Licencias y avisos', 'openLic', 1, 'scale')}${btn('Términos de uso', 'openDoc|terms', 0, 'file-text')}${btn('Privacidad', 'openDoc|privacy', 0, 'shield-check')}${btn('Aviso legal', 'openDoc|legal', 0, 'info')}</div>
         <p class="info muted">Precios de las webs de claves: los catálogos que las propias tiendas dan a sus afiliados, e Instant Gaming; el de Epic Games, de IsThereAnyDeal. Cambio de moneda: Rates By Exchange Rate API y el Banco Central Europeo (Frankfurter).</p>
         <div class="actions wrap">${btn('IsThereAnyDeal', 'openDoc|itad', 0, 'link')}${btn('Rates By Exchange Rate API', 'openDoc|rates', 0, 'link')}</div>`;
       if (k === 'shops') return `<div class="kicker">Ajustes · Tienda</div><h1>Tiendas del comparador</h1><p class="info">Las que salen al comparar el precio de un juego.</p>
@@ -3893,7 +3897,7 @@ async function act(a) {
   else if (k === 'nsfInfo') { await api.openSite('https://github.com/samuelthomas2774/nxapi-znca-api'); }
   else if (k === 'xblSite') { await api.openXblSite(); }
   else if (k === 'openLic') { await api.openLicenses(); }
-  else if (k === 'openDoc') { const u = { terms: 'https://playnido2.github.io/playnido/terms.html', privacy: 'https://playnido2.github.io/playnido/privacy.html', rates: 'https://www.exchangerate-api.com/', itad: 'https://isthereanydeal.com/' }[v]; if (u) await api.openSite(u); }
+  else if (k === 'openDoc') { const u = { terms: 'https://playnido2.github.io/playnido/terms.html', privacy: 'https://playnido2.github.io/playnido/privacy.html', legal: 'https://playnido2.github.io/playnido/legal.html', rates: 'https://www.exchangerate-api.com/', itad: 'https://isthereanydeal.com/' }[v]; if (u) await api.openSite(u); }
   else if (k === 'xblKey') keyboard('Clave de OpenXBL', 'Escribe la clave que te da xbl.io en tu perfil (o pégala).', async key => {
     if (!key) return;
     busy.xbox = true; render(); toast('Conectando con Xbox…');
