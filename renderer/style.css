@@ -59,6 +59,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05070b;color:var(--in
 .tile.img:focus .lab{opacity:1}
 .tile small{position:absolute;top:.8vh;left:.6vw;font-size:clamp(10px,.75vw,13px);font-weight:700;background:rgba(0,0,0,.55);padding:2px 7px;border-radius:6px}
 .tile .run{position:absolute;top:.8vh;right:.6vw;font-size:clamp(10px,.75vw,13px);font-weight:800;background:var(--good);color:#05070b;padding:2px 7px;border-radius:6px}
+/* (12-12-2026) desinstalar: la tarjeta mientras dura y la línea de cómo va del aviso (renderer/app.js, unShow) */
+.tile .unb{position:absolute;top:.8vh;right:.6vw;font-size:clamp(10px,.75vw,13px);font-weight:800;background:#ffb547;color:#05070b;padding:2px 7px;border-radius:6px}
+.unSt{display:flex;align-items:center;gap:.5em;font-size:1.2em;font-weight:800;margin:.8em 0 .3em}.unSt .ico{width:1.2em;height:1.2em}
+.unSt.done{color:var(--good)}.unSt.bad{color:#ff8a7a}.tile.haspl .unb{top:calc(var(--plh) + 6px)}.run.un{background:#ffb547!important}
 .tile.f:focus{opacity:1;transform:scale(1.14) translateY(-6px);box-shadow:0 0 0 4px var(--ink),0 18px 50px rgba(0,0,0,.6)}
 .tile .icon{position:absolute;inset:0;display:grid;place-items:center;font-size:clamp(32px,3.4vw,64px)}
 .bottom{display:flex;justify-content:space-between;align-items:center;padding:1.4vh 4vw 2.4vh;font-size:clamp(12px,.95vw,17px);color:var(--mute);font-weight:600;gap:2vw;flex-wrap:wrap}
@@ -664,6 +668,18 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipGrp.end{margin-right:.2vw
 .igmeta .kp svg,.igmeta .kp .ico{width:1.05em;height:1.05em}
 .igtag{align-self:flex-start;background:rgb(61,220,132);color:#0a0d12;border-radius:99px;padding:.15em .7em;font-size:.75em;font-weight:800}
 .actions.buy .btn.igbig{width:100%;justify-content:center;font-size:.95em;padding:1.3vh 1vw;border-radius:14px;margin-top:.4vh}
+/* (12-12-2026) Instant Gaming por plataforma: en el botón grande, de qué plataforma es (PC, PlayStation…); las demás, debajo, una por fila
+   como las de «Claves» (así, con el mando, ← y → pasan de una tarjeta a otra, como en las demás) */
+.btn.igbig{flex-wrap:wrap;row-gap:.3em}
+.btn.igbig .igpn{display:inline-flex;align-items:center;gap:.35em;padding:.12em .55em;border-radius:8px;background:rgba(0,0,0,.22);font-weight:800}
+.btn.igbig .igpn .ico,.btn.igbig .igpn svg{width:1.1em;height:1.1em}
+.igplats{display:flex;flex-direction:column;gap:.5vh}
+.actions.buy .btn.igp{width:100%;min-width:0;justify-content:flex-start;gap:.7em;border-radius:14px;padding:.75vh .9vw;font-size:.74em;background:rgba(255,255,255,.07);box-shadow:0 0 0 1px rgba(255,122,48,.45) inset}
+.btn.igp .ipn{flex:1;display:flex;align-items:center;gap:.7em;min-width:0;font-weight:600;white-space:nowrap}
+.btn.igp .ipn span{overflow:hidden;text-overflow:ellipsis}
+.btn.igp .ipn .ico,.btn.igp .ipn svg{width:1.25em;height:1.25em;flex:none}
+.btn.igp .ipv{flex:none;font-weight:600;font-size:.95em;opacity:.72}
+.btn.igp.f:focus{transform:scale(1.025);background:rgba(255,122,48,.22);box-shadow:0 0 0 3px var(--acc)}
 .actions.buy .btn.offer{padding:.75vh .8vw}
 .offers{gap:.5vh}
 

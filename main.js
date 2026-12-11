@@ -901,12 +901,13 @@ app.whenReady().then(() => {
     const d = (g && g.gpuDevice) || [], V = { 0x10de: 'nvidia', 0x1002: 'amd', 0x1022: 'amd', 0x8086: 'intel' };
     const pick = d.find(x => x.vendorId === 0x10de) || d.find(x => x.active) || d[0];
     ce.setGpu(pick ? V[pick.vendorId] || 'otra' : '');
+    ceGpuHay = new Set(d.map(x => V[x.vendorId]).filter(Boolean));   // (las de verdad de este PC: ceGpuMal)
     logErr(`[consola] gráfica: ${d.map(x => (V[x.vendorId] || x.vendorId.toString(16)) + (x.active ? ' (activa)' : '')).join(', ') || '?'} · consola: ${cePath ? (ce.hasIni() ? 'con ajustes' : 'sin ajustes aún') : 'no instalada'}${cePath ? ' (' + cePath + ')' : ''}`);
   }).catch(() => {});
   try { ce.padOff(false); } catch {}   // (si la mejora de una app no terminó bien la última vez)
   { const c = readJ('config.json', {}); langApply(uiLang()); affiliate.setEnabled(c.affiliate !== false); regionInit(); }
   gamecats.init(app.getPath('userData'), { findId: t => require('./lib/trailers').findId(t), onNew: () => send('catsReady') });
-  apps.init({ ww, padSend, audioPids, browser, getWin: () => win, bringBack, extAllow: loose => extAllow(45000, loose), shortcuts: () => readJ('config.json', {}).shortcuts || [], placeWin: (h, m) => placeWin(h, m), consola: () => uiMode() === 'consola', quiet: () => dormant, log: m => logErr(new Error(m)), enabled: () => readJ('config.json', {}).appsIdle !== false, affiliate: u => affiliate.apply(u), webVfg: { can: () => !!cePath, wanted: webVfgWanted, start: (h, n) => webVfgStart(h, n), cover: (n, k) => vfgCover(n, false, k), uncover: () => vfgUncover(), self: selfHwnd } });
+  apps.init({ ww, padSend, audioPids, browser, getWin: () => win, bringBack, appGone: () => appGoneBack(), extAllow: loose => extAllow(45000, loose), shortcuts: () => readJ('config.json', {}).shortcuts || [], placeWin: (h, m) => placeWin(h, m), consola: () => uiMode() === 'consola', quiet: () => dormant, log: m => logErr(new Error(m)), enabled: () => readJ('config.json', {}).appsIdle !== false, affiliate: u => affiliate.apply(u), webVfg: { can: () => !!cePath, wanted: webVfgWanted, start: (h, n) => webVfgStart(h, n), cover: (n, k) => vfgCover(n, false, k), uncover: () => vfgUncover(), self: selfHwnd } });
   apps.startIdle();
   tracker = new Tracker(ud('playtime.json'));
   tracker.onChange = (running, ended, started) => {
@@ -1016,6 +1017,8 @@ app.on('window-all-closed', mainClosed);
 // ---------- biblioteca y horas ----------
 // Al arrancar, los juegos de la última vez salen al momento (games-cache.json); la búsqueda de verdad en las tiendas
 // (más de un segundo) va detrás y, si algo cambió, se actualiza la lista
+const gameart = require('./lib/gameart');
+gameart.init(app.getPath('userData'));
 ipcMain.handle('scanQuick', () => {
   const c = readJ('games-cache.json', null);
   if (!Array.isArray(c) || !c.length) return null;
@@ -1026,16 +1029,34 @@ ipcMain.handle('scan', async () => {
   const t = Date.now();
   games = (await library.scan(app.getPath('userData'))).concat(customGames());
   bootMark('scan(' + (Date.now() - t) + 'ms)');
+  gameart.apply(games);   // (12-12-2026: las imágenes que su tienda no da -Fortnite de Epic-, lo ya sabido: lib/gameart.js)
   tracker.setTargets(games.map(g => ({ key: g.key, dir: g.dir, noCount: g.noCount })));
   writeJ('games-cache.json', games);
+  artLater();
   return games;
 });
+// (12-12-2026, el usuario: «No sé por qué Fortnite no tiene icono») lo que aún les falta, por detrás (lib/gameart.js); si se encuentra algo,
+// a games-cache.json y a la ventana («gamesArt»: la fila, la ficha y el menú de volver al juego). El menú rápido lo coge de `games`
+let artRun = null;
+function artLater() {
+  if (artRun) return;
+  artRun = gameart.fill(games).then(n => {
+    const n2 = gameart.apply(games);
+    if (!n && !n2) return;
+    writeJ('games-cache.json', games);
+    send('gamesArt', games.filter(g => g.tile || g.hero).map(g => ({ key: g.key, tile: g.tile || null, hero: g.hero || null })));
+  }).catch(logErr).finally(() => { artRun = null; });
+}
+ipcMain.handle('gameArt', (e, t) => gameart.look(String(t || '').slice(0, 160)).catch(() => ({ tile: null, hero: null })));
 // (las horas que pudiera haber de juegos añadidos a mano, de versiones anteriores, tampoco valen)
 ipcMain.handle('playtime', () => Object.fromEntries(Object.entries(tracker.data).filter(([k]) => !k.startsWith('custom:'))));
 ipcMain.handle('launch', async (e, key) => {
   extAllow(90000);
   const g = games.find(x => x.key === key);
   if (!g) return false;
+  // (12-12-2026, el usuario: «… no reabras el juego xd, simplemente cambia el foco a la pantalla del juego otra vez») ya abierto y con su
+  // ventana: se vuelve a ella (gameBack), no se abre otra vez. Solo se vuelve a abrir si ya no tiene ventana (y lo ha pedido la persona)
+  if (tracker && tracker.running.has(key) && await gameBack(key).catch(() => null)) return 'front';
   const l = g.launch;
   if (tracker) tracker.unghost(key);
   watchLaunch(key, g.dir); steamUpdWatch(g);
@@ -1109,30 +1130,57 @@ ipcMain.handle('padKey', async (e, k) => { if (!padTarget) return false; await w
 // desinstalador que el juego dejó apuntado en Windows (los dos preguntan antes): Playnido nunca borra nada por su cuenta. Steam: su ventana
 // de desinstalar, con el mando (A acepta, B cancela; no se acepta solo, al revés que al instalar). Xbox / Microsoft Store: sus opciones en
 // Configuración de Windows (con el botón Desinstalar). Epic no tiene desinstalador propio: su biblioteca
-async function uninstallSteamRun(id) {
-  const before = new Set((await ww.list()).map(w => w.hwnd));
-  send('install', { stage: 'waiting', un: true });
-  await steamUri(`steam://uninstall/${id}`);
-  const find = async () => {
-    const all = await ww.list();
-    for (const w of all) if (isSteamMain(w) && !w.min && !before.has(w.hwnd)) await ww.minimize(w.hwnd);
-    return all.filter(w => isSteamDialog(w, before));
-  };
-  let dlg = null;
-  for (let t0 = Date.now(); Date.now() - t0 < 45000 && !dlg;) { await sleep(500); dlg = (await find())[0]; }
-  if (!dlg) { send('install', { stage: 'nodialog', un: true }); toFront(); return; }
-  await ww.front(dlg.hwnd).catch(() => {});
-  let quiet = 0;
-  for (let t0 = Date.now(); Date.now() - t0 < 5 * 60e3;) {
-    await sleep(700);
-    const open = await find();
-    if (!open.length) { if (++quiet >= 3) break; padTarget = null; continue; }
-    quiet = 0;
-    if (!padTarget || !open.some(w => w.hwnd === padTarget)) { padTarget = open[0].hwnd; send('install', { stage: 'pad', un: true, title: open[0].title }); }
-  }
-  padTarget = null;
-  send('install', { stage: 'ok', un: true });
-  bringBack();
+// (12-12-2026, el usuario: «Lo de desinstalar no está muy fino: no se sabe bien si se ha borrado o se está borrando o qué, y creo que no
+// funciona») todo el proceso, cada paso a la vista y comprobando que se ha quitado: lib/uninst.js. Aquí, lo que necesita de Playnido
+const uninst = require('./lib/uninst');
+uninst.init({
+  ww, padSend, log: logErr, steamUri, isMine, procRunning,
+  send: d => send('uninst', d),
+  // (Steam: sus diálogos nuevos; su ventana grande, si sale, minimizada -como al instalar-)
+  steamFind: async before => { const all = await ww.list(); for (const w of all) if (isSteamMain(w) && !w.min && !before.has(String(w.hwnd))) await ww.minimize(w.hwnd); return all.filter(w => isSteamDialog(w, { has: h => before.has(String(h)) })); },
+  setPadTarget: h => { padTarget = h || null; },
+  openExternal: u => shell.openExternal(u),
+  launchDetached: (exe, args, cwd) => launchDetached(exe, args, cwd),
+  riotClient: () => library.riotClient(),
+  scanStore: s => library.scanStore(s, app.getPath('userData')),
+  uninstEntry: g => uninstEntry(g),
+  xboxRemove: pfn => psRun("$ErrorActionPreference='Stop'; $p = @(Get-AppxPackage | Where-Object { $_.PackageFamilyName -eq $env:PN_PFN }); if ($p.Count) { $p | Remove-AppxPackage }; 'ok'", { PN_PFN: pfn }, 20 * 60e3),
+  xboxHas: async pfn => { const r = await psRun("$p = @(Get-AppxPackage | Where-Object { $_.PackageFamilyName -eq $env:PN_PFN }); if ($p.Count) { 'si' } else { 'no' }", { PN_PFN: pfn }, 60000); return /\bsi\b/.test(r.out) ? true : /\bno\b/.test(r.out) ? false : null; },
+  // Al acabar: la biblioteca de aquí al día (la ventana pide la suya al recibir «done») y, si lo de delante era lo del desinstalador (o
+  // nada), Playnido delante con el resultado (modo consola); si no, un aviso por encima
+  after: r => {
+    if (r.stage === 'stopped') return;
+    if (r.stage === 'done' && Array.isArray(games)) { games = games.filter(x => x.key !== r.g.key); if (tracker) tracker.setTargets(games.map(g => ({ key: g.key, dir: g.dir, noCount: g.noCount }))); writeJ('games-cache.json', games); }
+    const front = win && !win.isDestroyed() && win.isFocused();
+    if (front) return;
+    if (r.ours && uiMode() === 'consola' && !(tracker && tracker.running.size)) { bringBack(true); padSend('front'); return; }
+    const T_UN = { done: 'Desinstalado', cancel: 'No se ha desinstalado', fail: 'No se ha podido desinstalar' };
+    if (T_UN[r.stage]) notifyOverlay({ where: tx('Desinstalar'), name: r.g.title, text: tx(T_UN[r.stage]), icon: r.g.tile || null });
+  },
+});
+// (12-12-2026, el usuario: «Si alguien me invita a jugar algo en Steam o así, haz que se pueda aceptar desde el launcher») unirse a la
+// partida de un amigo de Steam, su chat con el mando y, en modo consola, sus invitaciones: lib/steaminvite.js
+const steaminvite = require('./lib/steaminvite');
+steaminvite.init({
+  fetchText: async u => { const r = await sessionFetch(u); return { status: r.status, url: r.url, text: await r.text() }; },
+  steamUri, ww, padSend, log: logErr,
+  steamDir: () => { const e = steamExe(); return e ? path.dirname(e) : null; },
+  send: (ch, d) => send(ch, d),
+  consoleMode: () => uiMode() === 'consola',
+  gameBusy: () => !!((tracker && tracker.running.size) || launching || (ceRunCache && ceRunCache.v)),
+  focused: () => !!(win && !win.isDestroyed() && win.isFocused()),
+  friends: async () => ((await friendsGet(3 * 60e3, false)) || {}).list || [],   // (los de hace un rato valen: no se piden a cada aviso)
+  notify: d => notifyOverlay({ where: 'Steam', name: d.name || 'Steam', text: d.maybe ? tx('Está en una partida a la que te puedes unir') : d.game ? tx('Te invita a jugar a ' + d.game) : tx('Te invita a jugar'), icon: d.avatar || null }),
+  extAllow: ms => extAllow(ms),
+});
+steaminvite.watch(true);
+ipcMain.handle('steamJoinInfo', async (e, id) => { const v = await steaminvite.joinInfo(String(id || '')).catch(() => null); return v ? { inGame: v.inGame, game: v.game, join: !!v.join, kind: v.join ? v.join.kind : null } : null; });
+ipcMain.handle('steamJoin', (e, id) => steaminvite.join(String(id || '')).catch(err => ({ error: 'offline', msg: err.message })));
+ipcMain.handle('steamChat', (e, id, name) => steaminvite.openChat(String(id || ''), String(name || '').slice(0, 80)).catch(err => ({ error: 'chat', msg: err.message })));
+// Un PowerShell con variables de entorno (lo que viene de fuera nunca va dentro del script) → { out, err }
+function psRun(script, env, timeout) {
+  return new Promise(res => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: timeout || 60000, maxBuffer: 4 << 20, env: { ...process.env, ...(env || {}) } },
+    (e, out, err) => res({ out: String(out || ''), err: e ? String(err || '') + ' ' + String(e.message || '') : '' })));
 }
 // El desinstalador apuntado en Windows (HKLM / HKCU …\Uninstall) de este juego: por su carpeta o por su nombre. null si no hay
 function uninstEntry(g) {
@@ -1157,36 +1205,17 @@ ConvertTo-Json -InputObject $r -Compress`;
     res(hit ? hit.u : null);
   }));
 }
-// Abre un desinstalador («"C:\…\unins000.exe" /args» o «MsiExec.exe /X{…}») con ShellExecute: si pide administrador, sale el aviso de Windows
-function runUninst(cmd) {
-  const s = String(cmd || '').trim();
-  let m = s.match(/^"([^"]+)"\s*(.*)$/) || s.match(/^(.+?\.exe)(?:\s+(.*))?$/i);
-  if (!m) return false;
-  const file = m[1], args = (m[2] || '').trim();
-  extAllow(120000, true);
-  const ps = '$a = @{ FilePath = $env:PN_UF }; if ($env:PN_UA) { $a.ArgumentList = $env:PN_UA }; Start-Process @a';
-  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, env: { ...process.env, PN_UF: file, PN_UA: args } }, err => { if (err) logErr(err); });
-  return true;
-}
-ipcMain.handle('uninstall', async (e, key) => {
+// → { ok, how } y, mientras, «uninst» con cada paso (lib/uninst.js). Con el juego abierto no: se pide cerrarlo antes
+ipcMain.handle('uninstall', (e, key) => {
   const g = (games || []).find(x => x.key === String(key || ''));
-  if (!g || String(g.key).startsWith('own:')) return { ok: false, why: 'nogame' };
+  if (!g || String(g.key).startsWith('own:') || g.store === 'custom' || String(g.key).startsWith('custom:')) return { ok: false, why: 'nogame' };
+  if (tracker && tracker.running.has(g.key)) return { ok: false, why: 'running' };
   logErr(`[desinstalar] ${g.title} (${g.store})`);
-  if (g.store === 'steam') { uninstallSteamRun(g.id).catch(logErr); return { ok: true, how: 'steam' }; }
-  if (g.store === 'xbox') { await shell.openExternal('ms-settings:appsfeatures-app?' + encodeURIComponent(g.id)).catch(logErr); return { ok: true, how: 'settings' }; }
-  if (g.store === 'riot') {
-    const rc = library.riotClient();
-    if (rc) { launchDetached(rc, [`--uninstall-product=${g.id}`, '--uninstall-patchline=live'], path.dirname(rc)); return { ok: true, how: 'riot' }; }
-  }
-  const u = await uninstEntry(g).catch(() => null);
-  if (u && runUninst(u)) return { ok: true, how: 'uninst' };
-  // (GOG sin entrada en Windows: el desinstalador de su instalador -Inno Setup- en la carpeta del juego)
-  const dir = g.dir ? (/\.exe$/i.test(g.dir) ? path.dirname(g.dir) : g.dir) : null;
-  const inno = dir && ['unins000.exe', 'unins001.exe'].map(n => path.join(dir, n)).find(f => fs.existsSync(f));
-  if (inno && runUninst('"' + inno + '"')) return { ok: true, how: 'uninst' };
-  if (g.store === 'epic') { await shell.openExternal('com.epicgames.launcher://store/library').catch(logErr); return { ok: true, how: 'epic' }; }
-  return { ok: false, why: 'none' };
+  extAllow(120000, true);
+  return uninst.start(g);
 });
+ipcMain.handle('uninstStop', () => uninst.stop());
+ipcMain.handle('uninstState', () => uninst.state());
 // Instalar un juego que tienes pero no está instalado: lo hace el cliente de su tienda.
 ipcMain.handle('install', async (e, g) => {
   const enc = encodeURIComponent;
@@ -1271,7 +1300,8 @@ ipcMain.handle('friends', () => friendsGet(0, true));
 // (con la consola abierta o el menú rápido, al día cada minuto aunque Playnido esté dormido)
 setInterval(async () => { if (consoles.has('psn') || consoles.has('steam') || consoles.has('xbox')) { if (qcOpen || await ceRunning()) friendsGet(50e3).catch(() => {}); } }, 60e3);
 ipcMain.handle('friendDetail', async (e, plat, id) => { try { return await consoles.friendDetail(plat, id); } catch (err) { return { games: [], trophies: [], error: err.message }; } });
-ipcMain.handle('coverArt', async (e, t) => { try { return await require('./lib/trailers').cover(t); } catch { return null; } });
+// (12-12-2026: guardada en disco y sin buscar dos veces lo mismo a la vez -lib/gameart.js-; antes, lib/trailers.js cada vez)
+ipcMain.handle('coverArt', async (e, t) => { try { return await gameart.cover(String(t || '').slice(0, 160)); } catch { return null; } });
 ipcMain.handle('bgArt', async (e, t) => { try { return await require('./lib/trailers').art(t); } catch { return []; } });
 ipcMain.handle('trailerSeg', (e, u) => require('./lib/trailers').seg(u));
 // Precios de PlayStation Store, Xbox y Nintendo eShop para el comparador
@@ -1296,8 +1326,9 @@ async function storeUrl(d) {
     case '15': return `https://www.fanatical.com/${region.lang()}/search?search=${t}`;
     case '3': return `https://www.greenmangaming.com/${region.lang() === 'en' ? '' : region.lang() + '/'}search?query=${t}`;
     case '11': return `https://www.humblebundle.com/store/search?search=${t}`;   // (10-12-2026: Humble como enlace, sin el servicio de precios)
-    // Instant Gaming: sin precio (ver lib/keyprices.js): su búsqueda de ese juego o, desde Tienda › Saldo, la de tarjetas de esa consola
-    case 'ig': return require('./lib/keyprices').igUrl(d.title, d.gift);
+    // Instant Gaming: sin precio (ver lib/keyprices.js): su búsqueda de ese juego o, desde Tienda › Saldo, la de tarjetas de esa consola.
+    // (12-12-2026) plat: solo ese juego en esa plataforma (pc, ps, xbox, nintendo: los botones de su tarjeta en la ficha)
+    case 'ig': return require('./lib/keyprices').igUrl(d.title, d.gift, d.plat);
     default: return `https://store.steampowered.com/search/?term=${t}&l=spanish`;
   }
 }
@@ -1511,15 +1542,34 @@ function nrOffOnce() {
 // tocar nada») antes se probaba una vez con el Playnido Capture que hubiera (en ese PC, el de la descarga vieja). Ahora: primero los
 // arreglos de Playnido Capture que trae Playnido (el exe que sabe crear los ajustes sin preguntar), y si aun así no salen, otra vez;
 // si tampoco, lo último de su registro va a error.log para saber por qué
+// (11-12-2026, el usuario: «En mi otro PC (AMD) sigue sin funcionar Remote, ni YouTube mejorado, ni nada que use la app de la
+// capturadora. Arréglalo») lo de arriba no bastaba: para la consola un --dry-run es una prueba y, sin --datos=, deja sus ajustes en la
+// raíz de %LOCALAPPDATA%\ConsoleEnhancer (como sus pruebas), no en settings\, donde los busca Playnido (ce.hasIni) y los lee ella al
+// abrirse. En un PC donde nunca se había abierto sola (el AMD del usuario, sin capturadora) seguía «sin ajustes» después de crearlos:
+// «Playnido Capture no ha podido prepararse en este PC». Probado con CE_PC_DIR: sin --datos=, <pc>\consoleenhancer.ini; con
+// --datos=<pc>\settings, <pc>\settings\consoleenhancer.ini (y si ya los había dejado en la raíz, los hereda de allí)
+// Y unos ajustes de otra gráfica (gpu_fabricante=nvidia -o sin él, que la consola toma por NVIDIA- en un PC sin NVIDIA: DLSS, Smooth
+// Motion, VFG, streamline… que ahí no hay; abierta desde Playnido, la consola sigue con ellos sin preguntar): se rehacen una vez con su
+// plan automático para la gráfica de este PC (--asistente-auto). ceGpuHay: los fabricantes de las gráficas que ve Playnido
+let ceGpuHay = null, ceReplan = false;
+function ceGpuMal() {
+  if (ceReplan || !ceGpuHay || !ceGpuHay.size || !ce.hasIni()) return '';
+  const v = ce.gpuIni() || 'nvidia';
+  return ['nvidia', 'amd', 'intel'].includes(v) && !ceGpuHay.has(v) ? v : '';
+}
 function ceEnsureIni() {
-  if (!cePath || ce.hasIni()) return Promise.resolve(true);
+  if (!cePath) return Promise.resolve(true);
+  const mal = ceGpuMal();
+  if (ce.hasIni() && !mal) return Promise.resolve(true);
   if (ceIniBusy) return ceIniBusy;
+  if (mal) { ceReplan = true; logErr(new Error(`[consola] sus ajustes son de otra gráfica (${mal}; en este PC: ${[...ceGpuHay].join(', ')}): se rehacen con su plan automático`)); }
   capPatch();
+  const args = ['--dry-run', '--datos=' + ce.dataDir, ...(mal ? ['--asistente-auto'] : [])];
   const once = n => new Promise(r => {
     const t0 = Date.now();
-    let p; try { p = spawn(cePath, ['--dry-run'], { cwd: path.dirname(cePath), env: { ...process.env, CE_SIN_MARCA: '1' }, windowsHide: true, stdio: 'ignore' }); } catch (err) { logErr(err); return r(false); }
+    let p; try { p = spawn(cePath, args, { cwd: path.dirname(cePath), env: { ...process.env, CE_SIN_MARCA: '1' }, windowsHide: true, stdio: 'ignore' }); } catch (err) { logErr(err); return r(false); }
     let fin = false;
-    const done = c => { if (fin) return; fin = true; clearTimeout(t); const ok = ce.hasIni(); logErr(new Error(`[consola] primera vez en este PC (intento ${n}): ajustes automáticos ${ok ? 'creados' : 'NO creados'} (código ${c}, ${Date.now() - t0} ms; gráfica ${ce.gpuVendor() || '?'})`)); r(ok); };
+    const done = c => { if (fin) return; fin = true; clearTimeout(t); const ok = ce.hasIni(); logErr(new Error(`[consola] ${mal ? 'ajustes de otra gráfica' : 'primera vez en este PC'} (intento ${n}): ajustes automáticos ${ok ? (mal ? 'rehechos' : 'creados') : 'NO creados'} (código ${c}, ${Date.now() - t0} ms; gráfica ${ce.gpuVendor() || '?'})`)); r(ok); };
     const t = setTimeout(() => { try { p.kill(); } catch {} done('tiempo'); }, 45000);
     p.on('exit', done); p.on('error', err => done(err.code || 'error'));
   });
@@ -1536,14 +1586,28 @@ function ceEnsureIni() {
 // (lo mismo: si se cierra nada más abrirse, se apunta en error.log lo último de su registro y se dice por qué, en vez de volver sin más)
 let ceOpenAt = 0, ceOpenMode = null;
 function ceOpened(mode) { ceOpenAt = Date.now(); ceOpenMode = mode; padSend('cemode ' + mode); }   // (pad.exe: con el Remote Play de la PS5, mantener el botón central es el botón PS)
+// (11-12-2026, el usuario: «En mi otro PC (AMD) sigue sin funcionar Remote, ni YouTube mejorado, ni nada que use la app de la capturadora»)
+// - pasados los 90 s, también si se ha cerrado ella misma con un aviso («FATAL:» en su registro): el motor que no arrancaba con la
+//   gráfica tardaba ~3 min en decirlo (ahora, abierta desde Playnido, ~20 s) y el aviso era un cuadro que el mando no cerraba
+// - con lo último del registro del motor de imagen (engine.log) en error.log: sin ese PC delante, es lo que dice por qué
+// - con la imagen mejorada de una app (YouTube…) no se decía nada (la app seguía sin la mejora); ahora el menú rápido con el porqué
+//   y «Reintentar», como cuando no se puede poner (webVfgStart)
 function ceEarlyClose() {
   const since = ceOpenAt, mode = ceOpenMode; ceOpenAt = 0;
-  if (!since || Date.now() - since > 90000) return;
-  let r = { lines: [], reason: null }; try { r = ce.logSince(since, 30); } catch {}
+  if (!since) return;
+  const late = Date.now() - since > 90000;
+  let r = { lines: [], reason: null, fatal: false }; try { r = ce.logSince(since, 30); } catch {}
+  if (late && !r.fatal) return;
   const shown = r.lines.some(l => /El motor ya muestra imagen|Motor propio en marcha|HOME a la vista|Sin telon \(al motor\)|Salir pedido por el usuario/.test(l));
   if (shown && !r.reason) return;
-  logErr(new Error(`[consola] se ha cerrado al abrirse (${mode}, ${Math.round((Date.now() - since) / 1000)} s, gráfica ${ce.gpuVendor() || '?'}, ajustes ${ce.hasIni() ? 'sí' : 'NO'})${r.reason ? ': ' + r.reason : ''}\n  ` + r.lines.slice(-25).join('\n  ')));
+  let eng = []; try { eng = ce.engineLog(since, 25); } catch {}
+  logErr(new Error(`[consola] se ha cerrado ${late ? 'sola' : 'al abrirse'} (${mode}, ${Math.round((Date.now() - since) / 1000)} s, gráfica ${ce.gpuVendor() || '?'}, ajustes ${ce.hasIni() ? 'sí' : 'NO'})${r.reason ? ': ' + r.reason : ''}\n  ` + r.lines.slice(-25).join('\n  ') +
+    (eng.length ? '\n  motor de imagen (engine.log):\n  ' + eng.join('\n  ') : '')));
   if (mode !== 'web') send('ceFail', { mode, reason: r.reason });
+  else if (!shown || r.fatal) {
+    vfgLastErr = r.reason || 'Playnido Capture se ha cerrado al abrirse (los detalles, en error.log)';
+    setTimeout(() => qcShow('webvfg').catch(logErr), 900);
+  }
 }
 const preWanted = () => !!cePath && uiMode() === 'consola' && readJ('config.json', {}).capture === true && !dormant && !ceMode;
 function preLater(ms) { clearTimeout(preT); preT = setTimeout(() => preStart().catch(err => logErr(err)), ms); }
@@ -2087,7 +2151,8 @@ function padStart() {
       // mando (no se esconden) y Alt+F4 que habría dejado ver Windows (Playnido delante, con algo elegido)
       else if (l.startsWith('media ')) mediaMsg(l.slice(6));
       else if (l.startsWith('login ')) { const h = l.slice(7).trim(); if (l[6] === '+') loginWins.add(h); else loginWins.delete(h); }
-      else if (l === 'altf4') { if (qcOpen) qcClose(false, true); if (win && !win.isDestroyed() && uiMode() === 'consola') bringBack(true); }
+      // (12-12-2026: con un juego abierto -una app cerrada con Alt+F4 encima de él-, al juego: gameBack; si no, Playnido)
+      else if (l === 'altf4') { if (qcOpen) qcClose(false, true); if (win && !win.isDestroyed() && uiMode() === 'consola') gameBack().then(w => { if (!w) bringBack(true); }, () => bringBack(true)); }
     }
   });
   p.on('error', () => {});
@@ -2587,7 +2652,7 @@ function audioPids() {
 // Una ventana transparente por encima de todo (también del juego): amigos, música (Spotify), Discord, Bluetooth, wifi, volumen,
 // volver al juego o cerrarlo y las apps. Otro toque la cierra y vuelve a lo de antes; mantener el botón va a Playnido.
 // Se crea la primera vez que hace falta y, si no se usa en 5 minutos, se cierra (no gasta memoria mientras juegas).
-let qcWin = null, qcOpen = false, qcFrom = null, qcKillT = null, qcReady = null;
+let qcWin = null, qcOpen = false, qcFrom = null, qcKillT = null, qcReady = null, qcBackH = null;
 const qcSend = (ch, d) => { try { if (qcWin && !qcWin.isDestroyed()) qcWin.webContents.send(ch, d); } catch {} };
 const qcHwnd = () => qcWin.getNativeWindowHandle().readBigUInt64LE(0);
 function qcCreate() {
@@ -2667,7 +2732,7 @@ async function qcShow(card) {
   const front = win && !win.isDestroyed() && win.isFocused() && win.isVisible() && !win.isMinimized();
   // (lo que había delante, para crear un acceso directo de esa página: sin esperar más de un momento)
   qcPrevFg = null; if (!front) qcPrevFg = await Promise.race([ww.fg().catch(() => null), sleep(400).then(() => null)]);
-  qcFrom = front ? 'playnido' : 'other';
+  qcFrom = front ? 'playnido' : 'other'; qcBackH = null;
   // (con varias pantallas: el menú en la del juego o la app que había delante, o en la de Playnido; antes, siempre en la principal)
   try {
     if (screen.getAllDisplays().length > 1) {
@@ -2696,7 +2761,9 @@ function qcClose(back, fast) {
   padSend('qcopen 0'); perf.qcOpen(false);
   qcSend('qc:hide');
   setTimeout(() => { try { if (qcWin && !qcWin.isDestroyed() && !qcOpen) qcWin.hide(); } catch {} }, fast ? 0 : 170);
-  if (back) { if (qcFrom !== 'playnido') unlockGame(); padSend(qcFrom === 'playnido' ? 'front' : 'back'); }
+  // (qcBackH: la ventana del juego, si lo de delante al abrir el menú era una app que se ha cerrado desde él -'closeApp'-)
+  if (back) { if (qcFrom !== 'playnido') unlockGame(); padSend(qcFrom === 'playnido' ? 'front' : qcBackH ? 'backh ' + qcBackH : 'back'); }
+  qcBackH = null;
   clearTimeout(qcKillT);
   qcKillT = setTimeout(() => { if (!qcOpen && qcWin && !qcWin.isDestroyed()) qcWin.destroy(); }, 5 * 60e3);
 }
@@ -2711,6 +2778,32 @@ async function gameWindow(key) {
   // pad.exe la restaura al ponerla delante)
   return l.sort((a, b) => b.w * b.h - a.w * a.h)[0] || all.find(w => w.min && String(w.title || '').trim()) || null;
 }
+// (12-12-2026, el usuario: «Al cerrar Discord o cualquier app no reabras el juego xd, simplemente cambia el foco a la pantalla del juego otra
+// vez») con un juego abierto, cerrar (o minimizar) una app vuelve a la ventana del juego tal cual, con el foco: pad.exe «backh» (la restaura si
+// se había minimizado; si no vuelve, «back no» → backFailed: Playnido con su menú). Antes se quedaba Playnido delante con «Jugar» elegido y
+// ese botón volvía a abrir el juego. Nunca se abre otra vez: sin ventana del juego → false (y quien llama hace lo de antes).
+// key: ese juego; sin key, el primero abierto que tenga ventana
+async function gameBack(key) {
+  if (!tracker || !tracker.running.size) return null;
+  for (const k of key ? [key] : [...tracker.running]) {
+    if (!tracker.running.has(k)) continue;
+    const w = await gameWindow(k).catch(() => null);
+    if (!w) continue;
+    unlockGame();
+    padSend('backh ' + w.hwnd); if (!w.min) ww.front(w.hwnd).catch(() => {});
+    if (uiMode() === 'consola') dormantOn('juego').catch(logErr);   // (como al volver con «Volver al juego»: Playnido detrás y quieto)
+    return w;
+  }
+  return null;
+}
+// La ventana del juego abierto, sin ponerla delante (¿hay adónde volver?)
+async function gameWinAny() {
+  for (const k of tracker ? [...tracker.running] : []) { const w = await gameWindow(k).catch(() => null); if (w) return w; }
+  return null;
+}
+// (la «X» de una app de Playnido -Discord- o su Alt+F4 con ella delante: Windows pondría delante otra ventana de Playnido)
+function appGoneBack() { if (uiMode() !== 'consola' || qcOpen) return; gameBack().catch(logErr); }
+ipcMain.handle('gameFront', async (e, key) => !!(await gameBack(String(key || '')).catch(() => null)));
 const VK = { play: 0xB3, next: 0xB0, prev: 0xB1, volUp: 0xAF, volDown: 0xAE, mute: 0xAD };
 // (11-12-2026, el usuario: «los atajos de donde pone música de pasar canción y eso no funcionan») anterior / reproducir / siguiente van a la
 // sesión multimedia de Windows de la app que suena (pad.exe, Consola.cs: como el panel multimedia de Windows), y la tarjeta enseña lo que
@@ -2825,20 +2918,27 @@ ipcMain.handle('qc', async (e, cmd, a) => {
         const gw = run.length ? (await Promise.all(run.map(k => gameWindow(k).catch(() => null)))).find(Boolean) : null;
         if (gw) { if (String(gw.hwnd) !== prev) qcPrevFg = Object.assign({}, qcPrevFg, { hwnd: gw.hwnd }); return true; }
       }
-      if (qcFrom === 'other' && prev && (was || !(await ww.listx().catch(() => [{ hwnd: prev }])).some(w => String(w.hwnd) === prev))) qcFrom = 'playnido';
+      // (12-12-2026, el usuario: «Al cerrar Discord o cualquier app no reabras el juego xd, simplemente cambia el foco a la pantalla del juego
+      // otra vez») lo cerrado era lo de delante y hay un juego abierto con ventana: al cerrar el menú se vuelve a esa ventana (qcBackH), no a
+      // Playnido
+      if (qcFrom === 'other' && prev && was) { const gw = await gameWinAny(); if (gw) { qcBackH = String(gw.hwnd); return true; } }
+      if (qcFrom === 'other' && prev && (was ||!(await ww.listx().catch(() => [{ hwnd: prev }])).some(w => String(w.hwnd) === prev))) qcFrom = 'playnido';
       return true;
     }
-    // (la tarjeta de la app de delante: minimizarla o cerrarla deja Playnido delante, con el mando; un juego abierto sigue en pausa, como al
-    // volver a Playnido manteniendo el botón central)
+    // (la tarjeta de la app de delante: minimizarla o cerrarla deja Playnido delante, con el mando)
+    // (12-12-2026, el usuario: «Al cerrar Discord o cualquier app no reabras el juego xd, simplemente cambia el foco a la pantalla del juego
+    // otra vez») con un juego abierto, delante se pone el juego (gameBack), antes de quitar la app para que no se vea nada entre medias; sin
+    // juego, o si su ventana ya no está, Playnido como antes
     case 'appMin': case 'appClose': {
       const [id, hw] = String(a || '').split('|'); if (!id) return false;
       qcClose(false, true);
-      bringBack(true); padSend('front');
+      const toGame = await gameBack().catch(() => null);
+      if (!toGame) { bringBack(true); padSend('front'); }
       if (cmd === 'appMin') { let h = await refHwnd('app:' + id); if (!h && hw && (await ww.list().catch(() => [])).some(w => String(w.hwnd) === hw)) h = hw; if (h) await ww.minimize(h).catch(() => {}); }
       else if (id === 'youtube' && browser.isTv()) browser.close();   // (con la imagen mejorada puesta, la consola se cierra sola: webVfgStart)
       else if ((insideWeb() || {}).id === id) browser.close();   // (Twitch, dentro de Playnido)
       else await apps.closeApp(id).catch(logErr);
-      if (win && !win.isDestroyed() && !win.isFocused()) padSend('front');
+      if (!toGame && win && !win.isDestroyed() && !win.isFocused()) padSend('front');
       return true;
     }
     // (Mejorar la imagen de la app de navegador: la consola con su VFG y escalado encima de ella)
@@ -3059,6 +3159,10 @@ const ceRunningSoon = async () => { if (Date.now() - ceRunCache.t < 2500) return
 async function extTick() {
   if (extBusy || dormant || !anchored() || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return extCoverOff();
   if ((tracker && tracker.running.size) || launching || await ceRunningSoon()) return extCoverOff();
+  // (12-12-2026, desinstalando -lib/uninst.js-: las ventanas del desinstalador, de su tienda y el aviso de Windows, a la vista; su «¿Seguro
+  // que…?» es pequeña y se escondía como si fuera de un programa de fondo)
+  if (uninst.busy()) return extCoverOff();
+  if (steaminvite.busy()) return extCoverOff();   // (12-12-2026: el chat de Steam con una invitación, delante y con el mando: lib/steaminvite.js)
   extBusy = true;
   try {
     const all = await ww.listx().catch(() => null);

@@ -10857,7 +10857,7 @@ namespace ConsoleEnhancer
         }
 
         // (17-11 16:55: smooth = el motor que se despierta se abrio con Smooth Motion: la generacion del 60 la hace el driver, fg=0)
-        static string EngineSessionSet(Config cfg, bool smooth)
+        internal static string EngineSessionSet(Config cfg, bool smooth)   // (Playnido 11-12-2026: internal, para el --dry-run)
         {
             CapFmt ef = CapturaSegura.Efectivo(cfg);   // 21-11 (1.2.1): lo que se abre de verdad (src\Lanzador\CapturaSegura.cs)
             return "capture=" + ef.Size + " fps=" + ef.Fps + " format=" + EngineFormat(cfg) + (cfg.TestSource.Length > 0 ? " " + cfg.TestMotorArg : "") + " " + EngineLive(cfg, smooth);
@@ -11504,7 +11504,11 @@ namespace ConsoleEnhancer
             {
                 try { HideCurtain(0); } catch { }
                 CloseSplash();
-                MessageBox.Show(msg, PrismaUi.ShownName, MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly);
+                // (Playnido 11-12-2026, el usuario en su otro PC -AMD-: «sigue sin funcionar Remote, ni YouTube mejorado, ni nada que use la app de
+                // la capturadora») abierta desde Playnido (CE_SIN_MARCA) este cuadro no se podía cerrar con el mando y la consola se quedaba abierta
+                // detrás de la pantalla de carga de Playnido, sin hacer nada. Ahora se cierra sin él: Playnido dice el porqué (la línea «FATAL:» del
+                // registro, main.js ceEarlyClose) y lo apunta en su error.log
+                if (!PrismaUi.SinMarca) MessageBox.Show(msg, PrismaUi.ShownName, MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly);
                 ExitApp();
             });
         }
@@ -13103,7 +13107,12 @@ namespace ConsoleEnhancer
                     string otros = !RemotePlay.On && (mpvFails == 5 || mpvFails >= 20) ? ProgramasConCaptura() : "";
                     // (Playnido 09-12: con uno de la lista abierto -OBS, RECentral...- se dice a los 5 intentos, ~10 s, no a los 20, ~2 min y medio
                     // de pantalla de carga; si el que falla es el motor -2 o mas arranques fallidos-, como siempre)
-                    if (mpvFails >= 20 || (mpvFails == 5 && otros.Length > 0 && engineFails < 2))
+                    // (Playnido 11-12-2026, el usuario en su otro PC -AMD-: «sigue sin funcionar Remote, ni YouTube mejorado, ni nada que use la app
+                    // de la capturadora») abierta desde Playnido, un motor que no arranca con esta gráfica (2 o más arranques fallidos; no el de
+                    // Remote Play que llegó a arrancar) se dice a los 5 intentos: antes eran ~3 minutos de pantalla de carga y, sin el cuadro, Playnido
+                    // ya no lo contaba como «se ha cerrado al abrirse»
+                    if (mpvFails >= 20 || (mpvFails == 5 && otros.Length > 0 && engineFails < 2) ||
+                        (mpvFails == 5 && PrismaUi.SinMarca && engineFails >= 2 && !(RemotePlay.On && capEnlaceDe == p)))
                     {
                         // (10-12-2026, Playnido) con Remote Play, un motor que llego a arrancar (su enlace) no es «el motor no arranca»: se le
                         // cerro por no llegar la imagen; y nunca «No se puede abrir la capturadora» (RpAviso, RemotePlay.cs)
@@ -13738,7 +13747,8 @@ namespace ConsoleEnhancer
             catch (Exception ex)
             {
                 Log.Error("No se pudo leer la configuracion", ex);
-                MessageBox.Show("No se pudo leer " + Paths.IniFile + ":\n" + ex.Message, PrismaUi.ShownName,
+                // (Playnido 11-12-2026: abierta desde Playnido, sin el cuadro que el mando no cierra; Playnido lo dice con lo del registro)
+                if (!PrismaUi.SinMarca) MessageBox.Show("No se pudo leer " + Paths.IniFile + ":\n" + ex.Message, PrismaUi.ShownName,
                                 MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
@@ -13893,6 +13903,16 @@ namespace ConsoleEnhancer
                 Log.Write("DRY RUN camino: " + cfg.SoloMotorTexto);   // (1.2.4 SOLOMOTOR)
                 Log.Write("DRY RUN generacion: " + (cfg.FgOff ? "no" : cfg.FgTypeNow) + (Config.EngineActive || cfg.EngineNow ? " (motor, cadena " + cfg.EngineFgChain + ", Smooth Motion " + cfg.EngineSmoothMode + ")" : ""));
                 Log.Write("DRY RUN sonido: el motor con --audio (sin mpv; ConsoleEnhancerEngine.exe --audio)");   // (23-11, 1.2.4 SINMPV)
+                // (Playnido 11-12-2026, «En mi otro PC (AMD) sigue sin funcionar Remote, ni YouTube mejorado...»: para probarlo sin ese PC -con
+                // --simula=<grafica> y remoteplay=web en un ini de prueba- lo que se le pediria al motor: escalador, generacion y su cadena)
+                try
+                {
+                    int cadena = cfg.EngineFgChain;
+                    Log.Write("DRY RUN motor: " + TrayApp.EngineSessionSet(cfg, false) + " | cadena " + cadena + (cadena == 1 ? " fg_tipo=fsr3" : cfg.MotorFgArgs(cadena)) +
+                              " | Remote Play " + (RemotePlay.On ? RemotePlay.Modo : "no") + " | NVIDIA " + (Ce.NoNvidia ? "no" : "si") + (Ce.GpuAmd ? " (AMD)" : Ce.GpuIntel ? " (Intel)" : "") +
+                              " | FSR 3 FG " + (Config.FsrFgOfrecer ? "si" : "no") + ", XeSS FG " + (Config.XessFgOfrecer ? "si" : "no"));
+                }
+                catch (Exception ex) { Log.Error("DRY RUN motor", ex); }
             }
             catch (Exception ex)
             {

@@ -176,7 +176,11 @@ namespace ConsoleEnhancer
             List<string> n = new List<string>();
             foreach (Componente c in faltan) n.Add(c.Nombre + " " + c.Version + (Estado(c, Paths.AppDir) == 1 ? " (actualizar)" : " (falta)"));
             Log.Write("Componentes de terceros: " + string.Join(", ", n.ToArray()));
-            if (sinPreguntar) return -1;
+            // (Playnido 11-12-2026, el usuario en su otro PC: «sigue sin funcionar Remote, ni YouTube mejorado, ni nada que use la app de la
+            // capturadora») abierta desde Playnido (CE_SIN_MARCA) esta ventana salía detrás de su pantalla de carga, sin poder usarla con el mando,
+            // y la consola no seguía. La captura de Playnido ya trae XeSS y FSR; si falta alguno, se sigue sin él (lo que lo usa dice por qué no
+            // va: GenNoVaPorque, «falta su DLL en fsr\»)
+            if (sinPreguntar || PrismaUi.SinMarca) { if (!sinPreguntar) Log.Write("Componentes: abierta desde Playnido: sin la ventana de descarga; se sigue sin lo que falta"); return -1; }
             try { Application.EnableVisualStyles(); } catch { }
             while (true)
                 using (ComponentesForm f = new ComponentesForm(faltan, Paths.AppDir, !alguno, reparar && !alguno))

@@ -392,3 +392,111 @@
                                  "Quality: motion at 540 lines (heads don't vanish on fast camera turns) and, with x4, the same network as x2 (clean hair and fine detail). " +
                                  "Performance: 360 lines, as before (≈ 1.3 ms less per frame at 4K) and, with x4, the light network (≈ 0.9 ms less per generated frame, but hair and fine detail break up)")
 >>>>>>> despues
+
+# ---------------------------------------------------------------------------------------------------------------------------------------
+# (11-12-2026) AMD / Intel. El usuario: «En mi otro PC (AMD) sigue sin funcionar Remote, ni YouTube mejorado, ni nada que use la app de la
+# capturadora. Arréglalo»; lo que no pueda ir tiene que decir por qué. Abierta desde Playnido (CE_SIN_MARCA): sin cuadros que el mando no
+# puede cerrar (la consola se cierra y Playnido dice el porqué, con la línea «FATAL:» del registro), sin la ventana de descarga de
+# componentes detrás de la pantalla de carga, y en AMD la generación de AMD (FSR 3 FG) que el plan ya elegía. Y el --dry-run dice lo que se
+# le pediría al motor (escalador, generación, cadena), para probar AMD / Intel con --simula= sin tener esos PC.
+
+@@@ src\Lanzador\TiposGeneracion.cs | AMD: se apunta si generacion_fsr3 está escrita en el ini (FsrFgEnIni)
+<<<<<<< antes
+                case "generacion_fsr3": FsrFgOfrecer = val.Trim() == "1"; return true;   // (1.2.4 ronda 7, FGREAL; 2.2.0: de serie si; 2.2.1 r3: de serie no)
+=======
+                case "generacion_fsr3": FsrFgOfrecer = val.Trim() == "1"; FsrFgEnIni = true; return true;   // (1.2.4 ronda 7, FGREAL; 2.2.0: de serie si; 2.2.1 r3: de serie no) (Playnido: FsrFgEnIni, ver CeTiposTrasCargar)
+>>>>>>> despues
+
+@@@ src\Lanzador\TiposGeneracion.cs | AMD: FSR 3 FG se ofrece de serie (sin generacion_fsr3 en el ini)
+<<<<<<< antes
+        // (al acabar Config.Load) lo que va en lugar de DLSS FG en lo guardado: el de serie del modo 30 en este PC
+        internal void CeTiposTrasCargar()
+        {
+            try
+            {
+=======
+        // (Playnido 11-12-2026, el usuario: «En mi otro PC (AMD) sigue sin funcionar Remote, ni YouTube mejorado, ni nada que use la app de la
+        // capturadora»; en AMD tiene que ir con lo que hay: FSR 3 FG o XeFG) en AMD el plan elige FSR 3 FG (generacion_tipo=fsr3 y, en
+        // GenParecida, la de AMD primero), pero FSR 3 FG estaba quitada de serie para todas (generacion_fsr3=0 desde la 2.2.1, por lo medido en
+        // NVIDIA): en AMD iba siempre Enhanced FG y lo elegido en Playnido («FSR 3 (AMD)») no se cumplía. En AMD, sin generacion_fsr3 en el ini,
+        // se ofrece; con generacion_fsr3=0 escrito, como antes. Si la generación de AMD no arranca en el motor, va sin ella (EngineFgFfx.cs)
+        public static volatile bool FsrFgEnIni;
+        // (al acabar Config.Load) lo que va en lugar de DLSS FG en lo guardado: el de serie del modo 30 en este PC
+        internal void CeTiposTrasCargar()
+        {
+            if (Ce.GpuAmd && !FsrFgEnIni) FsrFgOfrecer = true;   // (Playnido: ver arriba)
+            try
+            {
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | abierta desde Playnido, el aviso fatal sin cuadro: se cierra y Playnido dice el porqué
+<<<<<<< antes
+                MessageBox.Show(msg, PrismaUi.ShownName, MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly);
+                ExitApp();
+=======
+                // (Playnido 11-12-2026, el usuario en su otro PC -AMD-: «sigue sin funcionar Remote, ni YouTube mejorado, ni nada que use la app de
+                // la capturadora») abierta desde Playnido (CE_SIN_MARCA) este cuadro no se podía cerrar con el mando y la consola se quedaba abierta
+                // detrás de la pantalla de carga de Playnido, sin hacer nada. Ahora se cierra sin él: Playnido dice el porqué (la línea «FATAL:» del
+                // registro, main.js ceEarlyClose) y lo apunta en su error.log
+                if (!PrismaUi.SinMarca) MessageBox.Show(msg, PrismaUi.ShownName, MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly);
+                ExitApp();
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | abierta desde Playnido, sin el cuadro de «No se pudo leer» los ajustes (Playnido lo dice)
+<<<<<<< antes
+                MessageBox.Show("No se pudo leer " + Paths.IniFile + ":\n" + ex.Message, PrismaUi.ShownName,
+                                MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return 1;
+=======
+                // (Playnido 11-12-2026: abierta desde Playnido, sin el cuadro que el mando no cierra; Playnido lo dice con lo del registro)
+                if (!PrismaUi.SinMarca) MessageBox.Show("No se pudo leer " + Paths.IniFile + ":\n" + ex.Message, PrismaUi.ShownName,
+                                MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return 1;
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | EngineSessionSet también para el --dry-run (Program)
+<<<<<<< antes
+        static string EngineSessionSet(Config cfg, bool smooth)
+=======
+        internal static string EngineSessionSet(Config cfg, bool smooth)   // (Playnido 11-12-2026: internal, para el --dry-run)
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | el --dry-run dice lo que se le pediría al motor (para probar AMD / Intel con --simula=)
+<<<<<<< antes
+                Log.Write("DRY RUN sonido: el motor con --audio (sin mpv; ConsoleEnhancerEngine.exe --audio)");   // (23-11, 1.2.4 SINMPV)
+=======
+                Log.Write("DRY RUN sonido: el motor con --audio (sin mpv; ConsoleEnhancerEngine.exe --audio)");   // (23-11, 1.2.4 SINMPV)
+                // (Playnido 11-12-2026, «En mi otro PC (AMD) sigue sin funcionar Remote, ni YouTube mejorado...»: para probarlo sin ese PC -con
+                // --simula=<grafica> y remoteplay=web en un ini de prueba- lo que se le pediria al motor: escalador, generacion y su cadena)
+                try
+                {
+                    int cadena = cfg.EngineFgChain;
+                    Log.Write("DRY RUN motor: " + TrayApp.EngineSessionSet(cfg, false) + " | cadena " + cadena + (cadena == 1 ? " fg_tipo=fsr3" : cfg.MotorFgArgs(cadena)) +
+                              " | Remote Play " + (RemotePlay.On ? RemotePlay.Modo : "no") + " | NVIDIA " + (Ce.NoNvidia ? "no" : "si") + (Ce.GpuAmd ? " (AMD)" : Ce.GpuIntel ? " (Intel)" : "") +
+                              " | FSR 3 FG " + (Config.FsrFgOfrecer ? "si" : "no") + ", XeSS FG " + (Config.XessFgOfrecer ? "si" : "no"));
+                }
+                catch (Exception ex) { Log.Error("DRY RUN motor", ex); }
+>>>>>>> despues
+
+@@@ src\Lanzador\Componentes.cs | abierta desde Playnido, sin la ventana de descarga de componentes (detrás de su pantalla de carga)
+<<<<<<< antes
+            if (sinPreguntar) return -1;
+=======
+            // (Playnido 11-12-2026, el usuario en su otro PC: «sigue sin funcionar Remote, ni YouTube mejorado, ni nada que use la app de la
+            // capturadora») abierta desde Playnido (CE_SIN_MARCA) esta ventana salía detrás de su pantalla de carga, sin poder usarla con el mando,
+            // y la consola no seguía. La captura de Playnido ya trae XeSS y FSR; si falta alguno, se sigue sin él (lo que lo usa dice por qué no
+            // va: GenNoVaPorque, «falta su DLL en fsr\»)
+            if (sinPreguntar || PrismaUi.SinMarca) { if (!sinPreguntar) Log.Write("Componentes: abierta desde Playnido: sin la ventana de descarga; se sigue sin lo que falta"); return -1; }
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | abierta desde Playnido, el motor que no arranca se dice a los 5 intentos (~20 s), no a los 20 (~3 min)
+<<<<<<< antes
+                    if (mpvFails >= 20 || (mpvFails == 5 && otros.Length > 0 && engineFails < 2))
+=======
+                    // (Playnido 11-12-2026, el usuario en su otro PC -AMD-: «sigue sin funcionar Remote, ni YouTube mejorado, ni nada que use la app
+                    // de la capturadora») abierta desde Playnido, un motor que no arranca con esta gráfica (2 o más arranques fallidos; no el de
+                    // Remote Play que llegó a arrancar) se dice a los 5 intentos: antes eran ~3 minutos de pantalla de carga y, sin el cuadro, Playnido
+                    // ya no lo contaba como «se ha cerrado al abrirse»
+                    if (mpvFails >= 20 || (mpvFails == 5 && otros.Length > 0 && engineFails < 2) ||
+                        (mpvFails == 5 && PrismaUi.SinMarca && engineFails >= 2 && !(RemotePlay.On && capEnlaceDe == p)))
+>>>>>>> despues

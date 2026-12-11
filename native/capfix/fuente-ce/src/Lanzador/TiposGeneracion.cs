@@ -136,7 +136,7 @@ namespace ConsoleEnhancer
             switch (key)
             {
                 case "xess_fg_1080": XessFg1080 = val.Trim() != "0"; return true;
-                case "generacion_fsr3": FsrFgOfrecer = val.Trim() == "1"; return true;   // (1.2.4 ronda 7, FGREAL; 2.2.0: de serie si; 2.2.1 r3: de serie no)
+                case "generacion_fsr3": FsrFgOfrecer = val.Trim() == "1"; FsrFgEnIni = true; return true;   // (1.2.4 ronda 7, FGREAL; 2.2.0: de serie si; 2.2.1 r3: de serie no) (Playnido: FsrFgEnIni, ver CeTiposTrasCargar)
                 case "generacion_xess": XessFgOfrecer = val.Trim() == "1"; return true;   // (1.3.1, AJUSTES: de serie 0)
                 case "generacion_vfg": VfgOfrecer = val.Trim() != "0"; return true;   // (1.3.5, FG: de serie 1, pero solo con las DLL del SDK y el motor listo)
                 case "vfg_fallo_aviso": VfgFalloAviso = val.Trim() != "0"; return true;   // (29-11, MotorFg.cs)
@@ -208,9 +208,16 @@ namespace ConsoleEnhancer
             return false;
         }
 
+        // (Playnido 11-12-2026, el usuario: «En mi otro PC (AMD) sigue sin funcionar Remote, ni YouTube mejorado, ni nada que use la app de la
+        // capturadora»; en AMD tiene que ir con lo que hay: FSR 3 FG o XeFG) en AMD el plan elige FSR 3 FG (generacion_tipo=fsr3 y, en
+        // GenParecida, la de AMD primero), pero FSR 3 FG estaba quitada de serie para todas (generacion_fsr3=0 desde la 2.2.1, por lo medido en
+        // NVIDIA): en AMD iba siempre Enhanced FG y lo elegido en Playnido («FSR 3 (AMD)») no se cumplía. En AMD, sin generacion_fsr3 en el ini,
+        // se ofrece; con generacion_fsr3=0 escrito, como antes. Si la generación de AMD no arranca en el motor, va sin ella (EngineFgFfx.cs)
+        public static volatile bool FsrFgEnIni;
         // (al acabar Config.Load) lo que va en lugar de DLSS FG en lo guardado: el de serie del modo 30 en este PC
         internal void CeTiposTrasCargar()
         {
+            if (Ce.GpuAmd && !FsrFgEnIni) FsrFgOfrecer = true;   // (Playnido: ver arriba)
             try
             {
                 List<string> l = new List<string>();

@@ -13,14 +13,18 @@
 //  - FPS: los eventos de Windows (ETW, como PresentMon y la Game Bar) de cada Present de DXGI (DirectX 10/11/12), D3D9 y del kernel
 //    gráfico (Vulkan / OpenGL). Hace falta estar en el grupo «Usuarios del registro de rendimiento» (la Game Bar también lo pide) o ser
 //    administrador; si no, RivaTuner Statistics Server si está abierto. «permfps» pide ese permiso una vez (Windows lo aplica al reiniciar).
-//  - Límite de FPS: NVIDIA (driver, NVAPI), AMD (Frame Rate Target Control del driver, ADL) o RivaTuner (si Windows deja guardar su
-//    perfil). Lo de AMD y RivaTuner va en un proceso aparte («--lim»), por si el driver falla: así no se cae el contador.
+//  - Límite de FPS: NVIDIA (driver, NVAPI), AMD (Radeon Chill o Frame Rate Target Control del driver, con ADLX -AmdX.cs-; sin ADLX, el
+//    FRTC de ADL) o RivaTuner (si Windows deja guardar su perfil). Lo de AMD y RivaTuner va en un proceso aparte («--lim»), por si el
+//    driver falla: así no se cae el contador.
 // Órdenes por la entrada (UTF-8), una por línea: «stats 0|fps|full» (una línea JSON por segundo; «stats 1» = full), «fps <n> [nvidia|amd|rtss]»
 // (0 = sin límite), «getfps [..]», «caps», «permfps», «games <carpeta>|<carpeta o .exe>…» (los juegos de PC abiertos: solo con uno de
 // ellos delante se mide y se ve el contador), «quit».
-// Respuestas: «{...}» (los datos), «limit <ok|none|noadmin|error> <n> <quién|->», «curfps <n|-1> <quién|->», «caps {...}»,
+// Respuestas: «{...}» (los datos), «limit <ok|none|noadmin|error> <n> <quién|-> [con qué]», «curfps <n|-1> <quién|-> [estado]», «caps {...}»,
 // «perm <ok|already|cancel|error>».
+// (12-12-2026) En AMD, «getfps» da también el estado de antes (Chill, FRTC, Anti-Lag, Boost: AmdX.cs) y «fps <n> amd <estado>» lo devuelve
+// tal cual al quitar el límite.
 // FPS objetivo (NvProf.cs): «perf.exe --drs caps|apply|restore|read [archivo.json]», el perfil de NVIDIA de un juego (proceso aparte).
+// AMD (AmdX.cs): «perf.exe --amd caps2|afmf <1|0>|get», lo que hay en el driver de AMD y AFMF (proceso aparte).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -51,6 +55,7 @@ static class Perf {
     if (args.Length > 0 && args[0] == "--lim") return Lim.Child(args);
     if (args.Length > 0 && args[0] == "--drs") return NvProf.Run(args);   // (FPS objetivo: el perfil de NVIDIA de un juego, NvProf.cs)
     if (args.Length > 0 && args[0] == "--gpus") return Gpus.Run();       // (FPS objetivo: las gráficas de este PC, de cualquier marca)
+    if (args.Length > 0 && args[0] == "--amd") return AmdX.Run(args);    // (FPS objetivo: Chill, FRTC y AFMF del driver de AMD, ADLX)
     if (args.Length > 1 && args[0] == "--permfps-do") return Perm.Do(args[1]);
     if (args.Length > 0 && args[0] == "--once") { level = 2; Etw.Ensure(); Stats.Json(2); Thread.Sleep(2100); Console.WriteLine(Stats.Json(2)); Etw.Stop(); return 0; }
     if (args.Length > 0 && args[0] == "--watch") {   // (pruebas: «--watch <s>», los datos cada segundo)
@@ -60,8 +65,8 @@ static class Perf {
       Etw.Stop(); return 0;
     }
     if (args.Length > 0 && args[0] == "--caps") { Console.WriteLine(Lim.CapsJson()); return 0; }
-    if (args.Length > 1 && args[0] == "--fps") { int n; int.TryParse(args[1], out n); string by; string r = Lim.Set(n, args.Length > 2 ? args[2] : null, out by); Console.WriteLine("limit " + r + " " + n + " " + (by ?? "-")); return 0; }
-    if (args.Length > 0 && args[0] == "--getfps") { string by; int n = Lim.Get(args.Length > 1 ? args[1] : null, out by); Console.WriteLine("curfps " + n + " " + (by ?? "-")); return 0; }
+    if (args.Length > 1 && args[0] == "--fps") { int n; int.TryParse(args[1], out n); string by, via; string r = Lim.Set(n, args.Length > 2 ? args[2] : null, args.Length > 3 ? args[3] : null, out by, out via); Console.WriteLine("limit " + r + " " + n + " " + (by ?? "-") + (via != null ? " " + via : "")); return 0; }
+    if (args.Length > 0 && args[0] == "--getfps") { string by, st; int n = Lim.Get(args.Length > 1 ? args[1] : null, out by, out st); Console.WriteLine("curfps " + n + " " + (by ?? "-") + (st != null ? " " + st : "")); return 0; }
     AppDomain.CurrentDomain.ProcessExit += (s, e) => Etw.Stop();
     Games.Known = true;   // (hasta que lib/perf.js diga qué juegos hay abiertos, ninguno: ni se mide ni se dibuja nada)
     new Thread(() => {
@@ -85,9 +90,9 @@ static class Perf {
       else if (l.StartsWith("hud ")) { string m = l.Substring(4).Trim(); Hud.Set(m); if (m == "full") level = 2; else if (m == "fps" && level < 1) level = 1; }
       else if (l.StartsWith("fps ")) {
         string[] a = l.Split(' '); int n;
-        if (int.TryParse(a[1], out n)) { string by; string r = Lim.Set(n, a.Length > 2 ? a[2] : null, out by); Say("limit " + r + " " + n + " " + (by ?? "-")); }
+        if (int.TryParse(a[1], out n)) { string by, via; string r = Lim.Set(n, a.Length > 2 ? a[2] : null, a.Length > 3 ? a[3] : null, out by, out via); Say("limit " + r + " " + n + " " + (by ?? "-") + (via != null ? " " + via : "")); }
       }
-      else if (l == "getfps" || l.StartsWith("getfps ")) { string[] a = l.Split(' '); string by; int n = Lim.Get(a.Length > 1 ? a[1] : null, out by); Say("curfps " + n + " " + (by ?? "-")); }
+      else if (l == "getfps" || l.StartsWith("getfps ")) { string[] a = l.Split(' '); string by, st; int n = Lim.Get(a.Length > 1 ? a[1] : null, out by, out st); Say("curfps " + n + " " + (by ?? "-") + (st != null ? " " + st : "")); }
       else if (l == "caps") Say("caps " + Lim.CapsJson());
       else if (l == "permfps") new Thread(() => Say("perm " + Perm.Ask())) { IsBackground = true }.Start();
       else if (l == "quit") break;
@@ -828,19 +833,24 @@ static class Rtss {
 
 // ---------- el límite de FPS: NVIDIA, AMD o RivaTuner ----------
 static class Lim {
-  static string fixedBy; static bool fixedKnown;   // nvidia / amd (no cambia mientras perf.exe vive)
+  static string fixedBy, amdVia; static bool fixedKnown;   // nvidia / amd (no cambia mientras perf.exe vive); amdVia: chill / frtc (ADLX) o adl
   public static bool IsKnown { get { return fixedKnown; } }
   public static string Known() { return fixedKnown ? (fixedBy ?? (RtssLim.Usable() ? "rtss" : null)) : null; }
   public static string Best() {
     if (!fixedKnown) {
       if (Nv.Ok) fixedBy = "nvidia";
-      else if (AdlLim.Present()) { string[] r = Child("amd caps", 8000); fixedBy = r != null && r.Length > 0 && r[r.Length - 1].StartsWith("caps 1") ? "amd" : null; }
+      // (AMD: con ADLX -Radeon Chill o FRTC, AmdX.cs- o, si no, el FRTC de ADL. «caps 1 <mín> <máx> [chill|frtc]»)
+      else if (AdlLim.Present() || AmdX.Present()) {
+        string[] r = Child("amd caps", 8000);
+        string c = r != null && r.Length > 0 ? r[r.Length - 1] : "";
+        if (c.StartsWith("caps 1")) { fixedBy = "amd"; string[] p = c.Split(' '); amdVia = p.Length > 4 ? p[4] : "adl"; }
+      }
       fixedKnown = true;
     }
     if (fixedBy != null) return fixedBy;
     return RtssLim.Usable() ? "rtss" : null;
   }
-  public static string CapsJson() { string b = Best(); return "{\"lim\":" + (b == null ? "null" : "\"" + b + "\"") + "}"; }
+  public static string CapsJson() { string b = Best(); return "{\"lim\":" + (b == null ? "null" : "\"" + b + "\"") + (b == "amd" && amdVia != null ? ",\"via\":\"" + amdVia + "\"" : "") + "}"; }
   static string Pick(string by) {
     if (by == "nvidia" || by == "amd" || by == "rtss") {
       Best();
@@ -849,23 +859,34 @@ static class Lim {
     }
     return Best();
   }
-  public static int Get(string want, out string by) {
-    by = Pick(want);
+  // (st: en AMD con ADLX, todo lo de antes -Chill, FRTC, Anti-Lag, Boost- en una palabra, para devolverlo tal cual: AmdX.cs)
+  public static int Get(string want, out string by, out string st) {
+    by = Pick(want); st = null;
     if (by == "nvidia") return NvLimit.Get();
     if (by == "amd" || by == "rtss") {
       string[] r = Child(by + " get", 8000);
-      if (r != null) foreach (string l in r) if (l.StartsWith("curfps ")) { int n; if (int.TryParse(l.Substring(7).Trim(), out n)) return n; }
+      if (r != null) foreach (string l in r) if (l.StartsWith("curfps ")) {
+        string[] p = l.Substring(7).Trim().Split(' '); int n;
+        if (int.TryParse(p[0], out n)) { if (by == "amd" && p.Length > 1 && p[1].Length > 0) st = p[1]; return n; }
+      }
       return -1;
     }
     return -1;
   }
-  public static string Set(int n, string want, out string by) {
-    by = Pick(want);
+  // (st: el estado de antes, para devolverlo -AMD-; via: con qué se ha puesto -chill, frtc, adl, state- y, si falla, por qué)
+  public static string Set(int n, string want, string st, out string by, out string via) {
+    by = Pick(want); via = null;
     if (n < 0 || n > 1000) return "error";
     if (by == "nvidia") return NvLimit.Set(n);
     if (by == "amd" || by == "rtss") {
-      string[] r = Child(by + " set " + n, 10000);
-      if (r != null) foreach (string l in r) if (l.StartsWith("limit ")) return l.Substring(6).Trim().Split(' ')[0];
+      bool withSt = by == "amd" && !string.IsNullOrEmpty(st) && st.IndexOf(' ') < 0 && st.IndexOf('"') < 0;
+      string[] r = Child(by + " set " + n + (withSt ? " " + st : ""), 10000);
+      if (r != null) foreach (string l in r) if (l.StartsWith("limit ")) {
+        string[] p = l.Substring(6).Trim().Split(' ');
+        if (by == "amd") via = (p.Length > 2 && p[2] != "-" ? p[2] : "adl") + (p.Length > 3 ? ":" + p[3] : "");
+        return p[0];
+      }
+      if (by == "amd") via = r == null ? "nochild" : "noanswer";
       return "error";
     }
     return "none";
@@ -881,12 +902,12 @@ static class Lim {
       }
     } catch { return null; }
   }
-  // «--lim amd caps|get|set <n>», «--lim rtss get|set <n>»
+  // «--lim amd caps|caps2|get|set <n> [estado]», «--lim rtss get|set <n>». AMD: primero ADLX (AmdX.cs); sin ella, el FRTC de ADL
   public static int Child(string[] a) {
     if (a.Length < 3) return 1;
     int n = 0; if (a.Length > 3) int.TryParse(a[3], out n);
     try {
-      if (a[1] == "amd") return AdlLim.Run(a[2], n);
+      if (a[1] == "amd") { int rx = AmdX.LimChild(a[2], n, a.Length > 4 ? a[4] : null); return rx >= 0 ? rx : AdlLim.Run(a[2], n); }
       if (a[1] == "rtss") return RtssLim.Run(a[2], n);
     } catch (Exception e) { Console.WriteLine("err " + e.Message); }
     return 1;
@@ -894,6 +915,7 @@ static class Lim {
 }
 
 // ---------- AMD: Frame Rate Target Control del driver (ADL, atiadlxx.dll), global, como el de NVIDIA ----------
+// (12-12-2026: solo si no hay ADLX -drivers viejos-; con ella, Radeon Chill o el FRTC de ADLX: AmdX.cs)
 static class AdlLim {
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr LoadLibraryW(string n);
   [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr m, string n);

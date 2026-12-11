@@ -10,7 +10,8 @@ contextBridge.exposeInMainWorld('nexo', {
   cancelLaunch: () => inv('cancelLaunch'),
   fpsObj: (op, a) => inv('fpsObj', op, a),   // (Ajustes › FPS objetivo y la ficha del juego)
   install: g => inv('install', g),
-  uninstall: k => inv('uninstall', k),
+  uninstall: k => inv('uninstall', k), uninstStop: () => inv('uninstStop'), uninstState: () => inv('uninstState'),   // (12-12-2026: lib/uninst.js)
+  gameFront: k => inv('gameFront', k), gameArt: t => inv('gameArt', t),   // (12-12-2026: volver a un juego abierto sin abrirlo otra vez; imágenes de lib/gameart.js)
   padKey: k => inv('padKey', k),
   storeSection: (k, start) => inv('storeSection', k, start),
   storeSearch: q => inv('storeSearch', q),
@@ -31,6 +32,8 @@ contextBridge.exposeInMainWorld('nexo', {
   friends: () => inv('friends'),
   notify: n => inv('notify', n),
   friendDetail: (p, id) => inv('friendDetail', p, id),
+  // (12-12-2026: unirse a la partida de un amigo de Steam y su chat con el mando: lib/steaminvite.js)
+  steamJoinInfo: id => inv('steamJoinInfo', id), steamJoin: id => inv('steamJoin', id), steamChat: (id, name) => inv('steamChat', id, name),
   consolePrices: (title, list, year) => inv('consolePrices', title, list, year), openQc: card => inv('openQc', card),
   openStore: d => inv('openStore', d),
   accounts: () => inv('accounts'),
@@ -66,5 +69,5 @@ contextBridge.exposeInMainWorld('nexo', {
   // tus listas de juegos en la cuenta (lib/pnserver.js) y Ajustes › Almacenamiento (lib/almacen.js)
   pnMarks: o => inv('pnMarks', o), storage: o => inv('storage', o),
   openSite: url => inv('openSite', url), redeemKey: (plat, key) => inv('redeemKey', plat, key), affiliateInfo: () => inv('affiliateInfo'), region: () => inv('region'), setRegion: cc => inv('setRegion', cc),
-  on: (ch, fn) => { if (['running', 'returned', 'browser-closed', 'account', 'ceRunning', 'capInstall', 'updateAvailable', 'updProgress', 'displayReverted', 'steamUpd', 'launchStuck', 'launched', 'launchNote', 'install', 'bt', 'home', 'homeAnim', 'dormant', 'trimmed', 'sleep', 'wake', 'catsReady', 'prefsChanged', 'ceOff', 'reboot', 'appCover', 'restWake', 'ceFail', 'fpsObjOs'].includes(ch)) ipcRenderer.on(ch, (e, d) => fn(d)); },
+  on: (ch, fn) => { if (['running', 'returned', 'browser-closed', 'account', 'ceRunning', 'capInstall', 'updateAvailable', 'updProgress', 'displayReverted', 'steamUpd', 'launchStuck', 'launched', 'launchNote', 'install', 'bt', 'home', 'homeAnim', 'dormant', 'trimmed', 'sleep', 'wake', 'catsReady', 'gamesArt', 'uninst', 'prefsChanged', 'ceOff', 'reboot', 'appCover', 'restWake', 'ceFail', 'fpsObjOs', 'steamInvite', 'steamChat'].includes(ch)) ipcRenderer.on(ch, (e, d) => fn(d)); },
 });
