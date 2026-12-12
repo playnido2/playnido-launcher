@@ -68,7 +68,7 @@ namespace ConsoleEnhancer
             p.Fg = !(f.Length > 7 && f[7].Trim() == "0");
             p.NameSure = f.Length > 8 && f[8].Trim() == "1" && !GameNames.IsGeneric(p.Name);
             if (f.Length > 9) p.ParsePick(f[9].Trim());
-            // (2.1.0) f[10] era el puente (PerfilPuente.cs, quitado): se ignora
+            if (f.Length > 10) p.ParseExtra(f[10]);   // (Playnido: AjustesPorJuego.cs)
             return p;
         }
 

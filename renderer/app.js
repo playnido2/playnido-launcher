@@ -451,6 +451,34 @@ const FO_WHAT = {
   fg: 'Generación de fotogramas: la gráfica crea imágenes extra entre las del juego (más FPS, algo más de retraso).',
   cap: 'Límite: un tope de FPS para que vaya estable, sin tirones.',
 };
+// (12-12-2026, el usuario: «Sigue sin cambiar los settings de los juegos») los ajustes del propio juego -lib/fpsobjetivo.js cfgView-: en qué archivo,
+// qué se ha cambiado -antes → ahora, leído otra vez del archivo después de escribirlo- y, si no se ha podido, por qué y qué tocar en su menú
+const FO_SET = [[/shadow/i, 'Sombras'], [/globalillum|light/i, 'Iluminación'], [/volumetric|fog|cloud/i, 'Niebla y nubes'], [/reflect|ssr/i, 'Reflejos'], [/ssao|hbao|occlusion/i, 'Oclusión ambiental'], [/effect|particle|fx/i, 'Efectos'],
+  [/foliage|veget|grass/i, 'Vegetación'], [/postproc|bloom|motionblur|depthoffield|dof/i, 'Posprocesado'], [/textur/i, 'Texturas'], [/shad(e|ing)/i, 'Sombreado'], [/water/i, 'Agua'], [/viewdist|drawdist|lod|detail|object/i, 'Distancia y detalle'], [/character/i, 'Personajes'],
+  [/ScreenPercentage|ResolutionQuality/i, 'Escala de resolución'], [/fps|framerate/i, 'Límite de FPS'], [/sync/i, 'VSync'], [/quality|preset/i, 'Calidad general']];
+const FO_SETW = { res: 'Escala de resolución', lim: 'Límite de FPS', vsync: 'VSync', fs: 'Pantalla completa', dlss: 'Escalado', up: 'Escalado', upMode: 'Modo del escalado', fg: 'Generación de fotogramas', fgOff: 'Generación de fotogramas', rt: 'Trazado de rayos', tex: 'Texturas' };
+const foSetN = x => { const l = FO_SETW[x.w] || (FO_SET.find(([rx]) => rx.test(x.k)) || [])[1]; return l ? `<span>${l}</span>` : foB(esc(x.k)); };
+// (la escala, en %: unos juegos la guardan como 58 y otros como 0.58)
+const foSetV = (v, w) => v == null ? '–' : w === 'res' && /^\d+(\.\d+)?$/.test(v) && +v > 0 ? Math.round(+v <= 2 ? v * 100 : +v) + ' %' : esc(String(v).replace(/^(-?\d+)\.0+$/, '$1'));
+// (de antes → a ahora. Un límite de 0 es «sin límite»; sin valor de antes -no estaba en su archivo-, solo el de ahora)
+const foSetCh = x => (x.w === 'lim' && x.p != null && +x.p === 0 ? '<span>sin límite</span> ' : '') + `<b data-noi18n style="white-space:nowrap">${x.p == null ? '' : x.w === 'lim' && +x.p === 0 ? '→ ' : foSetV(x.p, x.w) + ' → '}${foSetV(x.n, x.w)}</b>`;
+const FO_CFG = { nuevo: 'El juego todavía no ha guardado sus ajustes en este PC: ábrelo una vez y Playnido los cambia al cerrarlo.', no: 'Playnido no ha encontrado dónde guarda este juego sus ajustes.', mirar: 'Playnido busca sus ajustes al abrirlo.',
+  ro: 'Se sabe dónde guarda sus ajustes, pero no se pueden cambiar desde fuera.', bin: 'Este juego guarda sus ajustes en un archivo binario o cifrado: no se pueden cambiar desde fuera.', sin: 'Se han encontrado sus ajustes, pero no tienen nada que Playnido sepa cambiar con seguridad.', nada: 'Con tus ajustes de ahora debería llegar: no hace falta cambiar nada.',
+  comp: 'En los juegos competitivos o con antitrampas, Playnido no cambia la calidad.', busy: 'El juego estaba abierto: sus ajustes se cambian al cerrarlo.', deaf: 'Este juego no hace caso de lo que se cambia en su archivo: solo se puede cambiar en su menú.' };
+const FO_CFGE = { perm: 'Windows no deja escribir en sus ajustes: la carpeta está protegida o la bloquea el antivirus.', verify: 'Se han escrito sus ajustes, pero al leerlos otra vez no estaban: otro programa los devuelve.' };
+function foCfgHtml(r) {
+  const c = r.cfg; if (!c) return '';
+  const up = f => f.slice(0, f.lastIndexOf('\\') + 1), f2 = c.file2 && c.file && up(c.file2) === up(c.file) ? c.file2.slice(up(c.file2).length) : c.file2;
+  const ok = c.rows.filter(x => x.s === 'ok'), seen = new Set(), ask = c.ask.filter(x => { const n = foSetN(x); return !seen.has(n) && seen.add(n); });
+  let h = foSec('Ajustes del juego');
+  if (ok.length) h += `<p class="info accOk">${I('circle-check')}<span><span>Cambiado por Playnido y comprobado en su archivo:</span> ${ok.map(x => `${foSetN(x)} ${foSetCh(x)}${x.w === 'lim' && r.plan.fg ? ' <span>(antes de la generación de fotogramas)</span>' : ''}`).join(' · ')}</span></p>`;
+  else if (!ask.length || c.st !== 'ok') { const t = c.st === 'err' ? FO_CFGE[c.e] || 'No se han podido cambiar sus ajustes.' : c.st === 'nada' && c.need ? '' : FO_CFG[c.st]; if (t) h += `<p class="info${c.st === 'nada' || c.st === 'mirar' || c.st === 'nuevo' || c.st === 'comp' ? ' muted' : ' accWarn'}">${c.st === 'nada' || c.st === 'mirar' || c.st === 'nuevo' || c.st === 'comp' ? t : I('info') + `<span>${t}</span>`}</p>`; }
+  if (ask.length) h += `<p class="info accWarn">${I('info')}<span><span>El juego los ha vuelto a dejar como estaban. Cámbialos tú en su menú de gráficos:</span> ${ask.map(x => foSetN(x) + (x.v != null ? ' ' + foB(foSetV(x.v, x.w)) : '')).join(' · ')}</span></p>`;
+  if (c.need && ['no', 'ro', 'bin', 'sin', 'comp', 'deaf', 'err'].includes(c.st)) h += '<p class="info">Para llegar al objetivo, baja en su menú las sombras, los reflejos, los efectos y la vegetación a Medio.</p>';
+  if (c.out) h += '<p class="info muted">La última vez se abrió fuera de Playnido: así solo valen sus ajustes. Lo del driver y la generación de fotogramas se ponen al abrirlo desde aquí.</p>';
+  if (c.file) h += `<p class="info muted"><span>Archivo:</span> <span data-noi18n style="overflow-wrap:anywhere">${esc(c.file)}${f2 ? ' · ' + esc(f2) : ''}</span></p>`;
+  return h;
+}
 function foGameHtml(r) {
   const close = btn('Cerrar', 'close', 0, 'x');
   if (!r || r.error) return `<div data-fo class="kicker">FPS objetivo</div><h2>FPS objetivo</h2><p class="info">No se ha podido mirar este juego.</p><div class="actions">${close}</div>`;
@@ -497,11 +525,10 @@ function foGameHtml(r) {
       h += todo.map(x => foTodoTxt(x, p, r.os)).filter(Boolean).map(x => `<p class="info accWarn">${I('info')}<span>${x}</span></p>`).join('');
       // (11-12-2026, «el kcd2 se abre en ventana (con bordes)»: la última vez su ventana no ocupaba toda la pantalla -lib/fpsobjetivo.js, winCheck-)
       if (r.winSmall) h += `<p class="info accWarn">${I('info')}<span>La última vez el juego no ocupaba toda la pantalla: si se abre en ventana, elige «Pantalla completa» en sus opciones de pantalla.</span></p>`;
-      // (12-12-2026: lib/fpsobjetivo.js cfgCheck -el juego o su lanzador deshacía lo puesto en sus ajustes al abrirse-)
-      if (r.cfgLost) h += `<p class="info muted">Al abrirse, el juego (o su lanzador) deshacía lo que Playnido ponía en sus ajustes: durante dos semanas no se cambian. Lo demás sigue igual.</p>`;
       h += (p.hints || []).map(x => x === 'noUp' && pk.fg ? (pk.fg === 'sm' ? 'noUpSm' : pk.fg === 'afmf' ? 'noUpAfmf' : 'noUpFg') : x).filter(x => FO_HINT[x]).map(x => `<p class="info muted">${FO_HINT[x]}</p>`).join('');
       if (r.last && r.last.err && FO_ERR[r.last.err]) h += `<p class="info accWarn">${I('triangle-alert')}<span>${FO_ERR[r.last.err]}</span></p>`;
       if (r.applied && r.running) h += '<p class="info muted">Está abierto: lo puesto vale para esta partida y se quita al cerrarlo.</p>';
+      h += foCfgHtml(r);
     }
     // (11-12-2026, el usuario: «lo de OptiScaler ponlo más arriba») OptiScaler, justo debajo de lo que se le pone y antes de los botones
     // (antes iba abajo del todo, después de la generación de fotogramas, si no estaba puesto)
@@ -768,13 +795,15 @@ function igPlats(id, d) {
   return [...IG_PLATS.filter(p => on[p[0]] === true), ...IG_PLATS.filter(p => on[p[0]] == null)].map(p => p[0]);
 }
 // (12-12-2026, el usuario: «hombre doy por hecho que consolas será igual») su precio también en las consolas (lib/keyprices.js igPlatPrice).
-// igPP[id][plat] = { o, retry }
 // (12-12-2026, el usuario: «No entiendo por qué das la opción de ver precio si no hay stock. ¿No puedes poner los precios que hay del juego en
 // el launcher directamente?») al abrir la ficha se piden solos los de las consolas en las que está el juego (igPlats: las seguras primero y
 // las que no se saben, cuando su tienda diga que sí -igSure-), UNO DETRÁS DE OTRO (igAsk: el siguiente cuando ha llegado el anterior, por la cola de
 // lib/keyprices.js, con su caché, su ritmo y su pausa de 24 h) y solo de la ficha que miras (heroRefresh no hace nada si ya no la miras: no
-// se piden más). Lo que Instant Gaming no tiene, o no tiene en existencias, no sale: ni su botón ni «Ver precio». Mientras se busca, una
-// línea que lo dice, sin nada que pulsar
+// se piden más). Lo que Instant Gaming no tiene no sale: ni su botón ni «Ver precio». Mientras se busca, una línea que lo dice, sin nada que
+// pulsar. (12-12-2026, el usuario: «Si no hay stock en una consola de la llave de Instant pon que no hay stock en vez de quitarlo») lo que
+// vende pero está agotado (out) sale con «Sin stock», sin precio ni nada que pulsar; si no se ha podido saber, no se dice
+// igPP[id][plat] = { o, out, at, retry }
+const IGPP_NEW = 6 * 3600e3, IGPP_OLD = 24 * 3600e3;   // (como su caché -lib/keyprices.js-: con Playnido abierto días, se vuelve a mirar)
 const igPP = {}, igPPBusy = {};
 const igTitle = id => (details[id] || {}).title || ((Object.values(shop).flat().find(i => i.id === id) || {}).title) || '';
 async function loadIgPlat(id, title, plat) {
@@ -783,14 +812,14 @@ async function loadIgPlat(id, title, plat) {
   igPPBusy[k] = true;
   let r = null;
   try { r = await api.igPlatPrice(title, plat); } catch {} finally { igPPBusy[k] = false; }
-  const old = (igPP[id] || {})[plat];
+  const old0 = (igPP[id] || {})[plat], old = old0 && Date.now() - old0.at < IGPP_OLD ? old0 : null;
   // (ahora no se sabe -en pausa, apagado, tope por hora, sin conexión-: lo de antes si lo había -si no, no sale-, y se vuelve a mirar a los
   // 10 minutos)
-  (igPP[id] = igPP[id] || {})[plat] = r && !r.later ? { o: r.o || null, retry: 0 } : { o: (old && old.o) || null, retry: Date.now() + 10 * 60e3 };
+  (igPP[id] = igPP[id] || {})[plat] = r && !r.later ? { o: r.o || null, out: !!r.out, at: Date.now(), retry: 0 } : { o: (old && old.o) || null, out: false, at: old ? old.at : 0, retry: Date.now() + 10 * 60e3 };
   heroRefresh('s:' + id);
 }
-// (¿hay que preguntar por esa consola? nunca preguntada, o lo que no se supo y ya toca)
-const igNeed = (id, plat) => { const s = (igPP[id] || {})[plat]; return !s || !!(s.retry && Date.now() > s.retry); };
+// (¿hay que preguntar por esa consola? nunca preguntada, lo que no se supo y ya toca, o lo de hace 6 horas)
+const igNeed = (id, plat) => { const s = (igPP[id] || {})[plat]; return !s || (s.retry ? Date.now() > s.retry : Date.now() - s.at > IGPP_NEW); };
 function igAsk(id, P) {
   const title = igTitle(id);
   if (!title || P.some(p => igPPBusy[id + '|' + p[0]])) return;   // (una cada vez: la siguiente, al llegar esta)
@@ -803,12 +832,14 @@ function igSure(id, plat) {
   const d = details[id], c = consP[id];
   return !!(d && d.console === plat) || !!(c && (c.list || []).some(o => o.store === plat));
 }
-// (cómo está cada plataforma en la tarjeta: 'ok' con precio, 'wait' buscándolo, 'none' no sale. pcWait: su precio de PC aún sin llegar)
-function igState(id, o, plat, pcWait) {
+// (cómo está cada plataforma en la tarjeta: 'ok' con precio, 'out' agotado, 'wait' buscándolo, 'none' no sale. pcWait: su precio de PC aún sin
+// llegar; pcOut: en PC está agotado -lib/storeapi.js igOut-)
+function igState(id, o, plat, pcWait, pcOut) {
   if (igOfferFor(id, o, plat)) return 'ok';
-  if (plat === 'pc') return pcWait ? 'wait' : 'none';
+  if (plat === 'pc') return pcOut ? 'out' : pcWait ? 'wait' : 'none';
   if (!igTitle(id)) return 'none';
   const s = (igPP[id] || {})[plat];
+  if (s && s.out) return 'out';
   return igPPBusy[id + '|' + plat] || (!s && igSure(id, plat)) ? 'wait' : 'none';
 }
 // (su oferta en esa plataforma: la de PC, la que ya traía la ficha -o-; las de consola, las de igPP, con el precio que pagas como las demás)
@@ -820,22 +851,24 @@ function igOfferFor(id, o, plat) {
   return { ...x, id: 'ig', eur: v, adj: v !== x.eur, kplat: plat === 'nintendo' ? 'switch' : plat };
 }
 // (12-12-2026, «¿no puedes poner los precios que hay directamente?») en grande, la primera plataforma CON PRECIO (en el orden de igPlats: la
-// del juego primero); debajo, las demás con precio y, las que aún se buscan, una línea «Buscando precio…» sin botón. Sin precio en ninguna y
-// sin nada que buscar, no hay tarjeta (pcWait: el precio de PC aún no ha llegado -lib/storeapi.js igWait, o la ficha de Epic / GOG-)
-function igCard(o, id, best, plats, pcWait) {
+// del juego primero); debajo, las demás en ese mismo orden: con su precio, «Sin stock» si está agotado o «Buscando precio…» si aún se busca
+// (estas dos, sin botón). Sin nada que decir de ninguna, no hay tarjeta (pcWait: el precio de PC aún no ha llegado -lib/storeapi.js igWait, o
+// la ficha de Epic / GOG-; pcOut: agotado en PC)
+function igCard(o, id, best, plats, pcWait, pcOut) {
   const P = (plats && plats.length ? plats : IG_PLATS.map(p => p[0])).map(k => IG_PLATS.find(p => p[0] === k)).filter(Boolean);
   igAsk(id, P);
-  const L = P.map(p => ({ p, s: igState(id, o, p[0], pcWait), po: igOfferFor(id, o, p[0]) })), ok = L.filter(x => x.s === 'ok'), wait = L.filter(x => x.s === 'wait');
-  if (!ok.length && !wait.length) return '';
-  const m = ok[0] || null, mo = m && m.po, cheap = !!mo && best != null && mo.eur <= best;
+  const L = P.map(p => ({ p, s: igState(id, o, p[0], pcWait, pcOut), po: igOfferFor(id, o, p[0]) })).filter(x => x.s !== 'none');
+  if (!L.length) return '';
+  const m = L.find(x => x.s === 'ok') || null, rest = L.filter(x => x !== m), mo = m && m.po, cheap = !!mo && best != null && mo.eur <= best;
   const pName = p => `<span data-noi18n>${p[1]}</span>`;
   const waitRow = x => `<div class="btn igp igwait"><span class="ipn">${x.p[2]()}${pName(x.p)}</span><span class="ipv"><span class="spin">${I('refresh-cw')}</span> Buscando precio…</span></div>`;
+  const outRow = x => `<div class="btn igp igwait igout"><span class="ipn">${x.p[2]()}${pName(x.p)}</span><span class="ipv">Sin stock</span></div>`;
   return `<div class="bgrp igc"><div class="bh"><span class="bhi">${B(SHOP_BRAND.ig) || I('key')}</span><div><b data-noi18n>Instant Gaming</b><small>Web de claves</small></div></div>` +
     `<div class="igbody">${cheap ? '<span class="tag igtag">La más barata</span>' : ''}${mo ? `<div class="igprice">${offerPrice(mo)}</div>` : ''}` +
     (mo ? `<div class="igmeta">${mo.disc ? `<span class="od">−${mo.disc} %</span>` : ''}${mo.was > mo.eur && mo.eur > 0 && !mo.cur ? `<s class="ow">${eur(mo.was)}</s>` : ''}${mo.kplat ? keyBadge(mo.kplat) : ''}</div>` +
       `<button class="btn f igb igbig" data-act="${esc(`igBuy|${m.p[0]}|${id}`)}"><span class="igpn">${m.p[2]()}${pName(m.p)}</span><span>Comprar en Instant Gaming</span></button>` : '') +
-    (ok.length > 1 || wait.length ? `<div class="igplats">${ok.slice(1).map(x =>
-      `<button class="btn f igp" data-act="${esc(`igBuy|${x.p[0]}|${id}`)}"><span class="ipn">${x.p[2]()}${pName(x.p)}</span><span class="ipv has">${x.po.disc ? `<span class="od">−${x.po.disc} %</span> ` : ''}${offerPrice(x.po)}</span></button>`).join('')}${wait.map(waitRow).join('')}</div>` : '') +
+    (rest.length ? `<div class="igplats">${rest.map(x => x.s === 'out' ? outRow(x) : x.s === 'wait' ? waitRow(x) :
+      `<button class="btn f igp" data-act="${esc(`igBuy|${x.p[0]}|${id}`)}"><span class="ipn">${x.p[2]()}${pName(x.p)}</span><span class="ipv has">${x.po.disc ? `<span class="od">−${x.po.disc} %</span> ` : ''}${offerPrice(x.po)}</span></button>`).join('')}</div>` : '') +
     `</div></div>`;
 }
 const offerCard = (list, cls, icon, title, sub) => !list.length ? '' :
@@ -862,6 +895,45 @@ let regionInfo = { cur: 'ES', currency: 'EUR', asked: true, list: [] };
 const GIFT = { ps: ['PlayStation', 'playstation', 'psn', 'linear-gradient(135deg,#0a1a3a,#1f5fd0)'], nintendo: ['Nintendo eShop', 'switch', 'nintendo', 'linear-gradient(135deg,#3a0a0a,#d02a2a)'],
   xbox: ['Xbox', 'xbox', 'xbox', 'linear-gradient(135deg,#0a2a10,#1f9a3a)'] };
 const giftRail = () => Object.keys(GIFT).map(k => tile('g:' + k, 'focusHero', { wide: 1, title: GIFT[k][0], sub: 'Tarjetas de saldo', icon: B(GIFT[k][1]) || I('wallet'), grad: GIFT[k][3] })).join('');
+// (12-12-2026, el usuario: «pon los precios de las tarjetas de PS Store y eso en llaves como con los juegos») sus precios en Instant Gaming
+// (lib/keyprices.js igGift), al mirar las de esa consola y una detrás de otra, como los de los juegos en las consolas (igAsk). Solo las de
+// tu país; si las dos primeras no las tiene, no se pregunta por las demás (queda el botón a su búsqueda)
+// igG[país|consola] = { amts, cur, v: { importe: { o, out, at, retry } }, busy }
+const igG = {};
+const giftKey = gk => (regionInfo.cur || 'ES') + '|' + gk;
+const giftStop = G => { const L = G.amts.slice(0, 2).map(a => G.v[a]); return L.length === 2 && L.every(s => s && s.at && !s.o && !s.out); };
+async function giftAsk(gk) {
+  const G = igG[giftKey(gk)] = igG[giftKey(gk)] || { amts: null, cur: null, v: {}, busy: false };
+  if (G.busy) return;
+  const need = a => { const s = G.v[a]; return !s || (s.retry ? Date.now() > s.retry : Date.now() - s.at > IGPP_NEW); };
+  const a = G.amts && !giftStop(G) ? G.amts.find(need) : null;
+  if (G.amts && a == null) return;
+  G.busy = true;
+  try {
+    if (!G.amts) { const i = await api.igGifts(gk); G.amts = (i && i.amts) || []; G.cur = i && i.cur; }
+    else {
+      let r = null; try { r = await api.igGift(gk, a); } catch {}
+      const old0 = G.v[a], old = old0 && Date.now() - old0.at < IGPP_OLD ? old0 : null;
+      G.v[a] = r && !r.later ? { o: r.o || null, out: !!r.out, at: Date.now(), retry: 0 } : { o: (old && old.o) || null, out: false, at: old ? old.at : 0, retry: Date.now() + 10 * 60e3 };
+    }
+  } catch { G.amts = G.amts || []; } finally { G.busy = false; }
+  heroRefresh('g:' + gk);
+}
+function giftCard(gk) {
+  giftAsk(gk);
+  const G = igG[giftKey(gk)], stop = G.amts && giftStop(G); if (!G.amts) return '';
+  const L = G.amts.map(a => { const s = G.v[a]; return { a, s, st: s && s.o && s.o.eur != null ? 'ok' : s && s.out ? 'out' : !s && !stop ? 'wait' : 'none' }; }).filter(x => x.st !== 'none');
+  if (!L.length) return '';
+  const name = x => `<span class="ipn">${B(GIFT[gk][1]) || I('wallet')}<span>Tarjeta de ${esc(moneyFmt(x.a, 0, G.cur))}</span></span>`;
+  const row = x => {
+    if (x.st === 'wait') return `<div class="btn igp igwait">${name(x)}<span class="ipv"><span class="spin">${I('refresh-cw')}</span> Buscando precio…</span></div>`;
+    if (x.st === 'out') return `<div class="btn igp igwait igout">${name(x)}<span class="ipv">Sin stock</span></div>`;
+    const v = payPrice('ig', x.s.o.eur), po = { ...x.s.o, eur: v, adj: v !== x.s.o.eur };
+    return `<button class="btn f igp" data-act="${esc(`giftBuy|${gk}|${x.a}`)}">${name(x)}<span class="ipv has">${po.disc ? `<span class="od">−${po.disc} %</span> ` : ''}${offerPrice(po)}</span></button>`;
+  };
+  return `<div class="bgrid giftg"><div class="bgrp igc"><div class="bh"><span class="bhi">${B(SHOP_BRAND.ig) || I('key')}</span><div><b data-noi18n>Instant Gaming</b><small>Web de claves</small></div></div>` +
+    `<div class="igbody"><div class="igplats">${L.map(row).join('')}</div></div></div></div>`;
+}
 // (revisión legal, 10-12-2026: LSSI art. 20 y Directiva Ómnibus) junto a las ofertas: cómo van ordenadas y, si Playnido pone su código de
 // afiliado, que lo pone, con el botón para quitarlo ahí mismo (lo mismo que Ajustes › Enlaces de afiliado). one: un solo enlace (Saldo)
 const affNote = one => {
@@ -1485,8 +1557,15 @@ function capStep2() {
   else capInstallRun(true);
 }
 // Playnido Capture (el programa de la capturadora): viene con Playnido, pero se descarga e instala solo al decir que tienes capturadora
-// (lib/capinstall.js; unos 320 MB, una vez). En los primeros pasos, en su ventana; en Ajustes, en la ficha de la capturadora.
+// (lib/capinstall.js, una vez; capTamTxt: lo que se baja y lo que ocupa, que no es lo mismo). En los primeros pasos, en su ventana; en Ajustes, en la ficha de la capturadora.
 let capInst = null;
+// (12-12-2026, el usuario: «pone que va a instalar 600 MB y luego descarga 300») siempre las dos cifras (capinstall.TAM)
+const capTamTxt = () => ceInfo && ceInfo.tam ? `Se instala solo, una vez: descarga unos ${ceInfo.tam.baja} MB y ocupa unos ${ceInfo.tam.ocupa} MB.` : 'Se instala solo, una vez.';
+// (el usuario: «el fallo de la app de la capturadora era por el antivirus, cerrarlo lo ha solucionado») cómo permitir solo este programa en el
+// antivirus que esté puesto (av: { n, def }, de main.js capAviso). Nunca se dice que se cierre ni se desactive
+const capAvHtml = av => `<p class="info">Pasa con programas nuevos que aún no conoce. ${av.def ? 'Abre el historial de protección de Windows, busca ConsoleEnhancer y elige Permitir o Restaurar.'
+  : `Abre ${av.n ? `<b data-noi18n>${esc(av.n)}</b>` : 'tu antivirus'}, busca ConsoleEnhancer en su cuarentena o en su historial, restáuralo y permite solo ese archivo.`}</p>
+  <p class="info">Después, pulsa Reintentar. No hace falta cerrar ni desactivar el antivirus, y Playnido no cambia nada en él.</p>`;
 const capInstTxt = () => !capInst ? '' : capInst.av ? esc(capInst.error) : capInst.error ? `No se ha podido instalar: ${esc(capInst.error)}${capInst.auto ? ' · se vuelve a probar sola' : ''}`
   : capInst.stage === 'install' ? 'Instalando…' : `${capInst.comps ? 'Terminando de instalarse (XeSS y FSR)… ' : capInst.auto ? 'Se está instalando sola (viene con Playnido)… ' : 'Descargando… '}${capInst.pct || 0} %${capInst.mb ? ` de ${capInst.mb} MB` : ''}`;
 // (12-12-2026, el usuario: «me da la sensación de que no se descarga o algo») lo que le falta a Playnido Capture (XeSS y FSR), bajándose: cuánto
@@ -1494,12 +1573,12 @@ const capInstTxt = () => !capInst ? '' : capInst.av ? esc(capInst.error) : capIn
 const capCompsHtml = () => !capInst || !capInst.comps ? '' : `<p class="info ${capInst.error ? 'accWarn' : 'accOk'}">${I(capInst.error ? 'triangle-alert' : 'download')}<span id="capInstPct">${capInstTxt()}</span></p>${capInst.error ? `<div class="actions">${btn('Reintentar', 'capInst', 0, 'refresh-cw')}</div>` : ''}`;
 // (12-12-2026, el usuario, en su otro PC: «pone para instalar en Ajustes», «falta el programa de la consola») por qué no está y qué hacer: en
 // Ajustes › Capturadora -también sin capturadora: Mejorar imagen y Remote Play lo usan- y en la pestaña Consola
-const capFaltaHtml = () => !ceInfo || ceInfo.path ? '' : `<p class="info ${capInst && capInst.error ? 'accWarn' : ''}">${capInst ? `${I(capInst.error ? 'triangle-alert' : 'download')}<b id="capInstPct">${capInstTxt()}</b>` : 'Falta instalar <b>Playnido Capture</b>, el programa que pone tu consola en pantalla. Se instala solo, una vez (unos 320 MB).'}</p>${capInst && capInst.av ? '<p class="info">Pasa con programas nuevos que aún no conoce. Mira su historial de protección: si quieres usarlo, permítelo o restáuralo allí y pulsa Reintentar. Playnido no cambia nada de tu antivirus.</p>' : ''}`;
-const capFaltaBtns = main => !ceInfo || ceInfo.path || (capInst && !capInst.error) ? '' : btn(capInst ? 'Reintentar' : 'Instalar', 'capInst', main, capInst ? 'refresh-cw' : 'download') + (capInst && capInst.av ? btn('Abrir el historial de protección', 'avOpen', 0, 'shield-alert') : '');
+const capFaltaHtml = () => !ceInfo || ceInfo.path ? '' : `<p class="info ${capInst && capInst.error ? 'accWarn' : ''}">${capInst ? `${I(capInst.error ? 'triangle-alert' : 'download')}<b id="capInstPct">${capInstTxt()}</b>` : 'Falta instalar <b>Playnido Capture</b>, el programa que pone tu consola en pantalla. ' + capTamTxt()}</p>${capInst && capInst.av ? capAvHtml(capInst.av) : ''}`;
+const capFaltaBtns = main => !ceInfo || ceInfo.path || (capInst && !capInst.error) ? '' : btn(capInst ? 'Reintentar' : 'Instalar', 'capInst', main, capInst ? 'refresh-cw' : 'download') + (capInst && capInst.av ? btn(capInst.av.def ? 'Abrir el historial de protección' : 'Abrir Seguridad de Windows', 'capHist', 0, 'shield-alert') : '');
 function capInstOv() {
   overlay(`<div class="kicker" data-setup>${I('download')} Configuración · Capturadora</div><h2>Instalando Playnido Capture</h2>
-    <p>El programa que pone tu consola en pantalla. Se instala solo, una vez (unos 320 MB).</p>
-    <p class="info"><b id="capInstPct">${capInstTxt()}</b></p>
+    <p>El programa que pone tu consola en pantalla. ${capTamTxt()}</p>
+    <p class="info"><b id="capInstPct">${capInstTxt()}</b></p>${capInst && capInst.av ? capAvHtml(capInst.av) : ''}
     <div class="actions pick">${capInst && capInst.error ? btn('Reintentar', 'capInst|setup', 1, 'refresh-cw') : ''}${btn(capInst && capInst.error ? 'Más tarde' : 'Seguir mientras se instala', 'capDone', !(capInst && capInst.error), 'chevron-right')}</div>`);
 }
 async function capInstallRun(inSetup) {
@@ -1507,7 +1586,7 @@ async function capInstallRun(inSetup) {
   capInst = { pct: 0, stage: 'download', comps: !!(capInst && capInst.comps) };
   if (inSetup) capInstOv(); else if (tab === 'ajustes') hero('capture'); else if (tab === 'apps') hero(lastKey.apps);
   const r = await api.capInstall();
-  if (r && r.error) { capInst = capInst || {}; capInst.error = r.error; capInst.av = !!r.av; sound('error'); loadCe(); }
+  if (r && r.error) { capInst = capInst || {}; capInst.error = r.error; capInst.av = r.av || null; sound('error'); loadCe(); }
   else { capInst = null; await loadCe(); toast('Capturadora lista'); }
   const ovOpen = $('ov').classList.contains('show') && $('panel').querySelector('#capInstPct');
   // (la instalación tarda minutos: si mientras tanto te has ido a otra opción de Ajustes, no se te cambia la ficha)
@@ -1516,7 +1595,7 @@ async function capInstallRun(inSetup) {
 api.on('capInstall', p => {
   if (p && p.stage === 'done') { capInst = null; loadCe().then(() => { if (tab === 'consola' && !$('ov').classList.contains('show')) render(); }); if (tab === 'ajustes') render(); else if (p.comps && tab === 'apps' && !$('ov').classList.contains('show')) hero(lastKey.apps); return; }
   const fresh = !capInst;
-  if (p && p.stage === 'auto-error') { capInst = { error: p.error || 'sin conexión', auto: true, comps: !!p.comps, av: !!p.av }; if (!p.comps) loadCe().then(() => { if ($('ov').classList.contains('show')) return; if (tab === 'consola') render(); else if (tab === 'ajustes' && lastKey.ajustes === 'capture') hero('capture'); }); }
+  if (p && p.stage === 'auto-error') { capInst = { error: p.error || 'sin conexión', auto: true, comps: !!p.comps, av: p.av || null }; if (!p.comps) loadCe().then(() => { if ($('ov').classList.contains('show')) return; if (tab === 'consola') render(); else if (tab === 'ajustes' && lastKey.ajustes === 'capture') hero('capture'); }); }
   else { if (!capInst || capInst.error) capInst = { auto: true }; Object.assign(capInst, p); }
   const e = document.getElementById('capInstPct');
   if (e) e.textContent = capInstTxt();
@@ -2096,7 +2175,7 @@ const R = {
       // (el usuario: "quita Instant Gaming y demás de Claves; que abra la sección de canjear clave del launcher respectivo") solo canjear:
       // una casilla por tienda, que pide la clave y abre su página de canjear (la de Steam, Epic, PlayStation…) con la clave ya puesta
       if (sec === 'saldo') return giftRail();
-      if (sec === 'claves') return REDEEM.map(([id, n, br]) => tile('k:' + id, 'redeemFor|' + id, { wide: 1, title: 'Canjear en ' + n, sub: 'Escribe la clave y se abre su página de canjear', icon: (br && B(br)) || I('key'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' })).join('');
+      if (sec === 'claves') return giftRail() + REDEEM.map(([id, n, br]) => tile('k:' + id, 'redeemFor|' + id, { wide: 1, title: 'Canjear en ' + n, sub: 'Escribe la clave y se abre su página de canjear', icon: (br && B(br)) || I('key'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' })).join('');
       if (sec === 'buscar') {
         const s = shop['buscar:' + searchTerm];
         return tile('_search', 'search', { wide: 1, title: searchTerm ? `Buscar otra vez` : 'Buscar un juego', sub: searchTerm ? `«${searchTerm}»` : 'Con el teclado en pantalla', icon: I('search'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' }) +
@@ -2116,7 +2195,7 @@ const R = {
         setBg(null, 'saldo');
         return `<div class="kicker">Tienda · Saldo</div><h1>Tarjetas de saldo de ${esc(G[0])}</h1>
           <p class="info">Un código que se canjea en tu cuenta de ${esc(G[0])} y le suma saldo para comprar juegos o lo que quieras en su tienda. Compra solo tarjetas de tu región (<b>Ajustes › Región</b>): una de otro país no se puede canjear en tu cuenta.</p>
-          <div class="actions buy">${btn('Ver tarjetas en Instant Gaming', 'gift|' + gk, 1, 'store')}${btn('Ya tengo un código: canjearlo', 'redeemFor|' + G[2], 0, 'key')}${affNote(1)}</div>`;
+          <div class="actions buy">${giftCard(gk)}${btn('Ver tarjetas en Instant Gaming', 'gift|' + gk, 1, 'store')}${btn('Ya tengo un código: canjearlo', 'redeemFor|' + G[2], 0, 'key')}${affNote(1)}</div>`;
       }
       if (k.startsWith('k:')) {
         const x = REDEEM.find(z => 'k:' + z[0] === k); if (!x) return '';
@@ -2137,7 +2216,7 @@ const R = {
       // Gaming, por su nombre (tOff)
       const pcT = !!(d && (d.console === '25' || d.console === '7')), tO = pcT ? tOff[id] : null;
       if (pcT && (!tO || (tO.retry && Date.now() > tO.retry))) loadTOff(id, x.title);
-      if (pcT && tO) Object.assign(d, { others: tO.others, stale: tO.stale, pricesAt: tO.pricesAt, pnOff: tO.pnOff });
+      if (pcT && tO) Object.assign(d, { others: tO.others, stale: tO.stale, pricesAt: tO.pricesAt, pnOff: tO.pnOff, igOut: tO.igOut });
       // (la ficha de Steam no ha contestado en 3 intentos: sale con lo que trae la fila -su precio-, las consolas y las claves, como a medias;
       // pasados 2 minutos se vuelve a pedir)
       const failed = !d && detFail[id] && Date.now() - detFail[id] < 2 * 60e3;
@@ -2178,7 +2257,7 @@ const R = {
           const igOffer = offers.find(o => o.id === 'ig') || null, bestAll = offers.filter(o => o.eur != null).reduce((m, o) => Math.min(m, o.eur), Infinity);
           const g = offerCard(off, 'shops', 'store', 'Tiendas oficiales', 'El juego va directo a tu cuenta') +
             offerCard(keys, 'keys', 'key', 'Claves', 'Se canjean en Steam, PlayStation, Xbox…: las webs de claves con las que colabora Playnido, de más barata a más cara') +
-            igCard(igOffer, id, isFinite(bestAll) ? bestAll : null, igPlats(id, d), !!((d.igWait && d.pending) || (pcT && !(tO && tO.done))));
+            igCard(igOffer, id, isFinite(bestAll) ? bestAll : null, igPlats(id, d), !!((d.igWait && d.pending) || (pcT && !(tO && tO.done))), !!d.igOut);
           if (g) { buy.push(`<div class="bgrid">${g}</div>`, affNote()); buy.many = true; }
           // (11-12-2026; Directiva 2005/29 modificada por la Ómnibus: un comparador dice qué tiendas compara) las webs de claves que salen son
           // solo las de los programas de afiliados de Playnido, no todo el mercado: lo dice la tarjeta «Claves» (antes, una línea al final; el
@@ -2753,7 +2832,7 @@ async function loadTOff(id, title) {
   let r = null;
   try { r = await api.storeTitleOffers(title, lookingAt(id)); } catch {} finally { tOffBusy[id] = false; }
   const old = tOff[id], n = r && r.pending ? ((old && old.n) || 0) + 1 : 0;
-  tOff[id] = { others: (r && r.others) || (old && old.others) || [], stale: !!(r && r.stale), pricesAt: r && r.pricesAt, pnOff: !!(r && r.pnOff), n,
+  tOff[id] = { others: (r && r.others) || (old && old.others) || [], stale: !!(r && r.stale), pricesAt: r && r.pricesAt, pnOff: !!(r && r.pnOff), igOut: !!(r && r.igOut), n,
     done: !!r && (!r.pending || n > 6), retry: !r ? Date.now() + 2 * 60e3 : r.pending && n <= 6 ? Date.now() + 3000 : r.stale ? Date.now() + 3 * 60e3 : 0 };
   if (tOff[id].retry && lookingAt(id)) setTimeout(() => heroRefresh('s:' + id), tOff[id].retry - Date.now() + 50);
   heroRefresh('s:' + id);
@@ -2762,7 +2841,7 @@ async function loadTOff(id, title) {
 async function loadCe() {
   ceInfo = await api.ceInfo(); ceButton();
   // (Playnido Capture instalándose sola en segundo plano: Ajustes lo dice, en vez de «Falta instalar» con su botón)
-  if (ceInfo && ceInfo.capAuto && (ceInfo.capAuto.busy || ceInfo.capAuto.error) && !capInst) capInst = { av: !!ceInfo.capAuto.av, pct: ceInfo.capAuto.pct || 0, mb: ceInfo.capAuto.mb || 0, stage: ceInfo.capAuto.stage || 'download', auto: true, comps: !!ceInfo.capAuto.comps, ...(ceInfo.capAuto.error ? { error: ceInfo.capAuto.error } : {}) };
+  if (ceInfo && ceInfo.capAuto && (ceInfo.capAuto.busy || ceInfo.capAuto.error) && !capInst) capInst = { av: ceInfo.capAuto.av || null, pct: ceInfo.capAuto.pct || 0, mb: ceInfo.capAuto.mb || 0, stage: ceInfo.capAuto.stage || 'download', auto: true, comps: !!ceInfo.capAuto.comps, ...(ceInfo.capAuto.error ? { error: ceInfo.capAuto.error } : {}) };
   // (la pestaña Consola, pintada antes de tener los datos de la consola, se quedaba para siempre en «Preparando la consola…»)
   if (tab === 'consola' && $('rail').querySelector('[data-k="_load"]')) render();
 }
@@ -3570,7 +3649,7 @@ async function act(a) {
     const b = (inOv ? $('panel') : $('hero')).querySelector(`[data-act="capV|${v}|${w}"]`); b && b.focus();
   }
   else if (k === 'capInst') capInstallRun(v === 'setup');
-  else if (k === 'avOpen') api.avOpen();
+  else if (k === 'capHist') api.avOpen(!!(capInst && capInst.av && capInst.av.def));   // (no «avOpen»: ese es el del avatar)
   else if (k === 'capDone') { closeOv(); if (!prefs.accAsked) accSetup(); }
   else if (k === 'accDone') { accInSetup = false; prefs = await api.prefs({ accAsked: true }); closeOv(); render(); toast('Todo listo. ¡A jugar!'); if (rebootLater) rebootHint(); }
   else if (k === 'capFind') {
@@ -3583,6 +3662,11 @@ async function act(a) {
   else if (k === 'prefSet') {
     prefs = await api.prefs({ [v]: w === '1' }); sound('toggle');
     render();
+  }
+  else if (k === 'giftBuy') {
+    // giftBuy|<consola>|<importe>: la ficha de esa tarjeta (con el código de afiliado, si está activado); si ya no se sabe, su búsqueda
+    const s = ((igG[giftKey(v)] || {}).v || {})[w], o = s && s.o;
+    if (GIFT[v]) { closeOv(); toast(`Abriendo ${shopName('ig')}…`); await api.openStore(o && o.url ? { storeID: 'ig', title: '', url: o.url, src: 'ig', gift: v } : { storeID: 'ig', gift: v }); }
   }
   else if (k === 'gift') {
     // gift|<consola>: las tarjetas de saldo de esa consola en Instant Gaming (con el código de afiliado, si está activado)
@@ -4344,7 +4428,7 @@ async function steamChat(id, name) {
 api.on('steamChat', d => {
   if (!d) return;
   if (d.stage === 'open') toast('Abriendo el chat de Steam…');
-  else if (d.stage === 'pad') toast('Chat de Steam: muévete con el mando y pulsa A en «Aceptar» · botón central para volver');
+  else if (d.stage === 'pad') toast('Chat de Steam: muévete con el mando y pulsa A en «Aceptar» · B para cerrarlo');
   else if (d.stage === 'nowin') { sound('error'); toast('Steam no ha abierto el chat: ¿has iniciado sesión en Steam?'); }
 });
 // Una invitación (o un amigo que acaba de entrar en una partida abierta, con un aviso de Steam que no se ha podido leer: maybe), en modo

@@ -21,8 +21,9 @@ namespace ConsoleEnhancer
     static class DeVignette
     {
         static KvArchivo kv { get { return MenuGuardado.MandoPs5; } }
-        public static bool On { get { return kv.Get("de_vignette", "0") == "1"; } }
-        public static void Pon(bool on) { kv.Set("de_vignette", on ? "1" : "0"); }
+        // (Playnido) de cada juego (AjustesPorJuego.cs); lo de mando_ps5.txt, para todos, solo se lee una vez (GameProfiles.MigraExtras)
+        public static bool On { get { return ExtraJuego.Valor("devig") == "1"; } }
+        public static void Pon(bool on) { ExtraJuego.Cambia("devig", on ? "1" : "0"); }
         // Lo que va al motor (EngineLive / base.ini)
         public static string LiveArgs() { return " de_vignette=" + (On ? "1" : "0"); }
     }
@@ -83,6 +84,7 @@ namespace ConsoleEnhancer
             foreach (string id in cambiadas) if (id != "vol" && id != "de_vignette") return false;
             VolAplicar();
             if (cambiadas.Contains("de_vignette")) { DvAplicar(); ThreadPool.QueueUserWorkItem(delegate { try { SyncEngine(); } catch (Exception ex) { Log.Error("Menu de ajustes: De-Vignette al motor", ex); } }); }
+            if (cambiadas.Contains("de_vignette")) ThreadPool.QueueUserWorkItem(delegate { SaveCurProfile(); });   // (Playnido: AjustesPorJuego.cs)
             return true;
         }
 
@@ -210,6 +212,7 @@ namespace ConsoleEnhancer
             foreach (string id in cambiadas) if (id != "de_vignette") return false;
             DvAplicar();
             ThreadPool.QueueUserWorkItem(delegate { try { SyncEngine(); } catch (Exception ex) { Log.Error("Menu de ajustes: De-Vignette al motor", ex); } });
+            ThreadPool.QueueUserWorkItem(delegate { SaveCurProfile(); });   // (Playnido: De-Vignette es de cada juego, AjustesPorJuego.cs)
             return true;
         }
 

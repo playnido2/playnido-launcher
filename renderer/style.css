@@ -695,7 +695,20 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipGrp.end{margin-right:.2vw
 /* (12-12-2026) una consola cuyo precio aún se está buscando: solo una línea que lo dice, sin nada que pulsar (no es .f: el mando no para en ella) */
 .actions.buy .btn.igp.igwait{opacity:.6;cursor:default;pointer-events:none;background:rgba(255,255,255,.04);box-shadow:0 0 0 1px rgba(255,122,48,.22) inset}
 .btn.igp.igwait .ipv{display:inline-flex;align-items:center;gap:.4em;font-weight:500}
+.actions.buy .btn.igp.igout{opacity:.72}
 .btn.igp.igwait .ipv .ico,.btn.igp.igwait .ipv svg{width:1em;height:1em}
+/* (12-12-2026) las tarjetas de saldo con su precio (app.js giftCard): todas en una fila -su importe encima y su precio debajo-, para que se vean sin bajar */
+.actions.buy .bgrid.giftg:has(> .igc:only-child){grid-template-columns:minmax(0,1fr);max-width:none}
+.giftg .bgrp.igc{padding-top:.9vh;padding-bottom:1.1vh}
+.giftg .bh{margin-bottom:.5vh}
+.giftg .bhi{width:1.6em;height:1.6em;border-radius:9px}
+.giftg .bh>div{display:flex;align-items:baseline;gap:.7em}
+.giftg .igplats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.2em),1fr));gap:.8vh .7vw}
+.actions.buy .giftg .btn.igp{flex-direction:column;align-items:flex-start;gap:.35em;padding:1vh .9vw}
+.giftg .btn.igp .ipn{flex:none;max-width:100%;gap:.5em;font-size:.92em;opacity:.85}
+.giftg .btn.igp .ipv{min-height:1.5em;display:inline-flex;align-items:center;white-space:nowrap}
+.giftg .btn.igp .ipv.has{font-size:1.35em}
+.giftg .btn.igp .ipv .od{font-size:.66em}
 .actions.buy .btn.offer{padding:.75vh .8vw}
 .offers{gap:.5vh}
 

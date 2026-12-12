@@ -36,15 +36,18 @@ namespace ConsoleEnhancer
                 }
             }
         }
-        public int XeFgPerfil { get { int p = XePerfilPick; return p >= 0 ? p : XeFgPerfilIni; } }
+        public int XeFgPerfil
+        {
+            get
+            {
+                string j = ExtraJuego.Valor("xeperf");   // (Playnido: la elegida en este juego, AjustesPorJuego.cs; si no, la que habia para todos)
+                if (j != null) return j == "1" ? 1 : 0;
+                int p = XePerfilPick; return p >= 0 ? p : XeFgPerfilIni;
+            }
+        }
         public static void XeFgPerfilSet(int perfil)
         {
-            lock (xePerfilSync)
-            {
-                xePerfilPick = perfil == 1 ? 1 : 0;
-                try { Directory.CreateDirectory(Path.GetDirectoryName(XePerfilFile)); Guardado.Escribir(XePerfilFile, xePerfilPick.ToString()); }
-                catch (Exception ex) { Log.Error("XeSS FG: guardando la calidad", ex); }
-            }
+            ExtraJuego.Cambia("xeperf", perfil == 1 ? "1" : "0");   // (Playnido: solo para este juego; SaveCurProfile lo guarda)
         }
         // (ini) false = no es de aqui
         public bool ParseXeFgPerfil(string key, string val)
@@ -151,6 +154,7 @@ namespace ConsoleEnhancer
             if (cambiadas.Count != 1 || !cambiadas.Contains("xeperf")) return false;
             XeFgPerfilAplicar(e);
             ThreadPool.QueueUserWorkItem(delegate { try { SyncEngine(); } catch (Exception ex) { Log.Error("XeSS FG: calidad al motor", ex); } });
+            ThreadPool.QueueUserWorkItem(delegate { SaveCurProfile(); });   // (Playnido: AjustesPorJuego.cs)
             return true;
         }
     }

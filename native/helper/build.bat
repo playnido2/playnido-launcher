@@ -7,6 +7,6 @@ cd /d "%~dp0"
 node gen.js
 if errorlevel 1 (echo *** ERROR en gen.js *** & exit /b 1)
 if not exist bin mkdir bin
-"%FW%\csc.exe" /nologo /target:exe /codepage:65001 /optimize+ /platform:x64 /out:bin\nxhelper.exe /r:System.dll /r:System.Core.dll Helper.cs ww.gen.cs tb.gen.cs
+"%FW%\csc.exe" /nologo /target:exe /codepage:65001 /optimize+ /platform:x64 /out:bin\nxhelper.exe /r:System.dll /r:System.Core.dll Helper.cs ww.gen.cs tb.gen.cs Info.cs
 if errorlevel 1 (echo *** ERROR de compilacion *** & exit /b 1)
 echo OK bin\nxhelper.exe

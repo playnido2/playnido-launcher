@@ -14,26 +14,10 @@ namespace ConsoleEnhancer
 {
     partial class Config
     {
-        static int sierraPick = -1;
-        static string SierraFile { get { return Path.Combine(Paths.Datos, @"games\antidientes.txt"); } }
-        public int Sierra
-        {
-            get
-            {
-                if (sierraPick < 0)
-                {
-                    sierraPick = 0;
-                    try { if (File.Exists(SierraFile)) { string v = File.ReadAllText(SierraFile).Trim(); if (v.Length == 1 && v[0] >= '0' && v[0] <= '4') sierraPick = v[0] - '0'; } } catch { }
-                }
-                return sierraPick;
-            }
-        }
-        public static void SierraSet(int nivel)
-        {
-            sierraPick = Math.Max(0, Math.Min(4, nivel));   // (29-11: 4 = Maximo)
-            try { Directory.CreateDirectory(Path.GetDirectoryName(SierraFile)); Guardado.Escribir(SierraFile, sierraPick.ToString()); }
-            catch (Exception ex) { Log.Error("Enhanced Aliasing: guardando lo elegido", ex); }
-        }
+        // (Playnido, 12-12-2026, el usuario: «he activado el enhanced aliasing en Bloodborne y se ha activado también en GTA 6») de cada juego, en
+        // su perfil (AjustesPorJuego.cs); games\antidientes.txt, el valor para todos de antes, solo se lee una vez (GameProfiles.MigraExtras)
+        public int Sierra { get { string v = ExtraJuego.Valor("sierra"); return v != null ? v[0] - '0' : 0; } }
+        public static void SierraSet(int nivel) { ExtraJuego.Cambia("sierra", Math.Max(0, Math.Min(4, nivel)).ToString()); }   // (29-11: 4 = Maximo)
         public string SierraLiveArgs() { return " sierra=" + (HomeNative ? 0 : Sierra); }
     }
 
@@ -67,6 +51,7 @@ namespace ConsoleEnhancer
             if (cambiadas.Count != 1 || !cambiadas.Contains("sierra")) return false;
             SierraAplicar(e);
             ThreadPool.QueueUserWorkItem(delegate { try { SyncEngine(); } catch (Exception ex) { Log.Error("Enhanced Aliasing: al motor", ex); } });
+            ThreadPool.QueueUserWorkItem(delegate { SaveCurProfile(); });   // (Playnido: antes solo iba al valor de toda la app)
             return true;
         }
     }

@@ -512,12 +512,12 @@ static class PadMain {
       Nav.Test(new IntPtr(th), rest); return;
     }
     // (--dlgtest: lo mismo con un diálogo -«appdlg»-; «a» = A, «b» = B)
-    if (args.Length > 1 && (args[0] == "--apptest" || args[0] == "--dlgtest")) {   // (prueba sin mando del modo de las apps, con pulsaciones de mentira: pad.exe --apptest <hwnd> d r rs …)
+    if (args.Length > 1 && (args[0] == "--apptest" || args[0] == "--dlgtest" || args[0] == "--chattest")) {   // (prueba sin mando del modo de las apps, con pulsaciones de mentira: pad.exe --apptest <hwnd> d r rs …)
       long th; if (!long.TryParse(args[1], out th)) return;
       Action<string> pr = m => Console.WriteLine("log: " + m);
       AppMode.Log = pr; Nav.Log = pr;
       AppMode.Enabled = false; AppMode.ConsoleUi = true;
-      if (args[0] == "--dlgtest") AppMode.Dlg("+" + th); else AppMode.Hwnd("+" + th);
+      if (args[0] == "--dlgtest") AppMode.Dlg("+" + th); else if (args[0] == "--chattest") AppMode.Chat("+" + th); else AppMode.Hwnd("+" + th);
       Nav.TestFront(new IntPtr(th));
       Func<uint, PadSnapshot> snap = b => new PadSnapshot { Buttons = b, Count = 1 };
       for (int i = 0; i < 90; i++) { AppMode.Feed(snap(0), false); Thread.Sleep(10); }
@@ -603,6 +603,7 @@ static class PadMain {
           else if (l.StartsWith("appnames")) AppMode.SetNames(l.Length > 9 ? l.Substring(9) : "");
           else if (l.StartsWith("apphwnd ")) AppMode.Hwnd(l.Substring(8).Trim());
           else if (l.StartsWith("apptv ")) AppMode.Tv(l.Substring(6).Trim());
+          else if (l.StartsWith("appchat ")) AppMode.Chat(l.Substring(8).Trim());   // (el chat de Steam: B lo cierra)
           else if (l.StartsWith("appdlg ")) AppMode.Dlg(l.Substring(7).Trim());   // (un diálogo de Steam: A Intro, B Esc)
           else if (l.StartsWith("appown ")) AppMode.Own(l.Substring(7).Trim());
           else if (l.StartsWith("webtop ")) { ProcNames.Clear(); WebTop.Set(l.Substring(7)); }

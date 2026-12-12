@@ -94,6 +94,7 @@ namespace ConsoleEnhancer
                 SaveText(Paths.FgFile, p.Fg ? "1" : "0");
                 // (1.3.1, SWITCH2: y su tipo de generacion, como LeaveHome: si no, seguia el del juego de la consola de antes hasta el primer juego)
                 SetPicks(p.Pick60, p.Pick30);
+                ExtraJuego.PonAhora(p.Extra);   // (Playnido: AjustesPorJuego.cs)
             }
             AjustesSonDe(c);   // (1.3.1, SWITCH2)
             Log.Write("Consola " + c.Corto + (c.MenuPropio ? " (su menu a 4K nativo por su hora; cada juego con su perfil por su nombre en el centro de control / conmutador si " + (JuegoConsola.Activo(c, cfg) ? "esta encendido" : "se enciende " + (c.Familia == "xbox" ? "xbox" : "ps5") + "_reconocer_juegos") + ")" : " (su menu no se reconoce: sin HOME a 4K ni juegos por su icono)") +
@@ -139,6 +140,7 @@ namespace ConsoleEnhancer
                     {
                         curGame = null;
                         curGameGuess = false;
+                        ExtraJuego.PonAhora(ExtraJuego.DePartida(ExtraJuego.Ahora));   // (Playnido: AjustesPorJuego.cs)
                         Log.Write("Consola " + nueva.Corto + ": \"" + cg + "\" era de la consola de antes: ningun juego en marcha hasta ver su HOME");
                     }
                 }

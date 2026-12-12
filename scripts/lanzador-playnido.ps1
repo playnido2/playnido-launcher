@@ -13,7 +13,7 @@
 # Cada vez que ConsoleEnhancer cambie su lanzador:
 #   1. copia su código (src\Lanzador, src\Deteccion y src\Ajustes: solo los .cs -sus copias «.bak-» no son código-; src\Version.cs,
 #      languages\*.txt y los recursos) a native\capfix\fuente-ce; lo que ya no esté allí, fuera;
-#   2. pone los parches de scripts\lanzador-sin-nr\parches.txt. Si uno no encaja (ConsoleEnhancer cambió ese trozo), se para y dice cuál:
+#   2. copia el código nuevo de Playnido (scripts\lanzador-sin-nr\*.cs) y pone los parches de scripts\lanzador-sin-nr\parches.txt. Si uno no encaja (ConsoleEnhancer cambió ese trozo), se para y dice cuál:
 #      se rehace a mano en parches.txt con el texto nuevo (y, si ConsoleEnhancer añade otro sitio con Neural Rendering, otro parche);
 #   3. quita de languages\en.txt las líneas de Neural Rendering / DLSS 5;
 #   4. compila en una carpeta temporal con la misma orden que build.bat (solo ConsoleEnhancer.exe: «ConsoleEnhancer Settings.exe» solo
@@ -72,6 +72,10 @@ if (-not $SinCopiar) {
 # 2. Los parches de Playnido
 $r = Invoke-ParchesCe -Raiz $F -Archivo $Parches
 "2. Parches de lanzador-sin-nr\parches.txt: $($r.Parches) en $($r.Archivos) archivos ($($r.Puestos) puestos ahora, $($r.YaEstaban) ya estaban)"
+# y los archivos de código nuevos de Playnido (lanzador-sin-nr\*.cs), que ConsoleEnhancer no tiene
+$propios = @(Get-ChildItem (Split-Path $Parches -Parent) -File | Where-Object { $_.Extension -eq '.cs' })
+foreach ($x in $propios) { Copy-Item -LiteralPath $x.FullName -Destination (Join-Path $F "src\Lanzador\$($x.Name)") -Force }
+"   Código propio: $(($propios | ForEach-Object { $_.Name }) -join ', ')"
 
 # 3. languages\*.txt («español<TAB>inglés» por línea) sin las líneas de Neural Rendering / DLSS 5 (textos que ya no salen)
 $q = 0

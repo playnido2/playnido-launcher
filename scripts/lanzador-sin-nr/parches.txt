@@ -576,3 +576,390 @@
                     lookMotor = flags != 0;   // (Playnido)
                     List<string> hechos = lookMotor ? NvDrsCe.PonerRtxHdr(Exes, cfg.RtxHdrNits, 50, 100, 100) : NvDrsCe.PonerRtxHdr(Exes, cfg.RtxHdrNits, cfg.RtxHdrGray, cfg.RtxHdrContrast, cfg.RtxHdrSaturation);
 >>>>>>> despues
+
+# (12-12-2026) Ajustes por juego: el usuario, «he activado el enhanced aliasing en Bloodborne y se ha activado también en GTA 6». Enhanced
+# Aliasing, De-Vignette, la calidad de DLSS, el multiplicador y la calidad de la generación eran un valor para toda la app; ahora van en el
+# perfil de cada juego. El código nuevo está en AjustesPorJuego.cs (en esta carpeta: lanzador-playnido.ps1 lo copia a src\Lanzador).
+
+@@@ src\Lanzador\Switch2Magpie.cs | el perfil del juego, en el registro, con lo suyo del menu (AjustesPorJuego.cs)
+<<<<<<< antes
+                   (Pick60.Length > 0 ? ", generacion del 60: " + Pick60 : "") + (Pick30.Length > 0 ? ", generacion del 30: " + Pick30 : "");
+=======
+                   (Pick60.Length > 0 ? ", generacion del 60: " + Pick60 : "") + (Pick30.Length > 0 ? ", generacion del 30: " + Pick30 : "") + ExtraJuego.Resumen(Extra);   // (Playnido: AjustesPorJuego.cs)
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Enhanced Aliasing y los demas valores de toda la app pasan a cada juego, una vez
+<<<<<<< antes
+        static void Load()
+        {
+            if (list != null) return;
+            list = new List<GameProfile>();
+=======
+        static void Load()
+        {
+            if (list != null) return;
+            LoadPerfiles();
+            MigraExtras();   // (Playnido: lo que era de toda la app, a cada juego; una vez, AjustesPorJuego.cs)
+        }
+        static void LoadPerfiles()
+        {
+            list = new List<GameProfile>();
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | profiles.txt, columna 11: lo de cada juego del menu
+<<<<<<< antes
+                    // (2.1.0) f[10] era el puente, Ultra Low Latency y el mando (PerfilPuente.cs, quitado): se ignora y se deja de escribir
+=======
+                    if (f.Length > 10) p.ParseExtra(f[10]);   // (Playnido: «x:sierra=3»..., AjustesPorJuego.cs; el puente de la 2.0, sin «x:», se ignora)
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | y al guardar
+<<<<<<< antes
+                    if (p.PickText.Length > 0) sb.Append('|').Append(p.PickText); // (19-11, GENERACION: solo si se ha elegido con L3)
+=======
+                    sb.Append(p.ColumnasFinales);   // (19-11, GENERACION: solo si se ha elegido con L3; Playnido: y la 11, AjustesPorJuego.cs)
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | SaveSettings: tambien lo del menu de ese juego
+<<<<<<< antes
+                p.Scaler = from.Scaler; p.ScalerPick = from.ScalerPick; p.Cap = from.Cap; p.Mode120 = from.Mode120; p.Mode40 = from.Mode40; p.Fg = from.Fg; p.Pick60 = from.Pick60; p.Pick30 = from.Pick30;
+=======
+                p.Scaler = from.Scaler; p.ScalerPick = from.ScalerPick; p.Cap = from.Cap; p.Mode120 = from.Mode120; p.Mode40 = from.Mode40; p.Fg = from.Fg; p.Pick60 = from.Pick60; p.Pick30 = from.Pick30;
+                p.Extra = from.Extra;   // (Playnido: AjustesPorJuego.cs)
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | los ajustes de ahora, con lo del menu (sin nombre: sin lo corregido en el juego de antes)
+<<<<<<< antes
+            p.Pick60 = cfg.FgPick60; p.Pick30 = cfg.FgPick30; // (19-11, GENERACION)
+=======
+            p.Pick60 = cfg.FgPick60; p.Pick30 = cfg.FgPick30; // (19-11, GENERACION)
+            p.Extra = name != null ? ExtraJuego.Ahora : ExtraJuego.DePartida(ExtraJuego.Ahora);   // (Playnido: AjustesPorJuego.cs)
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | sin saber que juego es, lo elegido no va a ninguno
+<<<<<<< antes
+                if (applying || g == null) return;
+=======
+                if (g == null && !applying) ExtraJuego.GuardaSinJuego();   // (Playnido: en games\sin_juego.txt, AjustesPorJuego.cs)
+                if (applying || g == null) return;
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | LeaveHome: lo del menu de ese juego
+<<<<<<< antes
+                SetPicks(p.Pick60, p.Pick30); // (19-11, GENERACION: el tipo de generacion elegido con L3 en este juego)
+            }
+            }
+            finally { applying = false; }
+=======
+                SetPicks(p.Pick60, p.Pick30); // (19-11, GENERACION: el tipo de generacion elegido con L3 en este juego)
+                ExtraJuego.PonAhora(p.Extra);   // (Playnido: y lo suyo del menu, al salir del HOME, AjustesPorJuego.cs)
+            }
+            }
+            finally { applying = false; }
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | LeaveHomeGrace: lo del menu de ese juego
+<<<<<<< antes
+                SetPicks(p.Pick60, p.Pick30); // (19-11, GENERACION: el tipo de generacion elegido con L3 en este juego)
+                SetScalerChoice(p.Scaler, p.ScalerPick);
+=======
+                SetPicks(p.Pick60, p.Pick30); // (19-11, GENERACION: el tipo de generacion elegido con L3 en este juego)
+                ExtraJuego.PonAhora(p.Extra);   // (Playnido: y lo suyo del menu, al salir del HOME en marcha, AjustesPorJuego.cs)
+                SetScalerChoice(p.Scaler, p.ScalerPick);
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | EnterGame: lo del menu de ese juego
+<<<<<<< antes
+                SetPicks(p.Pick60, p.Pick30); // (19-11, GENERACION: el tipo de generacion elegido con L3 en este juego)
+                PrepareCfg();
+=======
+                SetPicks(p.Pick60, p.Pick30); // (19-11, GENERACION: el tipo de generacion elegido con L3 en este juego)
+                ExtraJuego.PonAhora(p.Extra);   // (Playnido: y lo suyo del menu, al entrar en el, AjustesPorJuego.cs)
+                PrepareCfg();
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | otro juego, sin reconocer: sin lo corregido en el de antes
+<<<<<<< antes
+                    lock (profileSync) { curGame = null; curGameGuess = false; }
+                }
+                return;
+=======
+                    lock (profileSync) { curGame = null; curGameGuess = false; ExtraJuego.PonAhora(ExtraJuego.DePartida(ExtraJuego.Ahora)); }   // (Playnido: AjustesPorJuego.cs)
+                    SyncTrasAplicar();
+                }
+                return;
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | un juego nuevo: sin lo corregido en el de antes; si era el que aun no tenia nombre, con lo suyo
+<<<<<<< antes
+                p = PerfilDePartida(name, out de);
+                p.NameSure = confirmed;
+                GameProfiles.Save(p);
+                if (de == null)
+                {
+                    lock (profileSync) { curGame = p.Name; curGameGuess = false; }
+=======
+                p = PerfilDePartida(name, out de);
+                p.NameSure = confirmed;
+                if (curGame == null) p.Extra = ExtraJuego.Ahora;   // (Playnido: lo elegido mientras no se sabia que juego era, AjustesPorJuego.cs)
+                GameProfiles.Save(p);
+                if (de == null)
+                {
+                    lock (profileSync) { curGame = p.Name; curGameGuess = false; ExtraJuego.PonAhora(p.Extra); }
+                    SyncTrasAplicar();
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | --test-porjuego=<informe>
+<<<<<<< antes
+                if (arg.StartsWith("--test-seguimiento=")) return PruebaSeguimientoJuego.Run(arg.Substring(19));
+=======
+                if (arg.StartsWith("--test-seguimiento=")) return PruebaSeguimientoJuego.Run(arg.Substring(19));
+                if (arg.StartsWith("--test-porjuego=")) return TrayApp.PruebaPorJuego(arg.Substring(16));   // (Playnido: AjustesPorJuego.cs; con --datos=)
+>>>>>>> despues
+
+@@@ src\Lanzador\ConsolasApp.cs | el perfil de la consola: lo del menu
+<<<<<<< antes
+                // (1.3.1, SWITCH2: y su tipo de generacion, como LeaveHome: si no, seguia el del juego de la consola de antes hasta el primer juego)
+                SetPicks(p.Pick60, p.Pick30);
+=======
+                // (1.3.1, SWITCH2: y su tipo de generacion, como LeaveHome: si no, seguia el del juego de la consola de antes hasta el primer juego)
+                SetPicks(p.Pick60, p.Pick30);
+                ExtraJuego.PonAhora(p.Extra);   // (Playnido: AjustesPorJuego.cs)
+>>>>>>> despues
+
+@@@ src\Lanzador\ConsolasApp.cs | otra consola: sin lo corregido en el juego de la de antes
+<<<<<<< antes
+                        curGame = null;
+                        curGameGuess = false;
+=======
+                        curGame = null;
+                        curGameGuess = false;
+                        ExtraJuego.PonAhora(ExtraJuego.DePartida(ExtraJuego.Ahora));   // (Playnido: AjustesPorJuego.cs)
+>>>>>>> despues
+
+@@@ src\Lanzador\AjustesDeConsola.cs | un juego nuevo no empieza con lo corregido en el de antes
+<<<<<<< antes
+            if (a == null || c == null || a == c.Clave) return CurrentProfile(name);
+=======
+            if (a == null || c == null || a == c.Clave)
+            {
+                GameProfile q = CurrentProfile(name);
+                q.Extra = ExtraJuego.DePartida(q.Extra);   // (Playnido: AjustesPorJuego.cs)
+                return q;
+            }
+>>>>>>> despues
+
+@@@ src\Lanzador\AjustesDeConsola.cs | igual con los de partida de una consola
+<<<<<<< antes
+                p.ScalerPick = src.ScalerPick; p.Cap = src.Cap; p.Mode120 = src.Mode120; p.Mode40 = src.Mode40; p.Fg = src.Fg; p.Pick60 = src.Pick60; p.Pick30 = src.Pick30;
+=======
+                p.ScalerPick = src.ScalerPick; p.Cap = src.Cap; p.Mode120 = src.Mode120; p.Mode40 = src.Mode40; p.Fg = src.Fg; p.Pick60 = src.Pick60; p.Pick30 = src.Pick30;
+                p.Extra = ExtraJuego.DePartida(src.Extra);   // (Playnido: AjustesPorJuego.cs)
+>>>>>>> despues
+
+@@@ src\Lanzador\AjustesDeConsola.cs | (pruebas) lo del menu
+<<<<<<< antes
+            scalerPick = p.ScalerPick; cfg.CapMode = p.Cap; cfg.Mode120 = p.Mode120; cfg.Mode40 = p.Mode40 && p.Cap; fgWanted = p.Fg; cfg.FgPick60 = p.Pick60; cfg.FgPick30 = p.Pick30;
+=======
+            scalerPick = p.ScalerPick; cfg.CapMode = p.Cap; cfg.Mode120 = p.Mode120; cfg.Mode40 = p.Mode40 && p.Cap; fgWanted = p.Fg; cfg.FgPick60 = p.Pick60; cfg.FgPick30 = p.Pick30;
+            ExtraJuego.PonAhora(p.Extra);   // (Playnido: AjustesPorJuego.cs)
+>>>>>>> despues
+
+@@@ src\Lanzador\VueltaJuego.cs | la copia de un perfil, con lo del menu
+<<<<<<< antes
+            c.ScalerPick = p.ScalerPick; c.Cap = p.Cap; c.Mode120 = p.Mode120; c.Mode40 = p.Mode40; c.Fg = p.Fg; c.Pick60 = p.Pick60; c.Pick30 = p.Pick30;
+=======
+            c.ScalerPick = p.ScalerPick; c.Cap = p.Cap; c.Mode120 = p.Mode120; c.Mode40 = p.Mode40; c.Fg = p.Fg; c.Pick60 = p.Pick60; c.Pick30 = p.Pick30;
+            c.Extra = p.Extra;   // (Playnido: AjustesPorJuego.cs)
+>>>>>>> despues
+
+@@@ src\Lanzador\VueltaJuego.cs | dos perfiles iguales: tambien en lo del menu
+<<<<<<< antes
+                   a.Cap == b.Cap && a.Mode120 == b.Mode120 && a.Mode40 == b.Mode40 && a.Fg == b.Fg && a.Pick60 == b.Pick60 && a.Pick30 == b.Pick30;
+=======
+                   a.Cap == b.Cap && a.Mode120 == b.Mode120 && a.Mode40 == b.Mode40 && a.Fg == b.Fg && a.Pick60 == b.Pick60 && a.Pick30 == b.Pick30 && a.Extra == b.Extra;   // (Playnido: AjustesPorJuego.cs)
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Datos.cs | perfiles de otra carpeta: lo del menu de cada juego
+<<<<<<< antes
+            // (2.1.0) f[10] era el puente (PerfilPuente.cs, quitado): se ignora
+=======
+            if (f.Length > 10) p.ParseExtra(f[10]);   // (Playnido: AjustesPorJuego.cs)
+>>>>>>> despues
+
+@@@ src\Lanzador\AntiSierra.cs | Enhanced Aliasing es de cada juego, no de toda la app
+<<<<<<< antes
+        static int sierraPick = -1;
+        static string SierraFile { get { return Path.Combine(Paths.Datos, @"games\antidientes.txt"); } }
+        public int Sierra
+        {
+            get
+            {
+                if (sierraPick < 0)
+                {
+                    sierraPick = 0;
+                    try { if (File.Exists(SierraFile)) { string v = File.ReadAllText(SierraFile).Trim(); if (v.Length == 1 && v[0] >= '0' && v[0] <= '4') sierraPick = v[0] - '0'; } } catch { }
+                }
+                return sierraPick;
+            }
+        }
+        public static void SierraSet(int nivel)
+        {
+            sierraPick = Math.Max(0, Math.Min(4, nivel));   // (29-11: 4 = Maximo)
+            try { Directory.CreateDirectory(Path.GetDirectoryName(SierraFile)); Guardado.Escribir(SierraFile, sierraPick.ToString()); }
+            catch (Exception ex) { Log.Error("Enhanced Aliasing: guardando lo elegido", ex); }
+        }
+=======
+        // (Playnido, 12-12-2026, el usuario: «he activado el enhanced aliasing en Bloodborne y se ha activado también en GTA 6») de cada juego, en
+        // su perfil (AjustesPorJuego.cs); games\antidientes.txt, el valor para todos de antes, solo se lee una vez (GameProfiles.MigraExtras)
+        public int Sierra { get { string v = ExtraJuego.Valor("sierra"); return v != null ? v[0] - '0' : 0; } }
+        public static void SierraSet(int nivel) { ExtraJuego.Cambia("sierra", Math.Max(0, Math.Min(4, nivel)).ToString()); }   // (29-11: 4 = Maximo)
+>>>>>>> despues
+
+@@@ src\Lanzador\AntiSierra.cs | y se guarda en el juego aunque solo cambie esta fila
+<<<<<<< antes
+            ThreadPool.QueueUserWorkItem(delegate { try { SyncEngine(); } catch (Exception ex) { Log.Error("Enhanced Aliasing: al motor", ex); } });
+=======
+            ThreadPool.QueueUserWorkItem(delegate { try { SyncEngine(); } catch (Exception ex) { Log.Error("Enhanced Aliasing: al motor", ex); } });
+            ThreadPool.QueueUserWorkItem(delegate { SaveCurProfile(); });   // (Playnido: antes solo iba al valor de toda la app)
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuPestanas.cs | De-Vignette es de cada juego, no de toda la app
+<<<<<<< antes
+        public static bool On { get { return kv.Get("de_vignette", "0") == "1"; } }
+        public static void Pon(bool on) { kv.Set("de_vignette", on ? "1" : "0"); }
+=======
+        // (Playnido) de cada juego (AjustesPorJuego.cs); lo de mando_ps5.txt, para todos, solo se lee una vez (GameProfiles.MigraExtras)
+        public static bool On { get { return ExtraJuego.Valor("devig") == "1"; } }
+        public static void Pon(bool on) { ExtraJuego.Cambia("devig", on ? "1" : "0"); }
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuPestanas.cs | y se guarda en el juego aunque solo cambie con el volumen
+<<<<<<< antes
+            if (cambiadas.Contains("de_vignette")) { DvAplicar(); ThreadPool.QueueUserWorkItem(delegate { try { SyncEngine(); } catch (Exception ex) { Log.Error("Menu de ajustes: De-Vignette al motor", ex); } }); }
+=======
+            if (cambiadas.Contains("de_vignette")) { DvAplicar(); ThreadPool.QueueUserWorkItem(delegate { try { SyncEngine(); } catch (Exception ex) { Log.Error("Menu de ajustes: De-Vignette al motor", ex); } }); }
+            if (cambiadas.Contains("de_vignette")) ThreadPool.QueueUserWorkItem(delegate { SaveCurProfile(); });   // (Playnido: AjustesPorJuego.cs)
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuPestanas.cs | y se guarda en el juego aunque solo cambie esta fila
+<<<<<<< antes
+            DvAplicar();
+            ThreadPool.QueueUserWorkItem(delegate { try { SyncEngine(); } catch (Exception ex) { Log.Error("Menu de ajustes: De-Vignette al motor", ex); } });
+=======
+            DvAplicar();
+            ThreadPool.QueueUserWorkItem(delegate { try { SyncEngine(); } catch (Exception ex) { Log.Error("Menu de ajustes: De-Vignette al motor", ex); } });
+            ThreadPool.QueueUserWorkItem(delegate { SaveCurProfile(); });   // (Playnido: De-Vignette es de cada juego, AjustesPorJuego.cs)
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuAjustes.cs | el modelo de DLSS elegido en ese juego; si no, el que habia para todos
+<<<<<<< antes
+                string p = dlssPick;
+                if (p != null) return p;
+=======
+                string p = ExtraJuego.Valor("dlss");   // (Playnido: el elegido en este juego, AjustesPorJuego.cs; si no, el que habia para todos)
+                if (p != null) return p == "auto" ? "" : p;
+                p = dlssPick;
+                if (p != null) return p;
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuAjustes.cs | elegirlo vale solo para ese juego
+<<<<<<< antes
+                lock (dlssPickSync) dlssPick = v;
+                try { Guardado.Escribir(DlssPickFile, v); } catch (Exception ex) { Log.Error("Guardando el modelo de DLSS elegido", ex); }
+=======
+                if (v != DlssPick) ExtraJuego.Cambia("dlss", v.Length > 0 ? v : "auto");   // (Playnido: solo para este juego; SaveCurProfile lo guarda)
+>>>>>>> despues
+
+@@@ src\Lanzador\MultiFsr.cs | el multiplicador elegido en ese juego; si no, el que habia para todos
+<<<<<<< antes
+        public static int FsrMult { get { lock (fsrMultSync) { FsrMultLoad(); return fsrMult; } } }
+=======
+        public static int FsrMult
+        {
+            get
+            {
+                string j = ExtraJuego.Valor("fsrmul");   // (Playnido: el elegido en este juego, AjustesPorJuego.cs; si no, el que habia para todos)
+                if (j != null) return j[0] - '0';
+                lock (fsrMultSync) { FsrMultLoad(); return fsrMult; }
+            }
+        }
+>>>>>>> despues
+
+@@@ src\Lanzador\MultiFsr.cs | elegirlo vale solo para ese juego
+<<<<<<< antes
+            lock (fsrMultSync)
+            {
+                FsrMultLoad();
+                fsrMult = Math.Max(2, Math.Min(4, mult));
+                try { Directory.CreateDirectory(Path.GetDirectoryName(FsrMultFile)); Guardado.Escribir(FsrMultFile, fsrMult.ToString(CultureInfo.InvariantCulture)); }
+                catch (Exception ex) { Log.Error("FSR FG: guardando el multiplicador", ex); }
+            }
+=======
+            ExtraJuego.Cambia("fsrmul", Math.Max(2, Math.Min(4, mult)).ToString(CultureInfo.InvariantCulture));   // (Playnido: solo para este juego; SaveCurProfile lo guarda)
+>>>>>>> despues
+
+@@@ src\Lanzador\XeFgPerfil.cs | la calidad elegida en ese juego; si no, la que habia para todos
+<<<<<<< antes
+        public int XeFgPerfil { get { int p = XePerfilPick; return p >= 0 ? p : XeFgPerfilIni; } }
+=======
+        public int XeFgPerfil
+        {
+            get
+            {
+                string j = ExtraJuego.Valor("xeperf");   // (Playnido: la elegida en este juego, AjustesPorJuego.cs; si no, la que habia para todos)
+                if (j != null) return j == "1" ? 1 : 0;
+                int p = XePerfilPick; return p >= 0 ? p : XeFgPerfilIni;
+            }
+        }
+>>>>>>> despues
+
+@@@ src\Lanzador\XeFgPerfil.cs | elegirla vale solo para ese juego
+<<<<<<< antes
+            lock (xePerfilSync)
+            {
+                xePerfilPick = perfil == 1 ? 1 : 0;
+                try { Directory.CreateDirectory(Path.GetDirectoryName(XePerfilFile)); Guardado.Escribir(XePerfilFile, xePerfilPick.ToString()); }
+                catch (Exception ex) { Log.Error("XeSS FG: guardando la calidad", ex); }
+            }
+=======
+            ExtraJuego.Cambia("xeperf", perfil == 1 ? "1" : "0");   // (Playnido: solo para este juego; SaveCurProfile lo guarda)
+>>>>>>> despues
+
+@@@ src\Lanzador\XeFgPerfil.cs | y se guarda en el juego aunque solo cambie esta fila
+<<<<<<< antes
+            ThreadPool.QueueUserWorkItem(delegate { try { SyncEngine(); } catch (Exception ex) { Log.Error("XeSS FG: calidad al motor", ex); } });
+=======
+            ThreadPool.QueueUserWorkItem(delegate { try { SyncEngine(); } catch (Exception ex) { Log.Error("XeSS FG: calidad al motor", ex); } });
+            ThreadPool.QueueUserWorkItem(delegate { SaveCurProfile(); });   // (Playnido: AjustesPorJuego.cs)
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuGrupos.cs | la ayuda de Enhanced Aliasing: solo para ese juego
+<<<<<<< antes
+                case "sierra": return Tx.T("Para qué sirve: quitar los dientes de sierra en los bordes y el parpadeo de las texturas finas (vallas, hierba, cables). Solo actúa en los bordes: lo demás queda nítido. Fuerte: para lo que más parpadea. Vale para todos los juegos.",
+                                           "What it's for: removing jagged edges and shimmering on fine textures (fences, grass, wires). It only works on edges: the rest stays sharp. Strong: for the worst shimmering. Applies to all games.");
+=======
+                // (Playnido: cada juego recuerda el suyo, AjustesPorJuego.cs)
+                case "sierra": return Tx.T("Para qué sirve: quitar los dientes de sierra en los bordes y el parpadeo de las texturas finas (vallas, hierba, cables). Solo actúa en los bordes: lo demás queda nítido. Fuerte: para lo que más parpadea. Solo para este juego.",
+                                           "What it's for: removing jagged edges and shimmering on fine textures (fences, grass, wires). It only works on edges: the rest stays sharp. Strong: for the worst shimmering. Only for this game.");
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuGrupos.cs | la ayuda de De-Vignette: solo para ese juego
+<<<<<<< antes
+                case "de_vignette": return Tx.T("Para qué sirve: algunos juegos oscurecen las esquinas de la pantalla a propósito (viñeta). Esto las aclara para que veas toda la imagen igual de bien.",
+                                                "What it's for: some games darken the screen corners on purpose (vignette). This brightens them so the whole picture looks equally clear.");
+=======
+                // (Playnido: cada juego recuerda el suyo, AjustesPorJuego.cs)
+                case "de_vignette": return Tx.T("Para qué sirve: algunos juegos oscurecen las esquinas de la pantalla a propósito (viñeta). Esto las aclara para que veas toda la imagen igual de bien. Solo para este juego.",
+                                                "What it's for: some games darken the screen corners on purpose (vignette). This brightens them so the whole picture looks equally clear. Only for this game.");
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuGrupos.cs | la ayuda del volumen: el mismo para todos los juegos
+<<<<<<< antes
+                case "vol": return Tx.T("El volumen del sonido de la consola que sale por el PC (0 % = silencio, 100 % = tal cual llega, hasta 150 %). Se aplica al momento y se guarda para la próxima vez.",
+                                        "The volume of the console sound played by the PC (0% = mute, 100% = as it arrives, up to 150%). Applied right away and remembered for next time.");
+=======
+                // (Playnido: lo unico de esta lista que es igual en todos los juegos)
+                case "vol": return Tx.T("El volumen del sonido de la consola que sale por el PC (0 % = silencio, 100 % = tal cual llega, hasta 150 %). Se aplica al momento y es el mismo para todos los juegos.",
+                                        "The volume of the console sound played by the PC (0% = mute, 100% = as it arrives, up to 150%). Applied right away and the same for all games.");
+>>>>>>> despues

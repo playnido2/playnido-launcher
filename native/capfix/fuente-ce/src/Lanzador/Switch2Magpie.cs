@@ -4528,7 +4528,7 @@ namespace ConsoleEnhancer
             return (Capture == "1280x720" ? "720p" : Capture == "1920x1080" ? "1080p" : Capture == "3840x2160" ? "4K" : "1440p") +
                    (Mode120 ? ", modo 120 fps" : Cap && Mode40 ? ", modo 40 fps" : Cap ? ", modo 30 fps" : "") + ", nivel " + Level + ", " + Passes + " pasada" + (Passes > 1 ? "s" : "") +
                    (Dlss5 ? "" : ", Neural Rendering apagado") + (ScalerPick == "fsr" ? ", FSR 1" : ScalerPick == "vfgsr" ? ", VFG Upscaling" : ScalerPick == "ninguno" ? ", sin reescalado" : Scaler ? "" : ", escalador alternativo") + (Fg ? "" : ", sin generacion de fotogramas") +
-                   (Pick60.Length > 0 ? ", generacion del 60: " + Pick60 : "") + (Pick30.Length > 0 ? ", generacion del 30: " + Pick30 : "");
+                   (Pick60.Length > 0 ? ", generacion del 60: " + Pick60 : "") + (Pick30.Length > 0 ? ", generacion del 30: " + Pick30 : "") + ExtraJuego.Resumen(Extra);   // (Playnido: AjustesPorJuego.cs)
         }
 
         // 19-11 (GENERACION): la columna 10 ("smooth,xess"; vacio = los del ini). (1.2.2-1.2.4 llevaba detras el multiplicador de cada modo,
@@ -4556,6 +4556,11 @@ namespace ConsoleEnhancer
         static void Load()
         {
             if (list != null) return;
+            LoadPerfiles();
+            MigraExtras();   // (Playnido: lo que era de toda la app, a cada juego; una vez, AjustesPorJuego.cs)
+        }
+        static void LoadPerfiles()
+        {
             list = new List<GameProfile>();
             cargaFallida = false;
             try
@@ -4589,7 +4594,7 @@ namespace ConsoleEnhancer
                     // confirman o se completan ("Juego N", "Royal Editi"...)
                     p.NameSure = f.Length > 8 && f[8].Trim() == "1" && !GameNames.IsGeneric(p.Name);
                     if (f.Length > 9) p.ParsePick(f[9].Trim()); // (19-11, GENERACION: el tipo elegido con L3)
-                    // (2.1.0) f[10] era el puente, Ultra Low Latency y el mando (PerfilPuente.cs, quitado): se ignora y se deja de escribir
+                    if (f.Length > 10) p.ParseExtra(f[10]);   // (Playnido: «x:sierra=3»..., AjustesPorJuego.cs; el puente de la 2.0, sin «x:», se ignora)
                     list.Add(p);
                 }
                 // Los iconos van aparte (games\game_icons.txt: nombre|180 numeros; 15-11: una linea por icono, puede haber varias)
@@ -4679,7 +4684,7 @@ namespace ConsoleEnhancer
                     sb.Append(p.Name.Replace("|", " ")).Append('|').Append(p.Capture).Append('|').Append(p.Level).Append('|')
                       .Append(p.Passes).Append('|').Append(p.Dlss5 ? 1 : 0).Append('|').Append(p.ScalerPick.Length > 0 ? p.ScalerPick : p.Scaler ? "1" : "0").Append('|')
                       .Append(p.ModoFps).Append('|').Append(p.Fg ? 1 : 0).Append('|').Append(p.NameSure ? 1 : 0);
-                    if (p.PickText.Length > 0) sb.Append('|').Append(p.PickText); // (19-11, GENERACION: solo si se ha elegido con L3)
+                    sb.Append(p.ColumnasFinales);   // (19-11, GENERACION: solo si se ha elegido con L3; Playnido: y la 11, AjustesPorJuego.cs)
                     sb.Append("\r\n");
                 }
                 WriteAtomic(FilePath, sb.ToString());
@@ -5023,6 +5028,7 @@ namespace ConsoleEnhancer
                 Load();
                 p.Capture = from.Capture; p.Level = from.Level; p.Passes = from.Passes; p.Dlss5 = from.Dlss5;
                 p.Scaler = from.Scaler; p.ScalerPick = from.ScalerPick; p.Cap = from.Cap; p.Mode120 = from.Mode120; p.Mode40 = from.Mode40; p.Fg = from.Fg; p.Pick60 = from.Pick60; p.Pick30 = from.Pick30;
+                p.Extra = from.Extra;   // (Playnido: AjustesPorJuego.cs)
                 if (!list.Contains(p)) list.Add(p);
                 SaveAll();
             }
@@ -9672,6 +9678,7 @@ namespace ConsoleEnhancer
             p.Mode40 = cfg.Mode40Now; // (1.3.2, MODO40)
             p.Fg = fgWanted;
             p.Pick60 = cfg.FgPick60; p.Pick30 = cfg.FgPick30; // (19-11, GENERACION)
+            p.Extra = name != null ? ExtraJuego.Ahora : ExtraJuego.DePartida(ExtraJuego.Ahora);   // (Playnido: AjustesPorJuego.cs)
             FpsSesionPerfil(p);   // (1.3.2, FPS: lo que la app bajo sola esta sesion no va al perfil; FpsBajo.cs)
             return p;
         }
@@ -9684,6 +9691,7 @@ namespace ConsoleEnhancer
             lock (profileSync)
             {
                 string g = curGame;
+                if (g == null && !applying) ExtraJuego.GuardaSinJuego();   // (Playnido: en games\sin_juego.txt, AjustesPorJuego.cs)
                 if (applying || g == null) return;
                 GameProfile now = CurrentProfile(g);
                 if (SegAparta(now)) return;   // (1.3.11: con el juego en duda no se escribe en su perfil, src\SeguimientoApp.cs)
@@ -10012,6 +10020,7 @@ namespace ConsoleEnhancer
                 fgWanted = p.Fg;
                 SaveText(Paths.FgFile, p.Fg ? "1" : "0");
                 SetPicks(p.Pick60, p.Pick30); // (19-11, GENERACION: el tipo de generacion elegido con L3 en este juego)
+                ExtraJuego.PonAhora(p.Extra);   // (Playnido: y lo suyo del menu, al salir del HOME, AjustesPorJuego.cs)
             }
             }
             finally { applying = false; }
@@ -10059,6 +10068,7 @@ namespace ConsoleEnhancer
                 fgWanted = p.Fg;
                 SaveText(Paths.FgFile, p.Fg ? "1" : "0");
                 SetPicks(p.Pick60, p.Pick30); // (19-11, GENERACION: el tipo de generacion elegido con L3 en este juego)
+                ExtraJuego.PonAhora(p.Extra);   // (Playnido: y lo suyo del menu, al salir del HOME en marcha, AjustesPorJuego.cs)
                 SetScalerChoice(p.Scaler, p.ScalerPick);
                 JuegoPuestoDeConsola(p);   // (1.3.1, SWITCH2)
                 // Otra ventana (la captura de 4K): mpv y Magpie se reabren y Magpie coge ya todo lo de arriba
@@ -10336,7 +10346,8 @@ namespace ConsoleEnhancer
                 {
                     Log.Write("\"" + curGame + "\" ya no es el juego en marcha (se ha entrado en otro sin nombre confirmado)");
                     JuegoInvalida(MotivoInvalida.NombreSinConfirmar, name);
-                    lock (profileSync) { curGame = null; curGameGuess = false; }
+                    lock (profileSync) { curGame = null; curGameGuess = false; ExtraJuego.PonAhora(ExtraJuego.DePartida(ExtraJuego.Ahora)); }   // (Playnido: AjustesPorJuego.cs)
+                    SyncTrasAplicar();
                 }
                 return;
             }
@@ -10354,10 +10365,12 @@ namespace ConsoleEnhancer
                 string de;
                 p = PerfilDePartida(name, out de);
                 p.NameSure = confirmed;
+                if (curGame == null) p.Extra = ExtraJuego.Ahora;   // (Playnido: lo elegido mientras no se sabia que juego era, AjustesPorJuego.cs)
                 GameProfiles.Save(p);
                 if (de == null)
                 {
-                    lock (profileSync) { curGame = p.Name; curGameGuess = false; }
+                    lock (profileSync) { curGame = p.Name; curGameGuess = false; ExtraJuego.PonAhora(p.Extra); }
+                    SyncTrasAplicar();
                     ClearPending();
                     JuegoPuestoDeConsola(p);
                     Log.Write("Juego nuevo: \"" + name + "\". Se recordaran sus ajustes (ahora: " + p.Summary() + ")");
@@ -10388,6 +10401,7 @@ namespace ConsoleEnhancer
                     SaveText(Paths.FgFile, p.Fg ? "1" : "0");
                 }
                 SetPicks(p.Pick60, p.Pick30); // (19-11, GENERACION: el tipo de generacion elegido con L3 en este juego)
+                ExtraJuego.PonAhora(p.Extra);   // (Playnido: y lo suyo del menu, al entrar en el, AjustesPorJuego.cs)
                 PrepareCfg();
                 // Otra ventana (4K): mpv y Magpie se reabren y Magpie ya coge todo; si no, Magpie se reabre al acabar el cambio
                 // (2.1.2, PERFILES) la captura lo ULTIMO, como en LeaveHomeGrace: su cambio lleva al motor el "set" (EngineSetCmd) y antes iba con
@@ -13502,6 +13516,7 @@ namespace ConsoleEnhancer
                 if (arg.StartsWith("--test-menu-inicio=")) return PruebaMenuInicio.Run(arg.Substring(19));
                 // (1.3.11) el juego detectado (src\PruebaSeguimientoJuego.cs) y el encendido / Bluetooth (src\PruebaConexiones.cs)
                 if (arg.StartsWith("--test-seguimiento=")) return PruebaSeguimientoJuego.Run(arg.Substring(19));
+                if (arg.StartsWith("--test-porjuego=")) return TrayApp.PruebaPorJuego(arg.Substring(16));   // (Playnido: AjustesPorJuego.cs; con --datos=)
                 if (arg.StartsWith("--test-conexiones=")) return PruebaConexiones.Run(arg.Substring(18));
                 if (arg.StartsWith("--test-menu-png=")) { if (PruebaSeguimientoJuego.DatosDeVerdad()) return -1; TrayApp.MenuPng(arg.Substring(16)); return 0; }   // (1.3.12: el menu a PNG, sin ventana)
                 // 1.2.3 (JUEGO): el juego en marcha (primer foco de la visita, modo guardado, huella del HUD): --test-juego-en-marcha=<informe>[;<capturas>]

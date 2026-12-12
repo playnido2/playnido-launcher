@@ -59,16 +59,18 @@ namespace ConsoleEnhancer
             catch { }
         }
         // El elegido (x2 / x3 / x4)
-        public static int FsrMult { get { lock (fsrMultSync) { FsrMultLoad(); return fsrMult; } } }
+        public static int FsrMult
+        {
+            get
+            {
+                string j = ExtraJuego.Valor("fsrmul");   // (Playnido: el elegido en este juego, AjustesPorJuego.cs; si no, el que habia para todos)
+                if (j != null) return j[0] - '0';
+                lock (fsrMultSync) { FsrMultLoad(); return fsrMult; }
+            }
+        }
         public static void FsrMultSet(int mult)
         {
-            lock (fsrMultSync)
-            {
-                FsrMultLoad();
-                fsrMult = Math.Max(2, Math.Min(4, mult));
-                try { Directory.CreateDirectory(Path.GetDirectoryName(FsrMultFile)); Guardado.Escribir(FsrMultFile, fsrMult.ToString(CultureInfo.InvariantCulture)); }
-                catch (Exception ex) { Log.Error("FSR FG: guardando el multiplicador", ex); }
-            }
+            ExtraJuego.Cambia("fsrmul", Math.Max(2, Math.Min(4, mult)).ToString(CultureInfo.InvariantCulture));   // (Playnido: solo para este juego; SaveCurProfile lo guarda)
         }
 
         public static bool FsrMulCaido { get { return motorGenCaida.Contains(" fsrmul"); } }

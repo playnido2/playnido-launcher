@@ -1193,6 +1193,7 @@ const steaminvite = require('./lib/steaminvite');
 steaminvite.init({
   fetchText: async u => { const r = await sessionFetch(u); return { status: r.status, url: r.url, text: await r.text() }; },
   steamUri, ww, padSend, log: logErr,
+  closed: () => { if (uiMode() !== 'consola' || !win || win.isDestroyed()) return; bringBack(true); padSend('front'); },   // (cerrado el chat: Playnido delante)
   steamDir: () => { const e = steamExe(); return e ? path.dirname(e) : null; },
   send: (ch, d) => send(ch, d),
   consoleMode: () => uiMode() === 'consola',
@@ -1275,18 +1276,23 @@ ipcMain.handle('storeDetails', (e, id, hint, prio) => capped(storeapi.details(id
 ipcMain.handle('storeKeyPrices', async (e, items) => { try { return await capped(storeapi.keyBatch(Array.isArray(items) ? items.slice(0, 200) : []), 25000, null); } catch { return null; } });
 ipcMain.handle('storeTitleOffers', (e, title, prio) => capped(storeapi.titleOffers(String(title || '').slice(0, 120), !!prio).catch(() => null), 20000, null));
 // (12-12-2026) el precio de Instant Gaming de un juego en una consola (la tarjeta de Instant Gaming de la ficha; lib/keyprices.js
-// igPlatPrice) → { o: su oferta, como las de storeapi, o null si no lo vende ahí } | { later: true } (ahora no se sabe: en pausa, apagado,
+// igPlatPrice) → { o: su oferta, como las de storeapi, o null si no lo vende ahí; out: lo vende, pero está agotado } | { later: true } (ahora no se sabe: en pausa, apagado,
 // tope por hora, sin conexión)
-ipcMain.handle('igPlatPrice', async (e, title, plat) => {
+const igPlatOut = async p => {
   try {
-    const r = await capped(require('./lib/keyprices').igPlatPrice(String(title || '').slice(0, 120), String(plat || '')), 30000, undefined);
+    const r = await capped(p(), 30000, undefined);
     if (r === undefined) return { later: true };
-    if (!r) return { o: null };
+    if (!r || r.out) return { o: null, out: !!(r && r.out) };
     await money.load().catch(() => {});
     const v = money.conv(r.price, r.cur), fx = r.cur !== region.currency();
     return v == null || !isFinite(v) ? { o: null } : { o: { storeID: 'ig', eur: v, cur: fx ? r.cur : null, orig: fx ? r.price : null, disc: r.disc || 0, url: r.url, src: 'ig', drm: r.drm || '' } };
   } catch { return { later: true }; }
-});
+};
+ipcMain.handle('igPlatPrice', (e, title, plat) => igPlatOut(() => require('./lib/keyprices').igPlatPrice(String(title || '').slice(0, 120), String(plat || ''))));
+// (12-12-2026, el usuario: «pon los precios de las tarjetas de PS Store y eso en llaves como con los juegos») lo mismo, de una tarjeta de saldo;
+// igGifts: qué importes hay para tu país
+ipcMain.handle('igGift', (e, gift, amt) => igPlatOut(() => require('./lib/keyprices').igGift(String(gift || ''), +amt)));
+ipcMain.handle('igGifts', (e, gift) => { try { return require('./lib/keyprices').giftInfo(String(gift || '')); } catch { return null; } });
 ipcMain.handle('trailer', async (e, q) => { try { return await require('./lib/trailers').get(q); } catch { return null; } });
 ipcMain.handle('trailerInfo', async (e, q) => { try { return await require('./lib/trailers').info(q); } catch { return null; } });
 ipcMain.handle('ytTrailer', async (e, t) => { try { return await require('./lib/trailers').yt(t); } catch { return null; } });
@@ -1627,7 +1633,7 @@ async function capAutoRun() {
       await ci.install(p => { Object.assign(capAuto, p); send('capInstall', p); });
       cePath = ce.find(); capAuto = null; send('capInstall', { stage: 'done' }); logErr('[capture] instalada sola (' + ci.estado(cePath) + ')');
     } catch (err) {
-      if (err && err.quitado) { logErr(err); capQuitado(capAvTxt(await ci.causa().catch(() => null)), true); return; }
+      if (err && err.quitado) { logErr(err); await capAviso(); return; }
       capAuto = { busy: false, error: String(err && err.message || err) };
       logErr('[capture] no se ha podido instalar sola: ' + capAuto.error + ' (se vuelve a probar)');
       send('capInstall', { stage: 'auto-error', error: capAuto.error });
@@ -1645,8 +1651,16 @@ async function capAutoRun() {
 // buenas: lo decide el usuario (restaurarlo allí, o «Reintentar»)
 let capRevP = null, capRepuesta = false, capRevAt = 0;
 const capPorque = () => !capAuto ? 'falta Playnido Capture: se está instalando' : capAuto.busy ? `Playnido Capture se está instalando · ${capAuto.pct || 0} %` : capAuto.error || 'falta Playnido Capture';
-function capQuitado(error, av) { capAuto = { busy: false, error, av: !!av }; send('capInstall', { stage: 'auto-error', error, av: !!av }); }
-const capAvTxt = c => c && c.defender ? `Microsoft Defender ha quitado Playnido Capture de este PC${c.amenaza ? ' · ' + c.amenaza : ''}` : 'Los archivos de Playnido Capture desaparecen de este PC · Casi siempre es el antivirus';
+// (av: qué antivirus -{ n, def }, capinstall.antivirus-: renderer/app.js dice dónde permitirlo)
+function capQuitado(error, av) { capAuto = { busy: false, error, av }; send('capInstall', { stage: 'auto-error', error, av }); }
+async function capAviso(c) {
+  const ci = require('./lib/capinstall');
+  if (c === undefined) c = await ci.causa().catch(() => null);
+  const a = c && c.defender ? { n: 'Microsoft Defender', def: true } : await ci.antivirus().catch(() => null);
+  logErr(new Error('[capture] antivirus activo: ' + (a ? a.n : 'no se sabe')));
+  capQuitado(capAvTxt(c, a), a || { n: '', def: false });
+}
+const capAvTxt = (c, a) => c && c.defender ? `Microsoft Defender ha quitado Playnido Capture de este PC${c.amenaza ? ' · ' + c.amenaza : ''}` : 'Los archivos de Playnido Capture desaparecen de este PC · ' + (a && !a.def ? `Antivirus activo: ${a.n}` : 'Casi siempre es el antivirus');
 function capRevisa(pedido) {
   const ci = require('./lib/capinstall');
   if (ci.installed()) {
@@ -1664,7 +1678,7 @@ function capRevisa(pedido) {
     else if (!av && antes) rp = 'ido';   // (ya se repuso una vez y se ha vuelto a ir)
     cePath = ci.installed() ? ci.exe() : null;
     if (cePath) { capAuto = null; capPatch(); send('capInstall', { stage: 'done' }); return true; }
-    if (av || rp === 'ido') capQuitado(capAvTxt(rp === 'ido' ? await ci.causa().catch(() => c) : c), true);
+    if (av || rp === 'ido') await capAviso(rp === 'ido' ? await ci.causa().catch(() => c) : c);
     else if (antes) setTimeout(() => capAutoRun().catch(() => {}), 300);   // (falta algo que hay que bajar)
     return false;
   })().finally(() => { capRevP = null; capRevAt = Date.now(); });
@@ -1744,7 +1758,7 @@ function ceComps(wait = 5000) {
   if (!ceCompsP) {
     const que = f.map(c => `${c.titulo} ${c.version} (${c.falta ? 'falta' : 'otra versión'})`).join(', ');
     logErr(new Error(`[consola] a Playnido Capture le faltan componentes: ${que}, en ${path.dirname(cePath)}. Sin ellos se abre con su ventana para bajarlos, que el mando no maneja: se bajan ya, sin ventana`));
-    ceCompsWhy = ceCompsTxt(0, Math.round(require('./lib/capinstall').compBytes(cePath) / 1e6));
+    ceCompsWhy = ceCompsTxt(0, Math.round(require('./lib/capinstall').compBytes(cePath) / 1048576));
     capAuto = { busy: true, comps: true, stage: 'download', pct: 0 };
     ceCompsP = require('./lib/capinstall').componentesPoner(cePath, ce.dataDir, p => { ceCompsWhy = ceCompsTxt(p.pct, p.mb); Object.assign(capAuto || {}, p); send('capInstall', { stage: 'download', comps: true, ...p }); }).then(r => {
       logErr(new Error(`[consola] componentes de Playnido Capture ${r.ok ? 'puestos' : 'NO puestos'} (código ${r.code}, ${Math.round(r.ms / 1000)} s)${r.log ? ': ' + r.log : ''}${r.ok ? '' : '; siguen faltando: ' + r.quedan.map(c => c.titulo).join(', ')}`));
@@ -1946,7 +1960,7 @@ function watchCe() {
   }, 1000);
 }
 ipcMain.handle('ceInfo', async () => (capRevisa().catch(() => {}), { path: cePath && fs.existsSync(cePath) ? cePath : null, ...ce.info(), cap: cePath ? (() => { try { return ce.capture(); } catch { return null; } })() : null, running: await ceRunning(), mode: ceMode,
-  capAuto: capAuto && (!cePath || capAuto.comps) ? capAuto : null, gpu: ce.gpuVendor() || null, nvidia: ce.isNvidia() }));
+  tam: require('./lib/capinstall').TAM, capAuto: capAuto && (!cePath || capAuto.comps) ? capAuto : null, gpu: ce.gpuVendor() || null, nvidia: ce.isNvidia() }));
 // Remote Play: estado (¿PS5 emparejada?), buscar la PS5 en la red y emparejar (el ID de cuenta sale de tu cuenta de PlayStation)
 ipcMain.handle('rpInfo', async () => { if (!cePath) return null; try { return await ce.remoteInfo(cePath); } catch (err) { logErr(err); return null; } });
 ipcMain.handle('rpFind', async () => { try { return await ce.discoverPs5(); } catch { return []; } });
@@ -2257,10 +2271,11 @@ ipcMain.handle('capInstall', async () => {
     return (await ceComps(0)) || (await (ceCompsP || Promise.resolve(false))) ? { ok: true } : { error: (capAuto && capAuto.error) || 'sin conexión' };
   }
   try { await require('./lib/capinstall').install(p => send('capInstall', p)); cePath = ce.find(); capAuto = null; ceCompsMal = 0; ceComps(0).catch(() => {}); return { ok: true }; }
-  catch (err) { logErr('[capture] ' + (err && err.stack || err)); if (err && err.quitado) { capQuitado(capAvTxt(await require('./lib/capinstall').causa().catch(() => null)), true); return { error: capAuto.error, av: true }; } return { error: err.message }; }
+  catch (err) { logErr('[capture] ' + (err && err.stack || err)); if (err && err.quitado) { await capAviso(); return { error: capAuto.error, av: capAuto.av }; } return { error: err.message }; }
 });
 // Seguridad de Windows › Historial de protección: solo se abre; lo que se permite o se restaura lo decide el usuario allí
-ipcMain.handle('avOpen', () => { extAllow(120000); return shell.openExternal('windowsdefender://protectionhistory').then(() => true, () => false); });
+// (def: el historial de Defender; con otro antivirus, la página de Seguridad de Windows que dice cuál es y deja abrirlo)
+ipcMain.handle('avOpen', (e, def) => { extAllow(120000); return shell.openExternal(def ? 'windowsdefender://history' : 'windowsdefender://threat/').then(() => true, () => false); });
 ipcMain.handle('ceCycle', async (e, id) => {
   if (await ceRunning()) return { error: 'Cierra la consola para cambiar estos ajustes' };
   try { const r = { settings: ce.cycle(id) }; preRenew(); return r; } catch (err) { return { error: err.message }; }
@@ -2422,6 +2437,7 @@ function padStart() {
       else if (l === 'ready') { clearTimeout(homeAnimT); homePending = false; send('homeAnim', 'go'); }   // (Playnido ya está delante de verdad: la animación)
       else if (l.startsWith('back ')) { const w = backWait; backWait = null; const v = l === 'back ok' ? true : l === 'back skip' ? null : false; if (w) w(v); else if (v === false) backFailed(); }
       else if (l.startsWith('trim ')) send('trimmed', +l.slice(5) || 0);
+      else if (l.startsWith('chatb ')) steaminvite.padClosed(l.slice(6).trim());   // (B en el chat de Steam: cerrado, y a Playnido)
       else if (l.startsWith('place ')) { const f = placeWait.shift(); if (f) f(l.slice(6)); }
       else if (/^(bless|excl|unexcl) \d+ /.test(l)) { const m = l.match(/^(\w+ \d+) (.*)$/), f = sbWait.get(m[1]); if (f) { sbWait.delete(m[1]); f(m[2]); } }   // (lib/sinbordes.js)
       else if (l.startsWith('url')) { const u = l.slice(4).trim(); const ws = urlWait; urlWait = []; for (const f of ws) f(u); }

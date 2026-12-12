@@ -27,7 +27,8 @@ ventana de ajustes, asistente), ni sus atajos del mando y del teclado, ni sus av
 DLL, y languages\en.txt va sin esas líneas. Y el VFG x4 usa la misma red que x2 / x3 («con el vfg x4 de repente el pelo y así tiene
 muchísimos fallos»; la red ligera, solo con «Calidad de VFG: Rendimiento»). Son los cambios de scripts\lanzador-sin-nr\parches.txt
 (lanzador) y scripts\motor-sin-dlss5\parches.txt (motor; también sin el Neural Rendering oficial de Streamline), con la marca
-«Playnido». build.bat lo compila tal cual desde esta carpeta. (Playnido la prepara con scripts\lanzador-playnido.ps1: copia aquí el
+«Playnido». Enhanced Aliasing, De-Vignette, la calidad de DLSS y el multiplicador y la calidad de la generación son de cada juego, no
+de toda la app (12-12-2026: src\Lanzador\AjustesPorJuego.cs). build.bat lo compila tal cual desde esta carpeta. (Playnido la prepara con scripts\lanzador-playnido.ps1: copia aquí el
 lanzador de ConsoleEnhancer, pone los parches con scripts\parches-ce.ps1 y compila native/capfix/bin/ConsoleEnhancer.exe)
 
 Source code of the ConsoleEnhancer build used by Playnido: the complete corresponding source (GPL-3.0, section 6) of the
@@ -38,5 +39,7 @@ nothing and report Neural Rendering as unavailable. What THIRD-PARTY.md says abo
 (NrAntiFlickerShader), PrismaNr and the DLSS 5 AMD runtime does not apply to this build: none of it, and nothing from Magpie, is in it.
 Playnido's launcher doesn't show Neural Rendering either (no settings rows, no add / remove, no controller or keyboard shortcuts, no
 notices; it doesn't look for its DLL), and VFG x4 uses the same network as x2 / x3 (the light one only in "VFG quality: Performance"):
+Enhanced Aliasing, De-Vignette, the DLSS quality and the frame generation multiplier and quality are saved per game
+(src\Lanzador\AjustesPorJuego.cs):
 see scripts\lanzador-sin-nr\parches.txt and scripts\motor-sin-dlss5\parches.txt, applied by scripts\lanzador-playnido.ps1 and
 scripts\motor-playnido.ps1.

@@ -93,7 +93,12 @@ namespace ConsoleEnhancer
             ConsolaPerfil c = Consolas.Actual;
             string a = ajustesDe;
             de = null;
-            if (a == null || c == null || a == c.Clave) return CurrentProfile(name);
+            if (a == null || c == null || a == c.Clave)
+            {
+                GameProfile q = CurrentProfile(name);
+                q.Extra = ExtraJuego.DePartida(q.Extra);   // (Playnido: AjustesPorJuego.cs)
+                return q;
+            }
             ConsolaPerfil otra = Consolas.Buscar(a);
             GameProfile p = BaseDeConsola(c, cfg, out de);
             p.Name = name;
@@ -127,6 +132,7 @@ namespace ConsoleEnhancer
             {
                 p.Capture = src.Capture; p.Level = src.Level; p.Passes = src.Passes; p.Dlss5 = src.Dlss5; p.Scaler = src.Scaler;
                 p.ScalerPick = src.ScalerPick; p.Cap = src.Cap; p.Mode120 = src.Mode120; p.Mode40 = src.Mode40; p.Fg = src.Fg; p.Pick60 = src.Pick60; p.Pick30 = src.Pick30;
+                p.Extra = ExtraJuego.DePartida(src.Extra);   // (Playnido: AjustesPorJuego.cs)
             }
             else if (cfg != null) p.Level = cfg.Dlss5DefaultLevel;
             if (c != null) p.Capture = c.CapturaCercana(p.Capture);
@@ -158,6 +164,7 @@ namespace ConsoleEnhancer
             relaunchSize = null;
             cfg.VideoSize = p.Capture; dlss5Level = p.Level; dlss5Passes = p.Passes; dlss5Shown = false; dlssScalerOn = p.Scaler;   // (Playnido: Neural Rendering siempre apagado, diga lo que diga el perfil)
             scalerPick = p.ScalerPick; cfg.CapMode = p.Cap; cfg.Mode120 = p.Mode120; cfg.Mode40 = p.Mode40 && p.Cap; fgWanted = p.Fg; cfg.FgPick60 = p.Pick60; cfg.FgPick30 = p.Pick30;
+            ExtraJuego.PonAhora(p.Extra);   // (Playnido: AjustesPorJuego.cs)
         }
 
         // (pruebas: MismosAjustes esta en src\Lanzador\VueltaJuego.cs)

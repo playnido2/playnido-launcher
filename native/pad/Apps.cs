@@ -171,11 +171,47 @@ static class AppMode {
     if (string.IsNullOrEmpty(arg)) return;
     long h; bool add = arg[0] != '-';
     if (!long.TryParse(arg.TrimStart('+', '-'), out h)) return;
-    lock (sync) { if (add) hwnds.Add(h); else { hwnds.Remove(h); tvs.Remove(h); owns.Remove(h); dlgs.Remove(h); } }
+    lock (sync) { if (add) hwnds.Add(h); else { hwnds.Remove(h); tvs.Remove(h); owns.Remove(h); dlgs.Remove(h); chats.Remove(h); } }
   }
   public static void Dlg(string arg) {
     Hwnd(arg);
     long h; if (!string.IsNullOrEmpty(arg) && arg[0] != '-' && long.TryParse(arg.TrimStart('+'), out h)) lock (sync) dlgs.Add(h);
+  }
+  // (12-12-2026, el usuario: «haz que si doy al botón B se cierre el chat de Steam si abro») «appchat +<hwnd>»: el chat de Steam abierto desde
+  // Playnido. Esc ahí no hace nada: B cierra la ventana (como su X) y se vuelve a Playnido («chatb <hwnd>», main.js). Con un menú suyo abierto
+  // encima, B es Esc y solo cierra el menú; con el teclado en pantalla, B cierra primero el teclado (Osk.On)
+  static readonly HashSet<long> chats = new HashSet<long>();
+  public static void Chat(string arg) {
+    Hwnd(arg);
+    long h; if (!string.IsNullOrEmpty(arg) && arg[0] != '-' && long.TryParse(arg.TrimStart('+'), out h)) lock (sync) chats.Add(h);
+  }
+  delegate bool EnumTop(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumTop f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
+  // ¿Hay un menú suyo abierto encima? (ventana suelta del mismo programa, sin título, por delante del chat y tocándolo)
+  static bool MenuOver(IntPtr chat) {
+    uint pid; GetWindowThreadProcessId(chat, out pid); RC c; if (!GetWindowRect(chat, out c)) return false;
+    bool found = false;
+    EnumWindows((h, l) => {
+      if (h == chat) return false;
+      uint p; GetWindowThreadProcessId(h, out p); RC r;
+      if (p == pid && IsWindowVisible(h) && GetWindowTextLength(h) == 0 && GetWindowRect(h, out r) && r.R - r.L > 20 && r.B - r.T > 20 && r.L < c.R && r.R > c.L && r.T < c.B && r.B > c.T) { found = true; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  static bool ChatClose() {
+    IntPtr fg = GetForegroundWindow(); long v = fg.ToInt64();
+    lock (sync) if (!chats.Contains(v)) return false;
+    if (MenuOver(fg)) return false;
+    PostMessage(fg, 0x0010, IntPtr.Zero, IntPtr.Zero);   // WM_CLOSE
+    Log("B: cerrado el chat de Steam"); Console.WriteLine("chatb " + v); Console.Out.Flush();
+    // (si no hace caso, minimizado: que no se quede delante)
+    ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(1500); if (IsWindow(fg) && IsWindowVisible(fg)) ShowWindowAsync(fg, 6); });
+    return true;
   }
   public static void Own(string arg) {
     Hwnd(arg);
@@ -294,7 +330,7 @@ static class AppMode {
     if ((up & PadBtn.A) != 0 && lDown) { mouse_event(0x0004, 0, 0, 0, Inj.Mark); lDown = false; }
     if (!TvFront && (down & PadBtn.View) != 0 && !rDown) { mouse_event(0x0008, 0, 0, 0, Inj.Mark); rDown = true; }
     if ((up & PadBtn.View) != 0 && rDown) { mouse_event(0x0010, 0, 0, 0, Inj.Mark); rDown = false; }
-    if ((down & PadBtn.B) != 0) Key(0x1B);                       // Esc
+    if ((down & PadBtn.B) != 0 && !ChatClose()) Key(0x1B);       // Esc
     if ((down & PadBtn.X) != 0) Key(0x20);                       // espacio
     if ((down & PadBtn.Y) != 0) Osk.Show(IntPtr.Zero);           // teclado en pantalla
     if ((down & PadBtn.Start) != 0) Key(0x0D);                   // Intro
@@ -370,7 +406,7 @@ static class AppMode {
     else if (dir != 0 && dir == navHeld && now >= navRep) { navRep = now.AddMilliseconds(150); NavDir(dir); }
     else if (dir == 0) navHeld = 0;
     if ((down & PadBtn.A) != 0) Nav.Press();
-    if ((down & PadBtn.B) != 0) Nav.KeyFollow(0, 0x1B, false);           // Esc (cierra menús y diálogos)
+    if ((down & PadBtn.B) != 0 && !ChatClose()) Nav.KeyFollow(0, 0x1B, false);           // Esc (cierra menús y diálogos)
     if ((down & PadBtn.X) != 0) Key(0xB3);                       // reproducir / pausa (la tecla multimedia: va a lo que suena)
     if ((down & PadBtn.Y) != 0) Osk.Show(IntPtr.Zero);
     if ((down & PadBtn.Start) != 0) Key(0x0D);

@@ -71,7 +71,9 @@ namespace ConsoleEnhancer
         {
             get
             {
-                string p = dlssPick;
+                string p = ExtraJuego.Valor("dlss");   // (Playnido: el elegido en este juego, AjustesPorJuego.cs; si no, el que habia para todos)
+                if (p != null) return p == "auto" ? "" : p;
+                p = dlssPick;
                 if (p != null) return p;
                 lock (dlssPickSync)
                 {
@@ -89,8 +91,7 @@ namespace ConsoleEnhancer
             {
                 string v = (value ?? "").Trim().ToUpperInvariant();
                 if (Array.IndexOf(DlssPicks, v) < 0) v = "";
-                lock (dlssPickSync) dlssPick = v;
-                try { Guardado.Escribir(DlssPickFile, v); } catch (Exception ex) { Log.Error("Guardando el modelo de DLSS elegido", ex); }
+                if (v != DlssPick) ExtraJuego.Cambia("dlss", v.Length > 0 ? v : "auto");   // (Playnido: solo para este juego; SaveCurProfile lo guarda)
             }
         }
 
