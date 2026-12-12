@@ -193,6 +193,19 @@ static class PadMain {
       else if (Interlocked.Exchange(ref extPend, 1) == 0) extTimer = new Timer(_ => { extPend = 0; extLast = Environment.TickCount; Say("extwin " + h.ToInt64()); }, null, 90, Timeout.Infinite);
     } catch { }
   }
+  // «mouse x y down|up» (píxeles de verdad; «up» donde esté): el botón Ⓐ de la persona, en los marcos de otras webs dentro de la página (las
+  // casillas «no soy un robot», los pagos con tarjeta), a los que no llegan los clics que manda Electron
+  [DllImport("user32.dll", EntryPoint = "SetCursorPos")] static extern bool MCur(int x, int y);
+  [DllImport("user32.dll", EntryPoint = "mouse_event")] static extern void MEv(uint f, int x, int y, int d, UIntPtr e);
+  [DllImport("user32.dll", EntryPoint = "SetThreadDpiAwarenessContext")] static extern IntPtr MDpi(IntPtr c);
+  static void MouseAt(string a) {
+    string[] p = a.Trim().Split(' '); int x, y;
+    if (p[p.Length - 1] == "up") { MEv(0x0004, 0, 0, 0, Inj.Mark); return; }
+    if (p.Length < 3 || !int.TryParse(p[0], out x) || !int.TryParse(p[1], out y)) return;
+    IntPtr old = IntPtr.Zero; try { old = MDpi(new IntPtr(-4)); } catch { }
+    try { MCur(x, y); Thread.Sleep(30); MEv(0x0002, 0, 0, 0, Inj.Mark); }
+    finally { if (old != IntPtr.Zero) try { MDpi(old); } catch { } }
+  }
   static void OnWinEvent(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time) {
     if (extGuard && idObject == 0 && hwnd != IntPtr.Zero && hwnd != win && hwnd != qcWin) ExtSee(hwnd);
     try { uint gp; if (ev == 0x0003 && idObject == 0 && hwnd != IntPtr.Zero && hwnd != win && hwnd != qcWin && ceMode == "" && Ghost(hwnd, NameOf(hwnd, out gp)) && GetForegroundWindow() == hwnd) GhostOut(hwnd); } catch { }
@@ -587,6 +600,7 @@ static class PadMain {
           else if (l.StartsWith("backh ") && long.TryParse(l.Substring(6), out n)) BackTo(new IntPtr(n));
           else if (l == "front") FrontSure(win, "Playnido delante (al cerrar un juego, una app o la consola)");
           else if (l.StartsWith("fronth ") && long.TryParse(l.Substring(7), out n)) FrontSure(new IntPtr(n), "menú rápido delante");
+          else if (l.StartsWith("mouse ")) MouseAt(l.Substring(6));   // (12-12-2026: el clic del mando, con el ratón de Windows: lib/browser.js)
           else if (l.StartsWith("key ")) { int vk; if (int.TryParse(l.Substring(4), out vk) && vk > 0 && vk < 256) { keybd_event((byte)vk, 0, 0, Inj.Mark); keybd_event((byte)vk, 0, 2, Inj.Mark); } }
           else if (l.StartsWith("appmode ")) AppMode.Enabled = l.EndsWith("1");
           else if (l.StartsWith("uimode ")) { AppMode.ConsoleUi = l.EndsWith("1"); TareasXbox.Consola(AppMode.ConsoleUi); Consola(); }   // (modo consola o escritorio; y la vista de tareas del botón Xbox, Apps.cs)

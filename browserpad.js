@@ -18,6 +18,30 @@ const padOn = () => !APP || !APP.app || !!APP.on;
 // del navegador están cambiadas: con esto puesto al cargar cualquier página, la verificación no pasaba nunca. Ahora solo se pone al
 // tocar un campo de usuario o contraseña, y nunca en una página de verificación
 const isChallenge = () => { try { return !!(window._cf_chl_opt || document.querySelector('#challenge-form,#challenge-stage,#cf-challenge-running,input[name="cf-turnstile-response"],.cf-turnstile,iframe[src*="challenges.cloudflare.com"],iframe[src*="hcaptcha.com"],iframe[src*="recaptcha"]') || /challenges\.cloudflare\.com$/.test(location.hostname) || /^(just a moment|un momento|un instant|einen moment|attention required)/i.test(document.title)); } catch { return false; } };
+// (¿es la página ENTERA una verificación? su título, o casi nada más que la casilla)
+const CAP_RX = 'iframe[src*="challenges.cloudflare.com"],iframe[src*="hcaptcha.com"],iframe[src*="recaptcha/"],iframe[src*="captcha-delivery.com"],iframe[src*="arkoselabs"],#px-captcha,.cf-turnstile,.h-captcha,.g-recaptcha';
+const isFullChallenge = () => { try {
+  if (/^(just a moment|un momento|un instant|einen moment|attention required|ci siamo quasi|um momento|请稍候|しばらくお待ち|잠시만|подождите|lütfen bekleyin|bir dakika)/i.test(document.title) || document.querySelector('#challenge-form,#challenge-stage,#challenge-error-text,script[src*="/cdn-cgi/challenge-platform/"][src*="/orchestrate/"]')) return true;
+  return !!document.querySelector(CAP_RX) && !!document.body && document.body.innerText.trim().length < 500 && !document.querySelector(LOGIN + ',form input[type=text]');
+} catch { return false; } };
+// ¿Se puede pasar al navegador de verdad? (no al iniciar sesión en una cuenta de Playnido: lib/browser.js)
+let verCan = null, verBtn = null, verWas = false;
+const verOk = () => { if (verCan == null) { try { verCan = !!ipcRenderer.sendSync('pad:verify', 'can'); } catch { verCan = false; } } return verCan; };
+const capShown = () => { for (const f of document.querySelectorAll(CAP_RX)) { const r = f.getBoundingClientRect(); if (r.width > 60 && r.height > 40 && r.bottom > 0 && r.top < innerHeight && getComputedStyle(f).visibility !== 'hidden') return true; } return false; };
+function verLook() {
+  if (TV || (APP && APP.app) || !document.body) return;
+  const full = isFullChallenge();
+  if (full) { verWas = true; ipcRenderer.send('pad:verify', 'full'); } else if (verWas || verLook.n == null) { verWas = false; ipcRenderer.send('pad:verify', 'ok'); }
+  verLook.n = 1;
+  const show = (full || capShown()) && verOk();
+  if (show && !verBtn && ui) {
+    verBtn = document.createElement('div'); verBtn.className = 'ver';
+    verBtn.innerHTML = `<b class="bs">R3</b>${tt('¿No te deja pasar? Abrir en tu navegador')}`;
+    verBtn.addEventListener('click', e => { if (e.isTrusted) ipcRenderer.send('pad:verify', 'out'); });
+    ui.appendChild(verBtn);
+  } else if (!show && verBtn) { verBtn.remove(); verBtn = null; }
+}
+if (window === window.top) setInterval(() => { try { verLook(); } catch {} }, 1500);
 let passkeysOff = false;
 function noPasskeys() {
   if (passkeysOff || isChallenge()) return;
@@ -92,6 +116,8 @@ function build() {
   .hint{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:rgba(10,14,22,.92);color:#f3f6fb;font:600 15px "Segoe UI",sans-serif;padding:10px 18px;border-radius:999px;display:flex;gap:18px;white-space:nowrap;box-shadow:0 8px 30px rgba(0,0,0,.5);transition:opacity .4s}
   .hint b{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:12px;margin-right:6px;color:#05070b;font-size:12px;padding:0 6px}
   .osk.top{top:16px;bottom:auto}
+  .ver{position:fixed;right:18px;top:18px;pointer-events:auto;cursor:pointer;background:#f3f6fb;color:#05070b;font:700 16px "Segoe UI",sans-serif;padding:12px 20px;border-radius:999px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+  .ver b{display:inline-grid;place-items:center;min-width:28px;height:24px;border-radius:12px;margin-right:8px;font-size:12px;padding:0 6px}
   .pv{background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.15);border-radius:12px;padding:10px 14px;margin-bottom:12px;color:#f3f6fb;font:700 20px Consolas,monospace;min-height:26px;max-width:720px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .osk{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);background:#10151f;border:1px solid rgba(255,255,255,.15);border-radius:20px;padding:16px;display:none;box-shadow:0 20px 60px rgba(0,0,0,.6)}
   .row{display:flex;gap:6px;margin-bottom:6px;justify-content:center}
@@ -192,6 +218,14 @@ function scrollAt(x, y, dy, instant) {
 
 // A hace de botón del ratón: al pulsar, se baja (llegando con el ratón como una persona) y al soltar, se sube
 let pressing = false;
+// (el punto cae en un marco de otra web o en una verificación, que puede ir en una parte cerrada: el clic, con el ratón de Windows)
+function inFrame(p) {
+  try {
+    const e = document.elementFromPoint(p.x, p.y);
+    if (e && /^(IFRAME|FRAME|OBJECT|EMBED)$/.test(e.tagName)) return true;
+    return isFullChallenge() || captchas().some(c => { const r = c.getBoundingClientRect(); return p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom; });
+  } catch { return false; }
+}
 function press() {
   let p;
   if (curs.on) { p = { x: curs.x, y: curs.y }; curs.t = performance.now(); }
@@ -200,7 +234,7 @@ function press() {
   sound('select');
   pressing = true;
   synthUntil = performance.now() + 800;   // (el ratón que llega al sitio en unos pasos: no es uno de verdad)
-  ipcRenderer.send('pad:click', { x: Math.round(p.x), y: Math.round(p.y), phase: 'down' });
+  ipcRenderer.send('pad:click', { x: Math.round(p.x), y: Math.round(p.y), phase: 'down', real: inFrame(p) });
 }
 function release() {
   if (!pressing) return;
@@ -434,6 +468,7 @@ function loop(t) {
       if (ed(2)) { sound('back'); ipcRenderer.send('pad:history', -1); }
       if (ed(3)) { openOsk(true); sound('select'); }
       if (ed(9)) ipcRenderer.send('pad:key', { code: 'Enter' });
+      if (ed(11) && verBtn) { sound('select'); ipcRenderer.send('pad:verify', 'out'); }
       if (ed(4)) ipcRenderer.send('pad:history', -1);
       if (ed(5)) ipcRenderer.send('pad:history', 1);
     }

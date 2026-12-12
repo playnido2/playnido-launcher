@@ -917,6 +917,15 @@ app.whenReady().then(() => {
   try { ce.padOff(false); } catch {}   // (si la mejora de una app no terminó bien la última vez)
   { const c = readJ('config.json', {}); langApply(uiLang()); affiliate.setEnabled(c.affiliate !== false); regionInit(); }
   gamecats.init(app.getPath('userData'), { findId: t => require('./lib/trailers').findId(t), onNew: () => send('catsReady') });
+  // (12-12-2026) una web con una verificación que no deja pasar al navegador de Playnido: en Chrome / Edge, con el mando (lib/browser.js, setExternal).
+  // Con el afiliado de Playnido si la página no lo lleva ya puesto; las de IsThereAnyDeal (raw), tal cual. Sin Chrome ni Edge, en el navegador de Windows
+  browser.setExternal({ mouse: a => { if (!padProc || !padProc.stdin.writable) return false; padSend('mouse ' + a); return true; }, read: () => readJ('web-verif.json', {}), write: o => writeJ('web-verif.json', o), go: async (u, raw, auto) => {
+    let url = u; try { if (!raw && !/[?&](awc|igr)=/i.test(u)) url = affiliate.apply(u); } catch {}
+    let n = ''; try { n = new URL(u).hostname.replace(/^www\./, ''); } catch {}
+    logErr(`[web] ${n}: ${auto ? 'su verificación no deja pasar al navegador de Playnido: ' : ''}abierta en el navegador del PC`);
+    const r = await apps.openWeb(url).catch(e => { logErr(e); return null; });
+    if (!r || r.error) { extAllow(45000, true); shell.openExternal(url).catch(logErr); }
+  } });
   apps.init({ ww, padSend, audioPids, browser, getWin: () => win, bringBack, appGone: () => appGoneBack(), extAllow: loose => extAllow(45000, loose), shortcuts: () => readJ('config.json', {}).shortcuts || [], placeWin: (h, m) => placeWin(h, m), consola: () => uiMode() === 'consola', quiet: () => dormant, log: m => logErr(new Error(m)), enabled: () => readJ('config.json', {}).appsIdle !== false, affiliate: u => affiliate.apply(u), vfgChrome: () => readJ('config.json', {}).vfgChrome === true, webVfg: { can: () => !!cePath, wanted: webVfgWanted, start: (h, n) => webVfgStart(h, n), cover: (n, k) => vfgCover(n, false, k), uncover: () => vfgUncover(), self: selfHwnd } });
   apps.startIdle();
   require('./lib/keyprices').setLog(m => logErr(m));   // (por qué se para el precio de Instant Gaming, a error.log)
@@ -1281,15 +1290,16 @@ ipcMain.handle('storeTitleOffers', (e, title, prio) => capped(storeapi.titleOffe
 const igPlatOut = async p => {
   try {
     const r = await capped(p(), 30000, undefined);
-    if (r === undefined) return { later: true };
+    if (r === undefined) return { later: true, why: require('./lib/keyprices').igWhy() };
     if (r && r.off) return { o: null, off: true };
     if (!r || r.out) return { o: null, out: !!(r && r.out) };
     await money.load().catch(() => {});
     const v = money.conv(r.price, r.cur), fx = r.cur !== region.currency();
-    return v == null || !isFinite(v) ? { o: null } : { o: { storeID: 'ig', eur: v, cur: fx ? r.cur : null, orig: fx ? r.price : null, disc: r.disc || 0, url: r.url, src: 'ig', drm: r.drm || '', ed: r.ed || '' } };
+    return v == null || !isFinite(v) ? { o: null } : { o: { storeID: 'ig', eur: v, cur: fx ? r.cur : null, orig: fx ? r.price : null, disc: r.disc || 0, url: r.url, src: 'ig', drm: r.drm || '', ed: r.ed || '', at: r.at || 0 }, ...(r.at ? { later: true, why: require('./lib/keyprices').igWhy() } : {}) };
   } catch { return { later: true }; }
 };
-ipcMain.handle('igPlatPrice', (e, title, plat) => igPlatOut(() => require('./lib/keyprices').igPlatPrice(String(title || '').slice(0, 120), String(plat || ''))));
+// (plat 'pc': el de PC, por su número de Steam -app- si lo tiene)
+ipcMain.handle('igPlatPrice', (e, title, plat, app) => igPlatOut(() => { const k = require('./lib/keyprices'), t = String(title || '').slice(0, 120); return plat === 'pc' ? k.igPrice({ appid: app, title: t }) : k.igPlatPrice(t, String(plat || '')); }));
 // (12-12-2026, el usuario: «pon los precios de las tarjetas de PS Store y eso en llaves como con los juegos») lo mismo, de una tarjeta de saldo;
 // igGifts: qué importes hay para tu país
 ipcMain.handle('igGift', (e, gift, amt) => igPlatOut(() => require('./lib/keyprices').igGift(String(gift || ''), +amt)));
@@ -1397,7 +1407,7 @@ ipcMain.handle('openStore', async (e, d) => {
   else if (src === 'fan' || src === 'feed') u = affiliate.isOn() ? await storeUrl(d) : /^https:\/\//i.test(String(d.url0 || '')) ? String(d.url0) : await storeUrl({ ...d, url: null });
   else u = affiliate.apply(await storeUrl(d));
   if (EXT_SHOPS[String(d.storeID)]) { apps.openWeb(u, EXT_SHOPS[String(d.storeID)]).catch(logErr); return true; }
-  browser.open(win, u); return true;
+  browser.open(win, u, { raw: src === 'itad' }); return true;
 });
 // Webs de claves (Tienda → Claves) y canjear una clave en su tienda (la clave ya puesta donde se puede)
 ipcMain.handle('openSite', (e, url) => { if (!/^https:\/\/[a-z0-9.-]+\//i.test(String(url))) return false; browser.open(win, affiliate.apply(String(url))); return true; });
@@ -1427,7 +1437,7 @@ ipcMain.handle('redeemKey', (e, plat, key) => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(e, v);
     e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); e.focus(); return true; })()`;
   let done = false;
-  browser.open(win, f(k), { watch: async wc => { if (done || !wc || /steampowered|gog\.com\/redeem\/|voucherCode/.test(wc.getURL())) return; try { if (await wc.executeJavaScript(js)) done = true; } catch {} } });
+  browser.open(win, f(k), { extOk: true, watch: async wc => { if (done || !wc || /steampowered|gog\.com\/redeem\/|voucherCode/.test(wc.getURL())) return; try { if (await wc.executeJavaScript(js)) done = true; } catch {} } });
   return true;
 });
 // Categorías (cooperativo / multijugador online): lo que ya se sabe; lo demás se busca detrás y avisa con «catsReady»
@@ -3597,11 +3607,11 @@ async function extTick(why) {
         if (!extHid.has(h)) { extHid.set(h, { n: 0, at: 0 }); logErr('[ventanas] Steam se había abierto solo: minimizado'); }
         continue;
       }
-      const allowThis = allow && !w.tool && !w.noact && w.w >= 400 && w.h >= 260 && (!extBgLike(w.path) || Date.now() < extLooseUntil);
+      const allowThis = allow && !w.tool && !w.noact && w.w >= 400 && w.h >= 260 && ((!extBgLike(w.path) && !EXT_BG_TITLE_RX.test(w.title || '')) || Date.now() < extLooseUntil);
       if (allowThis || mine.has(h) || mineExe.has(exeL) || isMine(w.path) || STEAM_RX.test(w.path) || SHELLISH_RX.test(w.path) || EXT_SKIP_RX.test(w.path) || EXT_AV_RX.test(w.path)
         || (cePath && exeL.startsWith(path.dirname(cePath).toLowerCase()))) { extOk.add(h); continue; }
       // (sin ruta: un proceso protegido del sistema; o uno que ya se ha cerrado. Si es una ventana normal, se deja; si es una ventanita, se intenta)
-      if (!w.path && !w.tool && !w.noact) { extOk.add(h); continue; }
+      if (!w.path && !w.tool && !w.noact && !EXT_BG_TITLE_RX.test(w.title || '')) { extOk.add(h); continue; }
       if (!bar && (w.w < 120 || w.h < 60)) continue;
       seen.add(h);
       // (intentos seguidos: una ventana que se esconde bien y que el programa vuelve a enseñar mucho después empieza de cero)
@@ -3611,6 +3621,10 @@ async function extTick(why) {
       const n = rec.n;
       // (12-12-2026, el usuario: «se sigue abriendo la ventana de Fan Control en mi otro PC») va como administrador (w.el, lib/winwatch.js):
       // Windows no deja esconderla, pero sí minimizarla con el mensaje de su botón (ww.minimize). Si aun así sigue a la vista, se tapa
+      // (12-12-2026, el usuario: «sigue pasando que se abre la ventana de Fan Control cuando se abre el launcher») se le pedía minimizarse UNA vez:
+      // mientras arranca (busca sensores) no atiende, o se vuelve a enseñar después, y ya no se le pedía más. Ahora, cada 2 s el primer minuto
+      // y cada 15 s después. Solo se minimiza: el programa sigue funcionando igual
+      if (!bar && extStub.has(h) && Date.now() - (rec.ask || 0) > (n < 90 ? 2000 : 15000)) { rec.ask = Date.now(); await ww.minimize(w.hwnd).catch(() => {}); }
       if (n > 2 || (w.el && n > 1)) {   // (ya se ha intentado y sigue a la vista: no se deja)
         if (!extStub.has(h)) {
           extStub.set(h, w);
@@ -3639,7 +3653,8 @@ async function extTick(why) {
       const backTo = stubFg && extLastFg && extLastFg !== winH && all.some(x => String(x.hwnd) === extLastFg && !x.min) ? extLastFg : null;
       if (backTo) { extCoverOff(); padSend('fronth ' + backTo); padSend('raise ' + backTo); }
       else if (win.isFocused() || stubFg || fgDesk) {
-        if (!extCover) { extCover = true; win.setAlwaysOnTop(true, 'pop-up-menu'); }
+        // (12-12-2026: bringBack -también al abrirse Playnido- quita el «siempre encima» a los 0,4 s y aquí se daba por puesto: se destapaba)
+        if (!extCover || !win.isAlwaysOnTop()) { extCover = true; win.setAlwaysOnTop(true, 'pop-up-menu'); }
         win.moveTop();
         if (stubFg || (fgDesk && !win.isFocused())) padSend('front');
       } else {
@@ -3666,6 +3681,8 @@ function extStart() { if (!extT) { extRunLoad(); extT = setInterval(() => extTic
 // ni lo de Playnido, que se abren a propósito; y, como los de la lista, si los abres tú desde Playnido (un acceso directo), sí se ven
 const EXT_RUN_NEVER = /^(playnido|electron|steam|steamwebhelper|epicgameslauncher|eadesktop|ealauncher|upc|ubisoftconnect|battle\.net|galaxyclient|riotclientservices|riot client|amazon games ui|playnite\.desktopapp|playnite\.fullscreenapp|chrome|msedge|firefox|brave|opera|vivaldi|discord|spotify|update|explorer|rundll32|cmd|powershell|pwsh|wscript|cscript|conhost)\.exe$/i;
 let extRunExes = new Set();
+// (un programa que no deja ver de qué archivo es -lo arranca Windows con otros permisos-: por el título de su ventana)
+const EXT_BG_TITLE_RX = /^(fan ?control|msi afterburner|hwinfo|hwmonitor|openrgb|signalrgb|libre hardware monitor|open hardware monitor)\b/i;
 const extBgLike = p => !!p && !EXT_AV_RX.test(p) && (EXT_BG_RX.test(p) || extRunExes.has(path.basename(p).toLowerCase()));
 function extRunLoad() {
   const got = new Set();
@@ -3683,9 +3700,25 @@ function extRunLoad() {
     }
     if (--left === 0) {
       for (const x of [...got]) if (EXT_RUN_NEVER.test(x)) got.delete(x);
-      extRunExes = got;
+      extRunExes = got; setTimeout(extRunMore, 3000);
       if (got.size) logErr(`[ventanas] programas que arrancan con Windows (sus ventanas, escondidas como las de fondo): ${[...got].sort().join(', ')}`);
     }
+  });
+}
+// (12-12-2026) y los que arrancan con la carpeta Inicio o con una tarea programada al iniciar sesión (así van los que piden administrador,
+// como Fan Control): solo se lee la lista
+function extRunMore() {
+  const ps = `[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ErrorActionPreference='SilentlyContinue'
+Get-ScheduledTask | ? { $_.State -ne 'Disabled' -and $_.TaskPath -notlike '\\Microsoft\\*' -and ($_.Triggers | ? { $_.CimClass.CimClassName -match 'Logon|Boot' }) } | % { $_.Actions | % { $_.Execute } }
+$s = New-Object -ComObject WScript.Shell; foreach ($d in 'Startup','CommonStartup') { Get-ChildItem ([Environment]::GetFolderPath($d)) -Filter *.lnk | % { $s.CreateShortcut($_.FullName).TargetPath } }`;
+  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 40000 }, (e, so) => {
+    const add = [];
+    for (const l of String(so || '').split(/\r?\n/)) {
+      const b = path.basename(l.trim().replace(/"/g, '')).toLowerCase();
+      if (/\.exe$/.test(b) && !EXT_RUN_NEVER.test(b) && !/^(cmd|powershell|pwsh|wscript|cscript|rundll32|explorer|conhost|msedge|chrome|firefox|brave|opera)\.exe$/.test(b)) add.push(b);
+    }
+    for (const b of add) extRunExes.add(b);
+    if (add.length) logErr(`[ventanas] arrancan con una tarea o la carpeta Inicio: ${[...new Set(add)].sort().join(', ')}`);
   });
 }
 // (12-12-2026) «extwin» de pad.exe: una ventana de otro programa acaba de salir o de ponerse delante. Se mira ya (si se está mirando, al acabar)
