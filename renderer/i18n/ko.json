@@ -2520,5 +2520,20 @@
   "Este juego no hace caso de lo que se cambia en su archivo: solo se puede cambiar en su menú.": "이 게임은 파일에서 바꾼 내용을 무시합니다. 게임 메뉴에서만 바꿀 수 있습니다.",
   "Windows no deja escribir en sus ajustes: la carpeta está protegida o la bloquea el antivirus.": "Windows가 설정 쓰기를 허용하지 않습니다. 폴더가 보호되어 있거나 백신이 차단하고 있습니다.",
   "Se han escrito sus ajustes, pero al leerlos otra vez no estaban: otro programa los devuelve.": "설정을 썼지만 다시 읽으니 없었습니다. 다른 프로그램이 되돌리고 있습니다.",
-  "Competitivo u online": "경쟁 또는 온라인"
+  "Competitivo u online": "경쟁 또는 온라인",
+  "Cambiar ajustes ahora": "지금 설정 변경",
+  "Buscando y cambiando sus ajustes…": "설정을 찾아 변경하는 중…",
+  "Ajustes cambiados y comprobados.": "설정을 변경하고 확인했습니다.",
+  "Ya estaban cambiados: no hacía falta nada más.": "이미 변경되어 있어 더 할 것이 없습니다.",
+  "Lo medido en tus partidas dice que ya llega: no hace falta bajar nada.": "플레이 중 측정값으로는 이미 목표에 도달합니다. 낮출 필요가 없습니다.",
+  "El juego está abierto: ciérralo y vuelve a probar.": "게임이 실행 중입니다. 종료한 뒤 다시 시도하세요.",
+  "FPS objetivo está apagado en este juego: actívalo primero.": "이 게임에서 목표 FPS가 꺼져 있습니다. 먼저 켜세요.",
+  "No se encuentra la carpeta del juego en este PC.": "이 PC에서 게임 폴더를 찾을 수 없습니다.",
+  "Buscar en Instant Gaming": "Instant Gaming에서 찾기",
+  "Sí, ajústalos": "예, 조정하기",
+  "No, gracias": "아니요, 괜찮습니다",
+  "¿Ajusta Playnido tus juegos por ti?": "Playnido가 게임을 대신 조정할까요?",
+  "Para que cada juego de PC llegue a los FPS de tu pantalla, Playnido puede cambiar sus ajustes gráficos y los de la tarjeta gráfica, y añadir OptiScaler en los juegos que lo admiten.": "PC 게임이 화면의 FPS에 도달하도록 Playnido가 게임과 그래픽 카드의 설정을 바꾸고, 지원하는 게임에 OptiScaler를 추가할 수 있습니다.",
+  "Guarda cómo estaba todo y lo deja igual al quitarlo, en Ajustes › FPS objetivo o en la ficha de cada juego.": "원래 상태를 저장해 두고, 설정 › 목표 FPS 또는 각 게임 페이지에서 해제하면 되돌립니다.",
+  "No lo hace en los juegos competitivos ni en los que tienen antitrampas que reconoce. Aun así, algún juego puede no permitir estos cambios: si juegas en línea, míralo antes.": "경쟁 게임이나 인식 가능한 안티치트가 있는 게임에는 적용하지 않습니다. 그래도 이런 변경을 허용하지 않는 게임이 있을 수 있으니, 온라인으로 플레이한다면 먼저 확인하세요."
 }

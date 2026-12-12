@@ -947,7 +947,7 @@ app.whenReady().then(() => {
     foCap: key => fpsobj.isActive && fpsobj.isActive(key) ? fpsobj.limitFor(key) : null,
     gen: key => fpsobj.genFor ? fpsobj.genFor(key) : null });   // (Smooth Motion / AFMF puestos en el juego: el contador, con los FPS de la pantalla)
   sbInit();
-  fpsobj.init({ readJ, writeJ, perf, send, display, dir: app.getPath('userData'), log: logErr, apps, browser,   // (apps, browser: RTX HDR en las apps de vídeo, qué hay abierto)
+  fpsobj.init({ ask: true, readJ, writeJ, perf, send, display, dir: app.getPath('userData'), log: logErr, apps, browser,   // (apps, browser: RTX HDR en las apps de vídeo, qué hay abierto)
     running: () => tracker ? [...tracker.running] : [], game: key => (games || []).find(g => g.key === key) || null,
     // (la pantalla de Playnido, que es donde se juega: en píxeles de verdad y sus hercios)
     screen: () => { const d = win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay(); return { w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor), hz: Math.round(d.displayFrequency || 60) }; },
@@ -1282,17 +1282,18 @@ const igPlatOut = async p => {
   try {
     const r = await capped(p(), 30000, undefined);
     if (r === undefined) return { later: true };
+    if (r && r.off) return { o: null, off: true };
     if (!r || r.out) return { o: null, out: !!(r && r.out) };
     await money.load().catch(() => {});
     const v = money.conv(r.price, r.cur), fx = r.cur !== region.currency();
-    return v == null || !isFinite(v) ? { o: null } : { o: { storeID: 'ig', eur: v, cur: fx ? r.cur : null, orig: fx ? r.price : null, disc: r.disc || 0, url: r.url, src: 'ig', drm: r.drm || '' } };
+    return v == null || !isFinite(v) ? { o: null } : { o: { storeID: 'ig', eur: v, cur: fx ? r.cur : null, orig: fx ? r.price : null, disc: r.disc || 0, url: r.url, src: 'ig', drm: r.drm || '', ed: r.ed || '' } };
   } catch { return { later: true }; }
 };
 ipcMain.handle('igPlatPrice', (e, title, plat) => igPlatOut(() => require('./lib/keyprices').igPlatPrice(String(title || '').slice(0, 120), String(plat || ''))));
 // (12-12-2026, el usuario: «pon los precios de las tarjetas de PS Store y eso en llaves como con los juegos») lo mismo, de una tarjeta de saldo;
 // igGifts: qué importes hay para tu país
 ipcMain.handle('igGift', (e, gift, amt) => igPlatOut(() => require('./lib/keyprices').igGift(String(gift || ''), +amt)));
-ipcMain.handle('igGifts', (e, gift) => { try { return require('./lib/keyprices').giftInfo(String(gift || '')); } catch { return null; } });
+ipcMain.handle('igGifts', (e, gift) => { try { const k = require('./lib/keyprices'); return k.igCons() ? k.giftInfo(String(gift || '')) : null; } catch { return null; } });
 ipcMain.handle('trailer', async (e, q) => { try { return await require('./lib/trailers').get(q); } catch { return null; } });
 ipcMain.handle('trailerInfo', async (e, q) => { try { return await require('./lib/trailers').info(q); } catch { return null; } });
 ipcMain.handle('ytTrailer', async (e, t) => { try { return await require('./lib/trailers').yt(t); } catch { return null; } });
@@ -1373,6 +1374,7 @@ async function storeUrl(d) {
     case '25': return `https://store.epicgames.com/${region.epic()}/browse?q=${t}&sortBy=relevancy&sortDir=DESC&count=40`;
     case '15': return `https://www.fanatical.com/${region.lang()}/search?search=${t}`;
     case '3': return `https://www.greenmangaming.com/${region.lang() === 'en' ? '' : region.lang() + '/'}search?query=${t}`;
+    case 'key4games': { const l = region.lang(); return `https://key4games.com/${/^(es|de|fr|it|pt)$/.test(l) ? l + '/' : ''}catalog/?q=${t}`; }
     case '11': return `https://www.humblebundle.com/store/search?search=${t}`;   // (10-12-2026: Humble como enlace, sin el servicio de precios)
     // Instant Gaming: sin precio (ver lib/keyprices.js): su búsqueda de ese juego o, desde Tienda › Saldo, la de tarjetas de esa consola.
     // (12-12-2026) plat: solo ese juego en esa plataforma (pc, ps, xbox, nintendo: los botones de su tarjeta en la ficha)

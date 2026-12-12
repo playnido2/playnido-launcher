@@ -2520,5 +2520,20 @@
   "Este juego no hace caso de lo que se cambia en su archivo: solo se puede cambiar en su menú.": "Questo gioco ignora le modifiche al suo file: si può cambiare solo dal suo menu.",
   "Windows no deja escribir en sus ajustes: la carpeta está protegida o la bloquea el antivirus.": "Windows non permette di scrivere le sue impostazioni: la cartella è protetta o bloccata dall'antivirus.",
   "Se han escrito sus ajustes, pero al leerlos otra vez no estaban: otro programa los devuelve.": "Le impostazioni sono state scritte, ma rileggendole non c'erano: un altro programma le ripristina.",
-  "Competitivo u online": "Competitivo o online"
+  "Competitivo u online": "Competitivo o online",
+  "Cambiar ajustes ahora": "Cambia le impostazioni ora",
+  "Buscando y cambiando sus ajustes…": "Ricerca e modifica delle impostazioni…",
+  "Ajustes cambiados y comprobados.": "Impostazioni modificate e verificate.",
+  "Ya estaban cambiados: no hacía falta nada más.": "Erano già modificate: non serviva altro.",
+  "Lo medido en tus partidas dice que ya llega: no hace falta bajar nada.": "Le misure delle tue partite dicono che ci arriva già: non serve abbassare nulla.",
+  "El juego está abierto: ciérralo y vuelve a probar.": "Il gioco è aperto: chiudilo e riprova.",
+  "FPS objetivo está apagado en este juego: actívalo primero.": "FPS obiettivo è disattivato in questo gioco: attivalo prima.",
+  "No se encuentra la carpeta del juego en este PC.": "La cartella del gioco non si trova su questo PC.",
+  "Buscar en Instant Gaming": "Cerca su Instant Gaming",
+  "Sí, ajústalos": "Sì, regolali",
+  "No, gracias": "No, grazie",
+  "¿Ajusta Playnido tus juegos por ti?": "Vuoi che Playnido regoli i tuoi giochi per te?",
+  "Para que cada juego de PC llegue a los FPS de tu pantalla, Playnido puede cambiar sus ajustes gráficos y los de la tarjeta gráfica, y añadir OptiScaler en los juegos que lo admiten.": "Perché ogni gioco per PC raggiunga gli FPS del tuo schermo, Playnido può cambiare le sue impostazioni grafiche e quelle della scheda video, e aggiungere OptiScaler nei giochi che lo supportano.",
+  "Guarda cómo estaba todo y lo deja igual al quitarlo, en Ajustes › FPS objetivo o en la ficha de cada juego.": "Salva com'era tutto e lo ripristina quando lo togli, in Impostazioni › FPS obiettivo o nella scheda di ogni gioco.",
+  "No lo hace en los juegos competitivos ni en los que tienen antitrampas que reconoce. Aun así, algún juego puede no permitir estos cambios: si juegas en línea, míralo antes.": "Non lo fa nei giochi competitivi né in quelli con un anti-cheat che riconosce. Qualche gioco potrebbe comunque non permettere queste modifiche: se giochi online, controlla prima."
 }

@@ -181,7 +181,7 @@ const foModeTxt = (m, up) => m === 'dlaa' && !/DLSS/.test(up || '') ? 'AA nativo
 const foFgTxt = (fg, p) => fg === 'os' ? `OptiScaler (${p && p.osOut === 'xefg' ? FO_FG.xefg : FO_FG.fsrfg})` : FO_FG[fg] || fg;
 // (11-12-2026, el usuario: «pon aun así entre paréntesis que puede ser que no se puedan conseguir los fps objetivo») junto a cada objetivo
 const FO_MAYBE = '<p class="info muted"><span>(puede que no se llegue a esos FPS en todos los juegos o equipos)</span></p>';
-const FO_ACTS = new Set(['foSet', 'foLink', 'foUndoAll', 'foOsDel', 'foGame', 'foG', 'foUndo', 'foReset', 'foOs', 'foDisp', 'foMore', 'foCeRtx', 'foOnHere']);
+const FO_ACTS = new Set(['foSet', 'foAck', 'foLink', 'foUndoAll', 'foOsDel', 'foGame', 'foG', 'foUndo', 'foReset', 'foOs', 'foDisp', 'foMore', 'foCeRtx', 'foOnHere', 'foCfgNow']);
 const foRes = h => (h >= 2160 ? '4K' : h + 'p');
 function foSub() { return !foInfo ? 'Los juegos a los FPS que elijas' : foInfo.on ? `${foInfo.fps} FPS · ${foRes(foInfo.res)}` : 'Desactivado'; }
 function foLoad(force) {
@@ -466,6 +466,17 @@ const FO_CFG = { nuevo: 'El juego todavía no ha guardado sus ajustes en este PC
   ro: 'Se sabe dónde guarda sus ajustes, pero no se pueden cambiar desde fuera.', bin: 'Este juego guarda sus ajustes en un archivo binario o cifrado: no se pueden cambiar desde fuera.', sin: 'Se han encontrado sus ajustes, pero no tienen nada que Playnido sepa cambiar con seguridad.', nada: 'Con tus ajustes de ahora debería llegar: no hace falta cambiar nada.',
   comp: 'En los juegos competitivos o con antitrampas, Playnido no cambia la calidad.', busy: 'El juego estaba abierto: sus ajustes se cambian al cerrarlo.', deaf: 'Este juego no hace caso de lo que se cambia en su archivo: solo se puede cambiar en su menú.' };
 const FO_CFGE = { perm: 'Windows no deja escribir en sus ajustes: la carpeta está protegida o la bloquea el antivirus.', verify: 'Se han escrito sus ajustes, pero al leerlos otra vez no estaban: otro programa los devuelve.' };
+// (12-12-2026, el usuario: «en el otro PC siguen sin cambiarse los ajustes») el botón «Cambiar ajustes ahora» y lo que ha pasado -cfgNow, lib/fpsobjetivo.js-
+const FO_NOW = { done: 'Ajustes cambiados y comprobados.', ok: 'Ya estaban cambiados: no hacía falta nada más.', nada: 'Lo medido en tus partidas dice que ya llega: no hace falta bajar nada.', busy: 'El juego está abierto: ciérralo y vuelve a probar.',
+  off: 'FPS objetivo está apagado en este juego: actívalo primero.', dir: 'No se encuentra la carpeta del juego en este PC.' };
+function foNowHtml(r) {
+  const c = r.cfg, n = r.now, b = foG && foG.cfgBusy;
+  let h = '';
+  if (b) h += '<p class="info">Buscando y cambiando sus ajustes…</p>';
+  else if (n && !(c && !c.rows.some(x => x.s === 'ok') && (c.e === n.k || c.st === n.k) && n.k !== 'busy' && n.k !== 'nada')) { const t = FO_NOW[n.k] || FO_CFGE[n.k] || FO_CFG[n.k] || 'No se han podido cambiar sus ajustes.', ok = n.k === 'done' || n.k === 'ok' || n.k === 'nada'; h += `<p class="info ${ok ? 'accOk' : 'accWarn'}">${I(ok ? 'circle-check' : 'info')}<span>${t}</span></p>`; }
+  if (c && c.st !== 'comp') h += `<div class="actions wrap" style="margin-bottom:12px">${btn('Cambiar ajustes ahora', 'foCfgNow|' + r.key, 0, 'sliders-horizontal')}</div>`;
+  return h;
+}
 function foCfgHtml(r) {
   const c = r.cfg; if (!c) return '';
   const up = f => f.slice(0, f.lastIndexOf('\\') + 1), f2 = c.file2 && c.file && up(c.file2) === up(c.file) ? c.file2.slice(up(c.file2).length) : c.file2;
@@ -477,7 +488,7 @@ function foCfgHtml(r) {
   if (c.need && ['no', 'ro', 'bin', 'sin', 'comp', 'deaf', 'err'].includes(c.st)) h += '<p class="info">Para llegar al objetivo, baja en su menú las sombras, los reflejos, los efectos y la vegetación a Medio.</p>';
   if (c.out) h += '<p class="info muted">La última vez se abrió fuera de Playnido: así solo valen sus ajustes. Lo del driver y la generación de fotogramas se ponen al abrirlo desde aquí.</p>';
   if (c.file) h += `<p class="info muted"><span>Archivo:</span> <span data-noi18n style="overflow-wrap:anywhere">${esc(c.file)}${f2 ? ' · ' + esc(f2) : ''}</span></p>`;
-  return h;
+  return h + foNowHtml(r);
 }
 function foGameHtml(r) {
   const close = btn('Cerrar', 'close', 0, 'x');
@@ -623,6 +634,7 @@ async function foAct(k, v, w) {
     foRefresh(); foMarks(); return;
   }
   if (k === 'foLink') { const u = foInfo && foInfo.osLinks && foInfo.osLinks[v]; if (u) await api.openSite(u); return; }
+  if (k === 'foAck') { const r = await api.fpsObj('set', { on: v === '1' }); if (r) foInfo = r; sound('toggle'); closeOv(); foMarks(); return; }
   if (k === 'foUndoAll') { const r = await api.fpsObj('undoAll'); if (r) foInfo = r; toast('Quitado'); foRefresh(); return; }
   if (k === 'foOsDel') { const r = await api.fpsObj('osRemove', v); toast(r && r.error ? OS_ERR[r.error] || 'No se ha podido' : 'OptiScaler quitado'); foLoad(true); return; }
   if (k === 'foGame') { foGame(v); return; }
@@ -651,6 +663,15 @@ async function foAct(k, v, w) {
     foOvDraw(false, v === 'tgtDef' ? 'foG|fpsStep|1' : undefined); return;
   }
   if (k === 'foUndo') { const r = await api.fpsObj('undo', v); if (r && !r.error) foG.r = r; toast('Quitado'); foOvDraw(); foLoad(true); return; }
+  if (k === 'foCfgNow') {
+    if (foG.cfgBusy) return;
+    const key = foG.key; foG.cfgBusy = true; foOvDraw();
+    const r = await api.fpsObj('cfgNow', v).catch(() => null);
+    if (!foG || foG.key !== key) return;
+    foG.cfgBusy = false;
+    if (r && !r.error) { foG.r = r; sound(r.now && (r.now.k === 'done' || r.now.k === 'ok' || r.now.k === 'nada') ? 'toggle' : 'error'); } else foG.r = Object.assign({}, foG.r, { now: { k: 'write' } });
+    foOvDraw(); return;
+  }
   if (k === 'foReset') { const r = await api.fpsObj('reset', v); if (r && !r.error) foG.r = r; toast('Olvidado'); foOvDraw(); return; }
   if (k === 'foOs') {
     if (foG.prog) return;
@@ -815,7 +836,7 @@ async function loadIgPlat(id, title, plat) {
   const old0 = (igPP[id] || {})[plat], old = old0 && Date.now() - old0.at < IGPP_OLD ? old0 : null;
   // (ahora no se sabe -en pausa, apagado, tope por hora, sin conexión-: lo de antes si lo había -si no, no sale-, y se vuelve a mirar al
   // minuto)
-  (igPP[id] = igPP[id] || {})[plat] = r && !r.later ? { o: r.o || null, out: !!r.out, at: Date.now(), retry: 0 } : { o: (old && old.o) || null, out: false, at: old ? old.at : 0, retry: Date.now() + 60e3 };
+  (igPP[id] = igPP[id] || {})[plat] = r && !r.later ? { o: r.o || null, out: !!r.out, off: !!r.off, at: Date.now(), retry: 0 } : { o: (old && old.o) || null, out: false, at: old ? old.at : 0, retry: Date.now() + 60e3 };
   heroRefresh('s:' + id);
 }
 // (¿hay que preguntar por esa consola? nunca preguntada, lo que no se supo y ya toca, o lo de hace 6 horas)
@@ -840,6 +861,7 @@ function igState(id, o, plat, pcWait, pcOut) {
   if (!igTitle(id)) return 'none';
   const s = (igPP[id] || {})[plat];
   if (s && s.out) return 'out';
+  if (s && s.off) return 'link';   // (sin permiso para pedir su precio de consola -lib/keyprices.js igCons-: el botón a su búsqueda)
   return igPPBusy[id + '|' + plat] || (!s && igSure(id, plat)) ? 'wait' : 'none';
 }
 // (su oferta en esa plataforma: la de PC, la que ya traía la ficha -o-; las de consola, las de igPP, con el precio que pagas como las demás)
@@ -858,18 +880,23 @@ function igCard(o, id, best, plats, pcWait, pcOut) {
   const P = (plats && plats.length ? plats : IG_PLATS.map(p => p[0])).map(k => IG_PLATS.find(p => p[0] === k)).filter(Boolean);
   igAsk(id, P);
   const L = P.map(p => ({ p, s: igState(id, o, p[0], pcWait, pcOut), po: igOfferFor(id, o, p[0]) })).filter(x => x.s !== 'none');
-  if (!L.length) return '';
+  // (12-12-2026, el usuario: «pone que en RDR2 no hay key y luego busco en internet y pone que sí») no haberlo encontrado -o no haber podido
+  // preguntar- no es que no lo venda: en vez de quedarse sin tarjeta, su búsqueda, en la que se ve. Si todo está agotado, no hace falta
+  const find = igTitle(id) && !L.some(x => x.s === 'ok' || x.s === 'wait') && (!L.length || L.length < P.length);
+  const findBtn = `<button class="btn f igb igbig" data-act="${esc(`igBuy|all|${id}`)}">${I('search')}<span>Buscar en Instant Gaming</span></button>`;
+  if (!L.length && !find) return '';
   const m = L.find(x => x.s === 'ok') || null, rest = L.filter(x => x !== m), mo = m && m.po, cheap = !!mo && best != null && mo.eur <= best;
   const pName = p => `<span data-noi18n>${p[1]}</span>`;
   const waitRow = x => `<div class="btn igp igwait"><span class="ipn">${x.p[2]()}${pName(x.p)}</span><span class="ipv"><span class="spin">${I('refresh-cw')}</span> Buscando precio…</span></div>`;
+  const linkRow = x => `<button class="btn f igp" data-act="${esc(`igBuy|${x.p[0]}|${id}`)}"><span class="ipn">${x.p[2]()}${pName(x.p)}</span><span class="ipv">Ver precio</span></button>`;
   const outRow = x => `<div class="btn igp igwait igout"><span class="ipn">${x.p[2]()}${pName(x.p)}</span><span class="ipv">Sin stock</span></div>`;
   return `<div class="bgrp igc"><div class="bh"><span class="bhi">${B(SHOP_BRAND.ig) || I('key')}</span><div><b data-noi18n>Instant Gaming</b><small>Web de claves</small></div></div>` +
     `<div class="igbody">${cheap ? '<span class="tag igtag">La más barata</span>' : ''}${mo ? `<div class="igprice">${offerPrice(mo)}</div>` : ''}` +
-    (mo ? `<div class="igmeta">${mo.disc ? `<span class="od">−${mo.disc} %</span>` : ''}${mo.was > mo.eur && mo.eur > 0 && !mo.cur ? `<s class="ow">${eur(mo.was)}</s>` : ''}${mo.kplat ? keyBadge(mo.kplat) : ''}</div>` +
+    (mo ? `<div class="igmeta">${mo.disc ? `<span class="od">−${mo.disc} %</span>` : ''}${mo.was > mo.eur && mo.eur > 0 && !mo.cur ? `<s class="ow">${eur(mo.was)}</s>` : ''}${mo.kplat ? keyBadge(mo.kplat) : ''}${mo.ed ? `<span data-noi18n>${esc(mo.ed)}</span>` : ''}</div>` +
       `<button class="btn f igb igbig" data-act="${esc(`igBuy|${m.p[0]}|${id}`)}"><span class="igpn">${m.p[2]()}${pName(m.p)}</span><span>Comprar en Instant Gaming</span></button>` : '') +
-    (rest.length ? `<div class="igplats">${rest.map(x => x.s === 'out' ? outRow(x) : x.s === 'wait' ? waitRow(x) :
+    (rest.length ? `<div class="igplats">${rest.map(x => x.s === 'out' ? outRow(x) : x.s === 'wait' ? waitRow(x) : x.s === 'link' ? linkRow(x) :
       `<button class="btn f igp" data-act="${esc(`igBuy|${x.p[0]}|${id}`)}"><span class="ipn">${x.p[2]()}${pName(x.p)}</span><span class="ipv has">${x.po.disc ? `<span class="od">−${x.po.disc} %</span> ` : ''}${offerPrice(x.po)}</span></button>`).join('')}</div>` : '') +
-    `</div></div>`;
+    (find ? findBtn : '') + `</div></div>`;
 }
 const offerCard = (list, cls, icon, title, sub) => !list.length ? '' :
   `<div class="bgrp ${cls}"><div class="bh"><span class="bhi">${I(icon)}</span><div><b>${title}</b><small>${sub}</small></div></div><div class="offers">${offerRows(list)}</div></div>`;
@@ -4504,6 +4531,22 @@ const platLine = (l, n) => n ? `<p class="info accOk">${I('link')}<span>${l}</sp
 const platConnect = p => p === 'xbox' ? btn('Abrir xbl.io', 'xblSite', 1, 'log-in') + btn('Escribir clave', 'xblKey', 0, 'keyboard') : btn('Conectar', 'connect|' + p, 1, 'log-in');
 // (un aviso como mucho cada vez que se abre Playnido, sin interrumpir: una cuenta que es de otra cuenta de Playnido, o una de tu cuenta
 // que no está conectada en este PC -«Ahora no»: 30 días-. La de Steam de este PC sin verificar: vincularla o verificarla, también 30 días)
+// (12-12-2026, revisión legal) FPS objetivo: antes de tocar ningún juego, una vez en este PC, qué hace y si lo quieres (lib/fpsobjetivo.js, ack).
+// Cerrado sin elegir, no hace nada y se vuelve a preguntar al abrir Playnido otro día
+async function foAsk() {
+  if (foAsk.done || running.size || $('ov').classList.contains('show')) return;
+  const r = await api.fpsObj('info').catch(() => null);
+  if (!r) return;
+  if (!r.ask) { foAsk.done = true; return; }
+  if (foAsk.done || running.size || $('ov').classList.contains('show')) return;
+  foAsk.done = true;
+  overlay(`<div class="kicker">FPS objetivo</div><h2>¿Ajusta Playnido tus juegos por ti?</h2>
+    <p>Para que cada juego de PC llegue a los FPS de tu pantalla, Playnido puede cambiar sus ajustes gráficos y los de la tarjeta gráfica, y añadir OptiScaler en los juegos que lo admiten.</p>
+    <p>Guarda cómo estaba todo y lo deja igual al quitarlo, en Ajustes › FPS objetivo o en la ficha de cada juego.</p>
+    <p>No lo hace en los juegos competitivos ni en los que tienen antitrampas que reconoce. Aun así, algún juego puede no permitir estos cambios: si juegas en línea, míralo antes.</p>
+    <div class="actions">${btn('Sí, ajústalos', 'foAck|1', 1, 'check')}${btn('No, gracias', 'foAck|0', 0, 'x')}</div>`);
+}
+const foAskT = setInterval(() => { if (foAsk.done) clearInterval(foAskT); else foAsk(); }, 6000);
 function platAsk() {
   if (platAsk.done || !pnPlats || !pnSt || !pnSt.on || running.size || $('ov').classList.contains('show')) return false;
   const n = pnPlatNote;
@@ -5796,7 +5839,7 @@ function gameOffers(id, x, d) {
   // (lib/keyprices.js: solo juegos de PC, al abrir su ficha; se abre su ficha con el afiliado); si no, un enlace a su búsqueda de ese juego
   const igo = !d.console || pcT ? others.find(o => o.storeID === 'ig' && o.eur != null) : null;
   // (sin precio, no va en la tarjeta de claves: sale debajo su botón «Ver precio en Instant Gaming»; las dos cosas a la vez era repetir)
-  if (igo) offers.push({ id: 'ig', name: shopName('ig'), eur: igo.eur, cur: igo.cur || null, orig: igo.orig, disc: igo.disc, src: 'ig', act: `buy|ig|${id}`, icon: 'store', kplat: keyPlat(igo.drm), hi: 1 });
+  if (igo) offers.push({ id: 'ig', name: shopName('ig'), eur: igo.eur, cur: igo.cur || null, orig: igo.orig, disc: igo.disc, ed: igo.ed || '', src: 'ig', act: `buy|ig|${id}`, icon: 'store', kplat: keyPlat(igo.drm), hi: 1 });
   // el precio que pagas (descuento del código de afiliado y gastos). Nunca en las de IsThereAnyDeal: sus condiciones no dejan cambiar
   // sus precios, y su enlace no lleva el código de Playnido
   for (const o of offers) { if (o.src === 'itad') continue; const v = payPrice(o.id, o.eur); if (v !== o.eur) { o.eur = v; o.adj = true; } }

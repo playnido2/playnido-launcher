@@ -2520,5 +2520,20 @@
   "Este juego no hace caso de lo que se cambia en su archivo: solo se puede cambiar en su menú.": "Dieses Spiel ignoriert Änderungen in seiner Datei: Es geht nur über sein Menü.",
   "Windows no deja escribir en sus ajustes: la carpeta está protegida o la bloquea el antivirus.": "Windows lässt das Schreiben der Einstellungen nicht zu: Der Ordner ist geschützt oder wird vom Virenschutz blockiert.",
   "Se han escrito sus ajustes, pero al leerlos otra vez no estaban: otro programa los devuelve.": "Seine Einstellungen wurden geschrieben, waren beim erneuten Lesen aber weg: Ein anderes Programm setzt sie zurück.",
-  "Competitivo u online": "Kompetitiv oder online"
+  "Competitivo u online": "Kompetitiv oder online",
+  "Cambiar ajustes ahora": "Einstellungen jetzt ändern",
+  "Buscando y cambiando sus ajustes…": "Einstellungen werden gesucht und geändert…",
+  "Ajustes cambiados y comprobados.": "Einstellungen geändert und geprüft.",
+  "Ya estaban cambiados: no hacía falta nada más.": "Sie waren schon geändert: Mehr war nicht nötig.",
+  "Lo medido en tus partidas dice que ya llega: no hace falta bajar nada.": "Laut den Messungen beim Spielen wird das Ziel schon erreicht: Nichts muss gesenkt werden.",
+  "El juego está abierto: ciérralo y vuelve a probar.": "Das Spiel ist offen: Schließ es und versuch es noch mal.",
+  "FPS objetivo está apagado en este juego: actívalo primero.": "Ziel-FPS ist bei diesem Spiel aus: Schalte es zuerst ein.",
+  "No se encuentra la carpeta del juego en este PC.": "Der Ordner des Spiels wurde auf diesem PC nicht gefunden.",
+  "Buscar en Instant Gaming": "Auf Instant Gaming suchen",
+  "Sí, ajústalos": "Ja, anpassen",
+  "No, gracias": "Nein, danke",
+  "¿Ajusta Playnido tus juegos por ti?": "Soll Playnido deine Spiele für dich anpassen?",
+  "Para que cada juego de PC llegue a los FPS de tu pantalla, Playnido puede cambiar sus ajustes gráficos y los de la tarjeta gráfica, y añadir OptiScaler en los juegos que lo admiten.": "Damit jedes PC-Spiel die FPS deines Bildschirms erreicht, kann Playnido seine Grafikeinstellungen und die der Grafikkarte ändern und OptiScaler in Spielen hinzufügen, die es unterstützen.",
+  "Guarda cómo estaba todo y lo deja igual al quitarlo, en Ajustes › FPS objetivo o en la ficha de cada juego.": "Der vorherige Zustand wird gespeichert und beim Entfernen wiederhergestellt, unter Einstellungen › Ziel-FPS oder auf der Seite jedes Spiels.",
+  "No lo hace en los juegos competitivos ni en los que tienen antitrampas que reconoce. Aun así, algún juego puede no permitir estos cambios: si juegas en línea, míralo antes.": "In kompetitiven Spielen und solchen mit erkanntem Anti-Cheat macht es das nicht. Trotzdem erlauben manche Spiele diese Änderungen vielleicht nicht: Wenn du online spielst, prüfe es vorher."
 }

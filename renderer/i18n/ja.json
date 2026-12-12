@@ -2520,5 +2520,20 @@
   "Este juego no hace caso de lo que se cambia en su archivo: solo se puede cambiar en su menú.": "このゲームはファイルの変更を無視します。ゲームのメニューでのみ変更できます。",
   "Windows no deja escribir en sus ajustes: la carpeta está protegida o la bloquea el antivirus.": "Windows が設定への書き込みを許可していません。フォルダーが保護されているか、ウイルス対策ソフトがブロックしています。",
   "Se han escrito sus ajustes, pero al leerlos otra vez no estaban: otro programa los devuelve.": "設定を書き込みましたが、読み直すと消えていました。別のプログラムが元に戻しています。",
-  "Competitivo u online": "対戦・オンライン"
+  "Competitivo u online": "対戦・オンライン",
+  "Cambiar ajustes ahora": "今すぐ設定を変更",
+  "Buscando y cambiando sus ajustes…": "設定を探して変更しています…",
+  "Ajustes cambiados y comprobados.": "設定を変更し、確認しました。",
+  "Ya estaban cambiados: no hacía falta nada más.": "すでに変更済みです。ほかに必要な操作はありません。",
+  "Lo medido en tus partidas dice que ya llega: no hace falta bajar nada.": "プレイ中の計測では目標に届いています。設定を下げる必要はありません。",
+  "El juego está abierto: ciérralo y vuelve a probar.": "ゲームが起動中です。終了してからもう一度お試しください。",
+  "FPS objetivo está apagado en este juego: actívalo primero.": "このゲームでは目標 FPS がオフです。先にオンにしてください。",
+  "No se encuentra la carpeta del juego en este PC.": "この PC でゲームのフォルダーが見つかりません。",
+  "Buscar en Instant Gaming": "Instant Gaming で探す",
+  "Sí, ajústalos": "はい、調整する",
+  "No, gracias": "いいえ",
+  "¿Ajusta Playnido tus juegos por ti?": "Playnido にゲームの調整を任せますか？",
+  "Para que cada juego de PC llegue a los FPS de tu pantalla, Playnido puede cambiar sus ajustes gráficos y los de la tarjeta gráfica, y añadir OptiScaler en los juegos que lo admiten.": "PC ゲームが画面の FPS に届くように、Playnido はゲームとグラフィックカードの設定を変更し、対応するゲームに OptiScaler を追加することがあります。",
+  "Guarda cómo estaba todo y lo deja igual al quitarlo, en Ajustes › FPS objetivo o en la ficha de cada juego.": "元の状態を保存し、「設定 › 目標 FPS」または各ゲームのページで解除すると元に戻します。",
+  "No lo hace en los juegos competitivos ni en los que tienen antitrampas que reconoce. Aun así, algún juego puede no permitir estos cambios: si juegas en línea, míralo antes.": "対戦ゲームや、認識できるアンチチートを使うゲームでは行いません。それでも変更を認めないゲームがあるため、オンラインで遊ぶ場合は事前に確認してください。"
 }

@@ -2520,5 +2520,20 @@
   "Este juego no hace caso de lo que se cambia en su archivo: solo se puede cambiar en su menú.": "This game ignores changes made in its file: you can only change it in its menu.",
   "Windows no deja escribir en sus ajustes: la carpeta está protegida o la bloquea el antivirus.": "Windows won't allow writing to its settings: the folder is protected or blocked by the antivirus.",
   "Se han escrito sus ajustes, pero al leerlos otra vez no estaban: otro programa los devuelve.": "Its settings were written, but they were gone when read again: another program is putting them back.",
-  "Competitivo u online": "Competitive or online"
+  "Competitivo u online": "Competitive or online",
+  "Cambiar ajustes ahora": "Change settings now",
+  "Buscando y cambiando sus ajustes…": "Finding and changing its settings…",
+  "Ajustes cambiados y comprobados.": "Settings changed and checked.",
+  "Ya estaban cambiados: no hacía falta nada más.": "They were already changed: nothing else was needed.",
+  "Lo medido en tus partidas dice que ya llega: no hace falta bajar nada.": "Your measured sessions show it already gets there: nothing needs lowering.",
+  "El juego está abierto: ciérralo y vuelve a probar.": "The game is open: close it and try again.",
+  "FPS objetivo está apagado en este juego: actívalo primero.": "Target FPS is off for this game: turn it on first.",
+  "No se encuentra la carpeta del juego en este PC.": "The game's folder can't be found on this PC.",
+  "Buscar en Instant Gaming": "Search on Instant Gaming",
+  "Sí, ajústalos": "Yes, adjust them",
+  "No, gracias": "No, thanks",
+  "¿Ajusta Playnido tus juegos por ti?": "Should Playnido adjust your games for you?",
+  "Para que cada juego de PC llegue a los FPS de tu pantalla, Playnido puede cambiar sus ajustes gráficos y los de la tarjeta gráfica, y añadir OptiScaler en los juegos que lo admiten.": "So that each PC game reaches your display's FPS, Playnido can change its graphics settings and those of your graphics card, and add OptiScaler to games that support it.",
+  "Guarda cómo estaba todo y lo deja igual al quitarlo, en Ajustes › FPS objetivo o en la ficha de cada juego.": "It saves how everything was and puts it back when you remove it, in Settings › Target FPS or on each game's page.",
+  "No lo hace en los juegos competitivos ni en los que tienen antitrampas que reconoce. Aun así, algún juego puede no permitir estos cambios: si juegas en línea, míralo antes.": "It doesn't do this in competitive games or in games with anti-cheat it recognises. Even so, some games may not allow these changes: if you play online, check first."
 }

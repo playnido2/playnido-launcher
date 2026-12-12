@@ -2520,5 +2520,20 @@
   "Este juego no hace caso de lo que se cambia en su archivo: solo se puede cambiar en su menú.": "这款游戏会忽略对其文件的更改：只能在它的菜单中更改。",
   "Windows no deja escribir en sus ajustes: la carpeta está protegida o la bloquea el antivirus.": "Windows 不允许写入它的设置：该文件夹受保护或被杀毒软件阻止。",
   "Se han escrito sus ajustes, pero al leerlos otra vez no estaban: otro programa los devuelve.": "设置已写入，但再次读取时已不在：有其他程序把它们改回去了。",
-  "Competitivo u online": "竞技或在线"
+  "Competitivo u online": "竞技或在线",
+  "Cambiar ajustes ahora": "立即更改设置",
+  "Buscando y cambiando sus ajustes…": "正在查找并更改设置…",
+  "Ajustes cambiados y comprobados.": "设置已更改并核实。",
+  "Ya estaban cambiados: no hacía falta nada más.": "已经更改过，无需其他操作。",
+  "Lo medido en tus partidas dice que ya llega: no hace falta bajar nada.": "根据你游玩时的测量，已达到目标：无需降低任何设置。",
+  "El juego está abierto: ciérralo y vuelve a probar.": "游戏正在运行：请关闭后重试。",
+  "FPS objetivo está apagado en este juego: actívalo primero.": "此游戏的目标 FPS 已关闭：请先开启。",
+  "No se encuentra la carpeta del juego en este PC.": "在此电脑上找不到游戏文件夹。",
+  "Buscar en Instant Gaming": "在 Instant Gaming 上搜索",
+  "Sí, ajústalos": "是，进行调整",
+  "No, gracias": "不，谢谢",
+  "¿Ajusta Playnido tus juegos por ti?": "让 Playnido 为你调整游戏吗？",
+  "Para que cada juego de PC llegue a los FPS de tu pantalla, Playnido puede cambiar sus ajustes gráficos y los de la tarjeta gráfica, y añadir OptiScaler en los juegos que lo admiten.": "为了让每款 PC 游戏达到你屏幕的 FPS，Playnido 可以更改游戏和显卡的图形设置，并在支持的游戏中添加 OptiScaler。",
+  "Guarda cómo estaba todo y lo deja igual al quitarlo, en Ajustes › FPS objetivo o en la ficha de cada juego.": "它会保存原来的状态，在“设置 › 目标 FPS”或游戏页面中移除时恢复原样。",
+  "No lo hace en los juegos competitivos ni en los que tienen antitrampas que reconoce. Aun así, algún juego puede no permitir estos cambios: si juegas en línea, míralo antes.": "在竞技游戏和已识别出反作弊的游戏中不会这样做。不过，有些游戏可能不允许这些更改：如果你联机游玩，请先确认。"
 }

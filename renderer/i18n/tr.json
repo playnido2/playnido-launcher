@@ -2520,5 +2520,20 @@
   "Este juego no hace caso de lo que se cambia en su archivo: solo se puede cambiar en su menú.": "Bu oyun, dosyasında yapılan değişiklikleri dikkate almıyor: yalnızca kendi menüsünden değiştirilebilir.",
   "Windows no deja escribir en sus ajustes: la carpeta está protegida o la bloquea el antivirus.": "Windows ayarlarına yazılmasına izin vermiyor: klasör korumalı ya da antivirüs engelliyor.",
   "Se han escrito sus ajustes, pero al leerlos otra vez no estaban: otro programa los devuelve.": "Ayarları yazıldı ama yeniden okununca yoktu: başka bir program eski hâline getiriyor.",
-  "Competitivo u online": "Rekabetçi ya da çevrimiçi"
+  "Competitivo u online": "Rekabetçi ya da çevrimiçi",
+  "Cambiar ajustes ahora": "Ayarları şimdi değiştir",
+  "Buscando y cambiando sus ajustes…": "Ayarları bulunuyor ve değiştiriliyor…",
+  "Ajustes cambiados y comprobados.": "Ayarlar değiştirildi ve doğrulandı.",
+  "Ya estaban cambiados: no hacía falta nada más.": "Zaten değiştirilmişti: başka bir şey gerekmedi.",
+  "Lo medido en tus partidas dice que ya llega: no hace falta bajar nada.": "Oyunlarında ölçülenlere göre hedefe zaten ulaşıyor: düşürmeye gerek yok.",
+  "El juego está abierto: ciérralo y vuelve a probar.": "Oyun açık: kapatıp yeniden dene.",
+  "FPS objetivo está apagado en este juego: actívalo primero.": "Hedef FPS bu oyunda kapalı: önce onu aç.",
+  "No se encuentra la carpeta del juego en este PC.": "Oyunun klasörü bu bilgisayarda bulunamadı.",
+  "Buscar en Instant Gaming": "Instant Gaming'de ara",
+  "Sí, ajústalos": "Evet, ayarla",
+  "No, gracias": "Hayır, teşekkürler",
+  "¿Ajusta Playnido tus juegos por ti?": "Playnido oyunlarını senin için ayarlasın mı?",
+  "Para que cada juego de PC llegue a los FPS de tu pantalla, Playnido puede cambiar sus ajustes gráficos y los de la tarjeta gráfica, y añadir OptiScaler en los juegos que lo admiten.": "Her PC oyunu ekranının FPS değerine ulaşsın diye Playnido oyunun grafik ayarlarını ve ekran kartınınkileri değiştirebilir, destekleyen oyunlara OptiScaler ekleyebilir.",
+  "Guarda cómo estaba todo y lo deja igual al quitarlo, en Ajustes › FPS objetivo o en la ficha de cada juego.": "Önceki durumu saklar ve kaldırdığında geri getirir: Ayarlar › Hedef FPS'te veya her oyunun sayfasında.",
+  "No lo hace en los juegos competitivos ni en los que tienen antitrampas que reconoce. Aun así, algún juego puede no permitir estos cambios: si juegas en línea, míralo antes.": "Rekabetçi oyunlarda ve tanıdığı hile korumalı oyunlarda bunu yapmaz. Yine de bazı oyunlar bu değişikliklere izin vermeyebilir: çevrimiçi oynuyorsan önce kontrol et."
 }

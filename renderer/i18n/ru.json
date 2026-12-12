@@ -2520,5 +2520,20 @@
   "Este juego no hace caso de lo que se cambia en su archivo: solo se puede cambiar en su menú.": "Эта игра не учитывает изменения в своём файле: менять можно только в её меню.",
   "Windows no deja escribir en sus ajustes: la carpeta está protegida o la bloquea el antivirus.": "Windows не разрешает запись настроек: папка защищена или её блокирует антивирус.",
   "Se han escrito sus ajustes, pero al leerlos otra vez no estaban: otro programa los devuelve.": "Настройки были записаны, но при повторном чтении их не оказалось: их возвращает другая программа.",
-  "Competitivo u online": "Соревновательные или онлайн"
+  "Competitivo u online": "Соревновательные или онлайн",
+  "Cambiar ajustes ahora": "Изменить настройки сейчас",
+  "Buscando y cambiando sus ajustes…": "Поиск и изменение настроек…",
+  "Ajustes cambiados y comprobados.": "Настройки изменены и проверены.",
+  "Ya estaban cambiados: no hacía falta nada más.": "Они уже были изменены: больше ничего не нужно.",
+  "Lo medido en tus partidas dice que ya llega: no hace falta bajar nada.": "По замерам в ваших сессиях цель уже достигается: ничего снижать не нужно.",
+  "El juego está abierto: ciérralo y vuelve a probar.": "Игра запущена: закройте её и попробуйте снова.",
+  "FPS objetivo está apagado en este juego: actívalo primero.": "Целевой FPS выключен для этой игры: сначала включите его.",
+  "No se encuentra la carpeta del juego en este PC.": "Папка игры не найдена на этом ПК.",
+  "Buscar en Instant Gaming": "Искать на Instant Gaming",
+  "Sí, ajústalos": "Да, настраивать",
+  "No, gracias": "Нет, спасибо",
+  "¿Ajusta Playnido tus juegos por ti?": "Пусть Playnido настраивает ваши игры за вас?",
+  "Para que cada juego de PC llegue a los FPS de tu pantalla, Playnido puede cambiar sus ajustes gráficos y los de la tarjeta gráfica, y añadir OptiScaler en los juegos que lo admiten.": "Чтобы каждая игра на ПК достигала FPS вашего экрана, Playnido может менять её настройки графики и настройки видеокарты, а также добавлять OptiScaler в игры, которые его поддерживают.",
+  "Guarda cómo estaba todo y lo deja igual al quitarlo, en Ajustes › FPS objetivo o en la ficha de cada juego.": "Исходное состояние сохраняется и возвращается при отключении: в «Настройки › Целевой FPS» или на странице игры.",
+  "No lo hace en los juegos competitivos ni en los que tienen antitrampas que reconoce. Aun así, algún juego puede no permitir estos cambios: si juegas en línea, míralo antes.": "В соревновательных играх и играх с распознанным античитом этого не делается. Но некоторые игры могут не разрешать такие изменения: если играете онлайн, проверьте заранее."
 }
