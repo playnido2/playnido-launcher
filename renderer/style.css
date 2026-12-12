@@ -667,6 +667,9 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipGrp.end{margin-right:.2vw
 .actions.buy .bgrid:has(> .igc:only-child){grid-template-columns:minmax(0,1fr);max-width:640px}
 .bgrp.igc{--g:255,110,30;display:flex;flex-direction:column;background:linear-gradient(160deg,rgba(255,122,26,.32),rgba(255,77,26,.12) 55%,rgba(255,255,255,.04)),rgba(8,10,16,.86);border:2px solid rgba(255,122,48,.75);box-shadow:0 10px 40px rgba(255,90,20,.18)}
 .bgrp.igc .bh b{font-size:1.15em}
+.bgrp.igc.keyc{--g:96,150,255;background:linear-gradient(160deg,rgba(96,150,255,.28),rgba(60,100,230,.12) 55%,rgba(255,255,255,.04)),rgba(8,10,16,.86);border-color:rgba(96,150,255,.6);box-shadow:none}
+.keyc .btn.igb{background:linear-gradient(135deg,#4f86ff,#3358e0)}
+.keyc .btn.igb.f:focus{background:linear-gradient(135deg,#6a9bff,#4a70f5)}
 .igbody{flex:1;display:flex;flex-direction:column;justify-content:center;gap:1vh;padding:.4vh .4vw .2vh}
 .igprice{font-size:2.6em;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .igprice.na{font-size:1.1em;font-weight:600;line-height:1.3;opacity:.85}
