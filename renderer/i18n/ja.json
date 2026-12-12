@@ -2574,5 +2574,7 @@
   "¿No te deja pasar? Abrir en tu navegador": "通過できませんか？ブラウザーで開く",
   "Sin precio de este juego por ahora": "このゲームの価格はまだありません",
   "Comprar en Key4Games": "Key4Games で購入",
-  "Buscar en Key4Games": "Key4Games で検索"
+  "Buscar en Key4Games": "Key4Games で検索",
+  "Esta web no responde desde tu conexión": "お使いの回線からこのサイトに接続できません",
+  "El resto de internet sí funciona, así que no es tu PC. A veces las operadoras bloquean algunas webs durante un rato, por ejemplo los días de partido. Prueba más tarde.": "他のサイトには接続できるため、PC の問題ではありません。試合日など、通信事業者が一部のサイトを一時的に遮断することがあります。後でもう一度お試しください。"
 }

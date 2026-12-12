@@ -1393,7 +1393,19 @@ async function storeUrl(d) {
   }
 }
 // (AllYouPlay: su verificación anti-bots no deja pasar al navegador de Playnido; va en una ventana de Chrome / Edge, como las apps)
-const EXT_SHOPS = { 32: 'AllYouPlay' };
+// (12-12-2026, el usuario: «no va bien lo de abrir Key4Games») la de Key4Games, igual: se quedaba 12 s en la verificación antes de pasar a Chrome
+const EXT_SHOPS = { 32: 'AllYouPlay', key4games: 'Key4Games' };
+// ¿Se llega a esa web desde esta conexión? (algunas operadoras bloquean a ratos direcciones de Cloudflare: la página se quedaba en blanco sin decir
+// por qué) Solo se conecta, sin pedir nada. false: no contesta y el resto de internet sí; en la duda, se abre
+const netReach = (host, ms) => new Promise(r => {
+  let end = false; const s = require('net').connect({ host, port: 443, autoSelectFamily: true }), f = ok => { if (end) return; end = true; clearTimeout(t); s.destroy(); r(ok); };
+  const t = setTimeout(() => f(false), ms); s.on('connect', () => f(true)); s.on('error', () => f(false));
+});
+async function siteDown(url) {
+  let h = ''; try { const q = new URL(url); h = q.hostname; for (const k of ['ued', 'ulp', 'murl']) { const v = q.searchParams.get(k); if (v && /^https?:/i.test(v)) { h = new URL(v).hostname; break; } } } catch { return null; }
+  if (!h || await netReach(h, 5000)) return null;
+  return (await Promise.all(['www.awin1.com', 'store.steampowered.com', 'www.microsoft.com'].map(x => netReach(x, 4000)))).some(Boolean) ? h.replace(/^www\./, '') : null;
+}
 ipcMain.handle('openStore', async (e, d) => {
   d = d || {};
   // (revisión legal, 10-12-2026) Las ofertas que vienen de IsThereAnyDeal se abren con su enlace tal cual: sus condiciones no dejan quitar
@@ -1406,6 +1418,9 @@ ipcMain.handle('openStore', async (e, d) => {
   if (src === 'itad') u = await storeUrl(d);
   else if (src === 'fan' || src === 'feed') u = affiliate.isOn() ? await storeUrl(d) : /^https:\/\//i.test(String(d.url0 || '')) ? String(d.url0) : await storeUrl({ ...d, url: null });
   else u = affiliate.apply(await storeUrl(d));
+  // (la página de la tienda: la de dentro del enlace de afiliado o, si no la lleva, url0)
+  const down = await siteDown(/^https:\/\//i.test(String(d.url0 || '')) ? String(d.url0) : u);
+  if (down) { logErr(`[web] ${down}: no contesta desde esta conexión (el resto de internet, sí)`); return { down }; }
   if (EXT_SHOPS[String(d.storeID)]) { apps.openWeb(u, EXT_SHOPS[String(d.storeID)]).catch(logErr); return true; }
   browser.open(win, u, { raw: src === 'itad' }); return true;
 });

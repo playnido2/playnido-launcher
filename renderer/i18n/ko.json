@@ -2574,5 +2574,7 @@
   "¿No te deja pasar? Abrir en tu navegador": "통과되지 않나요? 브라우저에서 열기",
   "Sin precio de este juego por ahora": "아직 이 게임의 가격이 없습니다",
   "Comprar en Key4Games": "Key4Games에서 구매",
-  "Buscar en Key4Games": "Key4Games에서 검색"
+  "Buscar en Key4Games": "Key4Games에서 검색",
+  "Esta web no responde desde tu conexión": "현재 연결에서 이 사이트가 응답하지 않습니다",
+  "El resto de internet sí funciona, así que no es tu PC. A veces las operadoras bloquean algunas webs durante un rato, por ejemplo los días de partido. Prueba más tarde.": "다른 인터넷은 정상이므로 PC 문제가 아닙니다. 통신사가 경기일 등에 일부 사이트를 잠시 차단하기도 합니다. 나중에 다시 시도하세요."
 }

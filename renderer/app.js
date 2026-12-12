@@ -980,6 +980,13 @@ function keyCard(list, best) {
     `<button class="btn f igb igbig" data-act="${esc(o.act)}">${has ? '' : I('search')}<span>${has ? 'Comprar en' : 'Buscar en'} ${esc(o.name)}</span></button>` +
     (rest.length ? `<div class="offers">${offerRows(rest)}</div>` : '') + `</div></div>`;
 }
+// (12-12-2026, «no se abre bien») su web no contesta desde esta conexión, aunque el resto de internet sí (main.js, siteDown): se dice, en vez de una página en blanco
+function shopDown(n) {
+  sound('error');
+  overlay(`<div class="kicker" data-noi18n>${esc(n)}</div><h2>Esta web no responde desde tu conexión</h2>
+    <p>El resto de internet sí funciona, así que no es tu PC. A veces las operadoras bloquean algunas webs durante un rato, por ejemplo los días de partido. Prueba más tarde.</p>
+    <div class="actions">${btn('Entendido', 'close', 1, 'check')}</div>`);
+}
 const offerCard = (list, cls, icon, title, sub) => !list.length ? '' :
   `<div class="bgrp ${cls}"><div class="bh"><span class="bhi">${I(icon)}</span><div><b>${title}</b><small>${sub}</small></div></div><div class="offers">${offerRows(list)}</div></div>`;
 // De qué es cada clave (IsThereAnyDeal y Fanatical dicen dónde se activa -Steam, Epic…-; si no lo dicen, «PC»)
@@ -4019,7 +4026,8 @@ async function act(a) {
     if (v === 'ig') { const g = igPcOf(w, d).o; await api.openStore({ storeID: 'ig', title: d.title || x.title || '', url: g ? g.url : null, src: g ? g.src : null }); return; }
     const o = CONSOLE_SHOPS.includes(v) ? ((consP[w] || {}).list || []).find(z => z.store === v) : (d.others || []).find(z => z.storeID === v);
     // (src: de dónde viene la oferta -las de IsThereAnyDeal se abren con su enlace tal cual-; url0: la de Fanatical sin código de afiliado)
-    await api.openStore({ storeID: v, title: d.title || x.title, steamAppID: w, url: o && o.url ? o.url : null, src: (o && o.src) || null, url0: (o && o.url0) || null });
+    const r = await api.openStore({ storeID: v, title: d.title || x.title, steamAppID: w, url: o && o.url ? o.url : null, src: (o && o.src) || null, url0: (o && o.url0) || null });
+    if (r && r.down) shopDown(shopName(v));
   }
   // (12-12-2026) Instant Gaming en una plataforma (los botones de su tarjeta -igCard-; v: pc | ps | xbox | nintendo, w: el juego): su
   // búsqueda de ese juego solo en esa plataforma (storeUrl en main.js → igUrl). En PC, su ficha si su servicio la ha dado con el precio (ese
@@ -4030,7 +4038,8 @@ async function act(a) {
     toast(`Abriendo ${shopName('ig')}…`);
     // (12-12-2026: en una consola, su ficha de esa consola si su servicio la ha dado con el precio -igPP-)
     const g = v === 'pc' ? igPcOf(w, d).o : (((igPP[w] || {})[v] || {}).o || null);
-    await api.openStore({ storeID: 'ig', title: d.title || x.title || '', url: g && g.url ? g.url : null, src: g ? g.src : null, plat: v });
+    const r = await api.openStore({ storeID: 'ig', title: d.title || x.title || '', url: g && g.url ? g.url : null, src: g ? g.src : null, plat: v });
+    if (r && r.down) shopDown(shopName('ig'));
   }
   else if (k === 'cePlay') {
     // v = cap | ps5 | xbox (sin nada: la primera que tengas)

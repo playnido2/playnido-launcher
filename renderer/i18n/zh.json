@@ -2574,5 +2574,7 @@
   "¿No te deja pasar? Abrir en tu navegador": "无法通过？在浏览器中打开",
   "Sin precio de este juego por ahora": "暂无此游戏的价格",
   "Comprar en Key4Games": "在 Key4Games 购买",
-  "Buscar en Key4Games": "在 Key4Games 搜索"
+  "Buscar en Key4Games": "在 Key4Games 搜索",
+  "Esta web no responde desde tu conexión": "此网站无法通过你的网络连接访问",
+  "El resto de internet sí funciona, así que no es tu PC. A veces las operadoras bloquean algunas webs durante un rato, por ejemplo los días de partido. Prueba más tarde.": "其他网络正常，所以不是电脑的问题。运营商有时会暂时屏蔽某些网站，例如比赛日。请稍后再试。"
 }
