@@ -634,7 +634,7 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipGrp.end{margin-right:.2vw
 
 /* Comparador: tiendas oficiales y webs de claves, cada una en su tarjeta */
 .actions.buy .bgrid{flex-basis:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:1.4vh 1.2vw;align-items:start}
-.bgrp{--g:61,220,132;border-radius:20px;padding:1.4vh 1vw 1.2vh;background:linear-gradient(180deg,rgba(var(--g),.15),rgba(255,255,255,.035) 60%);border:1px solid rgba(var(--g),.32);backdrop-filter:blur(6px)}
+.bgrp{--g:61,220,132;border-radius:20px;padding:1.4vh 1vw 1.2vh;background:linear-gradient(180deg,rgba(var(--g),.15),rgba(255,255,255,.035) 60%),rgba(8,10,16,.86);border:1px solid rgba(var(--g),.32)}
 .bgrp.keys{--g:245,183,64}
 .bh{display:flex;align-items:center;gap:.75em;margin:0 .2vw 1vh}
 .bhi{flex:none;width:2.2em;height:2.2em;border-radius:12px;display:grid;place-items:center;background:rgba(var(--g),.2);color:rgb(var(--g))}
@@ -665,7 +665,7 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipGrp.end{margin-right:.2vw
 .actions.buy .bgrid:has(> .igc){grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,.9fr);align-items:stretch}
 .actions.buy .bgrid:has(> .igc):not(:has(> .bgrp:nth-child(3))){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
 .actions.buy .bgrid:has(> .igc:only-child){grid-template-columns:minmax(0,1fr);max-width:640px}
-.bgrp.igc{--g:255,110,30;display:flex;flex-direction:column;background:linear-gradient(160deg,rgba(255,122,26,.32),rgba(255,77,26,.12) 55%,rgba(255,255,255,.04));border:2px solid rgba(255,122,48,.75);box-shadow:0 10px 40px rgba(255,90,20,.18)}
+.bgrp.igc{--g:255,110,30;display:flex;flex-direction:column;background:linear-gradient(160deg,rgba(255,122,26,.32),rgba(255,77,26,.12) 55%,rgba(255,255,255,.04)),rgba(8,10,16,.86);border:2px solid rgba(255,122,48,.75);box-shadow:0 10px 40px rgba(255,90,20,.18)}
 .bgrp.igc .bh b{font-size:1.15em}
 .igbody{flex:1;display:flex;flex-direction:column;justify-content:center;gap:1vh;padding:.4vh .4vw .2vh}
 .igprice{font-size:2.6em;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}

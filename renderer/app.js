@@ -771,7 +771,10 @@ const SHOPS = [['1', 'Steam'], ['25', 'Epic Games'], ['7', 'GOG'], ['13', 'Ubiso
   ['15', 'Fanatical', 'k'], ['11', 'Humble Store', 'k'], ['3', 'Green Man Gaming', 'k'], ['27', 'GamesPlanet', 'k'], ['30', 'IndieGala', 'k'],
   ['2', 'GamersGate', 'k'], ['21', 'WinGameStore', 'k'], ['23', 'GameBillet', 'k'], ['32', 'AllYouPlay', 'k'], ['35', 'DreamGame', 'k'],
   // (11-12-2026) las de los feeds de afiliado de Playnido que no estaban (lib/storeapi.js: PC_SHOPS)
-  ['key4games', 'Key4Games', 'k'], ['voidu', 'Voidu', 'k'], ['2game', '2Game', 'k'], ['ig', 'Instant Gaming', 'k']];
+  ['key4games', 'Key4Games', 'k'], ['voidu', 'Voidu', 'k'], ['2game', '2Game', 'k'], ['ig', 'Instant Gaming', 'k']]
+  // (12-12-2026, el usuario: «de momento pon esas dos en lo de llaves y ya está») solo las webs de claves que han aceptado a Playnido como
+  // afiliado. Al aceptar otra -Fanatical, Green Man Gaming…-, su número aquí
+  .filter(s => !s[2] || ['ig', 'key4games'].includes(s[0]));
 const NEW_KEY_SHOPS = ['key4games', 'voidu', '2game'];   // (se añaden a las que ya tenías elegidas: ver prefs.shopsFeeds al arrancar)
 const CONSOLE_SHOPS = ['ps', 'xbox', 'nintendo'];
 // (el usuario: «pone siempre 18/19 tiendas aunque tengamos todas seleccionadas») Instant Gaming sale siempre y no se puede quitar:
@@ -2304,7 +2307,7 @@ const R = {
           // (10-12-2026; sin conexión) el precio de la tienda es el último guardado (el de la fila o el de su ficha), con su fecha
           const oldAt = d.steamAt || (d.console || d.partial || failed ? shopOld[sec] || 0 : 0);
           if (oldAt) buy.push(`<div class="buyhead muted">${I('wifi-off')} Sin conexión: precios guardados del ${esc(new Date(oldAt).toLocaleString(i18n.loc(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div>`);
-          if (d.partial && !d.console) buy.push(`<div class="buyhead muted">${I('clock')} Las demás tiendas y webs de claves (Fanatical, Green Man Gaming, GamesPlanet…) no responden ahora mismo: se vuelve a mirar en unos minutos</div>`);
+          if (d.partial && !d.console) buy.push(`<div class="buyhead muted">${I('clock')} Las demás tiendas no responden ahora mismo: se vuelve a mirar en unos minutos</div>`);
           if (late) buy.push(`<div class="buyhead muted"><span class="spin">${I('refresh-cw')}</span> Aún buscando en más tiendas: se añaden al llegar</div>`);
           buy.push(btn('Elegir tiendas', 'shopPick', 0, 'sliders-horizontal'));
         }
@@ -5827,6 +5830,9 @@ function gameOffers(id, x, d) {
   // precio si IsThereAnyDeal no lo tiene: se abre su ficha, «Ver precio». La clave, de dónde es -drm: Steam, Epic…- si la tienda lo dice)
   // (12-12-2026, el usuario: «¿por qué das la opción de ver precio si no hay stock? ¿No puedes poner los precios que hay directamente?») las
   // demás tiendas, solo con precio: sin él -Epic, que sale siempre aunque no lo venda; una tienda que no lo tiene-, no salen
+  // (12-12-2026, el usuario) Key4Games, aunque aún no se sepa su precio: su búsqueda de ese juego. No en los gratis ni en los de consola
+  if (!d.console && !d.rowOnly && !d.free && !d.soon && shopOn('key4games') && !others.some(o => o.storeID === 'key4games' && o.eur != null))
+    offers.push({ id: 'key4games', name: 'Key4Games', eur: null, note: 'Buscar', act: `buy|key4games|${id}`, icon: 'key' });
   for (const o of others.filter(o => o.eur != null && shopOn(o.storeID) && SHOPS.some(s => s[0] === o.storeID) && o.storeID !== d.console && o.storeID !== 'ig'))
     offers.push({ id: o.storeID, name: shopName(o.storeID), eur: o.eur != null ? o.eur : null, approx: !!o.approx, cur: o.cur || null, orig: o.orig, disc: o.disc, src: o.src,
       act: `buy|${o.storeID}|${id}`, icon: 'store', kplat: isKeyShop(o.storeID) ? keyPlat(o.drm) : null });
