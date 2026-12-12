@@ -813,9 +813,9 @@ async function loadIgPlat(id, title, plat) {
   let r = null;
   try { r = await api.igPlatPrice(title, plat); } catch {} finally { igPPBusy[k] = false; }
   const old0 = (igPP[id] || {})[plat], old = old0 && Date.now() - old0.at < IGPP_OLD ? old0 : null;
-  // (ahora no se sabe -en pausa, apagado, tope por hora, sin conexión-: lo de antes si lo había -si no, no sale-, y se vuelve a mirar a los
-  // 10 minutos)
-  (igPP[id] = igPP[id] || {})[plat] = r && !r.later ? { o: r.o || null, out: !!r.out, at: Date.now(), retry: 0 } : { o: (old && old.o) || null, out: false, at: old ? old.at : 0, retry: Date.now() + 10 * 60e3 };
+  // (ahora no se sabe -en pausa, apagado, tope por hora, sin conexión-: lo de antes si lo había -si no, no sale-, y se vuelve a mirar al
+  // minuto)
+  (igPP[id] = igPP[id] || {})[plat] = r && !r.later ? { o: r.o || null, out: !!r.out, at: Date.now(), retry: 0 } : { o: (old && old.o) || null, out: false, at: old ? old.at : 0, retry: Date.now() + 60e3 };
   heroRefresh('s:' + id);
 }
 // (¿hay que preguntar por esa consola? nunca preguntada, lo que no se supo y ya toca, o lo de hace 6 horas)
@@ -827,7 +827,7 @@ function igAsk(id, P) {
   if (p) loadIgPlat(id, title, p[0]);
 }
 // (12-12-2026) ¿seguro que el juego está en esa consola? (viene de su tienda o su tienda lo ha dicho) Solo entonces se pregunta a Instant
-// Gaming: sus preguntas van contadas (30 por hora) y se gastaban en consolas en las que el juego no está, hasta quedarse sin precios
+// Gaming: sus preguntas van contadas (lib/keyprices.js IG_HOUR) y se gastaban en consolas en las que el juego no está, hasta quedarse sin precios
 function igSure(id, plat) {
   const d = details[id], c = consP[id];
   return !!(d && d.console === plat) || !!(c && (c.list || []).some(o => o.store === plat));
@@ -914,7 +914,7 @@ async function giftAsk(gk) {
     else {
       let r = null; try { r = await api.igGift(gk, a); } catch {}
       const old0 = G.v[a], old = old0 && Date.now() - old0.at < IGPP_OLD ? old0 : null;
-      G.v[a] = r && !r.later ? { o: r.o || null, out: !!r.out, at: Date.now(), retry: 0 } : { o: (old && old.o) || null, out: false, at: old ? old.at : 0, retry: Date.now() + 10 * 60e3 };
+      G.v[a] = r && !r.later ? { o: r.o || null, out: !!r.out, at: Date.now(), retry: 0 } : { o: (old && old.o) || null, out: false, at: old ? old.at : 0, retry: Date.now() + 60e3 };
     }
   } catch { G.amts = G.amts || []; } finally { G.busy = false; }
   heroRefresh('g:' + gk);
