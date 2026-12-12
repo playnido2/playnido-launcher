@@ -464,7 +464,10 @@ function foGameHtml(r) {
       if (what.length) h += `<p class="info muted">${what.map(x => `<span>${x}</span>`).join(' ')}</p>`;
       if (sm) h += pk.fg === 'afmf' ? `<p class="info muted">Con AFMF, el juego va a ${p.cap} FPS y el driver crea una imagen entre cada dos: ${p.cap * 2} FPS en pantalla.</p>`
         : `<p class="info muted">Con Smooth Motion, el juego va a ${p.cap} FPS y el driver crea una imagen entre cada dos: ${p.cap * 2} FPS en pantalla.</p>`;
-      if (r.meas) h += `<p class="info">${r.meas.gpu >= 0 ? `Última partida: ${r.meas.out} FPS, ${Math.round(r.meas.reached * 100)} % del tiempo en el objetivo, GPU al ${r.meas.gpu} %` : `Última partida: ${r.meas.out} FPS, ${Math.round(r.meas.reached * 100)} % del tiempo en el objetivo`}</p>`;
+      // (12-12-2026, el usuario: «con que sean 100 o más la mayoría del tiempo me vale»: lo medido es el tiempo en lo que basta -5/6 del
+      // objetivo, lib/fpsobjetivo.js OK_FRAC-, no en el objetivo entero)
+      const okF = Math.round(Math.min(p.T, p.lock ? p.lock * (pk.mult || 1) : p.T) * 5 / 6);
+      if (r.meas) h += `<p class="info">${r.meas.gpu >= 0 ? `Última partida: ${r.meas.out} FPS, ${Math.round(r.meas.reached * 100)} % del tiempo a ${okF} FPS o más, GPU al ${r.meas.gpu} %` : `Última partida: ${r.meas.out} FPS, ${Math.round(r.meas.reached * 100)} % del tiempo a ${okF} FPS o más`}</p>`;
       // (11-12-2026, juegos con los FPS atados al motor, como Dark Souls III -lib/fpsobjetivo.js, lockOf-: de dónde sale lo que se ve)
       if (p.lock && p.T > p.lock) h += `<p class="info muted">${pk.fg && !sm ? `Este juego no pasa de ${p.lock} FPS (es su propio tope): con generación de fotogramas llega a ${Math.min(p.T, p.lock * pk.mult)} en pantalla.` : `Este juego no pasa de ${p.lock} FPS (es su propio tope).`}</p>`;
       if (r.note && FO_NOTE[r.note] && !(p.lock && /^cap/.test(r.note))) h += `<p class="info muted">${FO_NOTE[r.note]}</p>`;

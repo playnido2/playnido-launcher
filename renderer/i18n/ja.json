@@ -2412,5 +2412,7 @@
   "Playnido Capture está bajando sus componentes (XeSS y FSR, unos 330 MB): vuelve a probar en unos minutos": "Playnido Capture がコンポーネント（XeSS と FSR、約 330 MB）をダウンロードしています。数分後にもう一度お試しください",
   "a Playnido Capture le faltan sus componentes (XeSS y FSR) y no se han podido bajar: hace falta internet una vez": "Playnido Capture のコンポーネント（XeSS と FSR）が足りず、ダウンロードできませんでした。一度だけインターネット接続が必要です",
   "Windows o el antivirus no dejan abrir Playnido Capture": "Windows またはウイルス対策ソフトが Playnido Capture の起動をブロックしています",
-  "Playnido Capture aún se está preparando en este PC: vuelve a probar en un par de minutos": "Playnido Capture はまだこの PC で準備中です。数分後にもう一度お試しください"
+  "Playnido Capture aún se está preparando en este PC: vuelve a probar en un par de minutos": "Playnido Capture はまだこの PC で準備中です。数分後にもう一度お試しください",
+  "Última partida: {0} FPS, {1} % del tiempo a {2} FPS o más, GPU al {3} %": "前回のプレイ：{0} FPS、{2} FPS 以上 {1} %、GPU {3} %",
+  "Última partida: {0} FPS, {1} % del tiempo a {2} FPS o más": "前回のプレイ：{0} FPS、{2} FPS 以上 {1} %"
 }

@@ -2412,5 +2412,7 @@
   "Playnido Capture está bajando sus componentes (XeSS y FSR, unos 330 MB): vuelve a probar en unos minutos": "Playnido Capture загружает свои компоненты (XeSS и FSR, около 330 МБ): попробуйте ещё раз через несколько минут",
   "a Playnido Capture le faltan sus componentes (XeSS y FSR) y no se han podido bajar: hace falta internet una vez": "у Playnido Capture нет компонентов (XeSS и FSR), и скачать их не удалось: один раз нужен интернет",
   "Windows o el antivirus no dejan abrir Playnido Capture": "Windows или антивирус не дают запустить Playnido Capture",
-  "Playnido Capture aún se está preparando en este PC: vuelve a probar en un par de minutos": "Playnido Capture ещё готовится на этом ПК: попробуйте ещё раз через пару минут"
+  "Playnido Capture aún se está preparando en este PC: vuelve a probar en un par de minutos": "Playnido Capture ещё готовится на этом ПК: попробуйте ещё раз через пару минут",
+  "Última partida: {0} FPS, {1} % del tiempo a {2} FPS o más, GPU al {3} %": "Прошлая игра: {0} FPS, {1} % времени — {2} FPS и больше, GPU на {3} %",
+  "Última partida: {0} FPS, {1} % del tiempo a {2} FPS o más": "Прошлая игра: {0} FPS, {1} % времени — {2} FPS и больше"
 }
