@@ -119,7 +119,7 @@ static class BlueCursor {
   public static string File;
   public static Action<string> Log = s => { };
   static readonly object lk = new object();
-  static bool on, parked; static IntPtr dot, empty; static PT parkAt;
+  static bool on, parked, bye; static IntPtr dot, empty; static PT parkAt;
   public static bool Parked { get { return parked; } }
   public static bool On { get { return on; } }
   // (al arrancar: si se quedó puesto -por la marca de esta carpeta de datos o porque la flecha de Windows es un cuadrado con la punta en el
@@ -142,7 +142,7 @@ static class BlueCursor {
   }
   public static void Set(bool want) {
     lock (lk) {
-      if (want == on) return;
+      if (want == on || (want && bye)) return;
       if (!want) { Restore(); Log("cursor: el de siempre"); return; }
       if (!Apply(false)) { Log("cursor: no se ha podido poner el azul"); return; }
       on = true; parked = false;
@@ -150,6 +150,8 @@ static class BlueCursor {
       Log("cursor: azul y redondo (modo consola)");
     }
   }
+  // (al cerrarse Playnido: los del usuario, y el azul ya no se vuelve a poner -otra orden a medias, el mando aún leyéndose-)
+  public static void Quit() { lock (lk) { bye = true; if (on) { Restore(); Log("cursor: el de siempre"); } } }
   // Apartado sin ratón: vacío (no se ve medio círculo en el borde); al moverse, otra vez el azul
   public static void Park(bool p) {
     lock (lk) {

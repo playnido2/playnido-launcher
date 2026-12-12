@@ -81,17 +81,42 @@ static class PadMain {
   static readonly uint myPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
   static void Sample() {
     IntPtr fg = GetForegroundWindow();
-    if (fg == IntPtr.Zero || fg == win || fg == qcWin) return;
+    if (fg == IntPtr.Zero) return;
+    if (fg == win || fg == qcWin) { goodFg = fg; return; }
     uint pid; string n = NameOf(fg, out pid);
     if (IsSteam(n) || IsShell(n) || pid == myPid) return;
+    if (Ghost(fg, n)) { GhostOut(fg); return; }
+    goodFg = fg;
     realFg = fg;
     if (IsCe(fg, n)) { ceFg = fg; ceSeen = DateTime.UtcNow; }
+  }
+  // ---------- la consola precargada, escondida, no se queda el foco ----------
+  // (12-12-2026, Dark Souls III: «al darle a cerrar juego se queda parado el launcher y tengo que mantener el botón del centro») 10 s después de
+  // volver a Playnido se precarga la consola (ConsoleEnhancer --precarga, sin nada a la vista) y, al crear sus ventanas -una de 2x2 fuera de la
+  // pantalla, otra invisible-, Windows les daba el foco: Playnido se veía pero el mando no movía nada y un toque del botón central era «la
+  // consola». Sin la consola abierta («cemode» vacío), una ventana suya que no se ve devuelve el foco a lo de antes, al momento
+  static IntPtr goodFg = IntPtr.Zero;   // (lo último delante que se veía: Playnido, el menú rápido, un juego o una app)
+  static int ghostN, ghostFrom;
+  static bool Seen(IntPtr h) {
+    if (!IsWindowVisible(h) || IsIconic(h) || MonitorFromWindow(h, 0) == IntPtr.Zero) return false;
+    WRC r; return GetWindowRect(h, out r) && r.R - r.L >= 40 && r.B - r.T >= 40;
+  }
+  static bool Ghost(IntPtr h, string name) { return ceMode == "" && AppMode.ConsoleUi && name.StartsWith("ConsoleEnhancer", StringComparison.OrdinalIgnoreCase) && !Seen(h); }
+  static void GhostOut(IntPtr h) {
+    IntPtr back = goodFg != IntPtr.Zero && IsWindow(goodFg) && Seen(goodFg) ? goodFg : win;
+    if (back == IntPtr.Zero || !Seen(back)) return;   // (Playnido minimizado: no hay nada que devolver)
+    int now = Environment.TickCount;
+    if (unchecked(now - ghostFrom) > 20000) { ghostFrom = now; ghostN = 0; }
+    if (++ghostN > 12) { if (ghostN == 13) Log("la consola precargada se lleva el foco una y otra vez: se deja 20 s"); return; }
+    ToFront(back);
+    if (ghostN <= 3) Log("la consola precargada, escondida, se había llevado el foco: " + (GetForegroundWindow() == back ? "devuelto" : "Windows no lo ha dejado devolver") + (back == win ? " a Playnido" : ""));
   }
   // ¿Es la consola lo que hay delante? (también si Steam se acaba de poner delante con el mismo botón: lo de antes era la consola)
   static bool CeDelante() {
     try {
       IntPtr fg = GetForegroundWindow(); uint pid;
       fgName = NameOf(fg, out pid);
+      if (Ghost(fg, fgName)) { fgName = "Playnido (la consola precargada, escondida, con el foco)"; return false; }
       if (IsCe(fg, fgName)) return true;
       if (IsSteam(fgName) && (DateTime.UtcNow - ceSeen).TotalMilliseconds < 1500) { fgName += " (Steam encima de la consola)"; return true; }
       // (10-12-2026, el usuario: «el botón del centro sigue sin ir bien para la consola») la vista de tareas de Windows (explorer) que acaba
@@ -170,6 +195,7 @@ static class PadMain {
   }
   static void OnWinEvent(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time) {
     if (extGuard && idObject == 0 && hwnd != IntPtr.Zero && hwnd != win && hwnd != qcWin) ExtSee(hwnd);
+    try { uint gp; if (ev == 0x0003 && idObject == 0 && hwnd != IntPtr.Zero && hwnd != win && hwnd != qcWin && ceMode == "" && Ghost(hwnd, NameOf(hwnd, out gp)) && GetForegroundWindow() == hwnd) GhostOut(hwnd); } catch { }
     try {
       if (idObject != 0 || hwnd == IntPtr.Zero || DateTime.UtcNow > steamGuardUntil) return;   // (solo ventanas, y solo durante la guardia)
       if (hwnd == win || hwnd == qcWin || GetAncestor(hwnd, 2) != hwnd) return;
@@ -336,6 +362,7 @@ static class PadMain {
   static void Remember() {
     IntPtr f0 = GetForegroundWindow();
     uint pid; string n = f0 != IntPtr.Zero ? NameOf(f0, out pid) : "";
+    if (f0 != IntPtr.Zero && Ghost(f0, n)) { f0 = win; n = ""; }
     if (f0 != IntPtr.Zero && f0 != win && f0 != qcWin && !IsSteam(n) && !IsShell(n)) lastFg = f0;
     else if (realFg != IntPtr.Zero && IsWindow(realFg) && f0 != win) lastFg = realFg;
     steamGuardBack = f0 == win && win != IntPtr.Zero ? win : lastFg; steamGuardUntil = DateTime.UtcNow.AddMilliseconds(2500);
@@ -548,7 +575,7 @@ static class PadMain {
           else if (l.StartsWith("extguard ")) extGuard = l.EndsWith("1");   // (12-12-2026: avisar de las ventanas de otros programas, ExtSee)
           else if (l == "back") Back();
           else if (l.StartsWith("backh ") && long.TryParse(l.Substring(6), out n)) BackTo(new IntPtr(n));
-          else if (l == "front") FrontSure(win, "Playnido delante (al cerrar la consola)");
+          else if (l == "front") FrontSure(win, "Playnido delante (al cerrar un juego, una app o la consola)");
           else if (l.StartsWith("fronth ") && long.TryParse(l.Substring(7), out n)) FrontSure(new IntPtr(n), "menú rápido delante");
           else if (l.StartsWith("key ")) { int vk; if (int.TryParse(l.Substring(4), out vk) && vk > 0 && vk < 256) { keybd_event((byte)vk, 0, 0, Inj.Mark); keybd_event((byte)vk, 0, 2, Inj.Mark); } }
           else if (l.StartsWith("appmode ")) AppMode.Enabled = l.EndsWith("1");
@@ -595,9 +622,13 @@ static class PadMain {
           else if (l.StartsWith("autoplay ")) AutoPlay.Start(l.Substring(9));
         }
       } catch { }
-      try { Freeze.Off(); Audio.Unmute(); } catch { }   // (Playnido se ha cerrado: el juego, como estaba)
+      // (12-12-2026, el usuario: «he cerrado el launcher y sigue apareciendo el círculo azul en el cursor») el cursor, lo primero -antes iba
+      // detrás del sonido y la vista de tareas, y se cerraba el programa sin llegar-; y, si algo de lo demás se queda colgado, fuera a los 6 s
+      new Thread(() => { Thread.Sleep(6000); Log("al cerrarse: algo no ha acabado en 6 s, se sale igual"); System.Diagnostics.Process.GetCurrentProcess().Kill(); }) { IsBackground = true }.Start();
+      try { BlueCursor.Quit(); } catch { }                             // (el cursor de Windows, y ya no se vuelve a poner el azul)
+      try { Freeze.Off(); } catch { }                                  // (Playnido se ha cerrado: el juego, como estaba)
       try { TareasXbox.Dejar("Playnido se ha cerrado"); } catch { }   // (y la vista de tareas del botón Xbox)
-      try { BlueCursor.Set(false); } catch { }                         // (y el cursor de Windows)
+      try { Audio.Unmute(); } catch { }
       Environment.Exit(0);
     }) { IsBackground = true }.Start();
     string dir = Environment.GetEnvironmentVariable("PLAYNIDO_DATA");

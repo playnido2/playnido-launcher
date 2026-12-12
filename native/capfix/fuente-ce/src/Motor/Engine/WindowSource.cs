@@ -84,12 +84,16 @@ namespace ConsoleEnhancer.Motor
 
         // (2.2.42) El area de cliente a TamW x TamH: sin maximizar y con el marco que tenga. Como mucho 4 intentos por ventana (si la app
         // no deja -pantalla completa propia, tamaño fijo-, se queda como este y la imagen se entrega igual)
+        // (Playnido 12-12-2026, «Mejorar imagen» en Chrome y en los accesos directos) al poner el vídeo de la página a pantalla completa, la
+        // ventana de Chrome / Edge se queda sin su barra de título (WS_CAPTION): entonces no hay nada que quitar de arriba (se perdían 32 px)
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int EstiloDe(IntPtr h, int i);
+        int ArribaDe(IntPtr hwnd) { return Arriba > 0 && (EstiloDe(hwnd, -16) & 0x00C00000) == 0x00C00000 ? Arriba : 0; }
         void AjustaTam(IntPtr hwnd)
         {
             if (TamW <= 0 || TamH <= 0 || tamIntentos >= 4) return;
             RECT cr; if (!GetClientRect(hwnd, out cr)) return;
             int cw = cr.R - cr.L, ch = cr.B - cr.T;
-            int tw = TamW, tht = TamH + Arriba;
+            int tw = TamW, tht = TamH + ArribaDe(hwnd);   // (Playnido)
             if (cw == tw && ch == tht) { tamIntentos = 0; return; }
             tamIntentos++;
             if (IsZoomed(hwnd)) { ShowWindow(hwnd, 9); Thread.Sleep(150); if (!GetClientRect(hwnd, out cr)) return; cw = cr.R - cr.L; ch = cr.B - cr.T; }
@@ -252,7 +256,8 @@ namespace ConsoleEnhancer.Motor
             if (DwmGetWindowAttribute(hwnd, 9, out fr, Marshal.SizeOf(typeof(RECT))) == 0 && GetClientRect(hwnd, out cr) && ClientToScreen(hwnd, ref o))
             {
                 int x = o.X - fr.L, y = o.Y - fr.T, w = cr.R - cr.L, h = cr.B - cr.T;
-                if (Arriba > 0 && h > Arriba + 16) { y += Arriba; h -= Arriba; }   // (WEBVFG: sin la barra de titulo de la app)
+                int arr = ArribaDe(hwnd);
+                if (arr > 0 && h > arr + 16) { y += arr; h -= arr; }   // (WEBVFG: sin la barra de titulo de la app; Playnido: ArribaDe)
                 x = Math.Max(0, Math.Min(cw - 2, x)); y = Math.Max(0, Math.Min(ch - 2, y));
                 w = Math.Max(2, Math.Min(cw - x, w)); h = Math.Max(2, Math.Min(ch - y, h));
                 b.L = (uint)x; b.T = (uint)y; b.R = (uint)(x + w); b.B = (uint)(y + h);

@@ -281,6 +281,14 @@ function foAppsHtml(f) {
   return h + (c.ok ? foCeHtml() : '');
 }
 // (con la imagen mejorada -Ajustes › Apps-, el RTX HDR de la consola, el mismo de Ajustes › Capturadora: api.ceRtx)
+// (12-12-2026, el usuario: «si es posible añade lo de mejorar imagen a Chrome, por si quiero añadir acceso directo de una página que retransmite
+// cosas en mala calidad») en la ficha de Chrome y de los accesos directos a webs: la imagen mejorada, para cada uno (main.js appVfg)
+const VFG_TXT = 'Para vídeos con mala calidad: los hace más fluidos y nítidos mientras los ves. Solo cambia cómo se ve en tu pantalla: no se graba ni se envía nada.';
+function vfgBtns(a) {
+  if (!a.vfgOk) return '';
+  return `<p class="info foLab">Mejorar imagen</p><p class="info muted">${VFG_TXT}${a.id === 'chrome' ? ' En las webs con protección de vídeo (Netflix y demás) se quita sola.' : ''}</p>` +
+    `<div class="actions wrap">${btn('Activada', `appVfg|${a.id}|1`, !!a.vfg, a.vfg ? 'check' : 'sparkles')}${btn('Desactivada', `appVfg|${a.id}|0`, !a.vfg, !a.vfg ? 'check' : '')}</div>` + capCompsHtml();
+}
 function foCeHtml() {
   if (!(ceInfo && ceInfo.path) || prefs.webVfg !== true) return '';
   if (!rtxInfo) { api.ceRtx().then(r => { rtxInfo = r || {}; foRefresh(); }).catch(() => {}); return ''; }
@@ -332,6 +340,9 @@ const FO_HINT = {
   noUpAfmf: 'Este juego no trae escalado (DLSS, FSR ni XeSS): va a su resolución de siempre. OptiScaler no puede generar fotogramas en él, porque los saca de ese escalado: los genera AFMF, del driver de AMD.',
   afmfApi: 'OptiScaler solo genera fotogramas en juegos DirectX 12 y este no lo es: los genera AFMF, del driver de AMD.',
   afmfAc: 'El juego tiene antitrampas y OptiScaler podría tomarse por trampa: los fotogramas los genera AFMF, del driver de AMD.',
+  // (12-12-2026, el usuario: «Sparking Zero va a cámara lenta, evita que pase eso en ningún juego» -lib/fpsobjetivo.js floorOf, plan-)
+  fgSlow: 'Sin generación de fotogramas con este objetivo: dejaría al juego a menos FPS de los suyos y podría ir a cámara lenta.',
+  slowMin: 'Este juego va a cámara lenta por debajo de 60 FPS: Playnido no lo baja de ahí.',
   compLatency: 'Competitivo: modo de baja latencia del driver activado. Si el juego tiene NVIDIA Reflex, actívalo también.',
 };
 // (11-12-2026, el usuario: «no me ha cambiado los ajustes y no llega a los fps») lo que Playnido puso la última vez que se abrió (did,
@@ -459,14 +470,15 @@ function foGameHtml(r) {
       h += `<p class="info"><span>Se le pone:</span> <b>${parts.join(' · ')}</b></p>`;
       // (lo que es cada cosa, en una línea: sin palabras raras sin explicar)
       // (la generación del driver -Smooth Motion; AFMF en AMD, 12-12-2026-: el límite va a los FPS del juego y el driver los dobla)
-      const sm = (pk.fg === 'sm' || pk.fg === 'afmf') && p.cap && p.cap < p.T;
+      // (12-12-2026: con Smooth Motion el límite va a lo que sale por pantalla -medido-; los del juego, la mitad: smN)
+      const sm = (pk.fg === 'sm' || pk.fg === 'afmf') && p.cap, smN = sm ? (p.cap < p.T && !p.lock ? p.cap : Math.round(Math.min(p.T, p.lock ? p.lock * 2 : p.T) / 2)) : 0;
       const what = [p.up && pk.mode === 'dlaa' ? (upT && /DLSS/.test(upT) ? FO_WHAT.dlaa : FO_WHAT.aa) : p.up && pk.mode !== 'native' ? FO_WHAT.up : '', pk.fg && !sm ? FO_WHAT.fg : '', p.cap && !sm ? FO_WHAT.cap : ''].filter(Boolean);
       if (what.length) h += `<p class="info muted">${what.map(x => `<span>${x}</span>`).join(' ')}</p>`;
-      if (sm) h += pk.fg === 'afmf' ? `<p class="info muted">Con AFMF, el juego va a ${p.cap} FPS y el driver crea una imagen entre cada dos: ${p.cap * 2} FPS en pantalla.</p>`
-        : `<p class="info muted">Con Smooth Motion, el juego va a ${p.cap} FPS y el driver crea una imagen entre cada dos: ${p.cap * 2} FPS en pantalla.</p>`;
+      if (sm) h += pk.fg === 'afmf' ? `<p class="info muted">Con AFMF, el juego va a ${smN} FPS y el driver crea una imagen entre cada dos: ${smN * 2} FPS en pantalla.</p>`
+        : `<p class="info muted">Con Smooth Motion, el juego va a ${smN} FPS y el driver crea una imagen entre cada dos: ${smN * 2} FPS en pantalla.</p>`;
       // (12-12-2026, el usuario: «con que sean 100 o más la mayoría del tiempo me vale»: lo medido es el tiempo en lo que basta -5/6 del
       // objetivo, lib/fpsobjetivo.js OK_FRAC-, no en el objetivo entero)
-      const okF = Math.round(Math.min(p.T, p.lock ? p.lock * (pk.mult || 1) : p.T) * 5 / 6);
+      const okF = Math.round(Math.min(p.T, p.lock ? p.lock * (pk.mult || 1) : p.T) * (p.slow ? 0.97 : 5 / 6));
       if (r.meas) h += `<p class="info">${r.meas.gpu >= 0 ? `Última partida: ${r.meas.out} FPS, ${Math.round(r.meas.reached * 100)} % del tiempo a ${okF} FPS o más, GPU al ${r.meas.gpu} %` : `Última partida: ${r.meas.out} FPS, ${Math.round(r.meas.reached * 100)} % del tiempo a ${okF} FPS o más`}</p>`;
       // (11-12-2026, juegos con los FPS atados al motor, como Dark Souls III -lib/fpsobjetivo.js, lockOf-: de dónde sale lo que se ve)
       if (p.lock && p.T > p.lock) h += `<p class="info muted">${pk.fg && !sm ? `Este juego no pasa de ${p.lock} FPS (es su propio tope): con generación de fotogramas llega a ${Math.min(p.T, p.lock * pk.mult)} en pantalla.` : `Este juego no pasa de ${p.lock} FPS (es su propio tope).`}</p>`;
@@ -679,9 +691,13 @@ const cssUrl = u => `url("${String(u).replace(/["'\\\n\r]/g, encodeURIComponent)
 const hue = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const grad = s => `linear-gradient(160deg,hsl(${hue(s)} 45% 16%),hsl(${(hue(s) + 30) % 360} 60% 40%))`;
 const fmtH = m => m < 60 ? `${m} min` : `${(m / 60).toFixed(m < 600 ? 1 : 0).replace('.', i18n.lang() === 'es' ? ',' : '.')} h`;
-const fmtDate = s => s ? new Date(s * 1000).toLocaleDateString(i18n.loc(), { day: 'numeric', month: 'long', year: 'numeric' }) : null;
+// (12-12-2026, el usuario: «mejora fluidez») los formatos de fecha y de precio, hechos una vez: crear uno cuesta, y con cada noticia o cada
+// precio se creaba otro (entrar en Noticias o en la Tienda daba un tirón)
+const fmts = new Map();
+const fmtOf = (K, loc, o) => { const k = K.name + loc + JSON.stringify(o); let f = fmts.get(k); if (!f) fmts.set(k, f = new K(loc, o)); return f; };
+const fmtDate = s => s ? fmtOf(Intl.DateTimeFormat, i18n.loc(), { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(s * 1000)) : null;
 // Precios en la moneda de tu región (Ajustes › Región), con su formato: «29,99 €», «$29.99», «¥7,980», «R$ 59,90»…
-const moneyFmt = (v, dec, cur) => { const ri = regionInfo || {}, c = cur || ri.currency || 'EUR'; try { return new Intl.NumberFormat(`${i18n.lang()}-${ri.cur || 'ES'}`, { style: 'currency', currency: c, ...(dec === 0 ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}) }).format(+v); } catch { return `${(+v).toFixed(dec === 0 ? 0 : 2)} ${c}`; } };
+const moneyFmt = (v, dec, cur) => { const ri = regionInfo || {}, c = cur || ri.currency || 'EUR'; try { return fmtOf(Intl.NumberFormat, `${i18n.lang()}-${ri.cur || 'ES'}`, { style: 'currency', currency: c, ...(dec === 0 ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}) }).format(+v); } catch { return `${(+v).toFixed(dec === 0 ? 0 : 2)} ${c}`; } };
 const eur = v => v == null ? '' : (+v === 0 ? 'Gratis' : moneyFmt(v));
 // Tiendas del comparador de precios. Los números de las de PC son los de cuando sus precios venían de CheapShark (así se respetan las que
 // cada uno eligió); hoy los da el servidor de Playnido (IsThereAnyDeal y Fanatical: lib/storeapi.js), ya en la moneda de tu región
@@ -740,7 +756,7 @@ function igPlats(id, d) {
 // igPP[id][plat] = { o, retry }
 // (12-12-2026, el usuario: «No entiendo por qué das la opción de ver precio si no hay stock. ¿No puedes poner los precios que hay del juego en
 // el launcher directamente?») al abrir la ficha se piden solos los de las consolas en las que está el juego (igPlats: las seguras primero y
-// las que no se saben; las que seguro que no, nunca), UNO DETRÁS DE OTRO (igAsk: el siguiente cuando ha llegado el anterior, por la cola de
+// las que no se saben, cuando su tienda diga que sí -igSure-), UNO DETRÁS DE OTRO (igAsk: el siguiente cuando ha llegado el anterior, por la cola de
 // lib/keyprices.js, con su caché, su ritmo y su pausa de 24 h) y solo de la ficha que miras (heroRefresh no hace nada si ya no la miras: no
 // se piden más). Lo que Instant Gaming no tiene, o no tiene en existencias, no sale: ni su botón ni «Ver precio». Mientras se busca, una
 // línea que lo dice, sin nada que pulsar
@@ -763,8 +779,14 @@ const igNeed = (id, plat) => { const s = (igPP[id] || {})[plat]; return !s || !!
 function igAsk(id, P) {
   const title = igTitle(id);
   if (!title || P.some(p => igPPBusy[id + '|' + p[0]])) return;   // (una cada vez: la siguiente, al llegar esta)
-  const p = P.find(p => p[0] !== 'pc' && igNeed(id, p[0]));
+  const p = P.find(p => p[0] !== 'pc' && igSure(id, p[0]) && igNeed(id, p[0]));
   if (p) loadIgPlat(id, title, p[0]);
+}
+// (12-12-2026) ¿seguro que el juego está en esa consola? (viene de su tienda o su tienda lo ha dicho) Solo entonces se pregunta a Instant
+// Gaming: sus preguntas van contadas (30 por hora) y se gastaban en consolas en las que el juego no está, hasta quedarse sin precios
+function igSure(id, plat) {
+  const d = details[id], c = consP[id];
+  return !!(d && d.console === plat) || !!(c && (c.list || []).some(o => o.store === plat));
 }
 // (cómo está cada plataforma en la tarjeta: 'ok' con precio, 'wait' buscándolo, 'none' no sale. pcWait: su precio de PC aún sin llegar)
 function igState(id, o, plat, pcWait) {
@@ -772,7 +794,7 @@ function igState(id, o, plat, pcWait) {
   if (plat === 'pc') return pcWait ? 'wait' : 'none';
   if (!igTitle(id)) return 'none';
   const s = (igPP[id] || {})[plat];
-  return igPPBusy[id + '|' + plat] || !s ? 'wait' : 'none';
+  return igPPBusy[id + '|' + plat] || (!s && igSure(id, plat)) ? 'wait' : 'none';
 }
 // (su oferta en esa plataforma: la de PC, la que ya traía la ficha -o-; las de consola, las de igPP, con el precio que pagas como las demás)
 function igOfferFor(id, o, plat) {
@@ -1446,20 +1468,23 @@ function capStep2() {
   else capInstallRun(true);
 }
 // Playnido Capture (el programa de la capturadora): viene con Playnido, pero se descarga e instala solo al decir que tienes capturadora
-// (lib/capinstall.js; unos 400 MB, una vez). En los primeros pasos, en su ventana; en Ajustes, en la ficha de la capturadora.
+// (lib/capinstall.js; unos 320 MB, una vez). En los primeros pasos, en su ventana; en Ajustes, en la ficha de la capturadora.
 let capInst = null;
-const capInstTxt = () => !capInst ? '' : capInst.error ? `No se ha podido instalar: ${esc(capInst.error)}${capInst.auto ? ' (se vuelve a probar sola)' : ''}`
-  : capInst.stage === 'install' ? 'Instalando…' : `${capInst.auto ? 'Se está instalando sola (viene con Playnido)… ' : 'Descargando… '}${capInst.pct || 0} %`;
+const capInstTxt = () => !capInst ? '' : capInst.error ? `No se ha podido instalar: ${esc(capInst.error)}${capInst.auto ? ' · se vuelve a probar sola' : ''}`
+  : capInst.stage === 'install' ? 'Instalando…' : `${capInst.comps ? 'Terminando de instalarse (XeSS y FSR)… ' : capInst.auto ? 'Se está instalando sola (viene con Playnido)… ' : 'Descargando… '}${capInst.pct || 0} %${capInst.mb ? ` de ${capInst.mb} MB` : ''}`;
+// (12-12-2026, el usuario: «me da la sensación de que no se descarga o algo») lo que le falta a Playnido Capture (XeSS y FSR), bajándose: cuánto
+// lleva o por qué no va, en Ajustes › Capturadora y donde se activa «Mejorar imagen»
+const capCompsHtml = () => !capInst || !capInst.comps ? '' : `<p class="info ${capInst.error ? 'accWarn' : 'accOk'}">${I(capInst.error ? 'triangle-alert' : 'download')}<span id="capInstPct">${capInstTxt()}</span></p>${capInst.error ? `<div class="actions">${btn('Reintentar', 'capInst', 0, 'refresh-cw')}</div>` : ''}`;
 function capInstOv() {
   overlay(`<div class="kicker" data-setup>${I('download')} Configuración · Capturadora</div><h2>Instalando Playnido Capture</h2>
-    <p>El programa que pone tu consola en pantalla. Se instala solo, una vez (unos 400 MB).</p>
+    <p>El programa que pone tu consola en pantalla. Se instala solo, una vez (unos 320 MB).</p>
     <p class="info"><b id="capInstPct">${capInstTxt()}</b></p>
     <div class="actions pick">${capInst && capInst.error ? btn('Reintentar', 'capInst|setup', 1, 'refresh-cw') : ''}${btn(capInst && capInst.error ? 'Más tarde' : 'Seguir mientras se instala', 'capDone', !(capInst && capInst.error), 'chevron-right')}</div>`);
 }
 async function capInstallRun(inSetup) {
   if (capInst && !capInst.error) { if (inSetup) capInstOv(); return; }
-  capInst = { pct: 0, stage: 'download' };
-  if (inSetup) capInstOv(); else if (tab === 'ajustes') hero('capture');
+  capInst = { pct: 0, stage: 'download', comps: !!(capInst && capInst.comps) };
+  if (inSetup) capInstOv(); else if (tab === 'ajustes') hero('capture'); else if (tab === 'apps') hero(lastKey.apps);
   const r = await api.capInstall();
   if (r && r.error) { capInst.error = r.error; sound('error'); }
   else { capInst = null; await loadCe(); toast('Capturadora lista'); }
@@ -1468,10 +1493,10 @@ async function capInstallRun(inSetup) {
   if (ovOpen) { ovStack.pop(); capStep2(); } else if (tab === 'ajustes') render();
 }
 api.on('capInstall', p => {
-  if (p && p.stage === 'done') { capInst = null; loadCe(); if (tab === 'ajustes') render(); return; }
+  if (p && p.stage === 'done') { capInst = null; loadCe(); if (tab === 'ajustes') render(); else if (p.comps && tab === 'apps' && !$('ov').classList.contains('show')) hero(lastKey.apps); return; }
   const fresh = !capInst;
-  if (p && p.stage === 'auto-error') { capInst = { error: p.error || 'sin conexión', auto: true }; }
-  else { if (!capInst) capInst = { auto: true }; Object.assign(capInst, p); }
+  if (p && p.stage === 'auto-error') { capInst = { error: p.error || 'sin conexión', auto: true, comps: !!p.comps }; }
+  else { if (!capInst || capInst.error) capInst = { auto: true }; Object.assign(capInst, p); }
   const e = document.getElementById('capInstPct');
   if (e) e.textContent = capInstTxt();
   else if ((fresh || (p && p.stage === 'auto-error')) && tab === 'ajustes' && lastKey.ajustes === 'capture') hero('capture');   // (antes decía «Falta instalar» hasta volver a entrar)
@@ -2288,10 +2313,10 @@ const R = {
         <p class="info">El mando en las apps (Spotify, Discord, Netflix en el navegador…): como ratón y teclado, o sin ratón: la cruceta mueve un recuadro por los botones, como en una consola.</p>
         <div class="actions wrap">${btn('Como ratón', 'prefSet|appPad|1', prefs.appPad !== false, prefs.appPad !== false ? 'check' : 'mouse')}${btn('Sin ratón', 'prefSet|appPad|0', prefs.appPad === false, prefs.appPad === false ? 'check' : 'gamepad-2')}</div>
         <p class="info">Imagen mejorada en YouTube: más fluida y nítida. Desactivada, salvo que la actives aquí o en la tarjeta «Imagen» del menú rápido (con YouTube delante).</p>
-        <div class="actions wrap">${btn('Activada', 'prefSet|webVfg|1', prefs.webVfg === true, prefs.webVfg === true ? 'check' : '')}${btn('Desactivada', 'prefSet|webVfg|0', prefs.webVfg !== true, prefs.webVfg !== true ? 'check' : '')}</div>` +
-        // (10-12-2026, el usuario: «si no estoy metido en YouTube quita que aparezca si quiero mejorar la imagen») solo YouTube la lleva
-        // (lib/apps.js sinMejora): Netflix y las demás se ven como las da el servicio; la mejora de vídeo de la gráfica, si la activas en su programa
-        '<p class="info muted">Las demás apps (Netflix, Prime Video, Disney+, Chrome…) no la llevan: en ellas mejora la imagen tu gráfica, si tiene mejora de vídeo y la activas en su programa (RTX Video, en la app de NVIDIA).</p>';
+        <div class="actions wrap">${btn('Activada', 'prefSet|webVfg|1', prefs.webVfg === true, prefs.webVfg === true ? 'check' : '')}${btn('Desactivada', 'prefSet|webVfg|0', prefs.webVfg !== true, prefs.webVfg !== true ? 'check' : '')}</div>${capCompsHtml()}` +
+        // (10-12-2026, el usuario: «si no estoy metido en YouTube quita que aparezca si quiero mejorar la imagen») en Chrome y los accesos
+        // directos, en su ficha (vfgBtns, 12-12-2026); las demás no la llevan (lib/apps.js sinMejora): Netflix y las demás se ven como las da el servicio; la mejora de vídeo de la gráfica, si la activas en su programa
+        '<p class="info muted">En Chrome y en los accesos directos a webs se activa en cada uno, en su ficha. Netflix, Prime Video, Disney+ y las demás con protección de vídeo no la llevan: en ellas mejora la imagen tu gráfica, si tiene mejora de vídeo y la activas en su programa (RTX Video, en la app de NVIDIA).</p>';
       if (k === 'scTab' || k === 'scBack') return `<div class="kicker">${I('link')} Apps</div><h1>Accesos directos</h1><p class="info">Webs guardadas como apps: se abren a pantalla completa en Chrome y se manejan con el mando.</p>`;
       if (k === 'scProg') return `<div class="kicker">${I('app-window')} Accesos directos</div><h1>Añadir un programa</h1><p class="info">Cualquier app de este PC que no esté en la lista: eliges su programa (.exe o un acceso directo) y sale aquí, y se abre y se maneja con el mando como las demás.</p><div class="actions">${btn('Elegir el programa', 'scProg', 1, 'plus')}</div>`;
       if (k === 'scNew') return `<div class="kicker">${I('link')} Accesos directos</div><h1>Añadir acceso directo</h1><p class="info">Escribe la dirección de la web (twitch.tv, por ejemplo). También se puede crear desde el menú rápido (botón central › Apps) con la página que tengas abierta en Chrome.</p><div class="actions">${btn('Añadir', 'scNew', 1, 'plus')}</div>`;
@@ -2304,7 +2329,7 @@ const R = {
         : a.how === 'app' ? 'Se abre su app de Windows (la tienes instalada), a pantalla completa.'
         : 'Se abre su web oficial a pantalla completa (en Chrome o Edge, que tienen lo necesario para ver series y películas). Si instalas su app, se usará la app.';
       return `<div class="kicker">${a.sc ? 'Acceso directo' : 'Apps' + (a.installed ? ' · Instalada' : '')}</div><h1>${esc(a.n)}</h1><p class="info">${how}</p>
-        <div class="actions">${btn('Abrir', 'openApp|' + a.id, 1, 'play')}${a.sc ? btn('Quitar acceso directo', 'scDel|' + a.id, 0, 'trash-2') : ''}</div>
+        <div class="actions">${btn('Abrir', 'openApp|' + a.id, 1, 'play')}${a.sc ? btn('Quitar acceso directo', 'scDel|' + a.id, 0, 'trash-2') : ''}</div>${vfgBtns(a)}
         <p class="info muted">Con el mando: stick izquierdo = ratón · <b>A</b> clic · <b>B</b> atrás · <b>Y</b> teclado · stick derecho = desplazar. <b>Botón central</b>: menú rápido (desde ahí, volver a Playnido o cerrarla).${prefs.appsIdle !== false ? ' Si no la usas en 10 minutos (ni suena), se cierra sola para no gastar memoria.' : ''}</p>`;
     },
   },
@@ -2315,7 +2340,7 @@ const R = {
       // en la pestaña Apps (su tarjeta «Ajustes de las apps»)
       return tile('shops', 'focusHero', { wide: 1, title: 'Tiendas del comparador', sub: shopCount(), icon: I('store'), grad: 'linear-gradient(135deg,#0f2a1c,#2f9a5c)' }) +
         tile('cons', 'focusHero', { wide: 1, title: 'Mis consolas', sub: CON_GROUPS.filter(g => myGroups().includes(g[0])).map(g => g[1]).join(' · ') || 'Ninguna', icon: I('gamepad-2'), grad: 'linear-gradient(135deg,#0d1f3a,#2f6fd9)' }) +
-        tile('capture', 'focusHero', { wide: 1, title: 'Capturadora', sub: !capOn() ? 'No tengo' : ceInfo && !ceInfo.path ? (capInst && !capInst.error ? 'Instalándose…' : 'Falta el programa de captura') : 'Tengo capturadora', icon: I('tv'), grad: 'linear-gradient(135deg,#1a1030,#6a3fd0)' }) +
+        tile('capture', 'focusHero', { wide: 1, title: 'Capturadora', sub: !capOn() ? 'No tengo' : capInst && !capInst.error ? 'Instalándose…' : ceInfo && !ceInfo.path ? 'Falta el programa de captura' : 'Tengo capturadora', icon: I('tv'), grad: 'linear-gradient(135deg,#1a1030,#6a3fd0)' }) +
         tile('remote', 'focusHero', { wide: 1, title: 'Remote Play', sub: rpAny() ? ['ps5', 'xbox'].filter(rpOn).map(k => k === 'ps5' ? 'PS5' : 'Xbox').join(' · ') : 'Sin añadir', icon: I('wifi'), grad: 'linear-gradient(135deg,#0b1a33,#2a5bd7)' }) +
         tile('bt', 'focusHero', { wide: 1, title: 'Bluetooth', sub: btSub(), icon: I('bluetooth'), grad: 'linear-gradient(135deg,#0a1a3a,#1f5fd0)' }) +
         // (el usuario: "añade Wi‑Fi, sonido… a los ajustes del launcher") se abren en el menú de Playnido, sin ventanas de Windows
@@ -2362,10 +2387,10 @@ const R = {
       if (k === 'capture') {
         const cfg = capOn() && ceInfo && ceInfo.path ? capCfgHtml() : '';
         return `<div class="kicker">Ajustes · Capturadora</div><h1 class="sm">Capturadora</h1><p class="info">${capOn()
-          ? (ceInfo && !ceInfo.path ? (capInst ? `<b id="capInstPct">${capInstTxt()}</b>` : 'Falta instalar <b>Playnido Capture</b>, el programa que pone tu consola en pantalla. Se instala solo, una vez (unos 400 MB).')
+          ? (ceInfo && !ceInfo.path ? (capInst ? `<b id="capInstPct">${capInstTxt()}</b>` : 'Falta instalar <b>Playnido Capture</b>, el programa que pone tu consola en pantalla. Se instala solo, una vez (unos 320 MB).')
             : 'Cómo llegan la imagen y el sonido. FPS, HDR y generación de fotogramas se ajustan con la consola abierta.')
           : 'Sin capturadora, la consola solo se juega por Remote Play (si lo usas). Tus juegos de consola, horas y logros se siguen viendo.'}</p>
-          <div class="actions wrap">${btn('Tengo capturadora', 'capSet|1', capOn(), capOn() ? 'check' : 'tv')}${btn('No tengo capturadora', 'capSet|0', !capOn(), !capOn() ? 'check' : 'power-off')}${capOn() && ceInfo && !ceInfo.path && (!capInst || capInst.error) ? btn(capInst ? 'Reintentar' : 'Instalar', 'capInst', 1, 'download') : ''}</div>
+          <div class="actions wrap">${btn('Tengo capturadora', 'capSet|1', capOn(), capOn() ? 'check' : 'tv')}${btn('No tengo capturadora', 'capSet|0', !capOn(), !capOn() ? 'check' : 'power-off')}${capOn() && ceInfo && !ceInfo.path && (!capInst || capInst.error) ? btn(capInst ? 'Reintentar' : 'Instalar', 'capInst', 1, 'download') : ''}</div>${ceInfo && ceInfo.path ? capCompsHtml() : ''}
           ${cfg}${cfg ? rtxHtml() : ''}${cfg && ceInfo.running ? '<p class="info muted">Cierra la consola para cambiar esto.</p>' : ''}
           ${cfg ? '<p class="info muted">¿Se ve en negro? En la PS5, ve a Ajustes › Sistema › HDMI y quita «Activar HDCP». El cable de la consola va al HDMI IN de la capturadora y, si es USB, mejor a un puerto USB 3 del PC (los azules).</p>' : ''}`;
       }
@@ -2717,7 +2742,7 @@ async function loadTOff(id, title) {
 async function loadCe() {
   ceInfo = await api.ceInfo(); ceButton();
   // (Playnido Capture instalándose sola en segundo plano: Ajustes lo dice, en vez de «Falta instalar» con su botón)
-  if (ceInfo && ceInfo.capAuto && ceInfo.capAuto.busy && !capInst) capInst = { pct: ceInfo.capAuto.pct || 0, stage: ceInfo.capAuto.stage || 'download', auto: true };
+  if (ceInfo && ceInfo.capAuto && (ceInfo.capAuto.busy || ceInfo.capAuto.comps) && !capInst) capInst = { pct: ceInfo.capAuto.pct || 0, mb: ceInfo.capAuto.mb || 0, stage: ceInfo.capAuto.stage || 'download', auto: true, comps: !!ceInfo.capAuto.comps, ...(ceInfo.capAuto.error ? { error: ceInfo.capAuto.error } : {}) };
   // (la pestaña Consola, pintada antes de tener los datos de la consola, se quedaba para siempre en «Preparando la consola…»)
   if (tab === 'consola' && $('rail').querySelector('[data-k="_load"]')) render();
 }
@@ -2961,12 +2986,25 @@ async function tileArt(t, u) {
   // (sin carátula vertical: la imagen llena la tarjeta, sin el fondo difuminado de antes, que no gustó)
   put(c || u);
 }
+// (12-12-2026, «mejora fluidez») unas pocas imágenes por fotograma, primero las que se ven: al entrar en Noticias se ponían más de cien a la vez
+// y la pantalla se paraba más de una décima
+const artYa = [], artLuego = []; let artOn = false;
+function artNext() {
+  for (let n = 0; n < 4 && artYa.length;) { const [t, u] = artYa.shift(); if (!t.isConnected) continue; tileArt(t, u); n++; }
+  if (artYa.length) { requestAnimationFrame(artNext); return; }
+  // (las que aún no se ven, de una en una: la gráfica tarda más en cargarlas que Playnido en pedirlas)
+  while (artLuego.length) { const [t, u] = artLuego.shift(); if (!t.isConnected) continue; tileArt(t, u); break; }
+  if (artLuego.length) setTimeout(artNext, 40); else artOn = false;
+}
 const lazy = new IntersectionObserver(es => {
+  const ya = [], luego = [];
   for (const e of es) if (e.isIntersecting) {
-    const t = e.target, u = t.dataset.img;
-    if (u) { delete t.dataset.img; tileArt(t, u); }
+    const t = e.target, u = t.dataset.img, r = e.boundingClientRect;
+    if (u) { delete t.dataset.img; (r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight ? ya : luego).push([t, u]); }
     lazy.unobserve(t);
   }
+  artYa.push(...ya); artLuego.push(...luego);
+  if (!artOn && (artYa.length || artLuego.length)) { artOn = true; artNext(); }
 // (también por arriba y por abajo -las filas de Noticias- y dentro de cada fila: las imágenes de la fila siguiente ya están cargadas y
 // pintadas antes de llegar a ella; antes se cargaban todas de golpe al bajar y daba un tirón)
 }, { root: document.getElementById('rail'), rootMargin: '900px 1600px', scrollMargin: '0px 900px' });
@@ -3627,6 +3665,17 @@ async function act(a) {
     if (r && r.error) { sound('error'); toast(r.error); return; }
     sound('toggle'); toast(`Acceso directo añadido: ${s.n}`);
     appsList = await api.apps(); appsView = 'sc'; render();
+    // (una web sin protección de vídeo, con Playnido Capture instalado: ¿con la imagen mejorada?)
+    const a = r && r.id && appsList.find(x => x.id === r.id);
+    if (a && a.vfgOk && ceInfo && ceInfo.path) overlay(`<div class="kicker">${I('sparkles')} ${esc(s.n)}</div><h2>¿Mejorar la imagen de esta web?</h2><p>${VFG_TXT} Lo puedes cambiar en su ficha.</p>
+      <div class="actions pick">${btn('Abrirla normal', 'close', 1, 'play')}${btn('Mejorar imagen', `appVfg|${a.id}|1`, 0, 'sparkles')}</div>`);
+  }
+  else if (k === 'appVfg') {
+    closeOv();
+    const r = await api.appVfg(v, w === '1');
+    if (r && r.error) { sound('error'); toast(r.error); return; }
+    sound('toggle'); toast(w === '1' ? 'Imagen mejorada activada: se pone al abrirla' : 'Imagen mejorada desactivada');
+    appsList = await api.apps(); if (tab === 'apps') { lastKey.apps = 'app:' + v; render(); hero('app:' + v); const b = $('hero').querySelector(`[data-act="appVfg|${v}|${w}"]`); if (b) { b.focus({ preventScroll: true }); heroReveal(b); } }
   }
   // (el usuario: «añadir juegos y aplicaciones no oficiales») un programa de este PC, como juego de la biblioteca o como app
   else if (k === 'addPick') overlay(`<h2>Añadir un juego</h2><p class="info muted">Un programa de este PC (.exe o acceso directo) que no sea de ninguna tienda.</p>
@@ -3996,8 +4045,7 @@ async function act(a) {
     // Cerrar lo que estaba abierto y abrir lo nuevo (lo que venía en «swap»)
     const todo = swap; swap = null; if (!todo) return;
     $('panel').querySelectorAll('.btn').forEach(b => b.disabled = true);
-    toast(`Cerrando ${todo.names}…`);
-    for (const key of todo.games) await api.closeGame(key);
+    for (const key of todo.games) if ((await api.closeGame(key)) === false && running.has(key)) return;   // (no se ha dejado cerrar: ya se ha dicho)
     if (todo.ce) await api.closeCe();
     closeOv(); loadCe();
     if (todo.ceNext) swapOk = true;
@@ -4007,12 +4055,10 @@ async function act(a) {
   // teclas, como Joyxoff- no vuelve a meter en la consola o el juego)
   else if (k === 'resume') { if (Date.now() - homeShownAt < 500) return; closeOv(); sound('start'); api.resumeGame(); }
   else if (k === 'closeG' || k === 'closeCe') {
-    const name = k === 'closeCe' ? 'la consola' : gameName(v);
-    $('panel').querySelectorAll('.btn').forEach(b => b.disabled = true);
-    toast(`Cerrando ${name}…`);
+    // (la pantalla «Cerrando…» y el aviso del final los pone main.js: api.on('closing'), también desde el menú rápido)
+    closeOv();
     if (k === 'closeCe') await api.closeCe(); else await api.closeGame(v);
-    sound('back'); toast(`Se ha cerrado ${name}`);
-    closeOv(); loadCe(); refreshHero();
+    loadCe(); refreshHero(); setTimeout(focusSure, 60);
   }
 }
 // (los enlaces de la app -<a data-act>: el de Rates By Exchange Rate API, IsThereAnyDeal…- hacen lo suyo, sin navegar)
@@ -4040,11 +4086,34 @@ function conLaunchScreen(kicker, title, img, m) {
   conLaunchScreen.t = setTimeout(() => { if (launchingNow === '_ce') launchDone(); }, 20000);
 }
 window.addEventListener('blur', () => { if (launchingNow === '_ce') setTimeout(() => { if (launchingNow === '_ce' && !document.hasFocus()) launchDone(); }, 600); });
+// (12-12-2026, el usuario: «al darle a cerrar un juego pon que se está cerrando») la misma pantalla mientras se cierra un juego o la consola,
+// se pida desde donde se pida (main.js: closing). Al acabar, el aviso; si Windows no deja cerrarlo, se dice
+let closingT = null;
+api.on('closing', d => {
+  if (!d) return;
+  const ce = d.key === '_ce', name = ce ? 'la consola' : (d.title || gameName(d.key));
+  clearTimeout(closingT);
+  if (d.done) {
+    if (launchingNow === '_cl') launchDone();
+    if (d.ok) { sound('back'); toast(`Se ha cerrado ${name}`); }
+    else { sound('error'); toast(`Windows no ha dejado cerrar ${name}: ciérralo desde el propio juego`); }
+    refreshHero(); setTimeout(focusSure, 60);
+    return;
+  }
+  const g = ce ? null : (lib() || []).find(x => x.key === d.key), img = g && (g.hero || g.tile), el = $('launch');
+  while (closeOv()) {}
+  launchingNow = '_cl'; starting = null; trKill(); musicLevel();
+  el.style.backgroundImage = img ? cssUrl(img) : '';
+  el.innerHTML = `<div class="lbox closing"><div class="lring"></div><div class="kicker">${ce ? I('tv') : I('gamepad-2')} ${ce ? 'Consola' : 'Juego'}</div><h1>${esc(`Cerrando ${name}…`)}</h1></div>`;
+  el.classList.add('show');
+  closingT = setTimeout(() => { if (launchingNow === '_cl') launchDone(); }, 25000);
+});
 function launchDone() {
   if (!launchingNow) return;
   launchingNow = null; $('launch').classList.remove('show'); musicLevel();
 }
 function back() {
+  if (launchingNow === '_cl') { launchDone(); sound('back'); return; }   // (cerrándose: sigue, sin tapar Playnido)
   if (launchingNow) { if (launchingNow !== '_ce') { api.cancelLaunch(); starting = null; } launchDone(); sound('back'); return; }
   // (en el creador de avatar, B primero vuelve a la columna de partes; desde ahí, sale)
   if (avOn() && document.activeElement.closest('.avRight, .avBtns')) { const c = $('panel').querySelector('.avCat.on'); if (c) { c.focus(); sound('back'); return; } }
@@ -5850,6 +5919,7 @@ api.on('running', list => {
   }
   playLabels();
 });
+api.on('appsChanged', async () => { if (appsList) { appsList = await api.apps(); if (tab === 'apps' && !$('ov').classList.contains('show')) hero(lastKey.apps); } });   // (cambiado desde el menú rápido)
 api.on('ceRunning', on => { if (ceInfo && ceInfo.running !== on) { ceInfo.running = on; if (!on) ceInfo.mode = null; ceButton(); if (tab === 'consola') render(); } });
 api.on('displayReverted', () => { closeOv(); toast('La pantalla ha vuelto a lo de antes'); dispLoad(true); });
 // El juego se dio por abierto pero no ha salido su ventana: cerrarlo (estaba colgado) o seguir esperando
@@ -6025,7 +6095,7 @@ api.on('dormant', on => {
 api.on('returned', async () => {
   sound('start');
   if (document.body.classList.contains('homing') || document.body.classList.contains('homeGo')) { await homeSettled(); await new Promise(r => setTimeout(r, 300)); }   // (lo pesado, después de la animación de vuelta)
-  launchDone(); pt = (await api.playtime()) || pt; loadCe(); refreshHero(); });
+  if (launchingNow !== '_cl') launchDone(); pt = (await api.playtime()) || pt; loadCe(); refreshHero(); });   // (_cl: cerrándose un juego, acaba ella sola)
 // (si Playnido estaba en negro esperando la animación de vuelta -tras «Volver a la app»-, al cerrar la web entra ya: nunca en negro)
 api.on('browser-closed', () => {
   sound('back');

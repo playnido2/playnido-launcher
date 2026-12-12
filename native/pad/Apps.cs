@@ -528,7 +528,7 @@ static class AppMode {
 }
 
 // ---------- la mejora de imagen de una app de navegador: la imagen de la consola encima de la app ----------
-// «webtop <hwnd>» / «webtop 0». La app (Chrome / Edge) tiene que estar delante con el foco (el mando y el teclado van a ella), pero
+// «webtop <hwnd> [px de arriba que no son imagen]» / «webtop 0». La app (Chrome / Edge) tiene que estar delante con el foco (el mando y el teclado van a ella), pero
 // así se ponía por encima de la imagen de la consola y se veía la ventana de la app, pequeña (a 1920x1080 en una tele 4K). Mientras la
 // app está delante, las ventanas grandes de la consola van encima de todo; si se pone delante otra cosa (Playnido, el menú de la
 // consola…) dejan de estarlo y se quedan detrás de ella. El menú rápido de Playnido va encima de todo igualmente.
@@ -548,12 +548,12 @@ static class WebTop {
   const uint SWP = 0x0001 | 0x0002 | 0x0010 | 0x0200;   // NOSIZE, NOMOVE, NOACTIVATE, NOOWNERZORDER
   static readonly IntPtr TOPMOST = new IntPtr(-1), NOTOPMOST = new IntPtr(-2);
   public static Action<string> Log = s => { };
-  static long app; static Thread th;
+  static long app; static Thread th; static int top = -1;   // (top: -1, lo que toque por el navegador; 0 en Chrome entero, con sus pestañas)
   public static volatile bool AppFg;   // (la ventana con la mejora delante)
   static readonly List<IntPtr> tops = new List<IntPtr>();
   public static void Set(string arg) {
-    long h; if (!long.TryParse((arg ?? "").Trim(), out h)) h = 0;
-    app = h;
+    var w = (arg ?? "").Trim().Split(' '); long h; int t; if (!long.TryParse(w[0], out h)) h = 0;
+    top = w.Length > 1 && int.TryParse(w[1], out t) ? t : -1; app = h;
     if (h != 0 && th == null) { th = new Thread(Run) { IsBackground = true, Name = "webtop" }; th.Start(); }
     Log(h != 0 ? "mejora de imagen: la consola encima de la app (ventana " + h + ")" : "mejora de imagen: fin");
   }
@@ -591,6 +591,8 @@ static class WebTop {
     int cw = cr.R - cr.L, ch = cr.B - cr.T;
     uint pid; GetWindowThreadProcessId(h, out pid); string pn = PName(pid).ToLowerInvariant();
     int arriba = pn == "chrome" || pn == "msedge" || pn == "brave" || pn == "vivaldi" || pn == "opera" || pn == "chromium" ? 32 : 0;
+    if (top >= 0) arriba = top;
+    if ((GetWindowLong(h, -16) & 0x00C00000) != 0x00C00000) arriba = 0;   // (el vídeo a pantalla completa: sin barra de título, como en la consola)
     if (arriba > 0 && ch > arriba + 16) { o.Y += arriba; ch -= arriba; }
     if (cw * 9 > ch * 16 + 16) { int nw = ch * 16 / 9; o.X += (cw - nw) / 2; cw = nw; }
     else if (ch * 16 > cw * 9 + 16) { int nh = cw * 9 / 16; o.Y += (ch - nh) / 2; ch = nh; }

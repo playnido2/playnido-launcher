@@ -35,3 +35,31 @@
 =======
             // (Playnido: sin la línea del Neural Rendering oficial en el registro)
 >>>>>>> despues
+
+@@@ src\Motor\Engine\WindowSource.cs | «Mejorar imagen» con el vídeo a pantalla completa: sin recortar la barra de título, que ya no está
+<<<<<<< antes
+        void AjustaTam(IntPtr hwnd)
+        {
+=======
+        // (Playnido 12-12-2026, «Mejorar imagen» en Chrome y en los accesos directos) al poner el vídeo de la página a pantalla completa, la
+        // ventana de Chrome / Edge se queda sin su barra de título (WS_CAPTION): entonces no hay nada que quitar de arriba (se perdían 32 px)
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int EstiloDe(IntPtr h, int i);
+        int ArribaDe(IntPtr hwnd) { return Arriba > 0 && (EstiloDe(hwnd, -16) & 0x00C00000) == 0x00C00000 ? Arriba : 0; }
+        void AjustaTam(IntPtr hwnd)
+        {
+>>>>>>> despues
+
+@@@ src\Motor\Engine\WindowSource.cs | (lo mismo, al darle su tamaño)
+<<<<<<< antes
+            int tw = TamW, tht = TamH + Arriba;
+=======
+            int tw = TamW, tht = TamH + ArribaDe(hwnd);   // (Playnido)
+>>>>>>> despues
+
+@@@ src\Motor\Engine\WindowSource.cs | (lo mismo, al recortar la imagen)
+<<<<<<< antes
+                if (Arriba > 0 && h > Arriba + 16) { y += Arriba; h -= Arriba; }   // (WEBVFG: sin la barra de titulo de la app)
+=======
+                int arr = ArribaDe(hwnd);
+                if (arr > 0 && h > arr + 16) { y += arr; h -= arr; }   // (WEBVFG: sin la barra de titulo de la app; Playnido: ArribaDe)
+>>>>>>> despues

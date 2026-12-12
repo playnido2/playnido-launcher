@@ -144,6 +144,23 @@ public static class NexoTB {
     }
     barSeen = now;
   }
+  // ---------- el cursor de Windows, al cerrarse Playnido ----------
+  // (12-12-2026, el usuario: «he cerrado el launcher y sigue apareciendo el círculo azul en el cursor») lo devuelve pad.exe al cerrarse; si
+  // no llega a hacerlo (se ha cerrado de golpe), su marca -cursor-azul.txt- sigue ahí: se devuelve desde aquí, que se acaba después. Si la
+  // marca cambia es que Playnido se ha vuelto a abrir: es cosa suya
+  [DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] static extern bool SpiPlain(uint a, uint b, IntPtr c, uint d);
+  static void CursorBack() {
+    try {
+      string f = Environment.GetEnvironmentVariable("NEXO_TB_CURSOR");
+      if (string.IsNullOrEmpty(f) || !System.IO.File.Exists(f)) return;
+      string was = System.IO.File.ReadAllText(f);
+      for (int i = 0; i < 32; i++) { Thread.Sleep(250); if (!System.IO.File.Exists(f)) return; }
+      if (System.IO.File.ReadAllText(f) != was) return;
+      SpiPlain(0x0057, 0, IntPtr.Zero, 0);
+      System.IO.File.Delete(f);
+      Log("el cursor azul se había quedado puesto (pad.exe no ha acabado bien): el de siempre");
+    } catch {}
+  }
   static uint PidOf(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return p; }
   static IntPtr win = IntPtr.Zero;   // la ventana de Playnido («hwnd <n>»)
   // Poner Playnido delante desde aquí, de fondo: Windows no lo deja sin más. Una entrada vacía del ratón (ni mueve ni pulsa nada)
@@ -205,6 +222,6 @@ public static class NexoTB {
         }
         lastFg = f;
       }
-    } finally { Set(true); MinHide(false); Log("--- fin (barra a la vista)"); }
+    } finally { Set(true); MinHide(false); Log("--- fin (barra a la vista)"); CursorBack(); }
   }
 }

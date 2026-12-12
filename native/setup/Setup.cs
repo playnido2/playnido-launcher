@@ -3,6 +3,7 @@
 // añade a «Aplicaciones instaladas» de Windows (para desinstalarla desde ahí) y la abre. Sin permisos de administrador.
 // Con /uninstall, la quita (lo que usa Windows al desinstalar).
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
@@ -70,33 +71,109 @@ static class Setup {
     }
   }
 
+  // (12-12-2026, el usuario: «sigue revisando lo de la app de la capturadora en mi otro PC, me da la sensación de que no se descarga o algo»)
+  // La descarga (unos 310 MB) era de una vez: un corte y a empezar de cero. Ahora sigue por donde iba y se reintenta sola
+  static void Download(string tmp, Action<string, int> say) {
+    long total = 0; int fails = 0;
+    string mark = tmp + ".txt", tag = "";   // (de qué versión es lo que hay a medias: si la publicada ha cambiado, de nuevo)
+    try { tag = File.Exists(mark) && File.Exists(tmp) ? File.ReadAllText(mark) : ""; } catch { }
+    if (tag == "") try { File.Delete(tmp); } catch { }
+    while (true) {
+      long have = File.Exists(tmp) ? new FileInfo(tmp).Length : 0, start = have;
+      try {
+        var req = (HttpWebRequest)WebRequest.Create(URL);
+        req.UserAgent = "PlaynidoSetup/1.0 (+https://playnido2.github.io/playnido/)";
+        req.Timeout = 30000; req.ReadWriteTimeout = 45000;
+        if (have > 0) req.AddRange(have);
+        using (var r = (HttpWebResponse)req.GetResponse()) {
+          string now = (r.Headers["ETag"] ?? "") + "|" + (r.Headers["Last-Modified"] ?? "");
+          if (have > 0 && (r.StatusCode != HttpStatusCode.PartialContent || now != tag)) {
+            if (r.StatusCode == HttpStatusCode.PartialContent) { r.Close(); File.Delete(tmp); tag = ""; continue; }
+            have = 0;
+          }
+          if (have == 0) { tag = now; File.WriteAllText(mark, now); }
+          if (r.ContentLength > 0) total = have + r.ContentLength;
+          using (var s = r.GetResponseStream())
+          using (var o = new FileStream(tmp, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write)) {
+            var buf = new byte[1 << 16]; int n, last = -1;
+            while ((n = s.Read(buf, 0, buf.Length)) > 0) {
+              o.Write(buf, 0, n); have += n;
+              int pct = total > 0 ? (int)(have * 100 / total) : 0;
+              if (pct != last) { last = pct; say(T("Descargando Playnido… ", "Downloading Playnido… ") + pct + " %  (" + (have >> 20) + " / " + (total >> 20) + " MB)", pct * 85 / 100); }
+            }
+          }
+        }
+        if (total == 0 || have >= total) { try { File.Delete(mark); } catch { } return; }
+        throw new IOException(T("se ha cortado la conexión", "the connection was cut"));
+      }
+      catch (Exception ex) {
+        var we = ex as WebException; var hr = we == null ? null : we.Response as HttpWebResponse;
+        if (hr != null && (int)hr.StatusCode == 416) { try { File.Delete(tmp); } catch { } tag = ""; }   // (lo que había no casa con el archivo)
+        else if (hr != null && (int)hr.StatusCode >= 400 && (int)hr.StatusCode < 500 && (int)hr.StatusCode != 429) throw;
+        long got = File.Exists(tmp) ? new FileInfo(tmp).Length : 0;
+        fails = got > start ? 0 : fails + 1;   // (si ha avanzado, no cuenta: con una red que se corta a ratos, acaba llegando)
+        if (fails > 5) throw;
+        say(T("Se ha cortado la conexión: sigue en un momento…", "Connection lost: resuming in a moment…"), -1);
+        Thread.Sleep(new[] { 1500, 1500, 4000, 10000, 20000, 30000 }[fails]);
+      }
+    }
+  }
+  static void Space() {
+    long free = long.MaxValue;
+    try { free = new DriveInfo(Path.GetPathRoot(Dir)).AvailableFreeSpace; } catch { }
+    if (free < 1600L << 20) throw new Exception(T("hacen falta 1,6 GB libres en el disco", "1.6 GB of free disk space are needed"));
+  }
+  // Cerrar Playnido y lo que abre él: sus ayudantes (el mando, la barra de tareas) se cierran solos al irse Playnido y lo dejan todo como
+  // estaba; la capturadora precargada, escondida, se quedaba abierta con sus archivos en uso y no se podía instalar encima
+  static List<Process> Mine() {
+    var l = new List<Process>(); string cap = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Playnido", "capture") + "\\", dir = Dir + "\\"; int me = Process.GetCurrentProcess().Id;
+    foreach (var p in Process.GetProcesses()) try {
+      if (p.Id == me) continue;
+      string f = p.MainModule.FileName;
+      if (f.StartsWith(dir, StringComparison.OrdinalIgnoreCase) || f.StartsWith(cap, StringComparison.OrdinalIgnoreCase)) l.Add(p);
+    } catch { }
+    return l;
+  }
+  static void CloseAll() {
+    foreach (var p in Mine()) try {
+      if (!p.ProcessName.Equals("ConsoleEnhancer", StringComparison.OrdinalIgnoreCase)) continue;
+      using (var q = Process.Start(new ProcessStartInfo(p.MainModule.FileName, "--salir") { UseShellExecute = false, CreateNoWindow = true })) q.WaitForExit(5000);   // (que lo deje todo como estaba)
+      break;
+    } catch { }
+    foreach (var p in Process.GetProcessesByName("Playnido")) try { p.Kill(); p.WaitForExit(5000); } catch { }
+    for (int i = 0; i < 20 && Mine().Count > 0; i++) Thread.Sleep(500);
+    foreach (var p in Mine()) try { p.Kill(); p.WaitForExit(3000); } catch { }
+  }
+  // (el antivirus mirando un archivo, o uno que tarda en soltarse: se insiste unos segundos)
+  static void Extract(ZipArchiveEntry e, string dest) {
+    for (int i = 0; ; i++)
+      try { e.ExtractToFile(dest, true); return; }
+      catch (Exception ex) {
+        if (!(ex is IOException || ex is UnauthorizedAccessException) || ex is InvalidDataException || i >= 12) throw;
+        Thread.Sleep(500);
+      }
+  }
+
   static void Install(Action<string, int> say) {
     string tmp = Path.Combine(Path.GetTempPath(), "Playnido-setup.zip");
     // 1) descargar
-    var req = (HttpWebRequest)WebRequest.Create(URL);
-    req.UserAgent = "PlaynidoSetup/1.0 (+https://playnido2.github.io/playnido/)";
-    using (var r = (HttpWebResponse)req.GetResponse())
-    using (var s = r.GetResponseStream())
-    using (var o = File.Create(tmp)) {
-      long total = r.ContentLength, got = 0; var buf = new byte[1 << 16]; int n, last = -1;
-      while ((n = s.Read(buf, 0, buf.Length)) > 0) {
-        o.Write(buf, 0, n); got += n;
-        int pct = total > 0 ? (int)(got * 100 / total) : 0;
-        if (pct != last) { last = pct; say(T("Descargando Playnido… ", "Downloading Playnido… ") + pct + " %  (" + (got >> 20) + " / " + (total >> 20) + " MB)", pct * 85 / 100); }
-      }
-    }
+    Space();
+    Download(tmp, say);
     // 2) cerrar el que haya abierto y descomprimir encima (se conservan los ajustes: están en %APPDATA%\Playnido)
     say(T("Instalando…", "Installing…"), 88);
-    foreach (var p in Process.GetProcessesByName("Playnido")) try { p.Kill(); p.WaitForExit(5000); } catch { }
+    CloseAll();
     Directory.CreateDirectory(Dir);
-    using (var z = ZipFile.OpenRead(tmp)) {
+    ZipArchive zip;
+    try { zip = ZipFile.OpenRead(tmp); }
+    catch (InvalidDataException) { try { File.Delete(tmp); } catch { } throw new Exception(T("la descarga ha llegado mal: pulsa Reintentar", "the download arrived damaged: press Retry")); }
+    using (var z = zip) {
       string root = Path.GetFullPath(Dir + Path.DirectorySeparatorChar);
       foreach (var e in z.Entries) {
         string dest = Path.GetFullPath(Path.Combine(Dir, e.FullName));
         if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;   // (nada fuera de la carpeta)
         if (e.FullName.EndsWith("/") || e.FullName.EndsWith("\\")) { Directory.CreateDirectory(dest); continue; }
         Directory.CreateDirectory(Path.GetDirectoryName(dest));
-        e.ExtractToFile(dest, true);
+        Extract(e, dest);
       }
     }
     try { File.Delete(tmp); } catch { }
@@ -138,7 +215,7 @@ static class Setup {
   static int Uninstall() {
     if (MessageBox.Show(T("¿Desinstalar Playnido? Tus ajustes y cuentas conectadas se quedan en este PC por si lo vuelves a instalar.",
                           "Uninstall Playnido? Your settings and connected accounts stay on this PC in case you reinstall it."), "Playnido", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 1;
-    foreach (var p in Process.GetProcessesByName("Playnido")) try { p.Kill(); p.WaitForExit(5000); } catch { }
+    CloseAll();
     try { File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Playnido.lnk")); } catch { }
     try { File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Playnido.lnk")); } catch { }
     try { Registry.CurrentUser.DeleteSubKeyTree(UNKEY, false); } catch { }

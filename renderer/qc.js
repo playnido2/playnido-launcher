@@ -47,9 +47,10 @@ function buildCards() {
   // (la mejora de imagen: la tarjeta «Imagen», para activarla o quitarla; sin decir cómo se hace)
   // (10-12-2026, el usuario: «si no estoy metido en YouTube quita que aparezca si quiero mejorar la imagen») solo con YouTube delante, o con la
   // mejora ya puesta (para quitarla). Antes salía también con Netflix y las demás, y la primera
+  // (12-12-2026, el usuario: «añade lo de mejorar imagen a Chrome») y con Chrome o un acceso directo a una web delante (vfgOk: lib/apps.js)
   const yt = !!(ctx.app && ctx.app.front && ctx.app.yt);
   if (ctx.ce && ctx.ceMode !== 'web') cards.push({ id: 'ce', kind: 'ce', label: 'Consola', html: I('tv') });
-  else if (ctx.vfg && ((ctx.ce && ctx.ceMode === 'web') || (yt && ctx.vfg.app && !ctx.vfg.app.drm))) cards.push({ id: 'webvfg', kind: 'webvfg', label: 'Imagen', html: I('sparkles') });
+  else if (ctx.vfg && ((ctx.ce && ctx.ceMode === 'web') || ((yt || (ctx.app && ctx.app.front && ctx.app.vfgOk)) && ctx.vfg.app && !ctx.vfg.app.drm))) cards.push({ id: 'webvfg', kind: 'webvfg', label: 'Imagen', html: I('sparkles') });
   if (!spotFront) cards.push(music);
   cards.push({ id: 'discord', kind: 'discord', label: 'Discord', html: BR('discord') || I('chat') });
   // (con más de una pantalla: pasar Playnido, las apps o el juego a la otra)
@@ -111,10 +112,10 @@ function showPanel(keepFocus) {
   } else if (c.kind === 'webvfg') {
     const on = !!ctx.ce && ctx.ceMode === 'web', app = ctx.vfg && ctx.vfg.app, v = ctx.vfg || {};
     // (encendida en Ajustes pero sin poner en esta app: el porqué, no un «Desactivada» a secas)
-    const st = on ? 'Activada' : v.paused ? 'Quitada mientras juegas (vuelve al cerrar el juego)' : v.on && v.err ? 'No se ha podido poner: ' + esc(v.err) : 'Desactivada';
+    const st = on ? 'Activada' : v.paused ? 'Quitada mientras juegas (vuelve al cerrar el juego)' : v.prot ? 'Quitada: ' + esc(v.err) : v.err && v.on ? 'No se ha podido poner: ' + esc(v.err) : 'Desactivada';
     h = `<h2>Imagen mejorada</h2><div class="sub">${app ? esc(app.n) + ' · ' : ''}${st}</div><div class="row">` +
-      (on ? btn('Volver a la app', 'close', 'p', 'play') + btn('Desactivar', 'vfgOff', '', 'x') : btn(v.on && v.err ? 'Reintentar' : 'Activar', 'vfgOn', 'p', 'sparkles') + btn('Volver a la app', 'close', '', 'play')) + '</div>' +
-      `<p class="muted">Vídeo más fluido y nítido: la generación de fotogramas y el escalado de la consola. El vídeo sigue donde iba.</p>`;
+      (on ? btn('Volver a la app', 'close', 'p', 'play') + btn('Desactivar', 'vfgOff', '', 'x') : v.prot ? btn('Volver a la app', 'close', 'p', 'play') : btn(v.on && v.err ? 'Reintentar' : 'Activar', 'vfgOn', 'p', 'sparkles') + btn('Volver a la app', 'close', '', 'play')) + '</div>' +
+      (v.prot ? '' : `<p class="muted">${app && !app.inside && !app.vfg && !on ? 'Vídeo más fluido y nítido, para páginas con mala calidad. La página se vuelve a abrir. Solo cambia cómo se ve en tu pantalla: no se graba ni se envía nada.' : 'Vídeo más fluido y nítido: la generación de fotogramas y el escalado de la consola. El vídeo sigue donde iba.'}</p>`);
   } else if (c.kind === 'ce') {
     h = `<h2>Consola</h2><div class="sub">${ctx.ceMode === 'ps5' ? 'PS5 Remote Play' : ctx.ceMode === 'xbox' ? 'Xbox Remote Play' : 'Capturadora'}</div><div class="row">${btn('Volver a la consola', 'close', 'p', 'play')}` +
       (confirmClose === 'ce' ? btn('Pulsa otra vez para cerrarla', 'closeCe', 'bad', 'x') : btn('Cerrar la consola', 'askClose|ce', '', 'x')) + '</div>';

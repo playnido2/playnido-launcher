@@ -202,23 +202,31 @@ static class Stats {
     // (10-12-2026) solo con un juego de PC abierto delante (Games): la capturadora, el Remote Play, las apps o Playnido delante -aunque
     // haya un juego detrás- no se miden (ni sus FPS ni lo caro: GPU, temperaturas) y el contador no se ve
     bool game = Games.Is(fgPid);
-    string app = null, src = null; double fps = -1;
-    if (Etw.State == "ok") { string a1; double f1 = Etw.Fps(game ? fgPid : 0, out a1); if (f1 >= 0) { fps = f1; app = a1; src = "etw"; } }
+    string app = null, src = null; double fps = -1; int pair = 0;
+    if (Etw.State == "ok") { string a1; double f1 = Etw.Fps(game ? fgPid : 0, out a1, out pair); if (f1 >= 0) { fps = f1; app = a1; src = "etw"; } }
     if (fps < 0) { string a2; double f2 = Rtss.Fps(game ? fgPid : 0, out a2); if (f2 >= 0) { fps = f2; app = a2; src = "rtss"; } }
     else { string a3; Rtss.Fps(0, out a3); }   // (solo para saber si RivaTuner está abierto)
     var sb = new StringBuilder("{");
     sb.Append("\"fps\":").Append(N(fps, 0));
-    // (la generación del driver en este juego -Games.GenOf-: «fps» sigue siendo lo del juego -FPS objetivo aprende con eso-; «fpsOut», lo que
-    // se ve en pantalla)
+    // (la generación del driver en este juego -Games.GenOf-. «fps»: lo que cuenta ETW, tal cual; «pair»: 2, van por parejas -el juego y el
+    // generado: Rate-; «base»: los del juego de verdad; «fpsOut»: los que se ven. (12-12-2026) antes «fps» se doblaba siempre con Smooth
+    // Motion creyendo que ETW solo veía los del juego: con 60 en pantalla -30 del juego- el contador decía 122)
     Games.Gen gen = game ? Games.GenOf(Games.DirOf(fgPid)) : null;
-    if (gen != null && fps >= 0) sb.Append(",\"fpsOut\":").Append(N(fps * gen.Mult, 0)).Append(",\"gen\":").Append(gen.Mult);
+    double outF = fps, baseF = fps; bool genOn = false;
+    if (gen != null && fps >= 0) {
+      if (pair == 2) { baseF = fps / 2; genOn = true; }
+      else if (!gen.Seen) { outF = fps * gen.Mult; genOn = true; }          // (AFMF: el driver de AMD los mete sin que ETW los vea)
+      else if (pair == 0 || src != "etw") { baseF = fps / gen.Mult; genOn = src == "etw"; }   // (aún sin saberlo -nada más abrirse-)
+      sb.Append(",\"fpsOut\":").Append(N(outF, 0)).Append(",\"base\":").Append(N(baseF, 1)).Append(",\"gen\":").Append(genOn ? gen.Mult : 1);
+    }
+    if (src == "etw" && pair > 0) sb.Append(",\"pair\":").Append(pair);
     sb.Append(",\"etw\":\"").Append(Etw.State).Append("\",\"rtss\":").Append(Rtss.Running ? "true" : "false").Append(",\"game\":").Append(game ? "true" : "false");
     if (src != null) sb.Append(",\"src\":\"").Append(src).Append("\"");
     if (app != null) sb.Append(",\"app\":\"").Append(Perf.Esc(app)).Append("\"");
     int[] mon = Mon(game, fg);
     if (mon != null) sb.Append(",\"mon\":[").Append(mon[0]).Append(',').Append(mon[1]).Append(',').Append(mon[2]).Append(',').Append(mon[3]).Append(']');
     if (Lim.IsKnown) { string lim = Lim.Known(); sb.Append(",\"lim\":").Append(lim == null ? "null" : "\"" + lim + "\""); }
-    var hs = new Hud.Snap { fps = fps, etw = Etw.State, rtss = Rtss.Running, mon = mon, fg = Names.Of(fgPid), game = game, gen = gen != null ? gen.Mult : 1, genName = gen != null ? gen.Name : null };
+    var hs = new Hud.Snap { fps = outF, baseFps = baseF, etw = Etw.State, rtss = Rtss.Running, mon = mon, fg = Names.Of(fgPid), game = game, gen = genOn ? gen.Mult : 1, genName = gen != null ? gen.Name : null };
     if (lv >= 2 && !game) pKer = 0;   // (sin juego delante no se mide la CPU: al volver, la primera cifra no es la media de todo ese rato)
     if (lv >= 2 && game) {
       double cpu = Cpu();
@@ -245,7 +253,7 @@ static class Stats {
 // dan tirones (lo mismo que pasa con Discord). Ahora es una ventana por capas de Windows de toda la vida (como los contadores que no se
 // meten en el juego): se dibuja con GDI+ una vez por segundo, solo si cambia algo, sin GPU ni Chromium. No coge el foco ni el ratón.
 static class Hud {
-  public class Snap { public double fps = -1, cpu = -1, gpu = -1, gpuTemp = -1, cpuTemp = -1, ram = -1, ramT = -1, vram = -1, vramT = -1; public string etw, fg, genName; public bool rtss, full, game; public int[] mon; public int gen = 1; }
+  public class Snap { public double fps = -1, baseFps = -1, cpu = -1, gpu = -1, gpuTemp = -1, cpuTemp = -1, ram = -1, ramT = -1, vram = -1, vramT = -1; public string etw, fg, genName; public bool rtss, full, game; public int[] mon; public int gen = 1; }
   [StructLayout(LayoutKind.Sequential)] struct PT { public int x, y; }
   [StructLayout(LayoutKind.Sequential)] struct SZ { public int cx, cy; }
   [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BLEND { public byte op, flags, alpha, fmt; }
@@ -321,11 +329,11 @@ static class Hud {
       Func<string, Color, List<KeyValuePair<string, Color>>> one = (t, c) => new List<KeyValuePair<string, Color>> { new KeyValuePair<string, Color>(t, c) };
       // (con la generación del driver -Smooth Motion, AFMF-: los FPS que se ven en pantalla; en «Avanzado», debajo, cuál y los del juego)
       bool gen = s.gen > 1 && s.fps >= 0;
-      string fps = s.fps >= 0 ? R(s.fps * (gen ? s.gen : 1)) : (s.etw == "denied" && !s.rtss ? "Sin permiso" : "—");
+      string fps = s.fps >= 0 ? R(s.fps) : (s.etw == "denied" && !s.rtss ? "Sin permiso" : "—");
       rows.Add(new KeyValuePair<string, List<KeyValuePair<string, Color>>>("FPS", one(fps, Color.White)));
       if (gen && m == "full") {
         var fgr = one(string.IsNullOrEmpty(s.genName) ? "×" + s.gen : s.genName, Color.White);
-        fgr.Add(new KeyValuePair<string, Color>(" · " + R(s.fps) + " ×" + s.gen, Key));
+        fgr.Add(new KeyValuePair<string, Color>(" · " + R(s.baseFps) + " ×" + s.gen, Key));
         rows.Add(new KeyValuePair<string, List<KeyValuePair<string, Color>>>("FG", fgr));
       }
       if (m == "full") {
@@ -452,10 +460,9 @@ static class Games {
   static volatile string[] dirs = new string[0];
   public static volatile bool Known;   // (false: las pruebas --watch / --once, sin lista: vale todo lo que no está en Names.NotGame)
   // (12-12-2026, el usuario: «si activas Smooth Motion o AFMF o lo que sea, muestra los FPS que se tienen con él puesto») la generación de
-  // fotogramas del driver que FPS objetivo ha puesto en un juego: «carpeta*2*Smooth Motion». Esas imágenes las crea el driver después del
-  // Present del juego: ETW y RivaTuner solo cuentan las del juego (medido en Dark Souls III: 60 con ~120 en pantalla). La generación que va
-  // dentro del juego (OptiScaler, DLSS FG, FSR FG) sí la cuentan: esa no viene aquí
-  public class Gen { public int Mult; public string Name; }
+  // fotogramas del driver que FPS objetivo ha puesto en un juego: «carpeta*2*Smooth Motion*o» («o»: ETW cuenta también los generados -Smooth
+  // Motion, medido-; sin ella, no -AFMF de AMD-). La generación de dentro del juego (OptiScaler, DLSS FG, FSR FG) ETW la cuenta: no viene aquí
+  public class Gen { public int Mult; public string Name; public bool Seen; }
   static volatile Dictionary<string, Gen> gens = new Dictionary<string, Gen>(StringComparer.OrdinalIgnoreCase);
   public static void Set(string list) {
     var l = new List<string>(); var g = new Dictionary<string, Gen>(StringComparer.OrdinalIgnoreCase);
@@ -463,7 +470,7 @@ static class Games {
       string[] a = s.Split('*'); string d = a[0].Trim().Replace('/', '\\');
       if (d.Length < 4) continue;
       l.Add(d);
-      int m; if (a.Length >= 3 && int.TryParse(a[1].Trim(), out m) && m >= 2 && m <= 4) g[d] = new Gen { Mult = m, Name = a[2].Trim() };
+      int m; if (a.Length >= 3 && int.TryParse(a[1].Trim(), out m) && m >= 2 && m <= 4) g[d] = new Gen { Mult = m, Name = a[2].Trim(), Seen = a.Length >= 4 && a[3].Trim() == "o" };
     }
     dirs = l.ToArray(); gens = g; Known = true;
     lock (paths) paths.Clear();
@@ -684,29 +691,40 @@ static class Etw {
       }
     } catch { }
   }
-  // Fotogramas por segundo del último segundo (con las marcas de los eventos: el retraso de ETW no importa)
-  static double Rate(Ring g, long now) {
+  // Fotogramas por segundo del último segundo (con las marcas de los eventos: el retraso de ETW no importa).
+  // pair: 2 = van por parejas: el juego hace su Present y el driver mete el generado pegado a él (medido el 12-12-2026 con Smooth Motion,
+  // driver 610.88, en DirectX 11 y 12: 16,3 ms / 0,3 ms / 16,3 ms…; sin él, todos iguales). Entonces los FPS del juego son la mitad. 1 = no;
+  // 0 = aún no se sabe. Con parejas se cuentan parejas enteras: si no, según dónde caiga el corte salían 61, 122 o 125 con 60 y 120 clavados
+  static double Rate(Ring g, long now) { int p; return Rate(g, now, out p); }
+  static double Rate(Ring g, long now, out int pair) {
+    pair = 0;
     if (g == null || g.n < 2 || now - g.last > freq * 5 / 2) return -1;
-    long from = g.last - freq; int c = 0; long first = g.last;
-    for (int k = 0; k < g.n; k++) {
-      long v = g.t[(g.i - 1 - k + g.t.Length) % g.t.Length];
-      if (v < from) break;
-      first = v; c++;
+    long[] v = new long[g.t.Length]; int m = 0, n = g.n, i0 = g.i;
+    long last = g.t[(i0 - 1 + g.t.Length) % g.t.Length], from = last - freq;
+    for (int k = 0; k < n; k++) {
+      long x = g.t[(i0 - 1 - k + 2 * g.t.Length) % g.t.Length];
+      if (x < from) break;
+      v[m++] = x;
     }
-    if (c < 2 || g.last <= first) return c == 1 ? 1 : -1;
-    return (c - 1) * (double)freq / (g.last - first);
+    if (m < 2 || v[0] <= v[m - 1]) return m == 1 ? 1 : -1;
+    int alt = 0, tot = 0;
+    for (int k = 0; k + 2 < m; k++) { long a = v[k] - v[k + 1], b = v[k + 1] - v[k + 2]; long lo = Math.Min(a, b), hi = Math.Max(a, b); if (hi <= 0) continue; tot++; if (lo < hi * 0.3) alt++; }
+    if (tot >= 12) pair = alt >= tot * 0.75 ? 2 : 1;
+    int c = m - 1; if (pair == 2) c &= ~1;
+    return c * (double)freq / (v[0] - v[c]);
   }
-  static double PidRate(int pid, long now) {
-    Ring a, b, c;
+  static double PidRate(int pid, long now, out int pair) {
+    pair = 0; Ring a, b, c;
     lock (rings) { rings.TryGetValue(((long)pid << 2) | 0, out a); rings.TryGetValue(((long)pid << 2) | 1, out b); rings.TryGetValue(((long)pid << 2) | 2, out c); }
-    double dx = Rate(a, now);
+    double dx = Rate(a, now, out pair);
     if (dx >= 0) return dx;
+    pair = 0;
     return Math.Max(Rate(b, now), Rate(c, now));   // (sin DirectX: lo del kernel, sin sumar Present y Flip del mismo fotograma)
   }
   // Los FPS del juego de delante (fgPid, ya mirado que es un juego; 0 = no hay ninguno delante: no se mide nada): los suyos si pinta él;
   // si no, los del proceso de ESE juego que más pinta (alguno abre otro .exe de su carpeta para dibujar)
-  public static double Fps(int fgPid, out string app) {
-    app = null;
+  public static double Fps(int fgPid, out string app, out int pair) {
+    app = null; pair = 0;
     long now = Stopwatch.GetTimestamp();
     var pids = new HashSet<int>();
     lock (rings) {
@@ -715,9 +733,9 @@ static class Etw {
       foreach (long k in old) { rings.Remove(k); Names.Forget((int)(k >> 2)); }
     }
     string gd = Games.DirOf(fgPid); if (gd == null) return -1;
-    if (pids.Contains(fgPid)) { double f = PidRate(fgPid, now); if (f >= 0) { app = Names.Of(fgPid); return f; } }
+    if (pids.Contains(fgPid)) { double f = PidRate(fgPid, now, out pair); if (f >= 0) { app = Names.Of(fgPid); return f; } }
     double best = -1; int bp = 0;
-    foreach (int p in pids) { if (p == fgPid || Games.DirOf(p) != gd) continue; double f = PidRate(p, now); if (f > best) { best = f; bp = p; } }
+    foreach (int p in pids) { if (p == fgPid || Games.DirOf(p) != gd) continue; int pr; double f = PidRate(p, now, out pr); if (f > best) { best = f; bp = p; pair = pr; } }
     if (best >= 0) app = Names.Of(bp);
     return best;
   }

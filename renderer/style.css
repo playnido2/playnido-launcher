@@ -554,6 +554,9 @@ svg.brand{width:1.1em;height:1.1em;flex:none}
 /* (cientos de juegos en la fila: el navegador se salta las tarjetas que no se ven; tienen ancho y proporción fijos, así que la fila no cambia) */
 .rail > .tile{content-visibility:auto;contain-intrinsic-size:auto 210px 315px}
 .rail > .tile:focus,.rail > .tile.f:focus-within{content-visibility:visible}
+/* (12-12-2026, «mejora fluidez») las noticias, igual: más de cien fichas en ocho filas, y solo se ven unas veinte */
+.nList > .tile{content-visibility:auto;contain-intrinsic-size:auto 230px 130px}
+.nList > .tile:focus{content-visibility:visible}
 
 /* ---------- encendido (al arrancar y al volver del reposo), ~1,1 s ----------
    Negro; una línea de luz se abre en el centro, como una pantalla al encenderse; el logo sale de ella con un brillo azul y se aleja

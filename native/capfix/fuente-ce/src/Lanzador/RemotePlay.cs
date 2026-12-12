@@ -123,6 +123,9 @@ namespace ConsoleEnhancer
         // las demas (la de Playnido, sin marco)
         static int ArribaWeb()
         {
+            // (Playnido 12-12-2026) lo dice quien la abre: en Chrome entero, 0 (arriba van sus pestañas, no una barra de título)
+            int dicho;
+            if (int.TryParse(Environment.GetEnvironmentVariable("CE_WEB_ARRIBA") ?? "", out dicho) && dicho >= 0 && dicho <= 400) return dicho;
             IntPtr h = WebHwnd();
             if (h == IntPtr.Zero) return 32;
             try
