@@ -32,12 +32,26 @@ namespace ConsoleEnhancer.Motor
             "DescriptorTable(SRV(t0, numDescriptors=8), UAV(u0, numDescriptors=2)), " +
             "StaticSampler(s0, filter=FILTER_MIN_MAG_MIP_LINEAR, addressU=TEXTURE_ADDRESS_CLAMP, addressV=TEXTURE_ADDRESS_CLAMP)";
 
+        // (Playnido) Unpack con el aspecto del RTX HDR en cada punto que escribe
+        public static string UnpackLook { get { return System.Text.RegularExpressions.Regex.Replace(Unpack, @"(Dst\[[^\]]*\]) = (float4\(.*\));", "$1 = Look($2);"); } }
+
         // ---- Captura -> RGBA. Un hilo = 4 pixeles en horizontal (12 bytes en BGR24: siempre alineado a 4) ----
         // c0: ancho, alto, pitch (bytes), formato | c1: rango limitado (yuv), matriz (0 = 709, 1 = 601), offsetUV (nv12), dedupe
         public const string Unpack = @"
 cbuffer C : register(b0) { uint W, H, Pitch, Fmt; uint Limited, Mat601, UvOffset, Pad0; uint Chroma, Pc1, Pc2, Pc3; uint4 Pad2; }
 ByteAddressBuffer Src : register(t0);
 RWTexture2D<unorm float4> Dst : register(u0);
+// (Playnido: el aspecto del RTX HDR) Pc1 contraste, Pc2 saturacion, Pc3 exponente del gris medio; todo a 0 = tal cual. Sobre la luma, para no
+// cambiar el tono de los colores: el contraste gira en el 50 % y deja el negro en negro
+float4 Look(float4 k)
+{
+    if (Pc3 == 0) return k;
+    float3 c = k.rgb; float y = dot(c, float3(0.2126, 0.7152, 0.0722));
+    if (y <= 0.0005) return k;
+    float y2 = pow(saturate(0.5 * pow(y * 2.0, asfloat(Pc1))), asfloat(Pc3));
+    c *= y2 / y;
+    return float4(saturate(lerp(y2.xxx, c, asfloat(Pc2))), k.a);
+}
 
 float3 Yuv(float y, float u, float v)
 {

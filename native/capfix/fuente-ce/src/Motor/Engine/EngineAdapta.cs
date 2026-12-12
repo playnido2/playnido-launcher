@@ -38,6 +38,14 @@ namespace ConsoleEnhancer.Motor
         public string SrDlls = "";
         public string Fsr4Fast = "";   // (2.2.1, FSR4Fast) fsr4fast=: la carpeta con la amd_fidelityfx_upscaler_dx12.dll de FSR4Fast de esta grafica (EngineSr.cs); "" = la oficial
 
+        // (Playnido 12-12-2026, el usuario: «baja el gris medio un poco en RTX HDR; los cambios de RTX HDR que funcionen sobre todo en la
+        // capturadora») el RTX HDR del driver solo (Driver Flags <> 0) no hace caso al contraste, la saturacion ni el gris medio del perfil: los
+        // pone el motor en la imagen, antes de que el driver la pase a HDR (Shaders.Unpack, Look). Lo dice el lanzador (ImagenCe.cs ArgsMotor)
+        // solo con RTX HDR puesto. 1 = igual. hdr_contraste / hdr_saturacion: 0-200, 100 = igual; hdr_gris: nits, 50 = igual (el del driver)
+        public float LookCon = 1f, LookSat = 1f, LookGris = 1f;
+        public bool LookOn { get { return LookCon != 1f || LookSat != 1f || LookGris != 1f; } }
+        static float LookV(string val, float de, float min, float max) { float f; return float.TryParse(val.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out f) ? Math.Max(min, Math.Min(max, f)) : de; }
+
         // Claves de ConsoleEnhancer que el Apply de siempre no conoce (false = desconocida, como antes)
         bool ApplyCe(string key, string val)
         {
@@ -53,6 +61,9 @@ namespace ConsoleEnhancer.Motor
                 case "adapta_dlss5_corte_s": { int n; if (int.TryParse(val.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out n)) AdaptaNrCorteS = Math.Max(0, Math.Min(600, n)); return true; }   // (1.2.4 DLSS5Q)
                 case "adapta_modelo_sobre_pedido": { string v = val.Trim().ToLowerInvariant(); AdaptaSobrePedido = v == "1" || v == "si" || v == "true" || v == "on"; return true; }   // (1.2.4 ronda 6, DLSSSR)
                 case "dlls_sr": SrDlls = val.Trim(); return true;
+                case "hdr_contraste": LookCon = LookV(val, 100, 0, 200) / 100f; return true;   // (Playnido)
+                case "hdr_saturacion": LookSat = LookV(val, 100, 0, 200) / 100f; return true;
+                case "hdr_gris": LookGris = (float)(Math.Log(0.5 * Math.Pow(LookV(val, 50, 10, 100) / 50.0, 1 / 2.2)) / Math.Log(0.5)); return true;   // (exponente: el 50 % pasa a ese gris; negro y blanco, igual)
                 case "fsr4fast": Fsr4Fast = val.Trim(); return true;   // (2.2.1, FSR4Fast: EngineSr.cs)
                 case "fsrfg_profundidad": FsrFgProf = B(val); return true;   // (2.2.1 r3, EngineFgFfx.cs)
                 case "fg_tipo": FgTipo = val.Trim().ToLowerInvariant(); return true;   // 21-11 (EngineFgFfx.cs): fsr3 = FSR 3 FG de FidelityFX   // 21-11 (EngineSr.cs): la carpeta de libxess.dll / amd_fidelityfx_*.dll (la de Magpie)

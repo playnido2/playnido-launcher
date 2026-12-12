@@ -303,7 +303,7 @@ namespace ConsoleEnhancer.Motor
         void InitPipelines()
         {
             long t = Clock.Now;
-            byte[] unpack = CompileCs("unpack", Shaders.Unpack), scale = CompileCs("scale", Shaders.Scale),
+            byte[] unpack = CompileCs("unpack", Shaders.UnpackLook /* Playnido */), scale = CompileCs("scale", Shaders.Scale),
                    cas = CompileCs("cas", Shaders.Cas), os = CompileCs("osd", Shaders.Osd);
             object o;
             Guid iid = typeof(ID3D12RootSignature).GUID;
@@ -1020,6 +1020,7 @@ namespace ConsoleEnhancer.Motor
                 if (slotFmt[slot] == Shaders.FmtNv12 && s.IsPuenteSource) PuenteSource.Matriz(out limitado, out m601);
                 c[4] = limitado; c[5] = m601; c[6] = (uint)slotUv[slot]; c[7] = 0;
                 c[8] = (uint)s.Chroma; c[9] = c[10] = c[11] = 0;   // 21-11 (croma=)
+                if (s.LookOn) { c[9] = F(s.LookCon); c[10] = F(s.LookSat); c[11] = F(s.LookGris); }   // (Playnido: el aspecto del RTX HDR)
                 BindCompute(psoUnpack, TUnpack + slot, c, 12);
                 list.Dispatch(Groups((slotW[slot] + 3) / 4, 16), Groups(slotH[slot], 8), 1);
                 Barrier(rawColor, D3D12_RESOURCE_STATES.UNORDERED_ACCESS, D3D12_RESOURCE_STATES.NON_PIXEL_SHADER_RESOURCE);

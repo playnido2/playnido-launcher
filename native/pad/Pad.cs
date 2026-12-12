@@ -237,6 +237,16 @@ static class PadMain {
     keybd_event(0x12, 0, 0, Inj.Mark); keybd_event(0xE8, 0, 0, Inj.Mark); keybd_event(0xE8, 0, 2, Inj.Mark); keybd_event(0x12, 0, 2, Inj.Mark);   // (Alt con una tecla muda en medio: así la app de delante no abre su barra de menú)
     SetForegroundWindow(h);
   }
+  [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int Estilo(IntPtr h, int i);
+  // Encima de las demás sin quitarle el foco a nada. (12-12-2026) con HWND_TOP, Windows no la sube por encima de la ventana que tiene el foco
+  // (da «bien» y no hace nada, comprobado): siempre encima un instante y otra vez normal, sí. Una que ya es «siempre encima» se queda como está
+  static void Encima(IntPtr h) {
+    if (!IsWindow(h)) return;
+    const uint f = 0x0001 | 0x0002 | 0x0010;   // SWP_NOSIZE | NOMOVE | NOACTIVATE
+    bool top = (Estilo(h, -20) & 0x8) != 0;   // WS_EX_TOPMOST
+    SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, f);
+    if (!top) SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, f);
+  }
   // Delante y que se quede (reintenta 3 s)
   // (10-12-2026, el usuario: «al salir de Netflix…») mantener el botón central (Home), o un toque (Tap), cancela lo que aún se esté poniendo delante: antes,
   // una app pedida delante justo antes (el menú rápido, «volver a la app») podía seguir reintentando y ponerse otra vez encima de Playnido
@@ -583,7 +593,8 @@ static class PadMain {
           else if (l.StartsWith("txt ")) Tx.Set(l.Substring(4));                     // (los textos que se ven, en el idioma de Playnido)
           // (una ventanita que no se deja esconder -va como administrador- ha salido encima de la app de delante: la app, otra vez encima,
           // sin cambiar el foco)
-          else if (l.StartsWith("raise ") && long.TryParse(l.Substring(6), out n)) { IntPtr rh = new IntPtr(n); if (IsWindow(rh)) SetWindowPos(rh, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); }
+          else if (l.StartsWith("raise ") && long.TryParse(l.Substring(6), out n)) { Encima(new IntPtr(n)); }
+          else if (l.StartsWith("bless ") || l.StartsWith("excl ") || l.StartsWith("unexcl ")) SinBordes.Do(l, Say, Log);   // (12-12-2026: SinBordes.cs)
           else if (l.StartsWith("noshrink ")) { NoJoy.NoShrink = l.EndsWith("1"); Consola(); }
           // (11-12-2026) la música del menú rápido: «media» (qué suena) y «media play|next|prev» (Consola.cs). La respuesta, en base64 de
           // UTF-8 (la salida de pad.exe va en la página de códigos de la consola: «Canción» llegaba rota)

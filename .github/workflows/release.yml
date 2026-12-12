@@ -21,10 +21,19 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      # (12-12-2026) el número de esta compilación, dentro de Playnido: así una 1.0 publicada otra vez con arreglos llega a las copias ya
+      # instaladas (lib/updater.js; fuera, playnido-build.json, más abajo)
+      - run: npm pkg set build=${{ github.run_number }} --json
       - run: npm run pack
       - name: Comprimir la actualización
         shell: pwsh
-        run: 7z a -tzip -mx=5 Playnido-update.zip ./release/Playnido-win32-x64/*
+        run: |
+          7z a -tzip -mx=5 Playnido-update.zip ./release/Playnido-win32-x64/*
+          if ($LASTEXITCODE) { throw 'No se ha podido crear Playnido-update.zip' }
+          $n = [int]'${{ github.run_number }}'; $h = (Get-FileHash Playnido-update.zip -Algorithm SHA256).Hash.ToLower()
+          if ((Get-Content package.json -Raw | ConvertFrom-Json).build -ne $n) { throw 'package.json no lleva el número de compilación' }
+          @{ build = $n; sha256 = $h } | ConvertTo-Json -Compress | Set-Content -NoNewline -Encoding ascii playnido-build.json
+          Get-Content playnido-build.json
       - name: Añadir Playnido Capture
         shell: pwsh
         env:
@@ -66,8 +75,10 @@ jobs:
           Copy-Item native/capfix/fuente-puente "$c/puente/fuente" -Recurse -Force
           New-Item -ItemType Directory -Force "$c/licenses", "$c/extras" | Out-Null
           Copy-Item native/capfix/LEEME-Playnido.txt "$c/licenses/" -Force
+          Copy-Item native/capfix/bin/languages/en.txt "$c/languages/" -Force
+          Copy-Item native/capfix/bin/README.txt "$c/" -Force
           # (comprobaciones: que esté lo que tiene que estar y no lo que no)
-          foreach ($p in 'ConsoleEnhancer.exe', 'engine/ConsoleEnhancerEngine.exe', 'puente/CePuentePs5.exe', 'puente/fuente/src') { if (-not (Test-Path "$c/$p")) { throw "Falta $p" } }
+          foreach ($p in 'ConsoleEnhancer.exe', 'engine/ConsoleEnhancerEngine.exe', 'scripts/components.json', 'puente/CePuentePs5.exe', 'puente/fuente/src') { if (-not (Test-Path "$c/$p")) { throw "Falta $p" } }
           foreach ($p in $fuera) { if (Test-Path "$c/$p") { throw "Sigue $p" } }
           foreach ($p in 'ConsoleEnhancer.exe', 'engine/ConsoleEnhancerEngine.exe', 'puente/CePuentePs5.exe') {
             $f = Split-Path $p -Leaf
@@ -107,6 +118,7 @@ jobs:
           files: |
             Playnido-win32-x64.zip
             Playnido-update.zip
+            playnido-build.json
             playnido-capture.zip
             playnido-capture.zip.sha256
             native/setup/bin/PlaynidoSetup.exe

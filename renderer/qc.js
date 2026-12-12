@@ -588,6 +588,8 @@ window.qc.on('qc:show', c => {
   if (ctx.card) { const i = cards.findIndex(c => c.id === ctx.card); if (i >= 0) cur = i; }
   drawDock(); focusDock(); showPanel();
   if (ctx.ask) enterFirst();
+  document.body.classList.toggle('bg', !!ctx.bg);
+  $('bg').style.backgroundImage = ctx.bg && ctx.bg.hero ? `url("${String(ctx.bg.hero).replace(/["\\\n]/g, c => encodeURIComponent(c))}")` : '';
   document.body.classList.add('show');
   sfx('open');
   prev = (([...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean) || { buttons: [] }).buttons).map(b => b.pressed);

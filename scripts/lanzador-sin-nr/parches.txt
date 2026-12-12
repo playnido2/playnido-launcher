@@ -514,3 +514,65 @@
             if (h == IntPtr.Zero) return 32;
             try
 >>>>>>> despues
+
+@@@ src\Lanzador\ImagenCe.cs | el gris medio del RTX HDR que pone Playnido manda sobre el automático (lectura)
+<<<<<<< antes
+                case "rtx_hdr_calidad": CeRtxHdrCalidad = v == "media" || v == "sin_debanding" || v == "app" ? v : "alta"; return true;
+=======
+                case "rtx_hdr_calidad": CeRtxHdrCalidad = v == "media" || v == "sin_debanding" || v == "app" ? v : "alta"; return true;
+                // (Playnido 12-12-2026) puesto en el ini, manda: con rtx_hdr_nits=auto se calculaba del blanco de Windows y no se hacía caso
+                case "rtx_hdr_gris":
+                    {
+                        int g;
+                        if (!int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out g)) return true;
+                        CeRtxHdrGris = Math.Max(10, Math.Min(100, g)); RtxHdrGray = CeRtxHdrGris; return true;
+                    }
+>>>>>>> despues
+
+@@@ src\Lanzador\ImagenCe.cs | el gris medio del RTX HDR que pone Playnido manda sobre el automático (campo)
+<<<<<<< antes
+        public bool CeRtxHdrNitsAuto = true;     // rtx_hdr_nits=auto (o un numero: Config.RtxHdrNits de Prisma)
+=======
+        public bool CeRtxHdrNitsAuto = true;     // rtx_hdr_nits=auto (o un numero: Config.RtxHdrNits de Prisma)
+        public int CeRtxHdrGris = 0;             // (Playnido) rtx_hdr_gris del ini; 0 = sin poner: el automatico
+>>>>>>> despues
+
+@@@ src\Lanzador\ImagenCe.cs | el gris medio del RTX HDR que pone Playnido manda sobre el automático (al abrir)
+<<<<<<< antes
+                    cfg.RtxHdrNits = vals[0]; cfg.RtxHdrGray = vals[1];
+=======
+                    cfg.RtxHdrNits = vals[0]; cfg.RtxHdrGray = cfg.CeRtxHdrGris > 0 ? cfg.CeRtxHdrGris : vals[1];   // (Playnido: el del ini)
+>>>>>>> despues
+
+@@@ src\Lanzador\ImagenCe.cs | el gris medio del RTX HDR que pone Playnido manda sobre el automático (con el HDR ya encendido)
+<<<<<<< antes
+                    if (ok && cfg.CeRtxHdrNitsAuto) cfg.RtxHdrGray = PlanHdrVrr.RtxHdrValores(nits, HdrWindows.BlancoSdr())[1];
+=======
+                    if (ok && cfg.CeRtxHdrNitsAuto && cfg.CeRtxHdrGris <= 0 /* Playnido: el del ini manda */) cfg.RtxHdrGray = PlanHdrVrr.RtxHdrValores(nits, HdrWindows.BlancoSdr())[1];
+>>>>>>> despues
+
+@@@ src\Lanzador\ImagenCe.cs | (lo mismo: los argumentos del motor)
+<<<<<<< antes
+            // (fusion 20-11) vrr=1 y vrr_fg_vsync= ya no van aqui: los pone EngineArgs de Switch2Magpie.cs con Config.EngineVrr, que decide
+=======
+            if (lookMotor) { a.Add("hdr_contraste=" + cfg.RtxHdrContrast); a.Add("hdr_saturacion=" + cfg.RtxHdrSaturation); a.Add("hdr_gris=" + cfg.RtxHdrGray); }   // (Playnido)
+            // (fusion 20-11) vrr=1 y vrr_fg_vsync= ya no van aqui: los pone EngineArgs de Switch2Magpie.cs con Config.EngineVrr, que decide
+>>>>>>> despues
+
+@@@ src\Lanzador\ImagenCe.cs | el aspecto del RTX HDR con el driver solo, al motor: si va (campo)
+<<<<<<< antes
+        public static string VrrPorque = "";
+=======
+        public static string VrrPorque = "";
+        // (Playnido 12-12-2026) RTX HDR del driver solo en esta sesion: no hace caso al contraste, la saturacion ni el gris del perfil; los pone
+        // el motor (hdr_contraste=, hdr_saturacion=, hdr_gris=) y en el perfil van los neutros, por si algun driver si los usara
+        static volatile bool lookMotor;
+>>>>>>> despues
+
+@@@ src\Lanzador\ImagenCe.cs | (lo mismo: el perfil con los neutros)
+<<<<<<< antes
+                    List<string> hechos = NvDrsCe.PonerRtxHdr(Exes, cfg.RtxHdrNits, cfg.RtxHdrGray, cfg.RtxHdrContrast, cfg.RtxHdrSaturation);
+=======
+                    lookMotor = flags != 0;   // (Playnido)
+                    List<string> hechos = lookMotor ? NvDrsCe.PonerRtxHdr(Exes, cfg.RtxHdrNits, 50, 100, 100) : NvDrsCe.PonerRtxHdr(Exes, cfg.RtxHdrNits, cfg.RtxHdrGray, cfg.RtxHdrContrast, cfg.RtxHdrSaturation);
+>>>>>>> despues

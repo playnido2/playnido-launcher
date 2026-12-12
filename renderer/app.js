@@ -385,7 +385,7 @@ function foDidTxt(d) {
     + (d.lim ? ` · <span>límite</span> ${foB(d.lim + ' FPS')}` : '') + (d.lat ? ` · <span>baja latencia</span> ${foB(d.lat === 'al2' ? 'Anti-Lag 2' : 'XeLL')}` : '');
   return '';
 }
-const FO_NOFG = { ac: 'Sin generación de fotogramas: el juego no la trae y tiene antitrampas (OptiScaler podría tomarse por trampa).', osOff: 'Sin generación de fotogramas: el juego no la trae y OptiScaler no está permitido en Ajustes › FPS objetivo.', noUp: 'Sin generación de fotogramas: el juego no la trae ni tiene escalado del que sacarla.', osFail: 'Sin generación de fotogramas: OptiScaler no se ha podido poner en este juego hace poco. Se vuelve a probar en unos días.', gpu: 'Sin generación de fotogramas: con esta gráfica no hay ninguna que se pueda poner.', api: 'Sin generación de fotogramas: el juego no la trae y no es DirectX 12 (la de OptiScaler solo va en DirectX 12).', dir: 'Sin generación de fotogramas: no se encuentra la carpeta del juego.', store: 'Sin generación de fotogramas: el juego no la trae y está en una carpeta protegida de Windows (Microsoft Store), donde no se puede poner OptiScaler.' };
+const FO_NOFG = { ac: 'Sin generación de fotogramas: el juego no la trae y tiene antitrampas (OptiScaler podría tomarse por trampa).', osOff: 'Sin generación de fotogramas: el juego no la trae y OptiScaler no está permitido en Ajustes › FPS objetivo.', noUp: 'Sin generación de fotogramas: el juego no la trae ni tiene escalado del que sacarla.', osBad: 'Sin generación de fotogramas: este juego se cerraba al abrirlo con OptiScaler, así que Playnido no lo vuelve a poner.', osFail: 'Sin generación de fotogramas: OptiScaler no se ha podido poner en este juego hace poco. Se vuelve a probar en unos días.', gpu: 'Sin generación de fotogramas: con esta gráfica no hay ninguna que se pueda poner.', api: 'Sin generación de fotogramas: el juego no la trae y no es DirectX 12 (la de OptiScaler solo va en DirectX 12).', dir: 'Sin generación de fotogramas: no se encuentra la carpeta del juego.', store: 'Sin generación de fotogramas: el juego no la trae y está en una carpeta protegida de Windows (Microsoft Store), donde no se puede poner OptiScaler.' };
 // (os: el estado de OptiScaler -lib/optiscaler.js, status-: si se está descargando de fondo o no se ha podido)
 // (12-12-2026, el usuario: «no entiendo por qué me sigue poniendo qué ajustes tengo que elegir, el launcher tiene que cambiarlos él») lo que
 // Playnido sabe poner ya no se pide; lo demás, una sola vez (lib/fpsobjetivo.js todoLearn) y, si sabe dónde guarda el juego sus ajustes
@@ -569,6 +569,10 @@ function foOsHtml(r) {
   if (!o.installed && blk) return p.comp && p.comp.v && r.mode !== 'off' && r.on ? '' : h + `<p class="info muted">${OS_NO[blk]}</p>`;
   // (quitado a mano el de Playnido: no lo vuelve a poner; «Poner OptiScaler» lo deshace)
   if (!o.installed && r.osNo) return h +'<p class="info muted">Lo quitaste de este juego: FPS objetivo no lo vuelve a poner.</p>' + `<div class="actions wrap">${btn('Poner OptiScaler', 'foOs|add|' + r.key, 0, 'download')}</div>`;
+  // (12-12-2026, el usuario: «en Crimson Desert cuando pongo tu OptiScaler crashea al iniciar el juego») osBad: se cerraba al abrirlo con él y se ha
+  // quitado solo (lib/fpsobjetivo.js, osCheck); osWarn: se sabe que falla en este juego (lib/gamecfg.js, noOs). FPS objetivo no lo pone; a mano, se puede
+  if (!o.installed && r.osBad) return h + '<p class="info accWarn">' + I('triangle-alert') + '<span>Este juego se cerraba al abrirlo con OptiScaler: Playnido lo ha quitado, ha dejado los archivos del juego como estaban y no lo vuelve a poner.</span></p>' + `<div class="actions wrap">${btn('Probar OptiScaler otra vez', 'foOs|add|' + r.key, 0, 'refresh-cw')}</div>` + (foG && foG.osErr ? `<p class="info accWarn">${I('triangle-alert')}<span>${OS_ERR[foG.osErr] || OS_NO[foG.osErr] || 'No se ha podido.'}</span></p>` : '');
+  if (!o.installed && r.osWarn) h += '<p class="info muted">En este juego OptiScaler puede hacer que se cierre al abrirlo, y no hace falta: trae su propia generación de fotogramas. Playnido no lo pone solo.</p>';
   if (o.installed) h += `<p class="info">${o.broken ? 'Falta OptiScaler en la carpeta del juego (lo habrá quitado una actualización): quítalo aquí y vuelve a ponerlo.' : o.auto ? (p.pick && p.pick.fg === 'os' ? `<span>OptiScaler ${o.version}, puesto por FPS objetivo para la generación de fotogramas: se quita solo cuando ya no hace falta.</span> <span>Si da problemas en este juego, elige «Generación: nunca».</span>` : `<span>OptiScaler ${o.version}, puesto por FPS objetivo para el escalado: se quita solo cuando ya no hace falta.</span>`) : `OptiScaler ${o.version} puesto en este juego.`}</p><div class="actions wrap">${btn('Quitar OptiScaler', 'foOs|del|' + r.key, 0, 'trash-2')}</div>`;
   else if (!o.eligible.ok) h += `<p class="info muted">${OS_NO[o.eligible.why[0]] || 'OptiScaler no se puede poner en este juego.'}</p>`;
   // (11-12-2026: también solo para el escalado -en DirectX 11 y Vulkan, o con un escalado del juego que no es el de tu gráfica-)
@@ -635,6 +639,17 @@ async function foAct(k, v, w) {
     foOvDraw(false, 'foOs|' + (puesto ? 'del' : 'add') + '|' + w); foLoad(true);   // (Ajustes: la lista de juegos con OptiScaler)
   }
 }
+// (12-12-2026) un juego que se cierra al abrirlo con OptiScaler: ya está quitado (lib/fpsobjetivo.js, osBadSet). left: no se ha podido aún
+api.on('foNote', d => {
+  if (!d || d.k !== 'osCrash') return;
+  if (foG && foG.key === d.key) api.fpsObj('game', d.key).then(r => { if (foG && foG.key === d.key && r && !r.error) { foG.r = r; foOvDraw(); } }).catch(() => {});
+  sound('error');
+  if (launchingNow === d.key) { launchDone(); starting = null; }
+  if ($('ov').classList.contains('show')) { toast('El juego se cerraba con OptiScaler: quitado'); return; }
+  overlay(`<div class="kicker">${I('triangle-alert')} <span data-noi18n>${esc(d.title || gameName(d.key))}</span></div><h2>El juego se cerraba con OptiScaler</h2>
+    <p>${d.left ? 'Playnido lo quitará antes de abrirlo la próxima vez y no lo volverá a poner en este juego.' : 'Playnido ya lo ha quitado, ha dejado los archivos del juego como estaban y no lo volverá a poner en este juego.'}</p><p class="muted">Ábrelo otra vez: irá con lo demás de FPS objetivo.</p>
+    <div class="actions pick">${btn('Entendido', 'close', 1, 'check')}</div>`);
+});
 // (lo que va pasando al poner OptiScaler: la descarga, abrir el paquete, copiar)
 api.on('fpsObjOs', d => { if (foG && d && foG.key === d.key && foG.prog) { foG.prog = d.stage === 'done' ? foG.prog : d; foOvDraw(); } });
 const ADD_GAME_TILE = () => tile('_addGame', 'focusHero', { title: 'Añadir un juego', sub: 'Uno de este PC', icon: I('plus'), grad: 'linear-gradient(135deg,#1b1f2a,#3a4256)' });
@@ -1342,7 +1357,7 @@ function updTxt() {
   if (upd.checking) return 'Buscando…';
   const i = upd.info;
   if (!i) return 'Pulsa «Buscar actualizaciones» para mirar si hay una versión nueva.';
-  return i.available ? `Hay una versión nueva: <b>Playnido ${esc(i.latest)}</b> (tienes la ${esc(i.current)}).` : `Tienes la última versión (Playnido ${esc(i.current)}).`;
+  return i.available && i.otra ? `Hay una actualización de Playnido ${esc(i.current)} con arreglos.` : i.available ? `Hay una versión nueva: <b>Playnido ${esc(i.latest)}</b> (tienes la ${esc(i.current)}).` : `Tienes la última versión (Playnido ${esc(i.current)}).`;
 }
 function updHero() {
   const i = upd.info, busyU = upd.checking || !!upd.prog;
@@ -1353,8 +1368,8 @@ function updHero() {
 const updRefresh = () => { const e = $('updTxt'); if (e) e.innerHTML = updTxt(); else if (tab === 'ajustes' && lastKey.ajustes === 'update') hero('update'); };
 function updOv() {
   const i = upd.info; if (!i) return;
-  overlay(`<div class="kicker">${I('sparkles')} Actualización</div><h2>Ya está aquí Playnido ${esc(i.latest)}</h2>
-    <p>Tienes la ${esc(i.current)}. Se descarga, se instala y Playnido se vuelve a abrir solo, en un minuto. Tus cuentas, ajustes y horas se quedan como están.</p>
+  overlay(`<div class="kicker">${I('sparkles')} Actualización</div><h2>${i.otra ? `Actualización de Playnido ${esc(i.latest)}` : `Ya está aquí Playnido ${esc(i.latest)}`}</h2>
+    <p>${i.otra ? 'Trae arreglos.' : `Tienes la ${esc(i.current)}.`} Se descarga, se instala y Playnido se vuelve a abrir solo, en un minuto. Tus cuentas, ajustes y horas se quedan como están.</p>
     <p class="muted" id="updOvTxt"></p>
     <div class="actions wrap pick">${btn('Actualizar ahora', 'updGo|ov', 1, 'download')}${btn('Más tarde', 'updLater', 0, 'clock')}</div>
     <p class="muted">También en <b>Ajustes › Buscar actualizaciones</b>.</p>`);
@@ -1378,6 +1393,8 @@ function rebootHint() {
     <p>Así el modo consola funciona bien desde el principio: Playnido se abre al encender y el mando responde en todo.</p>
     <div class="actions pick">${btn('Reiniciar ahora', 'pwGo|reiniciar', 1, 'rotate-ccw')}${btn('Más tarde', 'close', 0, 'clock')}</div>
     <p class="muted">Guarda antes lo que tengas abierto.</p>`);
+  // (empieza en «Más tarde»: con una pulsación de más -la de activar el ajuste- no se reinicia el PC)
+  const b = $('panel').querySelector('[data-act="close"]'); b && b.focus();
 }
 function modeSetup() {
   overlay(`<div class="kicker" data-setup>${I('sparkles')} Primeros pasos${stepLabel('modo')}</div><h2>¿Dónde vas a jugar?</h2>
@@ -1470,11 +1487,15 @@ function capStep2() {
 // Playnido Capture (el programa de la capturadora): viene con Playnido, pero se descarga e instala solo al decir que tienes capturadora
 // (lib/capinstall.js; unos 320 MB, una vez). En los primeros pasos, en su ventana; en Ajustes, en la ficha de la capturadora.
 let capInst = null;
-const capInstTxt = () => !capInst ? '' : capInst.error ? `No se ha podido instalar: ${esc(capInst.error)}${capInst.auto ? ' · se vuelve a probar sola' : ''}`
+const capInstTxt = () => !capInst ? '' : capInst.av ? esc(capInst.error) : capInst.error ? `No se ha podido instalar: ${esc(capInst.error)}${capInst.auto ? ' · se vuelve a probar sola' : ''}`
   : capInst.stage === 'install' ? 'Instalando…' : `${capInst.comps ? 'Terminando de instalarse (XeSS y FSR)… ' : capInst.auto ? 'Se está instalando sola (viene con Playnido)… ' : 'Descargando… '}${capInst.pct || 0} %${capInst.mb ? ` de ${capInst.mb} MB` : ''}`;
 // (12-12-2026, el usuario: «me da la sensación de que no se descarga o algo») lo que le falta a Playnido Capture (XeSS y FSR), bajándose: cuánto
 // lleva o por qué no va, en Ajustes › Capturadora y donde se activa «Mejorar imagen»
 const capCompsHtml = () => !capInst || !capInst.comps ? '' : `<p class="info ${capInst.error ? 'accWarn' : 'accOk'}">${I(capInst.error ? 'triangle-alert' : 'download')}<span id="capInstPct">${capInstTxt()}</span></p>${capInst.error ? `<div class="actions">${btn('Reintentar', 'capInst', 0, 'refresh-cw')}</div>` : ''}`;
+// (12-12-2026, el usuario, en su otro PC: «pone para instalar en Ajustes», «falta el programa de la consola») por qué no está y qué hacer: en
+// Ajustes › Capturadora -también sin capturadora: Mejorar imagen y Remote Play lo usan- y en la pestaña Consola
+const capFaltaHtml = () => !ceInfo || ceInfo.path ? '' : `<p class="info ${capInst && capInst.error ? 'accWarn' : ''}">${capInst ? `${I(capInst.error ? 'triangle-alert' : 'download')}<b id="capInstPct">${capInstTxt()}</b>` : 'Falta instalar <b>Playnido Capture</b>, el programa que pone tu consola en pantalla. Se instala solo, una vez (unos 320 MB).'}</p>${capInst && capInst.av ? '<p class="info">Pasa con programas nuevos que aún no conoce. Mira su historial de protección: si quieres usarlo, permítelo o restáuralo allí y pulsa Reintentar. Playnido no cambia nada de tu antivirus.</p>' : ''}`;
+const capFaltaBtns = main => !ceInfo || ceInfo.path || (capInst && !capInst.error) ? '' : btn(capInst ? 'Reintentar' : 'Instalar', 'capInst', main, capInst ? 'refresh-cw' : 'download') + (capInst && capInst.av ? btn('Abrir el historial de protección', 'avOpen', 0, 'shield-alert') : '');
 function capInstOv() {
   overlay(`<div class="kicker" data-setup>${I('download')} Configuración · Capturadora</div><h2>Instalando Playnido Capture</h2>
     <p>El programa que pone tu consola en pantalla. Se instala solo, una vez (unos 320 MB).</p>
@@ -1486,16 +1507,16 @@ async function capInstallRun(inSetup) {
   capInst = { pct: 0, stage: 'download', comps: !!(capInst && capInst.comps) };
   if (inSetup) capInstOv(); else if (tab === 'ajustes') hero('capture'); else if (tab === 'apps') hero(lastKey.apps);
   const r = await api.capInstall();
-  if (r && r.error) { capInst.error = r.error; sound('error'); }
+  if (r && r.error) { capInst = capInst || {}; capInst.error = r.error; capInst.av = !!r.av; sound('error'); loadCe(); }
   else { capInst = null; await loadCe(); toast('Capturadora lista'); }
   const ovOpen = $('ov').classList.contains('show') && $('panel').querySelector('#capInstPct');
   // (la instalación tarda minutos: si mientras tanto te has ido a otra opción de Ajustes, no se te cambia la ficha)
   if (ovOpen) { ovStack.pop(); capStep2(); } else if (tab === 'ajustes') render();
 }
 api.on('capInstall', p => {
-  if (p && p.stage === 'done') { capInst = null; loadCe(); if (tab === 'ajustes') render(); else if (p.comps && tab === 'apps' && !$('ov').classList.contains('show')) hero(lastKey.apps); return; }
+  if (p && p.stage === 'done') { capInst = null; loadCe().then(() => { if (tab === 'consola' && !$('ov').classList.contains('show')) render(); }); if (tab === 'ajustes') render(); else if (p.comps && tab === 'apps' && !$('ov').classList.contains('show')) hero(lastKey.apps); return; }
   const fresh = !capInst;
-  if (p && p.stage === 'auto-error') { capInst = { error: p.error || 'sin conexión', auto: true, comps: !!p.comps }; }
+  if (p && p.stage === 'auto-error') { capInst = { error: p.error || 'sin conexión', auto: true, comps: !!p.comps, av: !!p.av }; if (!p.comps) loadCe().then(() => { if ($('ov').classList.contains('show')) return; if (tab === 'consola') render(); else if (tab === 'ajustes' && lastKey.ajustes === 'capture') hero('capture'); }); }
   else { if (!capInst || capInst.error) capInst = { auto: true }; Object.assign(capInst, p); }
   const e = document.getElementById('capInstPct');
   if (e) e.textContent = capInstTxt();
@@ -2213,7 +2234,7 @@ const R = {
       if (k.startsWith('cg:')) { const e = consoleGames().find(x => 'cg:' + x.key === k); return e ? consoleHero(e) : ''; }
       setBg(null, 'consola-ce');
       if (k === '_load') return `<div class="kicker">Consola</div><h1>Preparando la consola…</h1>`;
-      if (k === 'ceMissing') return `<div class="kicker">${I('tv')} Consola</div><h1>Falta el programa de la consola</h1><p class="info">Sin él no se puede poner la consola en pantalla, ni con capturadora ni con Remote Play. Instálalo en este PC.</p>`;
+      if (k === 'ceMissing') return `<div class="kicker">${I('tv')} Consola</div><h1>${capInst && !capInst.error ? 'Instalando Playnido Capture' : 'Falta el programa de la consola'}</h1><p class="info">Sin él no se puede poner la consola en pantalla, ni con capturadora ni con Remote Play.</p>${capFaltaHtml()}<div class="actions wrap">${capFaltaBtns(1)}</div>`;
       if (k === '_noCon') return `<div class="kicker">${I('tv')} Consola</div><h1>Aún no hay juegos de consola</h1><p class="info">Conecta PlayStation, Xbox o Nintendo en <b>Cuentas</b> y aparecerán aquí, del último que jugaste al primero.</p>`;
       if (k === 'rpAdd') return `<div class="kicker">${I('wifi')} Remote Play</div><h1>Tu consola, por la red</h1><p class="info">${['ps5', 'xbox'].filter(rpOwned).map(x => x === 'ps5' ? 'La <b>PS5</b>' : 'La <b>Xbox Series</b>').join(' o ')} en este PC sin capturadora, con el mismo mando y el mismo menú. Se prepara una vez y ya.</p>
         <p class="info muted">¿No lo quieres? Quita esta tarjeta en <b>Ajustes › Remote Play</b>.</p>`;
@@ -2387,10 +2408,9 @@ const R = {
       if (k === 'capture') {
         const cfg = capOn() && ceInfo && ceInfo.path ? capCfgHtml() : '';
         return `<div class="kicker">Ajustes · Capturadora</div><h1 class="sm">Capturadora</h1><p class="info">${capOn()
-          ? (ceInfo && !ceInfo.path ? (capInst ? `<b id="capInstPct">${capInstTxt()}</b>` : 'Falta instalar <b>Playnido Capture</b>, el programa que pone tu consola en pantalla. Se instala solo, una vez (unos 320 MB).')
-            : 'Cómo llegan la imagen y el sonido. FPS, HDR y generación de fotogramas se ajustan con la consola abierta.')
-          : 'Sin capturadora, la consola solo se juega por Remote Play (si lo usas). Tus juegos de consola, horas y logros se siguen viendo.'}</p>
-          <div class="actions wrap">${btn('Tengo capturadora', 'capSet|1', capOn(), capOn() ? 'check' : 'tv')}${btn('No tengo capturadora', 'capSet|0', !capOn(), !capOn() ? 'check' : 'power-off')}${capOn() && ceInfo && !ceInfo.path && (!capInst || capInst.error) ? btn(capInst ? 'Reintentar' : 'Instalar', 'capInst', 1, 'download') : ''}</div>${ceInfo && ceInfo.path ? capCompsHtml() : ''}
+          ? 'Cómo llegan la imagen y el sonido. FPS, HDR y generación de fotogramas se ajustan con la consola abierta.'
+          : 'Sin capturadora, la consola solo se juega por Remote Play (si lo usas). Tus juegos de consola, horas y logros se siguen viendo.'}</p>${capFaltaHtml()}
+          <div class="actions wrap">${btn('Tengo capturadora', 'capSet|1', capOn(), capOn() ? 'check' : 'tv')}${btn('No tengo capturadora', 'capSet|0', !capOn(), !capOn() ? 'check' : 'power-off')}${capFaltaBtns(1)}</div>${ceInfo && ceInfo.path ? capCompsHtml() : ''}
           ${cfg}${cfg ? rtxHtml() : ''}${cfg && ceInfo.running ? '<p class="info muted">Cierra la consola para cambiar esto.</p>' : ''}
           ${cfg ? '<p class="info muted">¿Se ve en negro? En la PS5, ve a Ajustes › Sistema › HDMI y quita «Activar HDCP». El cable de la consola va al HDMI IN de la capturadora y, si es USB, mejor a un puerto USB 3 del PC (los azules).</p>' : ''}`;
       }
@@ -2742,7 +2762,7 @@ async function loadTOff(id, title) {
 async function loadCe() {
   ceInfo = await api.ceInfo(); ceButton();
   // (Playnido Capture instalándose sola en segundo plano: Ajustes lo dice, en vez de «Falta instalar» con su botón)
-  if (ceInfo && ceInfo.capAuto && (ceInfo.capAuto.busy || ceInfo.capAuto.comps) && !capInst) capInst = { pct: ceInfo.capAuto.pct || 0, mb: ceInfo.capAuto.mb || 0, stage: ceInfo.capAuto.stage || 'download', auto: true, comps: !!ceInfo.capAuto.comps, ...(ceInfo.capAuto.error ? { error: ceInfo.capAuto.error } : {}) };
+  if (ceInfo && ceInfo.capAuto && (ceInfo.capAuto.busy || ceInfo.capAuto.error) && !capInst) capInst = { av: !!ceInfo.capAuto.av, pct: ceInfo.capAuto.pct || 0, mb: ceInfo.capAuto.mb || 0, stage: ceInfo.capAuto.stage || 'download', auto: true, comps: !!ceInfo.capAuto.comps, ...(ceInfo.capAuto.error ? { error: ceInfo.capAuto.error } : {}) };
   // (la pestaña Consola, pintada antes de tener los datos de la consola, se quedaba para siempre en «Preparando la consola…»)
   if (tab === 'consola' && $('rail').querySelector('[data-k="_load"]')) render();
 }
@@ -3399,7 +3419,8 @@ async function act(a) {
     if (r.error) { sound('error'); toast(r.error); return; }
     prefs = await api.prefs({ bootAsked: true }); sound('toggle');
     closeOv(); render();
-    if (!firstSetup()) toast(`Iniciar con Windows: ${START_N[r.mode]}`);
+    if (r.mode === 'consola') rebootLater = true;
+    if (!firstSetup()) { if (rebootLater) rebootHint(); else toast(`Iniciar con Windows: ${START_N[r.mode]}`); }
     return;
   }
   if (k === 'tab') { closeOv(); tab = v; sound('tab'); render(); if (v === 'juegos' || v === 'consola') loadCe(); if (v === 'consola') { api.ceWarm(); if (rpAny()) loadRp(); } if (v === 'ajustes') loadRp(); }
@@ -3549,6 +3570,7 @@ async function act(a) {
     const b = (inOv ? $('panel') : $('hero')).querySelector(`[data-act="capV|${v}|${w}"]`); b && b.focus();
   }
   else if (k === 'capInst') capInstallRun(v === 'setup');
+  else if (k === 'avOpen') api.avOpen();
   else if (k === 'capDone') { closeOv(); if (!prefs.accAsked) accSetup(); }
   else if (k === 'accDone') { accInSetup = false; prefs = await api.prefs({ accAsked: true }); closeOv(); render(); toast('Todo listo. ¡A jugar!'); if (rebootLater) rebootHint(); }
   else if (k === 'capFind') {
@@ -3579,7 +3601,7 @@ async function act(a) {
     if (r && r.error) { upd.prog = null; upd.err = r.error; sound('error'); toast(`No se ha podido actualizar: ${r.error}`); }
     updRefresh(); const o = $('updOvTxt'); if (o) o.textContent = updTxt();
   }
-  else if (k === 'updLater') { if (upd.info) api.updLater(upd.info.latest); closeOv(); }
+  else if (k === 'updLater') { if (upd.info) api.updLater(upd.info.id || upd.info.latest); closeOv(); }
   else if (k === 'regionSet' || k === 'setupRegion') {
     // (otra región: los precios y claves ya buscados eran de la de antes; se vuelven a pedir)
     if (v !== regionInfo.cur) {
@@ -4031,6 +4053,8 @@ async function act(a) {
     startInfo = r;
     if (r.error) { sound('error'); toast(r.error); } else { sound('toggle'); toast(`Iniciar con Windows: ${START_N[r.mode]}`); }
     render();
+    // (12-12-2026, el usuario: «al activar el modo consola al iniciar con Windows pon notificación de que recomiendas reiniciar el PC»)
+    if (!r.error && r.mode === 'consola') rebootHint();
   }
   else if (k === 'quit') api.quit();
   else if (k === 'reposo') restStart();

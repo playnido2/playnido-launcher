@@ -22,15 +22,21 @@ using Microsoft.Win32;
 static class Setup {
   const string URL = "https://github.com/playnido2/playnido-launcher/releases/latest/download/Playnido-win32-x64.zip";
   const string UNKEY = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Playnido";
-  static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Playnido");
+  static string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Playnido");
   static readonly bool Es = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "es";
   static string T(string es, string en) { return Es ? es : en; }
+  // (solo pruebas: «/prueba <carpeta> [zip]» instala ahí, sin ventana, sin accesos directos ni registro, sin cerrar ni abrir nada)
+  static string TestZip; static bool Test;
 
   [STAThread]
   static int Main(string[] args) {
     ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)12288;   // (TLS 1.2 y 1.3)
     Application.EnableVisualStyles();
     if (args.Length > 0 && args[0].Equals("/uninstall", StringComparison.OrdinalIgnoreCase)) return Uninstall();
+    if (args.Length > 1 && args[0].Equals("/prueba", StringComparison.OrdinalIgnoreCase)) {
+      Test = true; Dir = Path.GetFullPath(args[1]); TestZip = args.Length > 2 ? args[2] : null;
+      try { Install((x, p) => Console.WriteLine(p + " " + x)); return 0; } catch (Exception ex) { Console.WriteLine("ERROR " + ex.Message); return 1; }
+    }
     if (args.Length > 0 && args[0].Equals("/quiet", StringComparison.OrdinalIgnoreCase)) { try { Install((s, p) => { }); return 0; } catch { return 1; } }   // (sin ventana)
     Application.Run(new Win());
     return 0;
@@ -135,6 +141,7 @@ static class Setup {
     return l;
   }
   static void CloseAll() {
+    if (Test) return;
     foreach (var p in Mine()) try {
       if (!p.ProcessName.Equals("ConsoleEnhancer", StringComparison.OrdinalIgnoreCase)) continue;
       using (var q = Process.Start(new ProcessStartInfo(p.MainModule.FileName, "--salir") { UseShellExecute = false, CreateNoWindow = true })) q.WaitForExit(5000);   // (que lo deje todo como estaba)
@@ -154,11 +161,29 @@ static class Setup {
       }
   }
 
+  // (12-12-2026, el usuario, en su otro PC: «no viene instalada la app, ya que pone para instalar en Ajustes») el .zip la trae: si un programa
+  // o una pieza no está -o no está entero- al acabar de ponerlo, algo lo ha quitado en ese momento. Se pone otra vez y, si vuelve a
+  // faltar, se dice cuál
+  static List<string> Check(ZipArchive z) {
+    for (int i = 0; ; i++) {
+      Thread.Sleep(1200);
+      var gone = new List<string>();
+      foreach (var e in z.Entries) {
+        if (!e.FullName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !e.FullName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && !e.FullName.EndsWith(".asar", StringComparison.OrdinalIgnoreCase)) continue;
+        string f = Path.Combine(Dir, e.FullName);
+        try { var fi = new FileInfo(f); if (fi.Exists && fi.Length == e.Length) continue; } catch { }
+        gone.Add(Path.GetFileName(f));
+        if (i == 0) try { Directory.CreateDirectory(Path.GetDirectoryName(f)); Extract(e, f); } catch { }
+      }
+      if (gone.Count == 0 || i > 0) return gone;
+    }
+  }
+
   static void Install(Action<string, int> say) {
     string tmp = Path.Combine(Path.GetTempPath(), "Playnido-setup.zip");
     // 1) descargar
     Space();
-    Download(tmp, say);
+    if (TestZip != null) tmp = TestZip; else Download(tmp, say);
     // 2) cerrar el que haya abierto y descomprimir encima (se conservan los ajustes: están en %APPDATA%\Playnido)
     say(T("Instalando…", "Installing…"), 88);
     CloseAll();
@@ -166,6 +191,7 @@ static class Setup {
     ZipArchive zip;
     try { zip = ZipFile.OpenRead(tmp); }
     catch (InvalidDataException) { try { File.Delete(tmp); } catch { } throw new Exception(T("la descarga ha llegado mal: pulsa Reintentar", "the download arrived damaged: press Retry")); }
+    List<string> gone;
     using (var z = zip) {
       string root = Path.GetFullPath(Dir + Path.DirectorySeparatorChar);
       foreach (var e in z.Entries) {
@@ -175,10 +201,19 @@ static class Setup {
         Directory.CreateDirectory(Path.GetDirectoryName(dest));
         Extract(e, dest);
       }
+      say(T("Comprobando los archivos…", "Checking the files…"), 93);
+      gone = Check(z);
     }
-    try { File.Delete(tmp); } catch { }
+    if (TestZip == null) try { File.Delete(tmp); } catch { }
     string exe = Path.Combine(Dir, "Playnido.exe");
     if (!File.Exists(exe)) throw new Exception(T("falta Playnido.exe en la descarga", "Playnido.exe is missing from the download"));
+    // (lo que falte lo vuelve a poner Playnido al abrirse -lib/capinstall.js-; aquí, que se sepa por qué)
+    if (gone.Count > 0) {
+      string q = string.Join(", ", gone.ToArray()), m = T("Al instalar, han desaparecido estos archivos: " + q + ".\n\nCasi siempre es el antivirus, que los ha puesto en cuarentena. Mira su historial de protección (en Windows: Seguridad de Windows › Protección antivirus y contra amenazas › Historial de protección). Playnido se abrirá igualmente e intentará ponerlos otra vez.",
+        "These files disappeared during the installation: " + q + ".\n\nIt is almost always the antivirus putting them in quarantine. Check its protection history (in Windows: Windows Security › Virus & threat protection › Protection history). Playnido will open anyway and try to put them back.");
+      if (Test) Console.WriteLine("FALTAN " + q); else MessageBox.Show(m, "Playnido", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+    if (Test) { say("listo", 100); return; }
     // 3) accesos directos, «Aplicaciones instaladas» y el propio instalador dentro (para desinstalar)
     say(T("Creando accesos directos…", "Creating shortcuts…"), 95);
     string me = Path.Combine(Dir, "PlaynidoSetup.exe");

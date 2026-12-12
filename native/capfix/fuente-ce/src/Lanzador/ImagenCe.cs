@@ -52,6 +52,7 @@ namespace ConsoleEnhancer
         public string CeRtxHdrMetodo = "driver"; // rtx_hdr_metodo: driver | magpie
         public string CeRtxHdrCalidad = "alta";  // rtx_hdr_calidad: alta | media | sin_debanding | app
         public bool CeRtxHdrNitsAuto = true;     // rtx_hdr_nits=auto (o un numero: Config.RtxHdrNits de Prisma)
+        public int CeRtxHdrGris = 0;             // (Playnido) rtx_hdr_gris del ini; 0 = sin poner: el automatico
         public string CeHdrWindows = "auto";     // hdr_windows: auto | 0 | 1
         public string CeVrr = "auto";            // vrr: auto | 0 | 1
         public bool CeRtxHdrPosible, CeVrrPosible;   // *_posible: lo dice el plan (para la bandeja)
@@ -65,6 +66,13 @@ namespace ConsoleEnhancer
                 case "rtx_hdr": CeRtxHdr = si; return true;
                 case "rtx_hdr_metodo": CeRtxHdrMetodo = "driver"; return true;   // (1.2.4 ronda 6, QUITAFG: sin Magpie, "magpie" ya no; siempre el del driver)
                 case "rtx_hdr_calidad": CeRtxHdrCalidad = v == "media" || v == "sin_debanding" || v == "app" ? v : "alta"; return true;
+                // (Playnido 12-12-2026) puesto en el ini, manda: con rtx_hdr_nits=auto se calculaba del blanco de Windows y no se hacía caso
+                case "rtx_hdr_gris":
+                    {
+                        int g;
+                        if (!int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out g)) return true;
+                        CeRtxHdrGris = Math.Max(10, Math.Min(100, g)); RtxHdrGray = CeRtxHdrGris; return true;
+                    }
                 case "rtx_hdr_nits":
                     {
                         int n;
@@ -151,6 +159,9 @@ namespace ConsoleEnhancer
     {
         public static volatile bool VrrAhora;      // vrr resuelto para esta sesion
         public static string VrrPorque = "";
+        // (Playnido 12-12-2026) RTX HDR del driver solo en esta sesion: no hace caso al contraste, la saturacion ni el gris del perfil; los pone
+        // el motor (hdr_contraste=, hdr_saturacion=, hdr_gris=) y en el perfil van los neutros, por si algun driver si los usara
+        static volatile bool lookMotor;
         static PantallaInfo pantalla;              // la de la imagen (la principal), vista al abrir
         static readonly object sync = new object();
         static string Marca { get { return Path.Combine(Paths.Datos, "picture_restore.txt"); } }
@@ -190,7 +201,7 @@ namespace ConsoleEnhancer
                 if (cfg.CeRtxHdrNitsAuto)
                 {
                     int[] vals = PlanHdrVrr.RtxHdrValores(nits, sistema ? HdrWindows.BlancoSdr() : 0);
-                    cfg.RtxHdrNits = vals[0]; cfg.RtxHdrGray = vals[1];
+                    cfg.RtxHdrNits = vals[0]; cfg.RtxHdrGray = cfg.CeRtxHdrGris > 0 ? cfg.CeRtxHdrGris : vals[1];   // (Playnido: el del ini)
                 }
                 bool rtx = cfg.CeRtxHdr && !Ce.NoNvidia && hdrPant;
                 bool magpie = rtx && cfg.CeRtxHdrMetodo == "magpie";
@@ -211,7 +222,7 @@ namespace ConsoleEnhancer
                     Log.Write("HDR de Windows encendido para la imagen (" + pantalla.Nombre + "): " + (ok ? "hecho" : "NO SE PUDO") + " (" + HdrWindows.Ultimo + ")");
                     if (ok) marca.Add("hdr_windows=0");
                     // (el blanco SDR de Windows vale con el HDR encendido: el gris medio con el)
-                    if (ok && cfg.CeRtxHdrNitsAuto) cfg.RtxHdrGray = PlanHdrVrr.RtxHdrValores(nits, HdrWindows.BlancoSdr())[1];
+                    if (ok && cfg.CeRtxHdrNitsAuto && cfg.CeRtxHdrGris <= 0 /* Playnido: el del ini manda */) cfg.RtxHdrGray = PlanHdrVrr.RtxHdrValores(nits, HdrWindows.BlancoSdr())[1];
                 }
                 if (driver)
                 {
@@ -221,7 +232,8 @@ namespace ConsoleEnhancer
                     // ponen UNA vez con un aviso de UAC (ConsoleEnhancer.exe --ce-rtx-hdr-admin=<flags>) y se quedan (sin Enable no hacen nada).
                     // Sin ellos (UAC cancelado) va por el overlay de la NVIDIA App si la hay
                     NvDrsCe.AsegurarAdmin(Exes, flags);
-                    List<string> hechos = NvDrsCe.PonerRtxHdr(Exes, cfg.RtxHdrNits, cfg.RtxHdrGray, cfg.RtxHdrContrast, cfg.RtxHdrSaturation);
+                    lookMotor = flags != 0;   // (Playnido)
+                    List<string> hechos = lookMotor ? NvDrsCe.PonerRtxHdr(Exes, cfg.RtxHdrNits, 50, 100, 100) : NvDrsCe.PonerRtxHdr(Exes, cfg.RtxHdrNits, cfg.RtxHdrGray, cfg.RtxHdrContrast, cfg.RtxHdrSaturation);
                     Log.Write("RTX HDR del driver (" + (flags == 0 ? "por el overlay de la NVIDIA App" : "solo el driver, flags 0x" + flags.ToString("X2")) + "): " +
                               (hechos.Count > 0 ? string.Join(", ", hechos.ToArray()) : "no se pudo poner") + " (" + NvDrsCe.Ultimo + "; pico " + cfg.RtxHdrNits +
                               " nits, gris " + cfg.RtxHdrGray + ", contraste " + cfg.RtxHdrContrast + ", saturacion " + cfg.RtxHdrSaturation + ")");
@@ -429,6 +441,7 @@ namespace ConsoleEnhancer
         // ------------------------------------------------------------------ al motor
         public static void ArgsMotor(Config cfg, List<string> a)
         {
+            if (lookMotor) { a.Add("hdr_contraste=" + cfg.RtxHdrContrast); a.Add("hdr_saturacion=" + cfg.RtxHdrSaturation); a.Add("hdr_gris=" + cfg.RtxHdrGray); }   // (Playnido)
             // (fusion 20-11) vrr=1 y vrr_fg_vsync= ya no van aqui: los pone EngineArgs de Switch2Magpie.cs con Config.EngineVrr, que decide
             // AlAbrir con vrr= (una sola vez en la linea del motor; antes de la fusion iba aqui)
         }

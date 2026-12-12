@@ -49,7 +49,7 @@ contextBridge.exposeInMainWorld('nexo', {
   ceWarm: () => inv('ceWarm'),
   rpInfo: () => inv('rpInfo'), rpFind: () => inv('rpFind'), rpSetHost: host => inv('rpSetHost', host), rpPair: (host, pin) => inv('rpPair', host, pin),
   ceCycle: id => inv('ceCycle', id),
-  capInstall: () => inv('capInstall'),
+  capInstall: () => inv('capInstall'), avOpen: () => inv('avOpen'),
   updInfo: () => inv('updInfo'), updCheck: () => inv('updCheck'), updInstall: () => inv('updInstall'), updLater: v => inv('updLater', v),
   ceCapSet: (kind, v) => inv('ceCapSet', kind, v),
   capHolders: () => inv('capHolders'), capHoldersClose: () => inv('capHoldersClose'),
@@ -70,5 +70,5 @@ contextBridge.exposeInMainWorld('nexo', {
   // tus listas de juegos en la cuenta (lib/pnserver.js) y Ajustes › Almacenamiento (lib/almacen.js)
   pnMarks: o => inv('pnMarks', o), storage: o => inv('storage', o),
   openSite: url => inv('openSite', url), redeemKey: (plat, key) => inv('redeemKey', plat, key), affiliateInfo: () => inv('affiliateInfo'), region: () => inv('region'), setRegion: cc => inv('setRegion', cc),
-  on: (ch, fn) => { if (['running', 'returned', 'browser-closed', 'account', 'ceRunning', 'capInstall', 'updateAvailable', 'updProgress', 'displayReverted', 'steamUpd', 'launchStuck', 'launched', 'launchNote', 'install', 'bt', 'home', 'homeAnim', 'dormant', 'trimmed', 'sleep', 'wake', 'catsReady', 'gamesArt', 'uninst', 'prefsChanged', 'ceOff', 'reboot', 'appCover', 'restWake', 'ceFail', 'closing', 'appsChanged', 'fpsObjOs', 'steamInvite', 'steamChat'].includes(ch)) ipcRenderer.on(ch, (e, d) => fn(d)); },
+  on: (ch, fn) => { if (['running', 'returned', 'browser-closed', 'account', 'ceRunning', 'capInstall', 'updateAvailable', 'updProgress', 'displayReverted', 'steamUpd', 'launchStuck', 'launched', 'launchNote', 'foNote', 'install', 'bt', 'home', 'homeAnim', 'dormant', 'trimmed', 'sleep', 'wake', 'catsReady', 'gamesArt', 'uninst', 'prefsChanged', 'ceOff', 'reboot', 'appCover', 'restWake', 'ceFail', 'closing', 'appsChanged', 'fpsObjOs', 'steamInvite', 'steamChat'].includes(ch)) ipcRenderer.on(ch, (e, d) => fn(d)); },
 });

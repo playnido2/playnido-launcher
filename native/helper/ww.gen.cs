@@ -64,7 +64,7 @@ public static class NxW {
     elev[pid] = e; return e;
   }
   [DllImport("kernel32.dll")] static extern uint GetCurrentProcessId();
-  // (va elevado y este programa no: no se le puede esconder)
+  // (va elevado y este programa no: no se le puede esconder -ShowWindow-, pero sí minimizar: Min)
   static bool Untouchable(uint pid) {
     if (!meElevKnown) { meElev = ElevOf(GetCurrentProcessId()); meElevKnown = true; }
     return !meElev && ElevOf(pid);
@@ -98,7 +98,10 @@ public static class NxW {
   public static void Hide(long h) { ShowWindow(new IntPtr(h), 0); }
   static bool GetWindowTextLengthOk(IntPtr h) { var sb = new StringBuilder(2); return GetWindowText(h, sb, 2) > 0; }
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-  public static void Min(long h) { ShowWindow(new IntPtr(h), 6); }
+  // (12-12-2026, el usuario: «al abrir juegos sigue apareciéndome la ventana de Fan Control delante») ShowWindow no puede con las que van como
+  // administrador (acceso denegado), pero el mensaje de su botón de minimizar sí les llega: es como las minimiza la barra de tareas, que tampoco
+  // es administrador (comprobado con el Administrador de tareas elevado). Solo minimizarla: el programa sigue en marcha, con lo suyo
+  public static void Min(long h) { IntPtr w = new IntPtr(h); ShowWindow(w, 6); if (!IsIconic(w)) PostMessage(w, 0x0112, (IntPtr)0xF020, IntPtr.Zero); }
   public static void Max(long h) { ShowWindow(new IntPtr(h), 3); }
   public static void Close(long h) { PostMessage(new IntPtr(h), 0x10, IntPtr.Zero, IntPtr.Zero); }
   public static void Front(long v) {

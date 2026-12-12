@@ -10,6 +10,10 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:transparent;color:var(--ink);font-family:var(--font);user-select:none;cursor:default}
 .ico,.brand{width:1em;height:1em;display:inline-block;vertical-align:-.14em;flex:none}
+/* (un juego a pantalla completa exclusiva que no se deja pasar a sin bordes -main.js qcBg-: se minimiza solo; su imagen, y no lo de detrás) */
+#bg{position:fixed;inset:0;background:#05070c center/cover no-repeat;display:none}
+#bg p{position:absolute;top:3.2vh;left:3vw;margin:0;max-width:44vw;padding:1.2vh 1.2vw;border-radius:14px;background:rgba(5,7,12,.78);font-size:clamp(14px,1.05vw,20px);line-height:1.4}
+body.show.bg #bg{display:block}
 #veil{position:fixed;inset:0;background:linear-gradient(to top,rgba(3,5,10,.94) 0%,rgba(3,5,10,.78) 38%,rgba(3,5,10,.25) 70%,rgba(3,5,10,.12) 100%);opacity:0;transition:opacity .18s ease}
 body.show #veil{opacity:1}
 #top{position:fixed;top:3.2vh;right:3vw;display:flex;gap:1.4vw;align-items:center;font-size:clamp(15px,1.3vw,24px);font-weight:600;opacity:0;transition:opacity .2s;text-shadow:0 2px 12px rgba(0,0,0,.7)}
@@ -100,6 +104,7 @@ body.show #wrap{transform:none;opacity:1}
 <script src="i18n.js"></script>
 </head>
 <body>
+<div id="bg"><p>Este juego usa pantalla completa exclusiva y no deja poner nada encima. Al cerrar el menú vuelves a él.</p></div>
 <div id="veil"></div>
 <div id="top"><span class="logo">Play<b>nido</b></span><span id="clock"></span></div>
 <div id="wrap">

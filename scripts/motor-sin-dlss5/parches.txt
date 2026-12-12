@@ -63,3 +63,85 @@
                 int arr = ArribaDe(hwnd);
                 if (arr > 0 && h > arr + 16) { y += arr; h -= arr; }   // (WEBVFG: sin la barra de titulo de la app; Playnido: ArribaDe)
 >>>>>>> despues
+
+@@@ src\Motor\Engine\EngineAdapta.cs | el aspecto del RTX HDR (contraste, saturación y gris medio) lo pone el motor: los ajustes
+<<<<<<< antes
+        // Claves de ConsoleEnhancer que el Apply de siempre no conoce (false = desconocida, como antes)
+=======
+        // (Playnido 12-12-2026, el usuario: «baja el gris medio un poco en RTX HDR; los cambios de RTX HDR que funcionen sobre todo en la
+        // capturadora») el RTX HDR del driver solo (Driver Flags <> 0) no hace caso al contraste, la saturacion ni el gris medio del perfil: los
+        // pone el motor en la imagen, antes de que el driver la pase a HDR (Shaders.Unpack, Look). Lo dice el lanzador (ImagenCe.cs ArgsMotor)
+        // solo con RTX HDR puesto. 1 = igual. hdr_contraste / hdr_saturacion: 0-200, 100 = igual; hdr_gris: nits, 50 = igual (el del driver)
+        public float LookCon = 1f, LookSat = 1f, LookGris = 1f;
+        public bool LookOn { get { return LookCon != 1f || LookSat != 1f || LookGris != 1f; } }
+        static float LookV(string val, float de, float min, float max) { float f; return float.TryParse(val.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out f) ? Math.Max(min, Math.Min(max, f)) : de; }
+
+        // Claves de ConsoleEnhancer que el Apply de siempre no conoce (false = desconocida, como antes)
+>>>>>>> despues
+
+@@@ src\Motor\Engine\EngineAdapta.cs | (lo mismo: su lectura)
+<<<<<<< antes
+                case "dlls_sr": SrDlls = val.Trim(); return true;
+=======
+                case "dlls_sr": SrDlls = val.Trim(); return true;
+                case "hdr_contraste": LookCon = LookV(val, 100, 0, 200) / 100f; return true;   // (Playnido)
+                case "hdr_saturacion": LookSat = LookV(val, 100, 0, 200) / 100f; return true;
+                case "hdr_gris": LookGris = (float)(Math.Log(0.5 * Math.Pow(LookV(val, 50, 10, 100) / 50.0, 1 / 2.2)) / Math.Log(0.5)); return true;   // (exponente: el 50 % pasa a ese gris; negro y blanco, igual)
+>>>>>>> despues
+
+@@@ src\Motor\Engine\Engine.cs | (lo mismo: al sombreador)
+<<<<<<< antes
+                c[8] = (uint)s.Chroma; c[9] = c[10] = c[11] = 0;   // 21-11 (croma=)
+                BindCompute(psoUnpack, TUnpack + slot, c, 12);
+=======
+                c[8] = (uint)s.Chroma; c[9] = c[10] = c[11] = 0;   // 21-11 (croma=)
+                if (s.LookOn) { c[9] = F(s.LookCon); c[10] = F(s.LookSat); c[11] = F(s.LookGris); }   // (Playnido: el aspecto del RTX HDR)
+                BindCompute(psoUnpack, TUnpack + slot, c, 12);
+>>>>>>> despues
+
+@@@ src\Motor\Engine\EngineCopia.cs | (lo mismo, por bandas)
+<<<<<<< antes
+                    c[8] = (uint)s.Chroma; c[9] = c[10] = c[11] = 0;   // 21-11 (croma=)
+=======
+                    c[8] = (uint)s.Chroma; c[9] = c[10] = c[11] = 0;   // 21-11 (croma=)
+                    if (s.LookOn) { c[9] = F(s.LookCon); c[10] = F(s.LookSat); c[11] = F(s.LookGris); }   // (Playnido: el aspecto del RTX HDR)
+>>>>>>> despues
+
+@@@ src\Motor\Engine\Shaders.cs | (lo mismo: el cálculo)
+<<<<<<< antes
+cbuffer C : register(b0) { uint W, H, Pitch, Fmt; uint Limited, Mat601, UvOffset, Pad0; uint Chroma, Pc1, Pc2, Pc3; uint4 Pad2; }
+ByteAddressBuffer Src : register(t0);
+RWTexture2D<unorm float4> Dst : register(u0);
+=======
+cbuffer C : register(b0) { uint W, H, Pitch, Fmt; uint Limited, Mat601, UvOffset, Pad0; uint Chroma, Pc1, Pc2, Pc3; uint4 Pad2; }
+ByteAddressBuffer Src : register(t0);
+RWTexture2D<unorm float4> Dst : register(u0);
+// (Playnido: el aspecto del RTX HDR) Pc1 contraste, Pc2 saturacion, Pc3 exponente del gris medio; todo a 0 = tal cual. Sobre la luma, para no
+// cambiar el tono de los colores: el contraste gira en el 50 % y deja el negro en negro
+float4 Look(float4 k)
+{
+    if (Pc3 == 0) return k;
+    float3 c = k.rgb; float y = dot(c, float3(0.2126, 0.7152, 0.0722));
+    if (y <= 0.0005) return k;
+    float y2 = pow(saturate(0.5 * pow(y * 2.0, asfloat(Pc1))), asfloat(Pc3));
+    c *= y2 / y;
+    return float4(saturate(lerp(y2.xxx, c, asfloat(Pc2))), k.a);
+}
+>>>>>>> despues
+
+@@@ src\Motor\Engine\Shaders.cs | (lo mismo: cada punto que se escribe pasa por Look)
+<<<<<<< antes
+        // ---- Captura -> RGBA. Un hilo = 4 pixeles en horizontal (12 bytes en BGR24: siempre alineado a 4) ----
+=======
+        // (Playnido) Unpack con el aspecto del RTX HDR en cada punto que escribe
+        public static string UnpackLook { get { return System.Text.RegularExpressions.Regex.Replace(Unpack, @"(Dst\[[^\]]*\]) = (float4\(.*\));", "$1 = Look($2);"); } }
+
+        // ---- Captura -> RGBA. Un hilo = 4 pixeles en horizontal (12 bytes en BGR24: siempre alineado a 4) ----
+>>>>>>> despues
+
+@@@ src\Motor\Engine\Engine.cs | (lo mismo: se compila ese)
+<<<<<<< antes
+            byte[] unpack = CompileCs("unpack", Shaders.Unpack), scale = CompileCs("scale", Shaders.Scale),
+=======
+            byte[] unpack = CompileCs("unpack", Shaders.UnpackLook /* Playnido */), scale = CompileCs("scale", Shaders.Scale),
+>>>>>>> despues
