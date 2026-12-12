@@ -420,6 +420,10 @@ function apMsg(l) {
   else if (what === 'login') { apWins.set(h, 'login'); send('launchNote', 'login'); }
   else if (what === 'loginend') { apWins.delete(h); if (launching) launching.t0 = Date.now(); }
   else if (what === 'show') { apWins.delete(h); apShown.add(h); }
+  // (12-12-2026, el usuario: «en el launcher de Larian salta una notificación que pone "los datos no coinciden" y no puedo quitarla porque no
+  // puedo controlarlo con el mando») el lanzador que pad.exe enseña (sin botón de jugar que pulsar, o sin accesibilidad -el de Larian-) es de
+  // un lanzador de verdad -su .exe, no una ventana de juego-: el mando lo maneja como las apps (gamePadWin)
+  else if (what === 'pad') { apWins.delete(h); apShown.add(h); gamePadWin(h, 'pad.exe'); }
   else if (what === 'click') send('launchNote', 'click');
 }
 function apStop() { padSend('autoplay stop'); apWins.clear(); apShown.clear(); }
@@ -645,6 +649,7 @@ function watchLaunch(key, dir) {
     send('launched', { key, why });
     if (why !== 'game' || !win || win.isDestroyed()) return;
     hiddenFor = key;
+    extGameAt = Date.now();   // (12-12-2026: los programas de fondo encima del juego, mirados cada 2 s otra vez en sus primeros 90 s: extGameTick)
     if (!gw) stuckWatch(key, pre);
     try {
       if (!gw && pre.length > 3) gw = (await ww.list()).find(w => w.path.toLowerCase().startsWith(pre) && !w.min && w.w >= 320 && w.h >= 200 && !apWins.has(String(w.hwnd)));
@@ -954,6 +959,7 @@ app.whenReady().then(() => {
     if (process.env.PLAYNIDO_HOMETEST) setTimeout(() => { try { padProc.stdin.write('home\n'); } catch {} }, +process.env.PLAYNIDO_HOMETEST);   // (prueba: como si se mantuviera el botón)
     setTimeout(() => ww.warm(), 2500);
     preLater(20000);   // (la consola precargada, cuando el arranque ya ha pasado)
+    setTimeout(() => ceRunning().catch(() => {}), 15000);   // (12-12-2026: y una prueba de sus ajustes colgada de antes, cerrada: ceAuxClean)
     // (modo consola: las ventanas de otros programas que salgan solas, escondidas. 12-12-2026: antes a los 3 s; al encender el PC, lo que
     // arranca con Windows -Fan Control…- salía en ese rato)
     setTimeout(extStart, 600);
@@ -1522,12 +1528,66 @@ function steamLocalId() {
 // (el 09-12, con Windows sin memoria, tasklist no se pudo ni abrir -spawn ENOMEM- y la vigilancia de la consola se caía: ahora, si no se
 // puede mirar, vale lo último que se vio)
 let ceLastOn = false;
+// (12-12-2026, el usuario, en su otro PC -AMD-: «ya ni me deja activar mejorar imagen ni nada») la prueba que crea los ajustes de la consola
+// (ceEnsureIni: ConsoleEnhancer.exe --dry-run) es el mismo programa, y desde el 12-12 sigue de fondo hasta 3 min si tarda: mientras, todo
+// la tomaba por «la consola abierta»: el menú rápido enseñaba la tarjeta «Consola» en vez de «Imagen», «Activar» decía «la consola está
+// abierta con otra cosa», la capturadora y Remote Play no se abrían y Playnido se quedaba quieto como con la consola delante. Y una prueba
+// colgada (de antes de cerrar Playnido: sigue viva sin él) lo dejaba así para siempre. Ahora no cuentan los ConsoleEnhancer.exe que no son la
+// consola: la prueba de Playnido (ceIniProc) y los que su orden dice que son ayudantes (--dry-run, el guardián de la barra -que sigue tras
+// cerrarse la consola-, los pasos de administrador, pruebas…: ceAux, mirado una vez por proceso). Las pruebas colgadas, cerradas (ceAuxClean)
+const CE_AUX_RX = /\s--(dry-run|asistente-auto|ce-guarda-barra|mando-pc|nvidia-profiles|ce-rtx-hdr-admin|componentes|steam-bigpicture|test-|simula|ui-preview|splash-preview|salir)\b/i;
+const ceAux = new Map();   // pid → { aux, dry, at (cuándo se abrió), exe, cmd }
+let ceAuxScan = null;
+function ceAuxLook() {
+  if (ceAuxScan) return ceAuxScan;
+  const ps = "Get-CimInstance Win32_Process -Filter \"Name='ConsoleEnhancer.exe'\" | ForEach-Object { '' + $_.ProcessId + '|' + $(if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') } else { '' }) + '|' + $_.ExecutablePath + '|' + $_.CommandLine }";
+  ceAuxScan = new Promise(r => {
+    try {
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 15000 }, (e, out) => {
+        for (const l of String(out || '').split(/\r?\n/)) {
+          const m = l.match(/^(\d+)\|([^|]*)\|([^|]*)\|(.*)$/); if (!m) continue;
+          const cmd = ' ' + m[4].trim();
+          // (sin orden -un proceso de otro usuario o elevado: Windows no la da-: como siempre, cuenta como la consola)
+          ceAux.set(+m[1], { aux: m[4].trim() ? CE_AUX_RX.test(cmd) : false, dry: /\s--dry-run\b/i.test(cmd), at: Date.parse(m[2]) || 0, exe: m[3], cmd: m[4].trim().slice(0, 220) });
+        }
+        r();
+      });
+    } catch { r(); }
+  }).finally(() => { ceAuxScan = null; });
+  return ceAuxScan;
+}
+// (una prueba de sus ajustes de hace más de 3,5 min -Playnido corta la suya a los 3- está colgada: se cierra, con lo que tenía a la vista
+// -un aviso sin contestar, p. ej.- en error.log para saber por qué)
+async function ceAuxClean(pids) {
+  for (const id of pids) {
+    const a = ceAux.get(id);
+    if (!a || !a.dry || !a.at || Date.now() - a.at < 210e3 || (ceIniProc && ceIniProc.pid === id)) continue;
+    a.dry = false;
+    const wins = await ceWinsOf(a.exe);
+    execFile('taskkill', ['/PID', String(id), '/T', '/F'], { windowsHide: true }, () => {});
+    logErr(new Error(`[consola] una prueba de sus ajustes colgada desde hace ${Math.round((Date.now() - a.at) / 60e3)} min (pid ${id}: ${a.cmd}): cerrada${wins}`));
+  }
+}
+// (las ventanas a la vista de ese ConsoleEnhancer.exe, para error.log: un aviso que nadie puede contestar deja la prueba esperando)
+async function ceWinsOf(exe) {
+  try {
+    const l = (await ww.list()).filter(w => w.path && exe && w.path.toLowerCase() === String(exe).toLowerCase());
+    return l.length ? ' · ventanas: ' + l.slice(0, 4).map(w => `«${String(w.title || '').slice(0, 80)}» ${w.w}x${w.h}`).join(', ') : ' · sin ventanas a la vista';
+  } catch { return ''; }
+}
 const ceRunning = () => preAdopted.then(() => new Promise(r => {
   try {
-    execFile('tasklist', ['/FI', 'IMAGENAME eq ConsoleEnhancer.exe', '/NH', '/FO', 'CSV'], { windowsHide: true, timeout: 8000 }, (e, out) => {
-      if (e && !out) return r(ceLastOn);
-      const pids = [...String(out || '').matchAll(/"ConsoleEnhancer\.exe","(\d+)"/gi)].map(m => +m[1]);
-      r(ceLastOn = pids.some(id => !(pre && !pre.shown && pre.pid === id)));
+    execFile('tasklist', ['/FI', 'IMAGENAME eq ConsoleEnhancer.exe', '/NH', '/FO', 'CSV'], { windowsHide: true, timeout: 8000 }, async (e, out) => {
+      try {
+        if (e && !out) return r(ceLastOn);
+        const pids = [...String(out || '').matchAll(/"ConsoleEnhancer\.exe","(\d+)"/gi)].map(m => +m[1]);
+        for (const id of [...ceAux.keys()]) if (!pids.includes(id)) ceAux.delete(id);   // (ya cerrados: Windows reutiliza los números)
+        const cand = pids.filter(id => !(pre && !pre.shown && pre.pid === id) && !(ceIniProc && ceIniProc.pid === id) && !(ceProc && ceProc.pid === id && ceMode));
+        if (cand.some(id => !ceAux.has(id))) await ceAuxLook();
+        ceAuxClean(cand).catch(() => {});
+        // (la abierta por Playnido -ceProc, con su modo- es la consola sin mirar más)
+        r(ceLastOn = pids.some(id => ceProc && ceProc.pid === id && ceMode) || cand.some(id => !(ceAux.get(id) || {}).aux));
+      } catch { r(ceLastOn); }
     });
   } catch { r(ceLastOn); }
 }));
@@ -1602,10 +1662,37 @@ function ceGpuMal() {
 //   estado-), su código de salida explicado, cómo está la carpeta de los ajustes (ce.iniDiag) y lo último de su registro (en settings\ o, si
 //   no escribió ahí, en la raíz)
 const ceCodeWhy = c => ({ 3221225781: 'falta una DLL o .NET Framework (0xC0000135)', 3762504530: 'error de .NET sin controlar (0xE0434352)', 3221225477: 'se ha roto (0xC0000005)',
-  3221226505: 'se ha roto (0xC0000409)', 3221225786: 'cerrada desde fuera', ENOENT: 'el exe no está (¿lo ha quitado el antivirus?)', EPERM: 'Windows no deja abrirlo',
+  3221226505: 'se ha roto (0xC0000409)', 3221225786: 'cerrada desde fuera', 3221225506: 'Windows o el antivirus no dejan abrirlo (0xC0000022)', ENOENT: 'el exe no está (¿lo ha quitado el antivirus?)', EPERM: 'Windows no deja abrirlo',
   EACCES: 'Windows no deja abrirlo', UNKNOWN: 'Windows no deja abrirlo (¿el antivirus?)', tiempo: 'no ha terminado en 3 min' })[c] || '';
 let ceIniProc = null, ceIniCut = false;   // (la prueba que crea los ajustes, mientras sigue: ceIniStop)
+// (12-12-2026) ceIniWhy: por qué no hay ajustes la última vez, en palabras para el menú rápido (webVfgStart: «No se ha podido poner: …»)
+let ceIniWhy = '';
+const CE_INI_MAL = 'Playnido Capture no ha podido prepararse en este PC (vuelve a probar en un momento)';
 function ceIniStop() { const p = ceIniProc; ceIniProc = null; if (p) { ceIniCut = true; try { p.kill(); } catch {} logErr(new Error('[consola] la prueba que creaba sus ajustes, cortada: la consola se abre y los crea ella')); } }
+// (12-12-2026, el usuario: «en el otro PC ya ni me deja activar mejorar imagen ni nada») sin sus componentes de terceros (XeSS en xess\,
+// FSR en fsr\: no vienen en playnido-capture.zip y reinstalar la carpeta los borra; capinstall.componentes) la consola abierta desde
+// Playnido se quedaba en su ventana de bajarlos, detrás de la pantalla de carga y sin mando. Se ponen antes, sin ventana. Mientras se bajan,
+// o si no se ha podido (sin internet), no se abre y se dice por qué (ceCompsWhy); en modo escritorio, tras no poder, se abre como siempre
+// (su ventana, con ratón, deja bajarlos a mano). wait: lo que se espera a que acaben antes de contestar (siguen de fondo)
+let ceCompsP = null, ceCompsWhy = '', ceCompsMal = 0;
+function ceComps(wait = 5000) {
+  if (!cePath) return Promise.resolve(true);
+  let f = []; try { f = require('./lib/capinstall').componentes(cePath); } catch {}
+  if (!f.length) { ceCompsWhy = ''; return Promise.resolve(true); }
+  if (!ceCompsP && Date.now() - ceCompsMal < 5 * 60e3) return Promise.resolve(false);   // (no se ha podido hace nada: ceCompsWhy lo dice)
+  if (!ceCompsP) {
+    const que = f.map(c => `${c.titulo} ${c.version} (${c.falta ? 'falta' : 'otra versión'})`).join(', ');
+    logErr(new Error(`[consola] a Playnido Capture le faltan componentes: ${que}, en ${path.dirname(cePath)}. Sin ellos se abre con su ventana para bajarlos, que el mando no maneja: se bajan ya, sin ventana`));
+    ceCompsWhy = 'Playnido Capture está bajando sus componentes (XeSS y FSR, unos 330 MB): vuelve a probar en unos minutos';
+    ceCompsP = require('./lib/capinstall').componentesPoner(cePath, ce.dataDir).then(r => {
+      logErr(new Error(`[consola] componentes de Playnido Capture ${r.ok ? 'puestos' : 'NO puestos'} (código ${r.code}, ${Math.round(r.ms / 1000)} s)${r.log ? ': ' + r.log : ''}${r.ok ? '' : '; siguen faltando: ' + r.quedan.map(c => c.titulo).join(', ')}`));
+      if (r.ok) ceCompsWhy = ''; else { ceCompsMal = Date.now(); ceCompsWhy = 'a Playnido Capture le faltan sus componentes (XeSS y FSR) y no se han podido bajar: hace falta internet una vez'; }
+      return r.ok;
+    }, err => { logErr(err); ceCompsMal = Date.now(); return false; }).finally(() => { ceCompsP = null; });
+  }
+  let tw = null;
+  return Promise.race([ceCompsP, new Promise(r => { tw = setTimeout(() => r(false), wait); })]).finally(() => clearTimeout(tw));
+}
 function ceEnsureIni(wait = 60000) {
   if (!cePath) return Promise.resolve(true);
   const mal = ceGpuMal();
@@ -1618,14 +1705,15 @@ function ceEnsureIni(wait = 60000) {
       const t0 = Date.now();
       let p; try { p = spawn(exe, args, { cwd: path.dirname(exe), env: { ...process.env, CE_SIN_MARCA: '1' }, windowsHide: true, stdio: 'ignore' }); } catch (err) { logErr(err); return r({ ok: false, code: err.code || 'error', ms: 0 }); }
       ceIniProc = p;
-      let fin = false;
+      let fin = false, wins = '';
       const done = c => {
         if (fin) return; fin = true; clearTimeout(t); if (ceIniProc === p) ceIniProc = null;
         const ok = ce.hasIni(), why = ok ? '' : ceCodeWhy(c);
-        logErr(new Error(`[consola] ${mal ? 'ajustes de otra gráfica' : 'primera vez en este PC'} (intento ${n}): ajustes automáticos ${ok ? (mal ? 'rehechos' : 'creados') : 'NO creados'} (código ${c}${why ? ': ' + why : ''}, ${Date.now() - t0} ms; gráfica ${ce.gpuVendor() || '?'})`));
+        logErr(new Error(`[consola] ${mal ? 'ajustes de otra gráfica' : 'primera vez en este PC'} (intento ${n}): ajustes automáticos ${ok ? (mal ? 'rehechos' : 'creados') : 'NO creados'} (código ${c}${why ? ': ' + why : ''}, ${Date.now() - t0} ms; gráfica ${ce.gpuVendor() || '?'})${wins}`));
         r({ ok, code: c, ms: Date.now() - t0 });
       };
-      const t = setTimeout(() => { try { p.kill(); } catch {} done('tiempo'); }, 180000);
+      // (12-12-2026: antes de cortarla, lo que tenía a la vista -un aviso sin contestar la deja esperando para siempre-, para error.log)
+      const t = setTimeout(async () => { wins = await ceWinsOf(exe); try { p.kill(); } catch {} done('tiempo'); }, 180000);
       p.on('exit', (c, sig) => done(c != null ? c : sig || 'cortada')); p.on('error', err => done(err.code || 'error'));
     });
     const t0 = Date.now();
@@ -1633,8 +1721,9 @@ function ceEnsureIni(wait = 60000) {
     ceIniBusy = (async () => {
       let a = await once(1);
       if (!a.ok && a.code !== 'tiempo' && !ceIniCut) { await sleep(800); capPatch(); a = await once(2); }
-      if (a.ok || ce.hasIni()) return true;
+      if (a.ok || ce.hasIni()) { ceIniWhy = ''; return true; }
       if (ceIniCut) return false;
+      ceIniWhy = ['EPERM', 'EACCES', 'UNKNOWN', 3221225506].includes(a.code) ? 'Windows o el antivirus no dejan abrir Playnido Capture' : CE_INI_MAL;
       let est = '', dg = '', l = { lines: [], reason: null };
       try { est = require('./lib/capinstall').estado(exe); } catch {}
       try { dg = ce.iniDiag(t0); } catch {}
@@ -1652,6 +1741,7 @@ function ceEnsureIni(wait = 60000) {
     clearTimeout(tw);
     if (v !== 'espera') return v;
     logErr(new Error(`[consola] sus ajustes automáticos tardan más de ${Math.round(wait / 1000)} s en crearse: se sigue esperando en segundo plano (hasta 3 min) y estarán la próxima vez`));
+    if (!ce.hasIni()) ceIniWhy = 'Playnido Capture aún se está preparando en este PC: vuelve a probar en un par de minutos';
     return ce.hasIni();
   });
 }
@@ -1700,6 +1790,7 @@ async function preStart() {
   if (pre || !preWanted() || await ceRunning()) return;
   await ceEnsureIni();
   if (ceIniBusy) { preLater(30000); return; }   // (12-12-2026: sus ajustes aún se están creando en segundo plano: la precarga, después)
+  if (!(await ceComps(0))) { preLater(ceCompsP ? 60000 : 5 * 60e3); return; }   // (12-12-2026: sin sus componentes, escondida esperaría su ventana)
   try { ce.setRemote('no'); } catch {}   // (la precarga es la de la capturadora)
   const p = launchDetached(cePath, ['--precarga'], path.dirname(cePath), { CE_SIN_MARCA: '1' }, true);
   if (!p || !p.pid) return;
@@ -1869,6 +1960,8 @@ ipcMain.handle('ceLaunch', async (e, mode, title, kicker) => {
   // Sin precarga, o con Remote Play: la precarga fuera antes (si no, la que se abre la enseñaría a ella, con la capturadora)
   // (12-12-2026: si su prueba aún sigue creando los ajustes -PC lento, ceEnsureIni-, se corta: la consola abierta desde Playnido los crea ella
   // con el mismo plan automático, y las dos a la vez escribirían el mismo archivo)
+  // (12-12-2026: sin sus componentes se quedaba en su ventana de bajarlos, detrás de la pantalla de carga: ceComps)
+  if (!on && !(await ceComps()) && (ceCompsP || uiMode() === 'consola')) return { error: ceCompsWhy };
   if (!on) { await preStop(); capPatch(); await ceEnsureIni(); ceIniStop(); nrOffOnce(); }   // (tras crear los ajustes: también la primera vez)
   if (!on) {
     // (sin poder apuntar Remote Play en sus ajustes se abriría como capturadora y se cerraría: mejor decirlo)
@@ -1970,6 +2063,8 @@ async function webVfgStart(hwnd, name) {
   }
   if (!vfgGamePause && gameNow()) { if (await vfgAskGame(name) === 'pause') { vfgGamePause = true; vfgResume = { hwnd, name }; return fail('desactivada mientras juegas'); } }
   vfgLastErr = '';
+  // (12-12-2026: sin sus componentes -fsr\, xess\- la consola se quedaba en su ventana de bajarlos, detrás de la pantalla de carga: ceComps)
+  if (!(await ceComps()) && (ceCompsP || uiMode() === 'consola')) return fail(ceCompsWhy);
   // (YouTube dentro de Playnido: su página pasa a una ventana aparte de 1920x1080, la que captura la consola -lib/browser.js vfgDetach-;
   // la de Playnido se queda tapándolo todo con su pantalla de carga hasta que sale la imagen de la consola)
   const inside = hwnd === selfHwnd();
@@ -1978,7 +2073,7 @@ async function webVfgStart(hwnd, name) {
   if (inside) { hwnd = browser.vfgDetach() || ''; if (!hwnd) { vfgUncover(); return false; } browser.vfgFocus(); }
   const undo = () => { if (inside) browser.vfgAttach(); vfgUncover(); };
   await preStop();
-  if (!(await ceEnsureIni())) { undo(); return fail('Playnido Capture no ha podido prepararse en este PC (vuelve a probar en un momento)'); }
+  if (!(await ceEnsureIni())) { undo(); return fail(ceIniWhy || CE_INI_MAL); }
   try { ce.setRemote('web', hwnd); } catch (err) { logErr(err); undo(); return fail('no se han podido guardar sus ajustes'); }
   ceGen++; ceMode = 'web'; ceOpened('web');
   if (webVfg) clearInterval(webVfg.t);
@@ -3260,9 +3355,17 @@ const ceRunningSoon = async () => { if (Date.now() - ceRunCache.t < 2500) return
 // la primera vez que salía: una que arrancaba minimizada o escondida y luego se enseñaba, o una ventanita sin título o de herramientas,
 // se quedaba a la vista. Ahora se mira cada vez y se esconde en cuanto se ve, también las ventanitas; las que se abren desde Playnido
 // (en el rato siguiente a abrir algo) quedan permitidas.
-async function extTick() {
-  if (extBusy || dormant || !anchored() || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return extCoverOff();
-  if ((tracker && tracker.running.size) || launching || await ceRunningSoon()) return extCoverOff();
+async function extTick(why) {
+  if (extBusy || !anchored() || !win || win.isDestroyed()) return extCoverOff();
+  // (12-12-2026) con un juego abierto o abriéndose, o la consola: solo los programas de fondo encima del juego (extGameTick)
+  const shown = win.isVisible() && !win.isMinimized();
+  if (dormant || (tracker && tracker.running.size) || launching || (shown && await ceRunningSoon())) {
+    extCoverOff();
+    if (!extWasGaming) { extWasGaming = true; extGameAt = Date.now(); }
+    return extGameTick(why);
+  }
+  if (extWasGaming) { extWasGaming = false; gamePadClear(); }
+  if (!shown) return extCoverOff();
   // (12-12-2026, desinstalando -lib/uninst.js-: las ventanas del desinstalador, de su tienda y el aviso de Windows, a la vista; su «¿Seguro
   // que…?» es pequeña y se escondía como si fuera de un programa de fondo)
   if (uninst.busy()) return extCoverOff();
@@ -3354,7 +3457,7 @@ async function extTick() {
   } finally {
     extBusy = false;
     // (un aviso de pad.exe mientras se miraba: otra vuelta enseguida, por si era una ventana nueva)
-    if (extAgain) { extAgain = false; clearTimeout(extKickT); extKickT = setTimeout(() => extTick().catch(() => {}), 40); }
+    if (extAgain) { extAgain = false; clearTimeout(extKickT); extKickT = setTimeout(() => extTick('kick').catch(() => {}), 40); }
   }
 }
 function extStart() { if (!extT) { extRunLoad(); extT = setInterval(() => extTick().catch(() => {}), 700); extTick().catch(() => {}); } }
@@ -3390,9 +3493,133 @@ function extRunLoad() {
 let extKickT = null, extAgain = false;
 const extStubLog = new Set();   // (las que ya se han apuntado en error.log como «no se deja esconder»: una vez cada una)
 function extKick() {
-  if (!extT || dormant) return;
+  if (!extT) return;   // (12-12-2026: también con un juego abierto -Playnido dormido-: extGameTick)
   if (extBusy) { extAgain = true; return; }
-  clearTimeout(extKickT); extKickT = setTimeout(() => extTick().catch(() => {}), 25);
+  clearTimeout(extKickT); extKickT = setTimeout(() => extTick('kick').catch(() => {}), 25);
+}
+// (12-12-2026, el usuario: «me ha pasado también que he abierto un juego y estaba Fan Control abierta ahí, pequeño») con un juego abierto o
+// abriéndose (o la consola) no se miraba nada: la ventanita de un programa de fondo que salía entonces -o la que Playnido tapaba antes de abrir
+// el juego, al quitarse la tapa- se quedaba encima del juego. Ahora, en ese rato, solo las de los programas de fondo (extBgLike: la lista y lo
+// que arranca con Windows) que están encima del juego y en su pantalla. Nunca lo del juego (su carpeta: sus lanzadores, su antitrampas), lo
+// abierto a propósito (extOk), las «siempre encima» ni las de pantalla completa (overlays) ni los paneles de las gráficas (se abren con su
+// atajo en mitad del juego). Las que se dejan, minimizadas; las que van como administrador (no se dejan), el juego se sube encima y, si le
+// han quitado el foco, vuelve al juego. Con poco gasto: cada 2 s mientras se abre y los primeros 90 s; después, solo con los avisos de
+// pad.exe («extwin»: una ventana que sale o se pone delante), y el ayudante de ventanas se vuelve a parar (Playnido dormido: dormantOn)
+let extWasGaming = false, extGameAt = 0, extGameLast = 0, extGameStopT = null;
+const extFgBack = new Map();   // (las veces que se le ha devuelto el foco al juego por cada ventanita: 3 en 30 s = la quiere la persona, se deja)
+const EXT_GAME_KEEP_RX = /\\(RadeonSoftware|AMDRSServ|amdow|NVIDIA app|IntelGraphicsSoftware|RTSS|MSIAfterburner)\.exe$/i;
+// (¿ocupa toda su pantalla? Las medidas pueden venir en píxeles de verdad o escaladas por Windows: vale cualquiera de las dos)
+function extFullish(w) {
+  try {
+    const d = require('electron').screen.getDisplayNearestPoint({ x: Math.round(w.x + w.w / 2), y: Math.round(w.y + w.h / 2) });
+    const sf = d.scaleFactor || 1, near = (a, b) => a >= b * 0.9;
+    return (near(w.w, d.size.width) && near(w.h, d.size.height)) || (near(w.w, d.size.width * sf) && near(w.h, d.size.height * sf));
+  } catch { return false; }
+}
+const extCross = (a, b) => !!a && !!b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+async function extGameTick(why) {
+  const now = Date.now(), early = !!launching || now - extGameAt < 90e3;
+  if (why !== 'kick' && !early) return;
+  if (now - extGameLast < (why === 'kick' ? 500 : 1900)) {
+    // (un aviso de pad.exe muy seguido del anterior: se mira un poco después, no se pierde)
+    if (why === 'kick') { clearTimeout(extKickT); extKickT = setTimeout(() => extTick('kick').catch(() => {}), 600); }
+    return;
+  }
+  if (uninst.busy() || steaminvite.busy()) return;
+  extGameLast = now;
+  extBusy = true;
+  try {
+    const all = await ww.listx().catch(() => null);
+    if (!all || !all.length) return;
+    // (las carpetas de los juegos abiertos y del que se está abriendo: lo suyo no se toca nunca)
+    const dirs = [...(tracker ? tracker.targets.filter(t => tracker.running.has(t.key)).map(t => t.dir) : []), launching && launching.pre]
+      .filter(d => d && d.length > 3).map(d => String(d).toLowerCase().replace(/[^\\]+\.exe$/, ''));
+    const inGame = p => { const l = String(p || '').toLowerCase(); return dirs.some(d => l.startsWith(d)); };
+    const fg = await ww.fg().catch(() => null), fgH = fg && String(fg.hwnd);
+    // (el lanzador del juego delante que pad.exe no ha visto -sale tarde, o después del juego-: el mando, como en las apps)
+    gamePadLook(all, fgH, inGame);
+    const cand = new Map();
+    for (const w of all) {
+      const h = String(w.hwnd);
+      if (w.min || extOk.has(h) || !w.path || w.top || w.w < 120 || w.h < 60) continue;
+      if (!extBgLike(w.path) || inGame(w.path) || isMine(w.path) || EXT_GAME_KEEP_RX.test(w.path) || extFullish(w)) continue;
+      cand.set(h, w);
+    }
+    if (!cand.size) return;
+    // adónde tiene que estar delante: lo de delante (el juego, una app, Playnido abriéndolo), lo último que lo estuvo o la ventana del juego
+    const byH = new Map(all.map(w => [String(w.hwnd), w]));
+    const fgDesk = !!fg && /\\explorer\.exe$/i.test(fg.path || '') && (!fg.title || fg.title === 'Program Manager');
+    const okT = h => !!h && !cand.has(h) && byH.has(h) && !byH.get(h).min;
+    let tgt = !fgDesk && okT(fgH) ? fgH : okT(extLastFg) ? extLastFg : null;
+    if (!tgt) { const gw = await gameWinAny().catch(() => null); if (gw && okT(String(gw.hwnd))) tgt = String(gw.hwnd); }
+    const tw = tgt ? byH.get(tgt) : null;
+    const zi = h => all.findIndex(x => String(x.hwnd) === h);
+    let raise = false, back = false;
+    for (const [h, w] of cand) {
+      // (solo las que están encima de lo de delante, en su pantalla: lo de otra pantalla -HWiNFO al lado, mientras se juega- se deja)
+      if (tw && !extCross(w, tw)) continue;
+      const rec = extHid.get(h) || { n: 0, at: 0 };
+      if (now - rec.at > 6000) rec.n = 0;
+      rec.n++; rec.at = now; extHid.set(h, rec);
+      if (!w.el && rec.n <= 2) {
+        await (w.tool || w.noact ? ww.hide(w.hwnd) : ww.minimize(w.hwnd)).catch(() => {});
+        if (rec.n === 1) logErr(`[ventanas] con el juego abierto, escondida: ${path.basename(w.path)} «${String(w.title).slice(0, 60)}» ${w.w}x${w.h}`);
+        continue;
+      }
+      if (!tgt) continue;
+      if (h === fgH) {
+        const c = extFgBack.get(h) || { n: 0, at: 0 };
+        if (now - c.at > 30e3) c.n = 0;
+        c.n++; c.at = now; extFgBack.set(h, c);
+        if (c.n > 3) { extOk.add(h); logErr(`[ventanas] ${path.basename(w.path)}: se ha puesto delante 3 veces seguidas con el juego abierto; se deja (la quieres tú)`); continue; }
+        back = true;
+      } else if (zi(h) >= 0 && zi(h) < zi(tgt)) raise = true;
+      if (!extStubLog.has(h)) { if (extStubLog.size > 500) extStubLog.clear(); extStubLog.add(h); logErr(`[ventanas] con el juego abierto, no se deja esconder (${w.el ? 'va como administrador' : '¿va como administrador?'}): ${path.basename(w.path)} «${String(w.title).slice(0, 60)}» ${w.w}x${w.h}: ${h === fgH ? 'el foco vuelve a lo de delante' : 'lo de delante se pone encima'}`); }
+    }
+    if (tgt && !qcOpen) {
+      if (back) { padSend('fronth ' + tgt); padSend('raise ' + tgt); }
+      else if (raise) padSend('raise ' + tgt);
+    }
+  } finally {
+    const fg2 = await ww.fg().catch(() => null), f2 = fg2 && String(fg2.hwnd);
+    if (f2 && !extHid.has(f2) && !/\\explorer\.exe$/i.test((fg2 && fg2.path) || '')) extLastFg = f2;
+    extBusy = false;
+    // (Playnido dormido -un juego del PC-: el ayudante de ventanas, otra vez parado al rato sin mirar nada: ~60 MB para el juego)
+    if (dormant) { clearTimeout(extGameStopT); extGameStopT = setTimeout(() => { if (dormant && !extBusy && Date.now() - extGameLast > 25e3 && !gamePads.size) ww.stop(); }, 30e3); }
+    if (extAgain) { extAgain = false; clearTimeout(extKickT); extKickT = setTimeout(() => extTick('kick').catch(() => {}), 40); }
+  }
+}
+// (12-12-2026, el usuario: «en el launcher de Larian, por ejemplo, salta una notificación que pone "los datos no coinciden" y no puedo quitarla
+// porque no puedo controlarlo con el mando») los lanzadores de los juegos que se quedan a la vista: el de Larian (Baldur's Gate 3:
+// <juego>\Launcher\LariLauncher.exe) no deja ver sus botones a la accesibilidad de Windows, así que pad.exe no encontraba «Jugar» y lo
+// enseñaba sin más. Ahora el mando lo maneja como las apps (pad.exe «apphwnd»: stick izquierdo = ratón, A = clic, B = Esc): lo que pad.exe
+// enseña y es de un lanzador («ap pad») y, mientras se juega, el lanzador de la carpeta del juego que se ponga delante. Hasta que se cierra
+// (o 10 min). Nunca la ventana del juego: por el nombre de su .exe y, en pad.exe, por su clase (las de los motores de juego)
+const GAME_LAUNCHER_RX = /\\[^\\]*(launcher|patcher|bootstrap|dowser|playgtav|playrdr2)[^\\]*\.exe$|\\lari[^\\]*\.exe$|\\launcher\\[^\\]*\.exe$/i;
+const gamePads = new Map();   // (hwnd → desde cuándo)
+let gamePadT = null;
+function gamePadWin(h, by) {
+  h = String(h || ''); if (!/^\d+$/.test(h) || gamePads.has(h)) return;
+  gamePads.set(h, Date.now());
+  padSend('apphwnd +' + h);
+  logErr(`[juego] lanzador del juego a la vista (${by}): el mando lo maneja como las apps`);
+  setTimeout(async () => { try { const f = await ww.fg(); if (gamePads.has(h) && (!f || String(f.hwnd) !== h)) padSend('fronth ' + h); } catch {} }, 600);
+  if (!gamePadT) gamePadT = setInterval(async () => {
+    if (!gamePads.size) { clearInterval(gamePadT); gamePadT = null; return; }
+    const l = await ww.list().catch(() => null); if (!l || !l.length) return;
+    const alive = new Set(l.filter(w => !w.min).map(w => String(w.hwnd))), any = new Set(l.map(w => String(w.hwnd)));
+    for (const [x, t0] of [...gamePads]) if (!any.has(x) || (Date.now() - t0 > 10 * 60e3 && !alive.has(x))) { padSend('apphwnd -' + x); gamePads.delete(x); }
+  }, 3000);
+}
+function gamePadClear() { for (const h of gamePads.keys()) padSend('apphwnd -' + h); gamePads.clear(); }
+// (en extGameTick: la de delante, si es de un lanzador de la carpeta del juego -o el de Rockstar, Paradox…- y no lo ha escondido pad.exe para
+// pulsar «Jugar» solo; con título, sin ocupar toda la pantalla -el juego- y no muy pequeña)
+function gamePadLook(all, fgH, inGame) {
+  const w = fgH && all.find(x => String(x.hwnd) === fgH);
+  if (!w || w.min || gamePads.has(fgH) || apWins.get(fgH) === 'hide' || !String(w.title || '').trim()) return;
+  if (!(inGame(w.path) || LAUNCHER_OUT_RX.test(w.path || '')) || !GAME_LAUNCHER_RX.test(w.path || '')) return;
+  if (w.w < 250 || w.h < 150 || extFullish(w)) return;
+  gamePadWin(fgH, 'delante');
 }
 
 // ---------- Ajustes › Pantalla: resolución, hercios y HDR (lib/display.js) ----------

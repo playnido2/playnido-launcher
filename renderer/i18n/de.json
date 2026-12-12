@@ -2401,5 +2401,16 @@
   "La última partida fue demasiado corta para medirla: juega algo más de 2 minutos y se ajustará con lo medido.": "Die letzte Sitzung war zu kurz zum Messen: Spiele etwas mehr als 2 Minuten, dann wird anhand der Messung angepasst.",
   "Al abrirse, el juego (o su lanzador) deshacía lo que Playnido ponía en sus ajustes: durante dos semanas no se cambian. Lo demás sigue igual.": "Beim Start hat das Spiel (oder sein Launcher) rückgängig gemacht, was Playnido in seinen Einstellungen gesetzt hat: Zwei Wochen lang werden sie nicht geändert. Alles andere bleibt gleich.",
   "Aviso legal": "Impressum",
-  "Playnido Capture usa NVIDIA® DLSS, Intel® XeSS y AMD FidelityFX™ Super Resolution, de sus fabricantes y sin cambios.": "Playnido Capture nutzt NVIDIA® DLSS, Intel® XeSS und AMD FidelityFX™ Super Resolution, von ihren Herstellern und unverändert."
+  "Playnido Capture usa NVIDIA® DLSS, Intel® XeSS y AMD FidelityFX™ Super Resolution, de sus fabricantes y sin cambios.": "Playnido Capture nutzt NVIDIA® DLSS, Intel® XeSS und AMD FidelityFX™ Super Resolution, von ihren Herstellern und unverändert.",
+  "Usar FPS objetivo en este juego": "Ziel-FPS in diesem Spiel nutzen",
+  "No usar FPS objetivo en este juego": "Ziel-FPS in diesem Spiel nicht nutzen",
+  "Solo esta vez: Playnido se fija en lo que eliges y desde entonces lo pone él.": "Nur dieses eine Mal: Playnido merkt sich, was du wählst, und stellt es ab dann selbst ein.",
+  "Generación de fotogramas del juego, activada en sus ajustes": "Frame Generation des Spiels, in seinen Einstellungen aktiviert",
+  "Generación de fotogramas del juego apagada en sus ajustes: la pone Playnido": "Frame Generation des Spiels in seinen Einstellungen ausgeschaltet: Playnido übernimmt sie",
+  "La gráfica iba al máximo y no llegaba: la próxima vez, menos calidad gráfica en el juego.": "Die Grafikkarte lief am Limit und hat es nicht geschafft: Beim nächsten Mal niedrigere Grafikqualität im Spiel.",
+  "Algunos bajones con la gráfica sin ir al máximo: son del procesador o de cargas del juego, así que el escalado y la calidad se quedan como están.": "Einige Einbrüche, ohne dass die Grafikkarte am Limit war: Sie kommen vom Prozessor oder von Ladevorgängen des Spiels, daher bleiben Upscaling und Qualität, wie sie sind.",
+  "Playnido Capture está bajando sus componentes (XeSS y FSR, unos 330 MB): vuelve a probar en unos minutos": "Playnido Capture lädt seine Komponenten herunter (XeSS und FSR, etwa 330 MB): versuch es in ein paar Minuten noch einmal",
+  "a Playnido Capture le faltan sus componentes (XeSS y FSR) y no se han podido bajar: hace falta internet una vez": "Playnido Capture fehlen seine Komponenten (XeSS und FSR), und sie konnten nicht heruntergeladen werden: Einmal wird Internet gebraucht",
+  "Windows o el antivirus no dejan abrir Playnido Capture": "Windows oder das Antivirenprogramm lässt Playnido Capture nicht starten",
+  "Playnido Capture aún se está preparando en este PC: vuelve a probar en un par de minutos": "Playnido Capture wird auf diesem PC noch vorbereitet: versuch es in ein paar Minuten noch einmal"
 }

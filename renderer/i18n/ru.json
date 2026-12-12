@@ -2401,5 +2401,16 @@
   "La última partida fue demasiado corta para medirla: juega algo más de 2 minutos y se ajustará con lo medido.": "Последняя сессия была слишком короткой для замера: поиграй чуть больше 2 минут, и настройка подстроится по замеру.",
   "Al abrirse, el juego (o su lanzador) deshacía lo que Playnido ponía en sus ajustes: durante dos semanas no se cambian. Lo demás sigue igual.": "При запуске игра (или её лаунчер) отменяла то, что Playnido ставил в её настройках: две недели они меняться не будут. Остальное без изменений.",
   "Aviso legal": "Правовая информация",
-  "Playnido Capture usa NVIDIA® DLSS, Intel® XeSS y AMD FidelityFX™ Super Resolution, de sus fabricantes y sin cambios.": "Playnido Capture использует NVIDIA® DLSS, Intel® XeSS и AMD FidelityFX™ Super Resolution от их производителей, без изменений."
+  "Playnido Capture usa NVIDIA® DLSS, Intel® XeSS y AMD FidelityFX™ Super Resolution, de sus fabricantes y sin cambios.": "Playnido Capture использует NVIDIA® DLSS, Intel® XeSS и AMD FidelityFX™ Super Resolution от их производителей, без изменений.",
+  "Usar FPS objetivo en este juego": "Использовать целевой FPS в этой игре",
+  "No usar FPS objetivo en este juego": "Не использовать целевой FPS в этой игре",
+  "Solo esta vez: Playnido se fija en lo que eliges y desde entonces lo pone él.": "Только в этот раз: Playnido запомнит ваш выбор и дальше будет выставлять его сам.",
+  "Generación de fotogramas del juego, activada en sus ajustes": "Генерация кадров игры включена в её настройках",
+  "Generación de fotogramas del juego apagada en sus ajustes: la pone Playnido": "Генерация кадров игры выключена в её настройках: её включает Playnido",
+  "La gráfica iba al máximo y no llegaba: la próxima vez, menos calidad gráfica en el juego.": "Видеокарта работала на пределе и не дотягивала: в следующий раз — ниже качество графики в игре.",
+  "Algunos bajones con la gráfica sin ir al máximo: son del procesador o de cargas del juego, así que el escalado y la calidad se quedan como están.": "Были просадки, хотя видеокарта не работала на пределе: это процессор или подгрузка в игре, поэтому масштабирование и качество остаются как есть.",
+  "Playnido Capture está bajando sus componentes (XeSS y FSR, unos 330 MB): vuelve a probar en unos minutos": "Playnido Capture загружает свои компоненты (XeSS и FSR, около 330 МБ): попробуйте ещё раз через несколько минут",
+  "a Playnido Capture le faltan sus componentes (XeSS y FSR) y no se han podido bajar: hace falta internet una vez": "у Playnido Capture нет компонентов (XeSS и FSR), и скачать их не удалось: один раз нужен интернет",
+  "Windows o el antivirus no dejan abrir Playnido Capture": "Windows или антивирус не дают запустить Playnido Capture",
+  "Playnido Capture aún se está preparando en este PC: vuelve a probar en un par de minutos": "Playnido Capture ещё готовится на этом ПК: попробуйте ещё раз через пару минут"
 }

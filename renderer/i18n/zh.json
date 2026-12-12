@@ -2401,5 +2401,16 @@
   "La última partida fue demasiado corta para medirla: juega algo más de 2 minutos y se ajustará con lo medido.": "上次游戏时间太短，无法测量：玩 2 分钟以上，就会根据实测结果调整。",
   "Al abrirse, el juego (o su lanzador) deshacía lo que Playnido ponía en sus ajustes: durante dos semanas no se cambian. Lo demás sigue igual.": "启动时，游戏（或其启动器）撤销了 Playnido 在其设置中所做的更改：两周内不会再更改。其他保持不变。",
   "Aviso legal": "法律声明",
-  "Playnido Capture usa NVIDIA® DLSS, Intel® XeSS y AMD FidelityFX™ Super Resolution, de sus fabricantes y sin cambios.": "Playnido Capture 使用来自其厂商、未经修改的 NVIDIA® DLSS、Intel® XeSS 和 AMD FidelityFX™ Super Resolution。"
+  "Playnido Capture usa NVIDIA® DLSS, Intel® XeSS y AMD FidelityFX™ Super Resolution, de sus fabricantes y sin cambios.": "Playnido Capture 使用来自其厂商、未经修改的 NVIDIA® DLSS、Intel® XeSS 和 AMD FidelityFX™ Super Resolution。",
+  "Usar FPS objetivo en este juego": "在此游戏中使用目标 FPS",
+  "No usar FPS objetivo en este juego": "不在此游戏中使用目标 FPS",
+  "Solo esta vez: Playnido se fija en lo que eliges y desde entonces lo pone él.": "仅此一次：Playnido 会记住你的选择，以后由它自动设置。",
+  "Generación de fotogramas del juego, activada en sus ajustes": "游戏自带的插帧：已在其设置中开启",
+  "Generación de fotogramas del juego apagada en sus ajustes: la pone Playnido": "游戏自带的插帧已在其设置中关闭：由 Playnido 提供插帧",
+  "La gráfica iba al máximo y no llegaba: la próxima vez, menos calidad gráfica en el juego.": "显卡已满载仍达不到：下次将降低游戏内画质。",
+  "Algunos bajones con la gráfica sin ir al máximo: son del procesador o de cargas del juego, así que el escalado y la calidad se quedan como están.": "显卡未满载时出现了一些掉帧：原因是处理器或游戏加载，因此超分辨率和画质保持不变。",
+  "Playnido Capture está bajando sus componentes (XeSS y FSR, unos 330 MB): vuelve a probar en unos minutos": "Playnido Capture 正在下载其组件（XeSS 和 FSR，约 330 MB）：请几分钟后再试",
+  "a Playnido Capture le faltan sus componentes (XeSS y FSR) y no se han podido bajar: hace falta internet una vez": "Playnido Capture 缺少组件（XeSS 和 FSR），且无法下载：需要联网一次",
+  "Windows o el antivirus no dejan abrir Playnido Capture": "Windows 或杀毒软件阻止了 Playnido Capture 打开",
+  "Playnido Capture aún se está preparando en este PC: vuelve a probar en un par de minutos": "Playnido Capture 仍在这台电脑上准备中：请过几分钟再试"
 }

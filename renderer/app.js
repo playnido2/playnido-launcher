@@ -356,7 +356,10 @@ function foDidTxt(d) {
     : d.what === 'res' && d.n ? `<span>Escala de resolución del juego al</span> ${foB(d.n + ' %')}`
     // (lo pesado primero: el trazado de rayos fuera si no llega; las texturas en Alto si no caben en la memoria de la gráfica)
     : d.what === 'rt' ? '<span>Trazado de rayos apagado en los ajustes del juego, para llegar al objetivo</span>'
-    : d.what === 'tex' ? '<span>Texturas en Alto en los ajustes del juego: las de más calidad no caben en la memoria de tu gráfica</span>' : '';
+    : d.what === 'tex' ? '<span>Texturas en Alto en los ajustes del juego: las de más calidad no caben en la memoria de tu gráfica</span>'
+    // (12-12-2026: la generación del propio juego, puesta o apagada por Playnido en sus ajustes -por su nombre o aprendida de su menú-)
+    : d.what === 'fg' ? '<span>Generación de fotogramas del juego, activada en sus ajustes</span>'
+    : d.what === 'fgOff' ? '<span>Generación de fotogramas del juego apagada en sus ajustes: la pone Playnido</span>' : '';
   if (d.k === 'dlss') return foB('DLSS') + (FO_MODE[d.mode] ? ` <span>${FO_MODE[d.mode]}</span>` : '') + drv;
   if (d.k === 'dlssg') return foB('DLSS Frame Generation') + drv;
   if (d.k === 'sm') return foB('Smooth Motion') + drv;
@@ -373,15 +376,20 @@ function foDidTxt(d) {
 }
 const FO_NOFG = { ac: 'Sin generación de fotogramas: el juego no la trae y tiene antitrampas (OptiScaler podría tomarse por trampa).', osOff: 'Sin generación de fotogramas: el juego no la trae y OptiScaler no está permitido en Ajustes › FPS objetivo.', noUp: 'Sin generación de fotogramas: el juego no la trae ni tiene escalado del que sacarla.', osFail: 'Sin generación de fotogramas: OptiScaler no se ha podido poner en este juego hace poco. Se vuelve a probar en unos días.', gpu: 'Sin generación de fotogramas: con esta gráfica no hay ninguna que se pueda poner.', api: 'Sin generación de fotogramas: el juego no la trae y no es DirectX 12 (la de OptiScaler solo va en DirectX 12).', dir: 'Sin generación de fotogramas: no se encuentra la carpeta del juego.', store: 'Sin generación de fotogramas: el juego no la trae y está en una carpeta protegida de Windows (Microsoft Store), donde no se puede poner OptiScaler.' };
 // (os: el estado de OptiScaler -lib/optiscaler.js, status-: si se está descargando de fondo o no se ha podido)
+// (12-12-2026, el usuario: «no entiendo por qué me sigue poniendo qué ajustes tengo que elegir, el launcher tiene que cambiarlos él») lo que
+// Playnido sabe poner ya no se pide; lo demás, una sola vez (lib/fpsobjetivo.js todoLearn) y, si sabe dónde guarda el juego sus ajustes
+// (x.learn), diciendo que lo aprende: lo que el usuario elija en esa partida lo pone él desde entonces
+const FO_LEARN = '<span>Solo esta vez: Playnido se fija en lo que eliges y desde entonces lo pone él.</span>';
 function foTodoTxt(x, p, os) {
+  const lrn = x.learn ? ' ' + FO_LEARN : '';
   if (x.k === 'up') {
-    if (x.name && x.mode && FO_UPN[x.name]) return `<span>En las opciones de gráficos del juego, elige</span> ${foB(FO_UPN[x.name])} <span>en modo</span> <b>${foModeTxt(x.mode, FO_UPN[x.name])}</b>`;
-    if (x.name === 'dlss') return '<span>En las opciones de gráficos del juego, elige DLSS (el modo da igual: lo pone Playnido).</span>';
-    return '<span>En las opciones de gráficos del juego, elige un escalado (DLSS, FSR o XeSS; el modo da igual): OptiScaler lo cambia por el que va mejor con tu gráfica.</span>';
+    if (x.name && x.mode && FO_UPN[x.name]) return `<span>En las opciones de gráficos del juego, elige</span> ${foB(FO_UPN[x.name])} <span>en modo</span> <b>${foModeTxt(x.mode, FO_UPN[x.name])}</b>.${lrn}`;
+    if (x.name === 'dlss') return '<span>En las opciones de gráficos del juego, elige DLSS (el modo da igual: lo pone Playnido).</span>' + lrn;
+    return '<span>En las opciones de gráficos del juego, elige un escalado (DLSS, FSR o XeSS; el modo da igual): OptiScaler lo cambia por el que va mejor con tu gráfica.</span>' + lrn;
   }
-  if (x.k === 'fg') return `<span>En las opciones de gráficos del juego, activa</span> ${foB(FO_FG[x.name] || x.name)}`;
+  if (x.k === 'fg') return `<span>En las opciones de gráficos del juego, activa</span> ${foB(FO_FG[x.name] || x.name)}.${lrn}`;
   // (11-12-2026: la generación la pone Playnido y el juego trae la suya: encendidas las dos, chocan)
-  if (x.k === 'fgOff') return '<span>Si en las opciones de gráficos del juego está activada su generación de fotogramas, apágala: la pone Playnido.</span>';
+  if (x.k === 'fgOff') return '<span>Si en las opciones de gráficos del juego está activada su generación de fotogramas, apágala: la pone Playnido.</span>' + lrn;
   if (x.k === 'osAdd' && x.up) return '<span>Al abrirlo, Playnido le pone OptiScaler para cambiar el escalado del juego por el que va mejor con tu gráfica.</span>';
   if (x.k === 'osAdd') return `<span>Al abrirlo, Playnido le pone OptiScaler para la generación de fotogramas</span> (${foB(p && p.osOut === 'xefg' ? FO_FG.xefg : FO_FG.fsrfg)})`;
   if (x.k === 'osPrep') return os && os.pre && os.pre.error ? '<span>OptiScaler hace falta para la generación de fotogramas y no se ha podido descargar (¿sin conexión?): se vuelve a probar más tarde.</span>'
@@ -391,7 +399,8 @@ function foTodoTxt(x, p, os) {
   return '';
 }
 const FO_ERR = { noexe: 'No se ha encontrado el .exe del juego: ábrelo una vez y se aprenderá.', noadmin: 'El driver de NVIDIA no ha dejado guardar el perfil del juego.', drs: 'No se ha podido poner el perfil del driver.', nothing: 'Con esta gráfica no hay nada que poner en este juego.', os: 'No se ha podido preparar OptiScaler.' };
-const FO_NOTE = { q: 'La gráfica iba al máximo y no llegaba: la próxima vez, un nivel menos de calidad gráfica en el juego.', qUp: 'Sobraba gráfica: la próxima vez se le devuelve un nivel de calidad gráfica al juego.', cpu: 'La gráfica no va al máximo y aun así no llega: lo que frena es el procesador o el propio juego.', cap30: 'El juego parece tener su propio tope de 30 FPS.', cap60: 'El juego parece tener su propio tope de 60 FPS.', max: 'Ya va con lo más rápido que se puede poner.',
+// (12-12-2026: q -de learn- puede ser más de un nivel; cpuDip: bajones con la gráfica sin ir al máximo, sin cambiar nada)
+const FO_NOTE = { q: 'La gráfica iba al máximo y no llegaba: la próxima vez, menos calidad gráfica en el juego.', cpuDip: 'Algunos bajones con la gráfica sin ir al máximo: son del procesador o de cargas del juego, así que el escalado y la calidad se quedan como están.', qUp: 'Sobraba gráfica: la próxima vez se le devuelve un nivel de calidad gráfica al juego.', cpu: 'La gráfica no va al máximo y aun así no llega: lo que frena es el procesador o el propio juego.', cap30: 'El juego parece tener su propio tope de 30 FPS.', cap60: 'El juego parece tener su propio tope de 60 FPS.', max: 'Ya va con lo más rápido que se puede poner.',
   over: 'En la última partida el juego pasaba del objetivo: el límite se ha corregido para que no lo pase.',
   // (12-12-2026: lib/fpsobjetivo.js learn -MIN_SAMPLES-: aún sin nada medido en este juego)
   short: 'La última partida fue demasiado corta para medirla: juega algo más de 2 minutos y se ajustará con lo medido.' };
@@ -468,7 +477,8 @@ function foGameHtml(r) {
       const did = ((lt && lt.did) || []).map(foDidTxt).filter(Boolean);
       if (did.length) h += `<p class="info accOk">${I('circle-check')}<span><span>${r.running && r.applied ? 'Puesto en esta partida:' : 'Puesto la última vez:'}</span> ${did.join(' · ')}</span></p>`;
       const todo = [...(p.todo || [])];
-      if (lt && lt.sig === p.sig) for (const x of lt.todo || []) if ((x.k === 'up' || x.k === 'osErr') && !todo.some(y => y.k === x.k)) todo.push(x);
+      // (12-12-2026: lo pedido en el menú del juego ya no se repite de la última vez -se pide una sola vez: lib/fpsobjetivo.js todoLearn-)
+      if (lt && lt.sig === p.sig) for (const x of lt.todo || []) if (x.k === 'osErr' && !todo.some(y => y.k === x.k)) todo.push(x);
       h += todo.map(x => foTodoTxt(x, p, r.os)).filter(Boolean).map(x => `<p class="info accWarn">${I('info')}<span>${x}</span></p>`).join('');
       // (11-12-2026, «el kcd2 se abre en ventana (con bordes)»: la última vez su ventana no ocupaba toda la pantalla -lib/fpsobjetivo.js, winCheck-)
       if (r.winSmall) h += `<p class="info accWarn">${I('info')}<span>La última vez el juego no ocupaba toda la pantalla: si se abre en ventana, elige «Pantalla completa» en sus opciones de pantalla.</span></p>`;
@@ -480,8 +490,10 @@ function foGameHtml(r) {
     }
     // (11-12-2026, el usuario: «lo de OptiScaler ponlo más arriba») OptiScaler, justo debajo de lo que se le pone y antes de los botones
     // (antes iba abajo del todo, después de la generación de fotogramas, si no estaba puesto)
+    // (12-12-2026, el usuario: «en Arc Raiders me dice que no se usa OptiScaler por el antitrampas y luego da la opción de "Usar en este
+    // juego"») los botones de FPS objetivo iban justo debajo del apartado de OptiScaler y parecían suyos: ahora antes y con su nombre
+    h += `<div class="actions wrap">${btn('Usar FPS objetivo en este juego', 'foG|mode|' + (r.custom ? 'on' : 'auto'), !off, !off ? 'check' : 'gauge')}${btn('No usar FPS objetivo en este juego', 'foG|mode|off', off, off ? 'check' : '')}</div>`;
     h += foOsHtml(r);
-    h += `<div class="actions wrap">${btn('Usar en este juego', 'foG|mode|' + (r.custom ? 'on' : 'auto'), !off, !off ? 'check' : 'gauge')}${btn('No usar en este juego', 'foG|mode|off', off, off ? 'check' : '')}</div>`;
     if (on) {
       h += foSec('Objetivo en este juego') +
         '<p class="info foLab">FPS</p>' + foStep('foG|fpsStep', p.T + ' FPS', r.fpsSet ? 'Elegido para este juego' : r.fpsAll ? 'Como en Ajustes' : 'Automático: los Hz de tu pantalla') +
@@ -536,15 +548,19 @@ function foOsHtml(r) {
   // juego estaba abierto-, osMan)
   if (!o.installed && (r.osForeign || r.osMan)) return h + (r.osForeign ? '<p class="info">Este juego tiene un OptiScaler puesto a mano (o con un mod). Quítalo y, si hace falta, FPS objetivo pondrá el suyo.</p>' : '<p class="info">OptiScaler se quedó a medio quitar de este juego (estaba abierto): quítalo aquí.</p>') +
     `<div class="actions wrap">${btn('Quitar OptiScaler', 'foOs|del|' + r.key, 0, 'trash-2')}</div>` + (foG && foG.osErr ? `<p class="info accWarn">${I('triangle-alert')}<span>${OS_ERR[foG.osErr] || 'No se ha podido.'}</span></p>` : '');
+  // (12-12-2026: con antitrampas o competitivo, ningún botón para ponerlo -tampoco el de «lo quitaste»-: solo por qué. Si ya se dice arriba
+  // -«Juego competitivo u online: sin generación de fotogramas ni OptiScaler»-, nada)
+  const blk = ((o.eligible && o.eligible.why) || []).find(w => w === 'ac' || w === 'comp');
+  if (!o.installed && blk) return p.comp && p.comp.v && r.mode !== 'off' && r.on ? '' : h + `<p class="info muted">${OS_NO[blk]}</p>`;
   // (quitado a mano el de Playnido: no lo vuelve a poner; «Poner OptiScaler» lo deshace)
-  if (!o.installed && r.osNo) return h + '<p class="info muted">Lo quitaste de este juego: FPS objetivo no lo vuelve a poner.</p>' + `<div class="actions wrap">${btn('Poner OptiScaler', 'foOs|add|' + r.key, 0, 'download')}</div>`;
+  if (!o.installed && r.osNo) return h +'<p class="info muted">Lo quitaste de este juego: FPS objetivo no lo vuelve a poner.</p>' + `<div class="actions wrap">${btn('Poner OptiScaler', 'foOs|add|' + r.key, 0, 'download')}</div>`;
   if (o.installed) h += `<p class="info">${o.broken ? 'Falta OptiScaler en la carpeta del juego (lo habrá quitado una actualización): quítalo aquí y vuelve a ponerlo.' : o.auto ? (p.pick && p.pick.fg === 'os' ? `<span>OptiScaler ${o.version}, puesto por FPS objetivo para la generación de fotogramas: se quita solo cuando ya no hace falta.</span> <span>Si da problemas en este juego, elige «Generación: nunca».</span>` : `<span>OptiScaler ${o.version}, puesto por FPS objetivo para el escalado: se quita solo cuando ya no hace falta.</span>`) : `OptiScaler ${o.version} puesto en este juego.`}</p><div class="actions wrap">${btn('Quitar OptiScaler', 'foOs|del|' + r.key, 0, 'trash-2')}</div>`;
   else if (!o.eligible.ok) h += `<p class="info muted">${OS_NO[o.eligible.why[0]] || 'OptiScaler no se puede poner en este juego.'}</p>`;
   // (11-12-2026: también solo para el escalado -en DirectX 11 y Vulkan, o con un escalado del juego que no es el de tu gráfica-)
   else if (p.osAdd || p.osNeed) h += `<p class="info muted">${p.osAdd ? (p.pick && p.pick.fg === 'os' ? 'Este juego no trae generación de fotogramas: Playnido le pone OptiScaler al abrirlo y se lo quita cuando ya no hace falta.' : 'Playnido le pone OptiScaler al abrirlo para el escalado (el del juego no es el que va mejor con tu gráfica) y se lo quita cuando ya no hace falta.') : 'OptiScaler se está descargando de fondo para ponérselo la próxima vez que abras el juego.'}</p>`;
   else h += '<p class="info">OptiScaler puede darle generación de fotogramas y otro escalado. Es un programa de otros: puede fallar en algunos juegos, y se quita con un botón dejándolo todo como estaba.</p>' +
     (o.cached ? '' : '<p class="info muted">La primera vez se descarga de su GitHub (70 MB).</p>') + `<div class="actions wrap">${btn('Poner OptiScaler', 'foOs|add|' + r.key, 0, 'download')}</div>`;
-  if (foG && foG.osErr) h += `<p class="info accWarn">${I('triangle-alert')}<span>${OS_ERR[foG.osErr] || 'No se ha podido.'}</span></p>`;
+  if (foG && foG.osErr) h += `<p class="info accWarn">${I('triangle-alert')}<span>${OS_ERR[foG.osErr] || OS_NO[foG.osErr] || 'No se ha podido.'}</span></p>`;
   return h;
 }
 async function foAct(k, v, w) {
@@ -676,8 +692,6 @@ const SHOPS = [['1', 'Steam'], ['25', 'Epic Games'], ['7', 'GOG'], ['13', 'Ubiso
   ['key4games', 'Key4Games', 'k'], ['voidu', 'Voidu', 'k'], ['2game', '2Game', 'k'], ['ig', 'Instant Gaming', 'k']];
 const NEW_KEY_SHOPS = ['key4games', 'voidu', '2game'];   // (se añaden a las que ya tenías elegidas: ver prefs.shopsFeeds al arrancar)
 const CONSOLE_SHOPS = ['ps', 'xbox', 'nintendo'];
-// (10-12-2026) las webs de claves que salen como enlace -su búsqueda, «Ver precio»- cuando el servidor de Playnido no da sus precios
-const KEY_LINKS = ['15', '3', '11'];
 // (el usuario: «pone siempre 18/19 tiendas aunque tengamos todas seleccionadas») Instant Gaming sale siempre y no se puede quitar:
 // no cuenta en «X de Y tiendas», que son solo las que se pueden elegir
 const shopCount = () => { const L = SHOPS.filter(s => s[0] !== 'ig'); return `${L.filter(s => shopOn(s[0])).length} de ${L.length} tiendas`; };
@@ -687,7 +701,7 @@ const SHOP_BRAND = { 11: 'humble', 1: 'steam', 25: 'epic', 7: 'gog', 13: 'ubisof
 // (cur: una oferta de otra tienda de PC en otra moneda sale tal cual, en la suya -las condiciones de IsThereAnyDeal no dejan cambiar sus
 // precios-; para ordenar se usa lo que vale en la tuya)
 // (10-12-2026, el usuario: «haz que haya los precios de todo») sin precio, por qué (note: «Ver precio», «Próximamente», «Sin precio aún»), no un hueco
-const offerPrice = o => o.eur == null ? esc(o.note || 'Ver precio') : o.eur === 0 ? 'Gratis' : o.cur ? moneyFmt(o.orig, null, o.cur) : `${o.approx ? '≈ ' : ''}${eur(o.eur)}${o.adj ? ' *' : ''}`;
+const offerPrice = o => o.eur == null ? esc(o.note || 'Sin precio aún') : o.eur === 0 ? 'Gratis' : o.cur ? moneyFmt(o.orig, null, o.cur) : `${o.approx ? '≈ ' : ''}${eur(o.eur)}${o.adj ? ' *' : ''}`;
 // Las filas de una lista de precios (la más barata, marcada, si hay alguna más cara) y su tarjeta. (10-12-2026) Con descuento, también el
 // precio de antes de la tienda (was), tachado: el de su ficha, no el de otra moneda (cur)
 function offerRows(list) {
@@ -719,10 +733,16 @@ function igPlats(id, d) {
   if (c) for (const s of CONSOLE_SHOPS) if (on[s] == null && String(c.want || '').split(',').includes(s)) on[s] = (c.list || []).some(o => o.store === s) ? true : c.retry ? null : false;
   return [...IG_PLATS.filter(p => on[p[0]] === true), ...IG_PLATS.filter(p => on[p[0]] == null)].map(p => p[0]);
 }
-// (12-12-2026, el usuario: «hombre doy por hecho que consolas será igual») su precio también en las consolas (lib/keyprices.js igPlatPrice):
-// se pregunta solo por las consolas en las que el juego está seguro (la de su tienda, o las que lo venden según sus tiendas -consP-), una vez
-// por ficha; lo que no vende o no se sabe sigue como «Ver precio» (su búsqueda en esa consola). igPP[id][plat] = { o, retry }
+// (12-12-2026, el usuario: «hombre doy por hecho que consolas será igual») su precio también en las consolas (lib/keyprices.js igPlatPrice).
+// igPP[id][plat] = { o, retry }
+// (12-12-2026, el usuario: «No entiendo por qué das la opción de ver precio si no hay stock. ¿No puedes poner los precios que hay del juego en
+// el launcher directamente?») al abrir la ficha se piden solos los de las consolas en las que está el juego (igPlats: las seguras primero y
+// las que no se saben; las que seguro que no, nunca), UNO DETRÁS DE OTRO (igAsk: el siguiente cuando ha llegado el anterior, por la cola de
+// lib/keyprices.js, con su caché, su ritmo y su pausa de 24 h) y solo de la ficha que miras (heroRefresh no hace nada si ya no la miras: no
+// se piden más). Lo que Instant Gaming no tiene, o no tiene en existencias, no sale: ni su botón ni «Ver precio». Mientras se busca, una
+// línea que lo dice, sin nada que pulsar
 const igPP = {}, igPPBusy = {};
+const igTitle = id => (details[id] || {}).title || ((Object.values(shop).flat().find(i => i.id === id) || {}).title) || '';
 async function loadIgPlat(id, title, plat) {
   const k = id + '|' + plat;
   if (igPPBusy[k] || !title) return;
@@ -730,17 +750,26 @@ async function loadIgPlat(id, title, plat) {
   let r = null;
   try { r = await api.igPlatPrice(title, plat); } catch {} finally { igPPBusy[k] = false; }
   const old = (igPP[id] || {})[plat];
-  // (ahora no se sabe -en pausa, apagado, sin conexión-: lo de antes, y se vuelve a mirar a los 10 minutos)
+  // (ahora no se sabe -en pausa, apagado, tope por hora, sin conexión-: lo de antes si lo había -si no, no sale-, y se vuelve a mirar a los
+  // 10 minutos)
   (igPP[id] = igPP[id] || {})[plat] = r && !r.later ? { o: r.o || null, retry: 0 } : { o: (old && old.o) || null, retry: Date.now() + 10 * 60e3 };
   heroRefresh('s:' + id);
 }
+// (¿hay que preguntar por esa consola? nunca preguntada, o lo que no se supo y ya toca)
+const igNeed = (id, plat) => { const s = (igPP[id] || {})[plat]; return !s || !!(s.retry && Date.now() > s.retry); };
 function igAsk(id, P) {
-  const d = details[id] || {}, c = consP[id], title = d.title || ((Object.values(shop).flat().find(i => i.id === id) || {}).title);
-  for (const p of P) {
-    if (p[0] === 'pc') continue;
-    const sure = d.console === p[0] || !!(c && (c.list || []).some(o => o.store === p[0])), s = (igPP[id] || {})[p[0]];
-    if (sure && (!s || (s.retry && Date.now() > s.retry))) loadIgPlat(id, title, p[0]);
-  }
+  const title = igTitle(id);
+  if (!title || P.some(p => igPPBusy[id + '|' + p[0]])) return;   // (una cada vez: la siguiente, al llegar esta)
+  const p = P.find(p => p[0] !== 'pc' && igNeed(id, p[0]));
+  if (p) loadIgPlat(id, title, p[0]);
+}
+// (cómo está cada plataforma en la tarjeta: 'ok' con precio, 'wait' buscándolo, 'none' no sale. pcWait: su precio de PC aún sin llegar)
+function igState(id, o, plat, pcWait) {
+  if (igOfferFor(id, o, plat)) return 'ok';
+  if (plat === 'pc') return pcWait ? 'wait' : 'none';
+  if (!igTitle(id)) return 'none';
+  const s = (igPP[id] || {})[plat];
+  return igPPBusy[id + '|' + plat] || !s ? 'wait' : 'none';
 }
 // (su oferta en esa plataforma: la de PC, la que ya traía la ficha -o-; las de consola, las de igPP, con el precio que pagas como las demás)
 function igOfferFor(id, o, plat) {
@@ -750,17 +779,23 @@ function igOfferFor(id, o, plat) {
   const v = payPrice('ig', x.eur);
   return { ...x, id: 'ig', eur: v, adj: v !== x.eur, kplat: plat === 'nintendo' ? 'switch' : plat };
 }
-function igCard(o, id, best, plats) {
-  const P = (plats && plats.length ? plats : IG_PLATS.map(p => p[0])).map(k => IG_PLATS.find(p => p[0] === k)).filter(Boolean), m = P[0];
+// (12-12-2026, «¿no puedes poner los precios que hay directamente?») en grande, la primera plataforma CON PRECIO (en el orden de igPlats: la
+// del juego primero); debajo, las demás con precio y, las que aún se buscan, una línea «Buscando precio…» sin botón. Sin precio en ninguna y
+// sin nada que buscar, no hay tarjeta (pcWait: el precio de PC aún no ha llegado -lib/storeapi.js igWait, o la ficha de Epic / GOG-)
+function igCard(o, id, best, plats, pcWait) {
+  const P = (plats && plats.length ? plats : IG_PLATS.map(p => p[0])).map(k => IG_PLATS.find(p => p[0] === k)).filter(Boolean);
   igAsk(id, P);
-  const mo = igOfferFor(id, o, m[0]), has = !!mo, cheap = has && best != null && mo.eur <= best;
+  const L = P.map(p => ({ p, s: igState(id, o, p[0], pcWait), po: igOfferFor(id, o, p[0]) })), ok = L.filter(x => x.s === 'ok'), wait = L.filter(x => x.s === 'wait');
+  if (!ok.length && !wait.length) return '';
+  const m = ok[0] || null, mo = m && m.po, cheap = !!mo && best != null && mo.eur <= best;
   const pName = p => `<span data-noi18n>${p[1]}</span>`;
+  const waitRow = x => `<div class="btn igp igwait"><span class="ipn">${x.p[2]()}${pName(x.p)}</span><span class="ipv"><span class="spin">${I('refresh-cw')}</span> Buscando precio…</span></div>`;
   return `<div class="bgrp igc"><div class="bh"><span class="bhi">${B(SHOP_BRAND.ig) || I('key')}</span><div><b data-noi18n>Instant Gaming</b><small>Web de claves</small></div></div>` +
-    `<div class="igbody">${cheap ? '<span class="tag igtag">La más barata</span>' : ''}${has ? `<div class="igprice">${offerPrice(mo)}</div>` : '<div class="igprice na">Su precio para este juego, en su web</div>'}` +
-    `<div class="igmeta">${has && mo.disc ? `<span class="od">−${mo.disc} %</span>` : ''}${has && mo.was > mo.eur && mo.eur > 0 && !mo.cur ? `<s class="ow">${eur(mo.was)}</s>` : ''}${has && mo.kplat ? keyBadge(mo.kplat) : ''}</div>` +
-    `<button class="btn f igb igbig" data-act="${esc(`igBuy|${m[0]}|${id}`)}"><span class="igpn">${m[2]()}${pName(m)}</span><span>${has ? 'Comprar en Instant Gaming' : 'Ver precio en Instant Gaming'}</span></button>` +
-    (P.length > 1 ? `<div class="igplats">${P.slice(1).map(p => { const po = igOfferFor(id, o, p[0]);
-      return `<button class="btn f igp" data-act="${esc(`igBuy|${p[0]}|${id}`)}"><span class="ipn">${p[2]()}${pName(p)}</span><span class="ipv${po ? ' has' : ''}">${po ? `${po.disc ? `<span class="od">−${po.disc} %</span> ` : ''}${offerPrice(po)}` : 'Ver precio'}</span></button>`; }).join('')}</div>` : '') +
+    `<div class="igbody">${cheap ? '<span class="tag igtag">La más barata</span>' : ''}${mo ? `<div class="igprice">${offerPrice(mo)}</div>` : ''}` +
+    (mo ? `<div class="igmeta">${mo.disc ? `<span class="od">−${mo.disc} %</span>` : ''}${mo.was > mo.eur && mo.eur > 0 && !mo.cur ? `<s class="ow">${eur(mo.was)}</s>` : ''}${mo.kplat ? keyBadge(mo.kplat) : ''}</div>` +
+      `<button class="btn f igb igbig" data-act="${esc(`igBuy|${m.p[0]}|${id}`)}"><span class="igpn">${m.p[2]()}${pName(m.p)}</span><span>Comprar en Instant Gaming</span></button>` : '') +
+    (ok.length > 1 || wait.length ? `<div class="igplats">${ok.slice(1).map(x =>
+      `<button class="btn f igp" data-act="${esc(`igBuy|${x.p[0]}|${id}`)}"><span class="ipn">${x.p[2]()}${pName(x.p)}</span><span class="ipv has">${x.po.disc ? `<span class="od">−${x.po.disc} %</span> ` : ''}${offerPrice(x.po)}</span></button>`).join('')}${wait.map(waitRow).join('')}</div>` : '') +
     `</div></div>`;
 }
 const offerCard = (list, cls, icon, title, sub) => !list.length ? '' :
@@ -2094,12 +2129,12 @@ const R = {
           const igOffer = offers.find(o => o.id === 'ig') || null, bestAll = offers.filter(o => o.eur != null).reduce((m, o) => Math.min(m, o.eur), Infinity);
           const g = offerCard(off, 'shops', 'store', 'Tiendas oficiales', 'El juego va directo a tu cuenta') +
             offerCard(keys, 'keys', 'key', 'Claves', 'Se canjean en Steam, PlayStation, Xbox…: las webs de claves con las que colabora Playnido, de más barata a más cara') +
-            igCard(igOffer, id, isFinite(bestAll) ? bestAll : null, igPlats(id, d));
+            igCard(igOffer, id, isFinite(bestAll) ? bestAll : null, igPlats(id, d), !!((d.igWait && d.pending) || (pcT && !(tO && tO.done))));
           if (g) { buy.push(`<div class="bgrid">${g}</div>`, affNote()); buy.many = true; }
           // (11-12-2026; Directiva 2005/29 modificada por la Ómnibus: un comparador dice qué tiendas compara) las webs de claves que salen son
           // solo las de los programas de afiliados de Playnido, no todo el mercado: lo dice la tarjeta «Claves» (antes, una línea al final; el
           // usuario: «no me gusta lo de poner IsThereAnyDeal y lo otro al final, quiero que aparezcan en la tienda los precios»)
-          // (Instant Gaming sin precio: en su tarjeta, «Ver precio en Instant Gaming» -igCard-)
+          // (Instant Gaming sin precio en ninguna plataforma: sin su tarjeta -igCard, 12-12-2026-)
           if (offers.some(o => o.adj)) buy.push(`<div class="buyhead muted">* Con el descuento del código de afiliado y los gastos de la tienda</div>`);
           // (revisión legal, 10-12-2026: ExchangeRate-API pide «Rates By Exchange Rate API» como enlace en las páginas que usan su cambio)
           // (y si solo se ha usado para ordenar las que vienen en otra moneda, también)
@@ -2121,8 +2156,8 @@ const R = {
       }
       // (también sin la ficha todavía: antes solo salía el nombre del juego, sin precios ni nada que dijera que se estaban buscando)
       if (pricesPending && !late) buy.push(`<span class="muted"><span class="spin">${I('refresh-cw')}</span> Buscando precios en todas las tiendas…</span>`);
-      // (11-12-2026) Instant Gaming, siempre a mano: también mientras se buscan los precios
-      if (pricesPending && !late) buy.push(btn('Ver precio en Instant Gaming', `buy|ig|${id}`, 1, 'store').replace('class="btn f ', 'class="btn f igb '));
+      // (11-12-2026: Instant Gaming, siempre a mano, también mientras se buscaban los precios: un botón «Ver precio en Instant Gaming». 12-12-2026,
+      // el usuario: «¿por qué das la opción de ver precio si no hay stock?»: ya no; su precio sale en su tarjeta en cuanto llega, si lo tiene)
       return `<div class="kicker">${x.platform ? esc(x.platform) + (d && d.genres && d.genres.length ? ' · ' : '') : ''}${d && d.genres && d.genres.length ? esc(d.genres.slice(0, 3).join(' · ')) : x.platform ? '' : 'Tienda'}${owned.length ? ` · <span class="ok">${I('circle-check')}Ya lo tienes en ${esc(owned.join(', '))}</span>` : ''}</div><h1>${esc((d && d.title) || x.title)}</h1>
         ${!d || buy.many ? '' : `<p class="info clamp">${p && (!pricesPending || late) ? `<span class="big">${eur(p.final)}</span>${p.discount ? ` <span class="strike">${eur(p.initial)}</span> (−${p.discount} %)` : ''}<br>` : ''}${d ? esc(d.desc || '') : 'Cargando ficha…'}</p>`}
         <div class="actions buy">${buy.join('')}</div>`;
@@ -5557,7 +5592,8 @@ function gameOffers(id, x, d) {
   const offers = [], p = (d && d.price) || x.price, pcT = d.console === '25' || d.console === '7', tO = tOff[id];
   // (10-12-2026, el usuario: «haz que haya los precios de todo») sin precio, por qué: aún no ha salido, la tienda no lo vende ahora o
   // no se ha podido saber (sin conexión): note
-  const why = (soon, known) => soon ? 'Próximamente' : known ? 'Sin precio aún' : 'Ver precio';
+  // (12-12-2026: sin «Ver precio»: la de su propia tienda sin contestar sale como «Sin precio aún», y su botón abre su ficha igual)
+  const why = soon => soon ? 'Próximamente' : 'Sin precio aún';
   if (d.console) offers.push({ id: d.console, name: shopName(d.console), eur: x.price ? x.price.final : null, disc: x.price && x.price.discount, was: x.price && x.price.initial, note: why(x.pst === 'soon', x.pst !== 'off'), act: `buy|own|${id}`, icon: 'gamepad-2' });
   else if (shopOn('1')) offers.push({ id: '1', name: d.free ? 'Gratis en Steam' : 'Steam', eur: d.free ? 0 : p ? p.final : null, approx: !d.free && !!(p && p.approx), disc: p && p.discount, was: p && p.initial,
     note: why(d.soon || x.pst === 'soon', (!!d.title && !d.partial) || x.pst === 'none'), act: `buy|1|${id}`, icon: 'shopping-cart' });
@@ -5566,16 +5602,16 @@ function gameOffers(id, x, d) {
     for (const o of (keyP[id] || {}).v || []) if (!others.some(z => z.storeID === o.s)) others.push({ storeID: o.s, eur: o.eur, cur: o.cur || null, orig: o.orig, disc: o.disc || 0, src: o.src, drm: o.drm || '' });
   // (GOG, de su tienda; las demás de PC, del servidor de Playnido -src: de dónde viene cada oferta, para abrirla con su enlace-; Epic sin
   // precio si IsThereAnyDeal no lo tiene: se abre su ficha, «Ver precio». La clave, de dónde es -drm: Steam, Epic…- si la tienda lo dice)
-  for (const o of others.filter(o => shopOn(o.storeID) && SHOPS.some(s => s[0] === o.storeID) && o.storeID !== d.console && o.storeID !== 'ig'))
+  // (12-12-2026, el usuario: «¿por qué das la opción de ver precio si no hay stock? ¿No puedes poner los precios que hay directamente?») las
+  // demás tiendas, solo con precio: sin él -Epic, que sale siempre aunque no lo venda; una tienda que no lo tiene-, no salen
+  for (const o of others.filter(o => o.eur != null && shopOn(o.storeID) && SHOPS.some(s => s[0] === o.storeID) && o.storeID !== d.console && o.storeID !== 'ig'))
     offers.push({ id: o.storeID, name: shopName(o.storeID), eur: o.eur != null ? o.eur : null, approx: !!o.approx, cur: o.cur || null, orig: o.orig, disc: o.disc, src: o.src,
       act: `buy|${o.storeID}|${id}`, icon: 'store', kplat: isKeyShop(o.storeID) ? keyPlat(o.drm) : null });
-  // (10-12-2026) sin el servicio de precios de las webs de claves (el servidor de Playnido aún sin la clave de IsThereAnyDeal: pnOff; o sin
-  // contestar), las webs de claves que tienes elegidas salen igual, como enlace a su búsqueda de ese juego («Ver precio»), como Instant Gaming
-  if (!d.console && (d.pnOff || d.partial) && !others.some(o => isKeyShop(o.storeID)))
-    for (const k2 of KEY_LINKS) if (shopOn(k2)) offers.push({ id: k2, name: shopName(k2), eur: null, act: `buy|${k2}|${id}`, icon: 'store', kplat: null });
-  // (las tiendas de las demás consolas: consP, lo que la ficha les ha preguntado)
+  // (10-12-2026: sin el servicio de precios de las webs de claves -pnOff, o sin contestar-, las elegidas salían como enlace a su búsqueda,
+  // «Ver precio». 12-12-2026, el usuario: «¿por qué das la opción de ver precio…?»: ya no; la ficha dice que no responden y se vuelve a mirar)
+  // (las tiendas de las demás consolas: consP, lo que la ficha les ha preguntado; también solo con precio)
   const c = consP[id];
-  if (c) for (const o of c.list.filter(o => shopOn(o.store) && o.store !== d.console)) offers.push({ id: o.store, name: shopName(o.store), eur: o.price, disc: o.discount, was: o.initial, act: `buy|${o.store}|${id}`, icon: 'gamepad-2' });
+  if (c) for (const o of c.list.filter(o => o.price != null && shopOn(o.store) && o.store !== d.console)) offers.push({ id: o.store, name: shopName(o.store), eur: o.price, disc: o.discount, was: o.initial, act: `buy|${o.store}|${id}`, icon: 'gamepad-2' });
   // Instant Gaming: siempre, destacada (11-12-2026, el usuario: «instant es la más importante»). Con su precio si su servicio lo da
   // (lib/keyprices.js: solo juegos de PC, al abrir su ficha; se abre su ficha con el afiliado); si no, un enlace a su búsqueda de ese juego
   const igo = !d.console || pcT ? others.find(o => o.storeID === 'ig' && o.eur != null) : null;
@@ -5608,7 +5644,7 @@ const keyPC = x => !x.store || x.store === '25' || x.store === '7';
 function tilePrices(x) {
   const s = priceSum(x), o = s.off, k = s.key;
   return {
-    badge: o ? `${o.disc > 0 ? `−${o.disc} % · ` : ''}${sumPrice(o)}` : x.pst === 'soon' ? 'Próximamente' : x.pst === 'wait' ? 'Buscando precio…' : x.pst === 'off' ? 'Ver precio' : 'Sin precio aún',
+    badge: o ? `${o.disc > 0 ? `−${o.disc} % · ` : ''}${sumPrice(o)}` : x.pst === 'soon' ? 'Próximamente' : x.pst === 'wait' ? 'Buscando precio…' : 'Sin precio aún',
     ico: o && o.id !== (x.store || '1') ? B(SHOP_BRAND[o.id]) || '' : '',
     // (dos líneas: «desde 12,99 €» y la tienda; en la tarjeta no cabía en una)
     k2: !keyPC(x) ? null : k ? `desde ${sumPrice(k)}\n${shopName(k.id)}` : '',

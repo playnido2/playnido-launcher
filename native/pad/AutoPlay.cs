@@ -55,6 +55,7 @@ static class AutoPlay {
   static readonly Regex DeJuego = new Regex(@"^(UnityWndClass|UnrealWindow|LaunchUnrealUWindowsClient|SDL_app|GLFW30|Valve001|CryENGINE|D3D Window|OgreD3D11Wnd|Direct3DWindowClass|FNA.*|MonoGame.*)$", RegexOptions.IgnoreCase);
   // El botón de jugar (sus nombres en los idiomas que más se ven)
   static readonly Regex Jugar = new Regex(@"^\W*(jugar|jugar ahora|play|play now|play game|launch|launch game|lanzar|iniciar|iniciar juego|start|start game|empezar|comenzar|continuar|continue|resume|reanudar|jouer|spielen|gioca|jogar)\W*$", RegexOptions.IgnoreCase);
+  static readonly Regex Caption = new Regex(@"^(Minimize|Maximize|Restore|Close|Help|Minimize-Restore)$", RegexOptions.IgnoreCase);
   static readonly Regex Sesion = new Regex(@"contrase|password|e-?mail|correo|usuario|username|user name|iniciar sesi|sign ?in|log ?in|acceder|identif", RegexOptions.IgnoreCase);
 
   class Ven { public IntPtr H; public DateTime Seen; public bool Hidden, Clicked, Login, Done; public int Clicks; public DateTime ClickAt; public byte Alpha = 255; public bool WasLayered; }
@@ -186,7 +187,9 @@ static class AutoPlay {
     int named = 0; bool pass = false, loginWords = false;
     foreach (AutomationElement e in all) {
       string n; ControlType ct; bool en, pw;
-      try { var c = e.Current; n = (c.Name ?? "").Trim(); ct = c.ControlType; en = c.IsEnabled; pw = c.IsPassword; if (c.IsOffscreen && ct != ControlType.Edit) { if (n.Length > 0) named++; continue; } } catch { continue; }
+      // (12-12-2026) los botones de la barra de título de Windows (minimizar, maximizar, cerrar) no cuentan: con ellos una ventana sin nada
+      // dentro que se pueda leer -el lanzador de Larian, un juego en ventana- «tenía nombres» y se quedaba escondida 25 s en vez de 3
+      try { var c = e.Current; n = (c.Name ?? "").Trim(); ct = c.ControlType; en = c.IsEnabled; pw = c.IsPassword; if (ct == ControlType.Button && Caption.IsMatch(c.AutomationId ?? "")) continue; if (c.IsOffscreen && ct != ControlType.Edit) { if (n.Length > 0) named++; continue; } } catch { continue; }
       if (n.Length > 0) named++;
       if (ct == ControlType.Edit) {
         if (firstEdit == null) firstEdit = e;
@@ -213,7 +216,16 @@ static class AutoPlay {
     }
     if (play != null) {
       if (v.Clicks > 0 && (DateTime.UtcNow - v.ClickAt).TotalSeconds < 5) return;   // (le da tiempo a reaccionar)
-      if (v.Clicks >= 3) return;
+      // (12-12-2026) pulsado 3 veces y su botón de jugar sigue ahí 12 s después: algo lo para (un aviso suyo, como el «los datos no
+      // coinciden» del de Larian). Antes se quedaba escondido sin que se viera nada; ahora se enseña, con el mando (PadFor)
+      if (v.Clicks >= 3) {
+        if ((DateTime.UtcNow - v.ClickAt).TotalSeconds > 12) {
+          v.Done = true; Unhide(v); Say("ap show " + v.H.ToInt64());
+          Log("lanzador: «" + Title(v.H) + "» pulsado 3 veces y sigue ahí: se enseña");
+          PadFor(v);
+        }
+        return;
+      }
       string name; try { name = play.Current.Name.Trim(); } catch { name = "?"; }
       Thread.Sleep(v.Clicks == 0 ? 400 : 0);   // (que termine de cargar)
       bool ok = Press(v.H, play);
@@ -227,7 +239,22 @@ static class AutoPlay {
     if ((named == 0 && age > 3) || age > 25) {
       v.Done = true; Unhide(v); Say("ap show " + v.H.ToInt64());
       Log("lanzador: «" + Title(v.H) + "» " + (named == 0 ? "no es un lanzador (se enseña)" : "sin botón de jugar: se enseña"));
+      PadFor(v);
     }
+  }
+  // (12-12-2026, el usuario: «en el launcher de Larian salta una notificación que pone "los datos no coinciden" y no puedo quitarla porque no
+  // puedo controlarlo con el mando») lo que se enseña sin haber encontrado «Jugar» y es de un lanzador de verdad (por su .exe: el de Larian es
+  // <juego>\Launcher\LariLauncher.exe y no deja ver sus botones a la accesibilidad, así que salía como «no es un lanzador»): Playnido le pone
+  // el mando como en las apps («ap pad <hwnd>» → «apphwnd +<hwnd>»). Nunca una ventana de motor de juego (DeJuego) ni la de un juego cuyo
+  // .exe no lo parezca
+  static readonly Regex PareceLanzador = new Regex(@"\\[^\\]*(launcher|patcher|bootstrap|dowser|playgtav|playrdr2)[^\\]*\.exe$|\\lari[^\\]*\.exe$|\\launcher\\[^\\]*\.exe$", RegexOptions.IgnoreCase);
+  static void PadFor(Ven v) {
+    try {
+      string exe = ExeOf(v.H);
+      if (exe.Length == 0 || !IsWindow(v.H) || DeJuego.IsMatch(ClassOf(v.H)) || !PareceLanzador.IsMatch(exe)) return;
+      Say("ap pad " + v.H.ToInt64());
+      Log("lanzador: «" + Title(v.H) + "» de " + System.IO.Path.GetFileName(exe) + ": con el mando, como las apps");
+    } catch { }
   }
   static bool Press(IntPtr h, AutomationElement e) {
     try { object p; if (e.TryGetCurrentPattern(InvokePattern.Pattern, out p)) { ((InvokePattern)p).Invoke(); return true; } } catch { }

@@ -2401,5 +2401,16 @@
   "La última partida fue demasiado corta para medirla: juega algo más de 2 minutos y se ajustará con lo medido.": "The last session was too short to measure: play a bit more than 2 minutes and it will be adjusted with what's measured.",
   "Al abrirse, el juego (o su lanzador) deshacía lo que Playnido ponía en sus ajustes: durante dos semanas no se cambian. Lo demás sigue igual.": "When it opened, the game (or its launcher) undid what Playnido set in its settings: they won't be changed for two weeks. Everything else stays the same.",
   "Aviso legal": "Legal notice",
-  "Playnido Capture usa NVIDIA® DLSS, Intel® XeSS y AMD FidelityFX™ Super Resolution, de sus fabricantes y sin cambios.": "Playnido Capture uses NVIDIA® DLSS, Intel® XeSS and AMD FidelityFX™ Super Resolution, from their makers and unmodified."
+  "Playnido Capture usa NVIDIA® DLSS, Intel® XeSS y AMD FidelityFX™ Super Resolution, de sus fabricantes y sin cambios.": "Playnido Capture uses NVIDIA® DLSS, Intel® XeSS and AMD FidelityFX™ Super Resolution, from their makers and unmodified.",
+  "Usar FPS objetivo en este juego": "Use Target FPS in this game",
+  "No usar FPS objetivo en este juego": "Don't use Target FPS in this game",
+  "Solo esta vez: Playnido se fija en lo que eliges y desde entonces lo pone él.": "Just this once: Playnido notes what you pick and sets it itself from then on.",
+  "Generación de fotogramas del juego, activada en sus ajustes": "The game's frame generation, turned on in its settings",
+  "Generación de fotogramas del juego apagada en sus ajustes: la pone Playnido": "The game's frame generation turned off in its settings: Playnido provides it",
+  "La gráfica iba al máximo y no llegaba: la próxima vez, menos calidad gráfica en el juego.": "The GPU was maxed out and didn't reach it: next time, lower graphics quality in the game.",
+  "Algunos bajones con la gráfica sin ir al máximo: son del procesador o de cargas del juego, así que el escalado y la calidad se quedan como están.": "Some dips with the GPU not maxed out: they come from the CPU or the game loading, so upscaling and quality stay as they are.",
+  "Playnido Capture está bajando sus componentes (XeSS y FSR, unos 330 MB): vuelve a probar en unos minutos": "Playnido Capture is downloading its components (XeSS and FSR, about 330 MB): try again in a few minutes",
+  "a Playnido Capture le faltan sus componentes (XeSS y FSR) y no se han podido bajar: hace falta internet una vez": "Playnido Capture is missing its components (XeSS and FSR) and they couldn't be downloaded: it needs internet once",
+  "Windows o el antivirus no dejan abrir Playnido Capture": "Windows or the antivirus won't let Playnido Capture open",
+  "Playnido Capture aún se está preparando en este PC: vuelve a probar en un par de minutos": "Playnido Capture is still getting ready on this PC: try again in a couple of minutes"
 }

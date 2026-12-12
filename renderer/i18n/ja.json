@@ -2401,5 +2401,16 @@
   "La última partida fue demasiado corta para medirla: juega algo más de 2 minutos y se ajustará con lo medido.": "前回のプレイは短すぎて計測できませんでした。2 分以上プレイすると、計測結果に合わせて調整されます。",
   "Al abrirse, el juego (o su lanzador) deshacía lo que Playnido ponía en sus ajustes: durante dos semanas no se cambian. Lo demás sigue igual.": "起動時にゲーム（またはそのランチャー）が Playnido の設定変更を元に戻していました。2 週間は設定を変更しません。それ以外はそのままです。",
   "Aviso legal": "法的情報",
-  "Playnido Capture usa NVIDIA® DLSS, Intel® XeSS y AMD FidelityFX™ Super Resolution, de sus fabricantes y sin cambios.": "Playnido Capture は、各メーカーの NVIDIA® DLSS、Intel® XeSS、AMD FidelityFX™ Super Resolution を改変せずに使用しています。"
+  "Playnido Capture usa NVIDIA® DLSS, Intel® XeSS y AMD FidelityFX™ Super Resolution, de sus fabricantes y sin cambios.": "Playnido Capture は、各メーカーの NVIDIA® DLSS、Intel® XeSS、AMD FidelityFX™ Super Resolution を改変せずに使用しています。",
+  "Usar FPS objetivo en este juego": "このゲームで目標 FPS を使う",
+  "No usar FPS objetivo en este juego": "このゲームでは目標 FPS を使わない",
+  "Solo esta vez: Playnido se fija en lo que eliges y desde entonces lo pone él.": "今回だけ：選んだ内容を Playnido が覚え、次回からは自動で設定します。",
+  "Generación de fotogramas del juego, activada en sus ajustes": "ゲーム内のフレーム生成：ゲームの設定でオンにしました",
+  "Generación de fotogramas del juego apagada en sus ajustes: la pone Playnido": "ゲーム内のフレーム生成は設定でオフにしました：Playnido のものを使います",
+  "La gráfica iba al máximo y no llegaba: la próxima vez, menos calidad gráfica en el juego.": "GPU がフル稼働でも届きませんでした：次回はゲームの画質を下げます。",
+  "Algunos bajones con la gráfica sin ir al máximo: son del procesador o de cargas del juego, así que el escalado y la calidad se quedan como están.": "GPU がフル稼働していないのに落ち込みがありました：CPU かゲームの読み込みが原因なので、アップスケーリングと画質はそのままにします。",
+  "Playnido Capture está bajando sus componentes (XeSS y FSR, unos 330 MB): vuelve a probar en unos minutos": "Playnido Capture がコンポーネント（XeSS と FSR、約 330 MB）をダウンロードしています。数分後にもう一度お試しください",
+  "a Playnido Capture le faltan sus componentes (XeSS y FSR) y no se han podido bajar: hace falta internet una vez": "Playnido Capture のコンポーネント（XeSS と FSR）が足りず、ダウンロードできませんでした。一度だけインターネット接続が必要です",
+  "Windows o el antivirus no dejan abrir Playnido Capture": "Windows またはウイルス対策ソフトが Playnido Capture の起動をブロックしています",
+  "Playnido Capture aún se está preparando en este PC: vuelve a probar en un par de minutos": "Playnido Capture はまだこの PC で準備中です。数分後にもう一度お試しください"
 }

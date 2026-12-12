@@ -2401,5 +2401,16 @@
   "La última partida fue demasiado corta para medirla: juega algo más de 2 minutos y se ajustará con lo medido.": "Son oturum ölçmek için çok kısaydı: 2 dakikadan biraz fazla oyna, ölçülene göre ayarlanacak.",
   "Al abrirse, el juego (o su lanzador) deshacía lo que Playnido ponía en sus ajustes: durante dos semanas no se cambian. Lo demás sigue igual.": "Açılırken oyun (ya da başlatıcısı) Playnido’nun ayarlarına yaptıklarını geri alıyordu: iki hafta boyunca değiştirilmeyecek. Gerisi aynı kalıyor.",
   "Aviso legal": "Yasal bildirim",
-  "Playnido Capture usa NVIDIA® DLSS, Intel® XeSS y AMD FidelityFX™ Super Resolution, de sus fabricantes y sin cambios.": "Playnido Capture, üreticilerinden alınan NVIDIA® DLSS, Intel® XeSS ve AMD FidelityFX™ Super Resolution’ı değiştirmeden kullanır."
+  "Playnido Capture usa NVIDIA® DLSS, Intel® XeSS y AMD FidelityFX™ Super Resolution, de sus fabricantes y sin cambios.": "Playnido Capture, üreticilerinden alınan NVIDIA® DLSS, Intel® XeSS ve AMD FidelityFX™ Super Resolution’ı değiştirmeden kullanır.",
+  "Usar FPS objetivo en este juego": "Bu oyunda Hedef FPS kullan",
+  "No usar FPS objetivo en este juego": "Bu oyunda Hedef FPS kullanma",
+  "Solo esta vez: Playnido se fija en lo que eliges y desde entonces lo pone él.": "Yalnızca bu seferlik: Playnido seçtiğini öğrenir ve bundan sonra kendisi ayarlar.",
+  "Generación de fotogramas del juego, activada en sus ajustes": "Oyunun kare üretimi, oyun ayarlarında açıldı",
+  "Generación de fotogramas del juego apagada en sus ajustes: la pone Playnido": "Oyunun kare üretimi oyun ayarlarında kapatıldı: Playnido kendi kare üretimini açıyor",
+  "La gráfica iba al máximo y no llegaba: la próxima vez, menos calidad gráfica en el juego.": "Ekran kartı tam yükteydi ve yetişemedi: bir dahaki sefere oyunda daha düşük grafik kalitesi.",
+  "Algunos bajones con la gráfica sin ir al máximo: son del procesador o de cargas del juego, así que el escalado y la calidad se quedan como están.": "Ekran kartı tam yükte değilken bazı düşüşler oldu: işlemciden ya da oyunun yüklemelerinden kaynaklanıyor, bu yüzden ölçekleme ve kalite olduğu gibi kalıyor.",
+  "Playnido Capture está bajando sus componentes (XeSS y FSR, unos 330 MB): vuelve a probar en unos minutos": "Playnido Capture bileşenlerini indiriyor (XeSS ve FSR, yaklaşık 330 MB): birkaç dakika sonra tekrar dene",
+  "a Playnido Capture le faltan sus componentes (XeSS y FSR) y no se han podido bajar: hace falta internet una vez": "Playnido Capture'ın bileşenleri (XeSS ve FSR) eksik ve indirilemedi: bir kez internet gerekiyor",
+  "Windows o el antivirus no dejan abrir Playnido Capture": "Windows veya antivirüs Playnido Capture'ın açılmasına izin vermiyor",
+  "Playnido Capture aún se está preparando en este PC: vuelve a probar en un par de minutos": "Playnido Capture bu bilgisayarda hâlâ hazırlanıyor: birkaç dakika sonra tekrar dene"
 }

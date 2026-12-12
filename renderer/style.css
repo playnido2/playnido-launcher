@@ -689,6 +689,10 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipGrp.end{margin-right:.2vw
 .btn.igp .ipv.has{opacity:1;font-weight:800;font-size:1.05em;display:inline-flex;align-items:center;gap:.45em}
 .btn.igp .ipv .od{background:rgba(61,220,132,.2);color:rgb(61,220,132);border-radius:99px;padding:.05em .5em;font-size:.85em;font-weight:800}
 .btn.igp.f:focus{transform:scale(1.025);background:rgba(255,122,48,.22);box-shadow:0 0 0 3px var(--acc)}
+/* (12-12-2026) una consola cuyo precio aún se está buscando: solo una línea que lo dice, sin nada que pulsar (no es .f: el mando no para en ella) */
+.actions.buy .btn.igp.igwait{opacity:.6;cursor:default;pointer-events:none;background:rgba(255,255,255,.04);box-shadow:0 0 0 1px rgba(255,122,48,.22) inset}
+.btn.igp.igwait .ipv{display:inline-flex;align-items:center;gap:.4em;font-weight:500}
+.btn.igp.igwait .ipv .ico,.btn.igp.igwait .ipv svg{width:1em;height:1em}
 .actions.buy .btn.offer{padding:.75vh .8vw}
 .offers{gap:.5vh}
 
