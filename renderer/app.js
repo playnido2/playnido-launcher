@@ -378,6 +378,7 @@ function foDidTxt(d) {
   if (d.k === 'sm') return foB('Smooth Motion') + drv;
   // (12-12-2026: AFMF, la generación de fotogramas del driver de AMD, encendida por Playnido)
   if (d.k === 'afmf') return foB('AFMF') + ' <span>(driver de AMD)</span>';
+  if (d.k === 'dsr') return `<span>Más resolución mientras juegas:</span> ${foB(d.w + '×' + d.h)}`;
   if (d.k === 'afmfDown') return '<span>AFMF de AMD Software, apagada en esta partida</span>';
   if (d.k === 'ull') return '<span>Baja latencia</span>' + drv;
   if (d.k === 'cap') return `<span>Límite de FPS:</span> ${foB(d.n)}`;
@@ -414,7 +415,7 @@ function foTodoTxt(x, p, os) {
 }
 const FO_ERR = { noexe: 'No se ha encontrado el .exe del juego: ábrelo una vez y se aprenderá.', noadmin: 'El driver de NVIDIA no ha dejado guardar el perfil del juego.', drs: 'No se ha podido poner el perfil del driver.', nothing: 'Con esta gráfica no hay nada que poner en este juego.', os: 'No se ha podido preparar OptiScaler.' };
 // (12-12-2026: lo que se ha hecho con la calidad -q, qTry, cpu, cpuDip- lo dice siempre foSay, arriba en la ficha)
-const FO_NOTE = { qUp: 'Sobraba gráfica: la próxima vez se le devuelve un nivel de calidad gráfica al juego.', qPlus: 'La gráfica iba sobrada casi todo el rato: la próxima vez, los gráficos del juego un poco más altos.', cap30: 'El juego parece tener su propio tope de 30 FPS.', cap60: 'El juego parece tener su propio tope de 60 FPS.', max: 'Ya va con lo más rápido que se puede poner.',
+const FO_NOTE = { qUp: 'Sobraba gráfica: la próxima vez se le devuelve un nivel de calidad gráfica al juego.', qPlus: 'La gráfica iba sobrada casi todo el rato: la próxima vez, los gráficos del juego un poco más altos.', dsrPlus: 'La gráfica iba sobrada casi todo el rato: la próxima vez, más resolución (DLDSR o VSR, si los tienes activados en el panel de tu gráfica).', cap30: 'El juego parece tener su propio tope de 30 FPS.', cap60: 'El juego parece tener su propio tope de 60 FPS.', max: 'Ya va con lo más rápido que se puede poner.',
   over: 'En la última partida el juego pasaba del objetivo: el límite se ha corregido para que no lo pase.',
   // (12-12-2026: lib/fpsobjetivo.js learn -MIN_SAMPLES-: aún sin nada medido en este juego)
   short: 'La última partida fue demasiado corta para medirla: juega algo más de 2 minutos y se ajustará con lo medido.' };

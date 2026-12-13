@@ -2686,5 +2686,7 @@
   "AFMF de AMD Software, apagada en esta partida": "AFMF из AMD Software отключён на эту сессию",
   "Gráficos del juego un poco más altos: la gráfica iba sobrada": "Графика игры чуть выше: у видеокарты был запас",
   "La gráfica iba sobrada casi todo el rato: la próxima vez, los gráficos del juego un poco más altos.": "У видеокарты почти всё время был запас: в следующий раз графика игры будет чуть выше.",
-  "Con el mando: stick izquierdo = ratón · Ⓐ clic · Ⓨ teclado · Ⓑ atrás · stick derecho = desplazar.": "С геймпадом: левый стик = мышь · Ⓐ клик · Ⓨ клавиатура · Ⓑ назад · правый стик = прокрутка."
+  "Con el mando: stick izquierdo = ratón · Ⓐ clic · Ⓨ teclado · Ⓑ atrás · stick derecho = desplazar.": "С геймпадом: левый стик = мышь · Ⓐ клик · Ⓨ клавиатура · Ⓑ назад · правый стик = прокрутка.",
+  "Más resolución mientras juegas:": "Больше разрешение во время игры:",
+  "La gráfica iba sobrada casi todo el rato: la próxima vez, más resolución (DLDSR o VSR, si los tienes activados en el panel de tu gráfica).": "У видеокарты почти всё время был запас: в следующий раз — выше разрешение (DLDSR или VSR, если они включены в панели драйвера)."
 }

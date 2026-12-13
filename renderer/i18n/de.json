@@ -2686,5 +2686,7 @@
   "AFMF de AMD Software, apagada en esta partida": "AFMF aus AMD Software, für diese Sitzung aus",
   "Gráficos del juego un poco más altos: la gráfica iba sobrada": "Spielgrafik etwas höher: die Grafikkarte hatte Reserven",
   "La gráfica iba sobrada casi todo el rato: la próxima vez, los gráficos del juego un poco más altos.": "Die Grafikkarte hatte fast die ganze Zeit Reserven: beim nächsten Mal etwas höhere Spielgrafik.",
-  "Con el mando: stick izquierdo = ratón · Ⓐ clic · Ⓨ teclado · Ⓑ atrás · stick derecho = desplazar.": "Mit dem Controller: linker Stick = Maus · Ⓐ Klick · Ⓨ Tastatur · Ⓑ zurück · rechter Stick = scrollen."
+  "Con el mando: stick izquierdo = ratón · Ⓐ clic · Ⓨ teclado · Ⓑ atrás · stick derecho = desplazar.": "Mit dem Controller: linker Stick = Maus · Ⓐ Klick · Ⓨ Tastatur · Ⓑ zurück · rechter Stick = scrollen.",
+  "Más resolución mientras juegas:": "Mehr Auflösung beim Spielen:",
+  "La gráfica iba sobrada casi todo el rato: la próxima vez, más resolución (DLDSR o VSR, si los tienes activados en el panel de tu gráfica).": "Die Grafikkarte hatte fast die ganze Zeit Reserven: beim nächsten Mal mehr Auflösung (DLDSR oder VSR, falls im Grafiktreiber aktiviert)."
 }

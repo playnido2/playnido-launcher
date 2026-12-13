@@ -2686,5 +2686,7 @@
   "AFMF de AMD Software, apagada en esta partida": "AFMF do AMD Software, desligado nesta sessão",
   "Gráficos del juego un poco más altos: la gráfica iba sobrada": "Gráficos do jogo um pouco mais altos: a placa gráfica tinha folga",
   "La gráfica iba sobrada casi todo el rato: la próxima vez, los gráficos del juego un poco más altos.": "A placa gráfica teve folga quase sempre: da próxima vez, gráficos do jogo um pouco mais altos.",
-  "Con el mando: stick izquierdo = ratón · Ⓐ clic · Ⓨ teclado · Ⓑ atrás · stick derecho = desplazar.": "Com o comando: stick esquerdo = rato · Ⓐ clique · Ⓨ teclado · Ⓑ voltar · stick direito = deslizar."
+  "Con el mando: stick izquierdo = ratón · Ⓐ clic · Ⓨ teclado · Ⓑ atrás · stick derecho = desplazar.": "Com o comando: stick esquerdo = rato · Ⓐ clique · Ⓨ teclado · Ⓑ voltar · stick direito = deslizar.",
+  "Más resolución mientras juegas:": "Mais resolução enquanto jogas:",
+  "La gráfica iba sobrada casi todo el rato: la próxima vez, más resolución (DLDSR o VSR, si los tienes activados en el panel de tu gráfica).": "A placa gráfica teve folga quase sempre: da próxima vez, mais resolução (DLDSR ou VSR, se estiverem ativados no painel da tua placa gráfica)."
 }

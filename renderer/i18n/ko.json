@@ -2686,5 +2686,7 @@
   "AFMF de AMD Software, apagada en esta partida": "AMD Software의 AFMF, 이번 플레이에서는 꺼짐",
   "Gráficos del juego un poco más altos: la gráfica iba sobrada": "게임 그래픽을 조금 높임: 그래픽 카드에 여유가 있었습니다",
   "La gráfica iba sobrada casi todo el rato: la próxima vez, los gráficos del juego un poco más altos.": "그래픽 카드에 거의 항상 여유가 있었습니다: 다음에는 게임 그래픽을 조금 높입니다.",
-  "Con el mando: stick izquierdo = ratón · Ⓐ clic · Ⓨ teclado · Ⓑ atrás · stick derecho = desplazar.": "컨트롤러: 왼쪽 스틱 = 마우스 · Ⓐ 클릭 · Ⓨ 키보드 · Ⓑ 뒤로 · 오른쪽 스틱 = 스크롤."
+  "Con el mando: stick izquierdo = ratón · Ⓐ clic · Ⓨ teclado · Ⓑ atrás · stick derecho = desplazar.": "컨트롤러: 왼쪽 스틱 = 마우스 · Ⓐ 클릭 · Ⓨ 키보드 · Ⓑ 뒤로 · 오른쪽 스틱 = 스크롤.",
+  "Más resolución mientras juegas:": "플레이 중 해상도 높임:",
+  "La gráfica iba sobrada casi todo el rato: la próxima vez, más resolución (DLDSR o VSR, si los tienes activados en el panel de tu gráfica).": "그래픽 카드에 거의 항상 여유가 있었습니다: 다음에는 해상도를 높입니다(그래픽 제어판에서 DLDSR 또는 VSR을 켠 경우)."
 }
