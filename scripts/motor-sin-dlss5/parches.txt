@@ -145,3 +145,24 @@ float4 Look(float4 k)
 =======
             byte[] unpack = CompileCs("unpack", Shaders.UnpackLook /* Playnido */), scale = CompileCs("scale", Shaders.Scale),
 >>>>>>> despues
+
+@@@ src\Motor\Engine\EngineFsrMultiHilo.cs | VFG / FSR FG x2 sin tirones en una tele sin VRR: cada imagen, justo N refrescos (Present(N))
+<<<<<<< antes
+            bool vs = s.FsrMultiVsync == 1 || (s.FsrMultiVsync < 0 && (sync > 0 || (k * 1000.0 / real) > fmhHz * 0.9));
+            uint sy = vs ? 1u : 0u, fl = vs ? 0u : flags;
+=======
+            bool vs = s.FsrMultiVsync == 1 || (s.FsrMultiVsync < 0 && (sync > 0 || (k * 1000.0 / real) > fmhHz * 0.9));
+            uint sy = vs ? 1u : 0u, fl = vs ? 0u : flags;
+            // (Playnido, 13-12-2026, el usuario: «En vfg x2 siento como que dan tirones en cambio en x3 y x4 no») con sincronizacion (tele sin VRR:
+            // sin ALLOW_TEARING) y la salida justo la mitad, un tercio o un cuarto del refresco -VFG x2 de un juego a 30 en una tele de 120: 59,94
+            // en 120- cada imagen tiene que verse N refrescos. Con Present(1) a la hora del reloj, la que caia pegada a un refresco salia en ese o
+            // en el siguiente: 1 y 3 refrescos en vez de 2 y 2, a rachas (59,94 y 60 se van desfasando: cada ~8 s pasa otra vez por el borde).
+            // Con Present(N) ninguna se ve menos de N refrescos: como mucho, una de 3 cada ~8 s (el latido de 59,94 en 60). x4 (119,88 en 120) ya
+            // era un refresco cada una; x3 (89,9 en 120) no es entero y sigue igual
+            if (vs && fmhHz > 0)
+            {
+                double rr = fmhHz * real / (k * 1000.0);
+                int nr = (int)Math.Round(rr);
+                if (nr >= 2 && nr <= 4 && Math.Abs(rr - nr) < 0.03 * nr) sy = (uint)nr;
+            }
+>>>>>>> despues

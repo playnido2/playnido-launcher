@@ -16,6 +16,7 @@ let scr = null, quick = null, appsList = null, bt = null, btOn = false, wifiSt =
 // (11-12-2026) la música: lo que suena según la sesión multimedia de Windows (main.js padMedia: { app, id, status, title, artist }). La
 // tarjeta se llama «Spotify»; si los botones van a otra app (la que suena: Edge, Chrome…), esa
 let media = null;
+let pwAsk = null;   // (tarjeta Apagar: lo que se está confirmando -suspender, reiniciar, apagar, quit-)
 const musicName = () => media && media.app && media.app !== 'Spotify' ? media.app : 'Spotify';
 function mediaSet(r) {
   if (!r || typeof r !== 'object') return;
@@ -61,10 +62,11 @@ function buildCards() {
   cards.push({ id: 'bt', kind: 'bt', label: 'Bluetooth', html: I('bluetooth') });
   cards.push({ id: 'wifi', kind: 'wifi', label: 'Wi‑Fi', html: I('wifi') });
   cards.push({ id: 'sound', kind: 'sound', label: 'Sonido', html: I('volume-2') });
+  cards.push({ id: 'power', kind: 'power', label: 'Apagar', html: I('power') });
   cards.push({ id: 'home', kind: 'home', label: 'Ir a Playnido', html: I('house') });
 }
 function drawDock() {
-  $('dock').innerHTML = cards.map((c, i) => `<button class="card ${c.kind === 'game' ? 'game' : ''}" data-i="${i}" style="${c.bg ? `background-image:linear-gradient(to top,rgba(0,0,0,.35),transparent),url('${esc(c.bg)}')` : ''}">${c.html}${badge(c) ? '<span class="bdg"></span>' : ''}</button>`).join('');
+  $('dock').innerHTML = cards.map((c, i) => `<button class="card ${c.kind === 'game' ? 'game' : ''}" data-i="${i}" style="${c.bg ? `background-image:linear-gradient(to top,rgba(0,0,0,.35),transparent),url('${esc(String(c.bg).replace(/['\\\n]/g, x => '%' + x.charCodeAt(0).toString(16).padStart(2, '0')))}')` : ''}">${c.html}${badge(c) ? '<span class="bdg"></span>' : ''}</button>`).join('');
   for (const b of $('dock').children) { b.onclick = () => { cur = +b.dataset.i; focusDock(); enterPanel(); }; b.onfocus = () => { if (+b.dataset.i !== cur) { cur = +b.dataset.i; showPanel(); } }; }
 }
 const badge = c => (c.kind === 'music' && quick && quick.spotify.song) || (c.kind === 'discord' && quick && quick.discord.running) ||
@@ -88,10 +90,73 @@ function enterPanel() {
 // (el usuario: «sigue controlándose por ratón Discord y así: haz que sea opcional, que se pueda activar o desactivar en el menú rápido»)
 // el mando como ratón y teclado en Discord, Spotify y las apps abiertas desde Playnido: sí / no (lo mismo que en Ajustes)
 const padMouseRow = () => `<div class="row">${btn(ctx.appPad !== false ? 'Mando como ratón: Sí' : 'Mando como ratón: No', 'appPad', ctx.appPad !== false ? '' : 'p', 'mouse')}</div>`;
+// ---------- Sonido: el volumen general y el de cada app ----------
+// (13-12-2026, el usuario: «mejora lo de mezcla de audio ya que es difícil de manejar y poco satisfactorio») antes, cada app eran tres botones
+// redondos casi iguales (−5, +5 y silencio): 20 pulsaciones de una punta a otra, cada una esperando a Windows (pad.exe) y repintando el panel
+// entero, con el nombre del .exe o su descripción. Ahora cada app es UNA fila: ◀ ▶ (cruceta o stick; manteniendo, sigue) bajan o suben de 10
+// en 10 y Ⓐ la silencia o le devuelve el sonido; la barra y el número cambian al momento y a Windows le llega solo lo último (mxSend). Con su
+// icono y su nombre de siempre (y un juego, con su imagen y su título: main.js 'mixer')
+const MIX_N = { steam: 'Steam', steamwebhelper: 'Steam', epicgameslauncher: 'Epic Games', epicwebhelper: 'Epic Games', chrome: 'Google Chrome', msedge: 'Microsoft Edge', firefox: 'Firefox', opera: 'Opera', brave: 'Brave', spotify: 'Spotify', discord: 'Discord' };
+const MIX_B = { steam: 'steam', steamwebhelper: 'steam', epicgameslauncher: 'epic', epicwebhelper: 'epic', spotify: 'spotify', discord: 'discord' };
+const mixName = x => x.game || MIX_N[String(x.n).toLowerCase()] || x.title || x.n;
+const mixIco = x => x.tile ? `<img src="${esc(x.tile)}" alt="">` : x.title === 'Playnido' ? I('house') : BR(MIX_B[String(x.n).toLowerCase()] || '') || I(/^(chrome|msedge|firefox|opera|brave)$/i.test(x.n) ? 'globe' : x.game ? 'gamepad-2' : 'app-window');
+const mxRow = (key, ico, name, v, mute, on) => `<button class="mx f ${mute ? 'mute' : ''}" data-a="mx|${esc(key)}"><span class="av">${ico}</span><span class="t"><span class="n" data-noi18n>${esc(name)}</span>` +
+  `<span class="mbar"><span style="width:${mute ? 0 : v}%"></span></span></span><span class="mv">${mute ? I('volume-x') : v + ' %'}</span><span class="eq ${on && !mute ? 'on' : ''}"><i></i><i></i><i></i></span></button>`;
+const mxPend = {}, mxBusy = {};
+const mxGet = key => key === '_vol' ? (vol && vol.vol >= 0 ? vol : null) : (mix || []).find(x => x.n === key) || null;
+const mxEl = key => [...$('panel').querySelectorAll('.mx')].find(e => e.dataset.a === 'mx|' + key);
+function mxPaint(key) {
+  const x = mxGet(key), el = mxEl(key); if (!x || !el) return;
+  el.classList.toggle('mute', !!x.mute);
+  el.querySelector('.mbar span').style.width = (x.mute ? 0 : x.vol) + '%';
+  el.querySelector('.mv').innerHTML = x.mute ? I('volume-x') : x.vol + ' %';
+  if (x.mute) el.querySelector('.eq').classList.remove('on');
+}
+// (a Windows, de una en una por app y solo la última: con el botón mantenido no se encolan diez órdenes)
+async function mxSend(key) {
+  if (mxBusy[key] || !mxPend[key]) return;
+  const want = mxPend[key]; delete mxPend[key]; mxBusy[key] = true;
+  try {
+    if (key === '_vol') { const r = await call('vol', want); if (r && !mxPend[key]) { vol = r; mxPaint(key); } }
+    else {
+      const r = await call('mixer', want + ' ' + key);
+      if (Array.isArray(r) && open) {
+        // (lo que dice Windows, sin mover las filas de sitio ni pisar lo que aún se está mandando)
+        const old = mix || [], keep = new Set(Object.keys(mxPend).concat(Object.keys(mxBusy).filter(k => mxBusy[k] && k !== key)));
+        const nm = old.map(x => keep.has(x.n) ? x : (r.find(y => y.n === x.n) || null)).filter(Boolean).concat(r.filter(y => !old.some(x => x.n === y.n)));
+        const same = nm.length === old.length && nm.every((x, i) => old[i] && old[i].n === x.n);
+        mix = nm.map(x => Object.assign({}, old.find(o => o.n === x.n) || {}, x));
+        if (same) mix.forEach(x => mxPaint(x.n)); else redraw('sound');
+      }
+    }
+  } finally { mxBusy[key] = false; if (mxPend[key]) mxSend(key); }
+}
+// ◀ ▶: de 10 en 10, a la decena (37 → 40 / 30); subir le quita el silencio
+function mxStep(key, d) {
+  const x = mxGet(key); if (!x) return false;
+  const nv = Math.max(0, Math.min(100, d > 0 ? Math.floor(x.vol / 10) * 10 + 10 : Math.ceil(x.vol / 10) * 10 - 10));
+  if (nv === x.vol && !(d > 0 && x.mute)) { haptic(0.15, 0.1, 40); return false; }   // (ya en la punta)
+  x.vol = nv; if (d > 0) x.mute = false;
+  mxPaint(key); mxPend[key] = 'set ' + nv; mxSend(key);
+  haptic(0.12, 0.2, 35);
+  return true;
+}
+function mxSet(key, nv) { const x = mxGet(key); if (!x) return; x.vol = Math.max(0, Math.min(100, Math.round(nv))); if (x.vol > 0) x.mute = false; mxPaint(key); mxPend[key] = 'set ' + x.vol; mxSend(key); }
+function mxMute(key) { const x = mxGet(key); if (!x) return; x.mute = !x.mute; mxPaint(key); mxPend[key] = 'mute ' + (x.mute ? 1 : 0); mxSend(key); }
+// (con ratón: la rueda sube o baja, un clic en la barra la pone ahí, un clic en la fila la silencia)
+function mxMouse() {
+  for (const el of $('panel').querySelectorAll('.mx')) {
+    const key = el.dataset.a.slice(3);
+    el.onwheel = e => { e.preventDefault(); if (mxStep(key, e.deltaY < 0 ? 10 : -10)) sfx('move'); };
+    const bar = el.querySelector('.mbar');
+    bar.onclick = e => { e.stopPropagation(); const r = bar.getBoundingClientRect(); mxSet(key, (e.clientX - r.left) / r.width * 100); sfx('move'); };
+  }
+}
 // ---------- lo de cada tarjeta ----------
 const btn = (txt, act, cls, ico) => `<button class="b f ${cls || ''}" data-a="${esc(act)}">${ico ? I(ico) : ''}${txt}</button>`;
 function showPanel(keepFocus) {
   const c = cards[cur]; if (!c) return;
+  if (c.kind !== 'power') pwAsk = null;
   $('label').textContent = c.label;
   let h = '';
   const prevA = keepFocus && document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.a : null;
@@ -118,7 +183,7 @@ function showPanel(keepFocus) {
       (v.prot ? '' : `<p class="muted">${app && !app.inside && !app.vfg && !on ? 'Vídeo más fluido y nítido, para páginas con mala calidad. La página se vuelve a abrir. Solo cambia cómo se ve en tu pantalla: no se graba ni se envía nada.' : 'Vídeo más fluido y nítido: la generación de fotogramas y el escalado de la consola. El vídeo sigue donde iba.'}</p>`);
   } else if (c.kind === 'ce') {
     h = `<h2>Consola</h2><div class="sub">${ctx.ceMode === 'ps5' ? 'PS5 Remote Play' : ctx.ceMode === 'xbox' ? 'Xbox Remote Play' : 'Capturadora'}</div><div class="row">${btn('Volver a la consola', 'close', 'p', 'play')}` +
-      (confirmClose === 'ce' ? btn('Pulsa otra vez para cerrarla', 'closeCe', 'bad', 'x') : btn('Cerrar la consola', 'askClose|ce', '', 'x')) + '</div>';
+      (confirmClose === 'ce' ? btn('Pulsa otra vez para cerrarla', 'closeCe', 'bad', 'x') : btn('Cerrar la consola', 'askClose|ce', '', 'x')) + '</div>' + (window.QCAP ? QCAP.body() : '');   // (sus ajustes: renderer/qc-captura.js)
   } else if (c.kind === 'music') {
     // (11-12-2026) lo que suena de verdad (la sesión multimedia de Windows: título, artista, en pausa o no) y el botón de reproducir / pausa
     // con el icono de lo que va a hacer; sin sesión, lo de antes (el título de la ventana de Spotify)
@@ -131,8 +196,12 @@ function showPanel(keepFocus) {
       `<p class="muted">Los botones de música también van con YouTube, el navegador y otras apps que estén sonando.</p>`;
   } else if (c.kind === 'discord') {
     const on = quick && quick.discord.running;
-    h = `<h2>${BR('discord')} Discord</h2><div class="sub">${!quick ? 'Mirando…' : on ? 'Abierto' : 'Cerrado (se abre en un momento)'}</div><div class="row">` +
+    // (13-12-2026, el usuario: «un botón para activar que se abra de fondo Discord al inicio, así si me llaman o me mandan algo me llega
+    // noti») «Abrir al encender»: con Playnido, escondido (lib/apps.js openBg)
+    h = `<h2>${BR('discord')} Discord</h2><div class="sub">${!quick ? 'Mirando…' : on && quick.discord.bg ? 'Abierto de fondo' : on ? 'Abierto' : 'Cerrado (se abre en un momento)'}</div><div class="row">` +
       `${btn(on ? 'Ir a Discord' : 'Abrir Discord', 'app|discord', 'p', 'chat')}${on ? btn('Cerrar Discord', 'closeApp|discord', '', 'x') : ''}</div>` +
+      `<div class="row" style="margin-top:1.2vh">${btn(ctx.discordBg ? 'Abrir al encender: Sí' : 'Abrir al encender: No', 'dcBg', ctx.discordBg ? 'p' : '', 'power')}</div>` +
+      `<p class="muted">${ctx.discordBg ? 'Se abre de fondo, sin verse, al encender Playnido: te llegan los mensajes y las llamadas.' : 'Ábrelo de fondo al encender Playnido para que te lleguen los mensajes y las llamadas.'}</p>` +
       padMouseRow() +
       (ctx.appPad !== false ? `<p class="muted">Con el mando, en Discord: stick izquierdo = ratón · Ⓐ clic · Ⓨ teclado · Ⓑ atrás. Botón central: vuelve aquí.</p>`
         : `<p class="muted">El mando no mueve el ratón en las apps: úsalas con ratón y teclado, o con los controles que traiga cada una.</p>`);
@@ -142,7 +211,7 @@ function showPanel(keepFocus) {
     const l = (ctx.friends || []).slice().sort((a, b) => rank(a) - rank(b) || String(a.name).localeCompare(String(b.name)));
     const on = l.filter(f => f.state !== 'offline');
     const PLN = { psn: 'PlayStation', xbox: 'Xbox', steam: 'Steam', nintendo: 'Nintendo', switch: 'Nintendo' };
-    h = `<h2>Amigos</h2><div class="sub">${ctx.friends == null ? (ctx.hasFriends ? 'Cargando…' : 'Conecta PlayStation, Xbox, Steam o Amigos de Switch en Playnido (Cuentas) para ver a tus amigos.') : l.length ? `${on.filter(f => f.state === 'playing').length} jugando · ${on.length} conectados · ${l.length} en total` : 'Aún no tienes amigos en tus cuentas'}</div>` +
+    h = `<h2>Amigos</h2><div class="sub">${ctx.friends == null ? (ctx.hasFriends ? 'Cargando…' : 'Conecta PlayStation, Xbox, Steam o Amigos de Switch en Playnido (Cuentas) para ver a tus amigos.') : l.length ? `${on.filter(f => f.state === 'playing').length} jugando · ${on.length === 1 ? '1 conectado' : on.length + ' conectados'} · ${l.length} en total` : 'Aún no tienes amigos en tus cuentas'}</div>` +
       `<div class="body"><div class="scroll"><div class="list">${l.slice(0, 120).map(f => `<button class="it f ${f.state === 'playing' ? 'on' : f.state === 'offline' ? 'off' : ''}" data-a="none">` +
         `${f.avatar ? `<img src="${esc(f.avatar)}" alt="">` : `<span class="av">${esc((f.name || '?')[0].toUpperCase())}</span>`}<span class="t"><span class="n">${esc(f.name)}</span>` +
         `<span class="s">${f.state === 'playing' ? 'Jugando a ' + esc(f.game || 'un juego') : f.state === 'offline' ? 'Desconectado' : 'Conectado'}</span></span><span class="r">${esc(PLN[f.plat] || f.plat || '')}${f.state === 'playing' && f.device ? ' · ' + esc(f.device) : ''}</span></button>`).join('')}</div></div></div>`;
@@ -189,20 +258,29 @@ function showPanel(keepFocus) {
     const outs = bt && bt.salidas || [];
     const v = vol && vol.vol >= 0 ? vol : null;
     // (el usuario: «el volumen de las apps, estilo el mezclador de volumen de Windows») cada programa con sonido, con su volumen
-    const mx = (mix || []).map(x => `<div class="wrow"><span class="av">${I(x.on ? 'volume-2' : 'volume-1')}</span><span class="t"><span class="n">${esc(x.title)}</span>` +
-      `<span class="s"><span class="vbar mini"><span style="width:${x.mute ? 0 : x.vol}%"></span></span>${x.mute ? 'En silencio' : x.vol + ' %'}</span></span><span class="wb">` +
-      btn('', 'mix|step|' + x.n + '|-5', 'round', 'volume-1') + btn('', 'mix|step|' + x.n + '|5', 'round', 'volume-2') + btn('', 'mix|mute|' + x.n + '|t', 'round', x.mute ? 'volume-2' : 'volume-x') + '</span></div>').join('');
-    h = `<h2>Sonido</h2><div class="sub">Volumen${v ? ` · <b>${v.mute ? 'en silencio' : v.vol + ' %'}</b>` : ''}</div>` +
-      `<div class="vbar"><span style="width:${v && !v.mute ? v.vol : 0}%"></span></div>` +
-      `<div class="row">${btn('', 'vol|step -5', 'round', 'volume-1')}${btn('', 'vol|step 5', 'round', 'volume-2')}${btn(v && v.mute ? 'Quitar silencio' : 'Silencio', 'vol|mute t', '', v && v.mute ? 'volume-2' : 'volume-x')}</div>` +
-      (outs.length ? `<div class="sub" style="margin-top:2vh">Salida de sonido</div><div class="row">${outs.map(o => btn(esc(o.nombre.replace(/\s*\(.*\)\s*$/, '') || o.nombre), 'btOut|' + o.id, o.serie ? 'p' : '', o.serie ? 'check' : 'headphones')).join('')}</div>` : '') +
-      `<div class="sub" style="margin-top:2vh">Volumen de cada app</div><div class="body"><div class="scroll"><div class="list">${mx || `<span class="muted">${mix ? 'Ninguna app tiene el sonido abierto ahora' : 'Mirando…'}</span>`}</div></div></div>`;
+    // (13-12-2026: una fila por cada uno -el general el primero-: ◀ ▶ lo cambian, Ⓐ lo silencia; ver mxStep)
+    const mx = (mix || []).map(x => mxRow(x.n, mixIco(x), mixName(x), x.vol, x.mute, x.on)).join('');
+    h = `<h2>Sonido</h2><div class="sub"><b>◀ ▶</b> <span>bajar o subir</span> · <b>Ⓐ</b> <span>silenciar</span></div><div class="body"><div class="scroll"><div class="mxl">` +
+      (v ? mxRow('_vol', I('volume-2'), 'Volumen general', v.vol, v.mute, false) : '<span class="muted">Mirando…</span>') +
+      (outs.length ? `<div class="sub" style="margin-top:1.2vh">Salida de sonido</div><div class="row">${outs.map(o => btn(esc(o.nombre.replace(/\s*\(.*\)\s*$/, '') || o.nombre), 'btOut|' + o.id, o.serie ? 'p' : '', o.serie ? 'check' : 'headphones')).join('')}</div>` : '') +
+      `<div class="sub" style="margin-top:1.4vh">Volumen de cada app</div>${mx || `<span class="muted">${mix ? 'Ninguna app tiene el sonido abierto ahora' : 'Mirando…'}</span>`}</div></div></div>`;
+  } else if (c.kind === 'power') {
+    // (13-12-2026, el usuario: «añade en el menú rápido una sección con los botones de apagado») lo de la pestaña Apagar de Playnido; cada uno
+    // se confirma antes (Ⓐ otra vez; Ⓑ no)
+    const PQ = { suspender: ['¿Suspender el PC?', 'Suspender', 'moon'], reiniciar: ['¿Reiniciar el PC?', 'Reiniciar', 'refresh-cw'], apagar: ['¿Apagar el PC?', 'Apagar el PC', 'power-off'],
+      quit: ctx.desk ? ['¿Cerrar Playnido?', 'Cerrar Playnido', 'log-out'] : ['¿Volver a Windows?', 'Volver a Windows', 'log-out'] };
+    const busy = (ctx.games || []).length > 0 || !!ctx.ce;
+    if (pwAsk && PQ[pwAsk]) h = `<h2>${I(PQ[pwAsk][2])} ${PQ[pwAsk][0]}</h2><div class="sub">${busy && pwAsk !== 'suspender' ? 'Tienes algo abierto: guarda antes tu partida.' : pwAsk === 'quit' ? 'Tus horas quedan guardadas.' : 'Pulsa Ⓐ otra vez para confirmarlo.'}</div>` +
+      `<div class="row">${btn(PQ[pwAsk][1], 'pwGo|' + pwAsk, 'bad', PQ[pwAsk][2])}${btn('Cancelar', 'pwNo', '', 'x')}</div>`;
+    else h = `<h2>${I('power')} Apagar</h2><div class="sub">${busy ? 'Guarda antes: los juegos abiertos se cerrarán.' : 'Suspender, reiniciar o apagar el PC.'}</div><div class="row">` +
+      ['suspender', 'reiniciar', 'apagar', 'quit'].map(k => btn(PQ[k][1], 'pwAsk|' + k, '', PQ[k][2])).join('') + '</div>';
   } else if (c.kind === 'home') {
     h = `<h2>Playnido</h2><div class="sub">Tu biblioteca, la tienda, los ajustes… (también manteniendo pulsado el botón central)</div><div class="row">${btn('Ir a Playnido', 'home', 'p', 'house')}</div>`;
   }
   $('panel').innerHTML = h;
   if (!keepFocus) { const pn = $('panel'); pn.classList.remove('swap'); void pn.offsetWidth; pn.classList.add('swap'); }
   for (const b of $('panel').querySelectorAll('.f')) b.onclick = () => act(b.dataset.a, b);
+  if (c.kind === 'sound') mxMouse();
   if (inPanel) {
     const f = [...$('panel').querySelectorAll('.f')];
     const again = prevA && f.find(x => x.dataset.a === prevA);
@@ -314,6 +392,7 @@ function needFor(c) {
   if (c.kind === 'sound') once('vol', async () => { const r = await call('vol'); if (r) { vol = r; redraw('sound'); } });
   if (c.kind === 'sound') once('mix', async () => { mix = await call('mixer') || []; redraw('sound'); });
   if (c.kind === 'wifi') once('wifi', loadWifi);
+  if (c.kind === 'ce' && ctx.ceMode !== 'web' && window.QCAP) once('cap', QCAP.load);   // (los ajustes de la consola: renderer/qc-captura.js)
 }
 function redraw(kind) {
   if (!open) return;
@@ -398,13 +477,14 @@ async function act(a, el) {
   if (!a || a === 'none') return;
   const [k, v, w] = a.split('|');
   pressFx(el || document.activeElement); sfx(ACT_SFX[k] || 'select');
-  if (k === 'closeGame' || k === 'appClose') haptic(0.55, 0.7, 90); else if (k !== 'vol') haptic();
+  if (k === 'closeGame' || k === 'appClose' || k === 'pwGo') haptic(0.55, 0.7, 90); else if (k !== 'vol') haptic();
   if (k === 'resume') call('resume', v);
   else if (k === 'close') call('close');
   else if (k === 'home') call('home');
   else if (k === 'askClose') { confirmClose = v; showPanel(true); const b = $('panel').querySelector('.b.bad'); if (b) b.focus(); setTimeout(() => { if (confirmClose === v) { confirmClose = null; if (open) showPanel(true); } }, 5000); }
   else if (k === 'closeGame') { confirmClose = null; call('closeGame', v); }
   else if (k === 'closeCe') { confirmClose = null; call('closeCe'); }
+  else if (window.QCAP && QCAP.act(k, v, w)) {}   // (cap…: los ajustes de la consola, renderer/qc-captura.js)
   else if (k === 'vfgOn') call('vfgSet', 1);
   else if (k === 'vfgOff') call('vfgSet', 0);
   else if (k === 'webVfg') call('webVfg');
@@ -428,7 +508,11 @@ async function act(a, el) {
   else if (k === 'winFront') { const r = await call('winFront', v); if (r && r.error) { scr = Object.assign({}, scr, { err: r.error }); redraw('screens'); } }
   else if (k === 'winMin') { const r = await call('winMin', v); if (r) { scr = r; redraw('screens'); } }
   else if (k === 'closeWin') { await call('closeApp', v); scr = await call('screens'); redraw('screens'); }
-  else if (k === 'mix') { const r = await call('mixer', v + ' ' + a.split('|')[3] + ' ' + w); if (r) { mix = r; redraw('sound'); } }
+  else if (k === 'mx') mxMute(a.slice(3));   // (Ⓐ en una fila del sonido: silenciarla o devolverle el sonido)
+  else if (k === 'pwAsk') { pwAsk = v; showPanel(true); const b = $('panel').querySelector('.b.bad'); if (b) b.focus(); }
+  else if (k === 'pwNo') { pwAsk = null; showPanel(true); }
+  else if (k === 'pwGo') { pwAsk = null; if (v === 'quit') call('quit'); else if (!(await call('power', v))) sfx('error'); }
+  else if (k === 'dcBg') { const r = await call('discordBg', !ctx.discordBg); if (r != null) ctx.discordBg = r; quick = await call('quick'); redraw(); }
   // accesos directos (tarjeta Apps)
   else if (k === 'scNew') { scFlow = { step: 'pick', cur: await call('scCurrent') }; showPanel(); enterFirst(); }
   else if (k === 'scCancel') { scFlow = null; showPanel(); enterFirst(); }
@@ -510,6 +594,8 @@ function move(dir) {
     return;
   }
   const f = [...$('panel').querySelectorAll('.f')], a = document.activeElement;
+  // (en una fila del sonido, ◀ ▶ cambian su volumen; ▲ ▼, a la de arriba o la de abajo)
+  if (a && a.classList.contains('mx') && (dir === 'l' || dir === 'r')) { if (mxStep(a.dataset.a.slice(3), dir === 'r' ? 10 : -10)) sfx('move'); return; }
   const n = spatial(f, a, dir);
   if (n) { n.focus(); n.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); sfx('move'); }
   else if (dir === 'd') { focusDock(); sfx('move'); }
@@ -519,6 +605,7 @@ function back() {
   if (osk) { oskClose(); return; }
   if (ctx.ask) { ctx.ask = null; call('askAnswer', null); return; }
   if (confirmClose) { confirmClose = null; showPanel(true); return; }
+  if (pwAsk) { pwAsk = null; showPanel(true); return; }
   if (where || scFlow) { where = null; scFlow = null; showPanel(); enterFirst(); return; }
   if (inPanel) { focusDock(); return; }
   call('close');
@@ -539,7 +626,7 @@ function pressFx(el) {
   clearTimeout(el._pt); el._pt = setTimeout(() => el.classList.remove('pressed'), 450);
 }
 // el sonido de cada acción: volver, ajustes que se encienden o apagan, o elegir
-const ACT_SFX = { resume: 'ok', home: 'ok', close: 'back', closeCe: 'back', closeGame: 'toggle', appClose: 'toggle', appMin: 'back', askClose: 'select', perfHud: 'toggle', perfLim: 'toggle', appPad: 'toggle', vfgOn: 'toggle', vfgOff: 'toggle', vol: 'move', mute: 'toggle' };
+const ACT_SFX = { resume: 'ok', home: 'ok', close: 'back', closeCe: 'back', closeGame: 'toggle', appClose: 'toggle', appMin: 'back', askClose: 'select', perfHud: 'toggle', perfLim: 'toggle', appPad: 'toggle', vfgOn: 'toggle', vfgOff: 'toggle', vol: 'move', mute: 'toggle', mx: 'toggle', dcBg: 'toggle', pwGo: 'ok', pwNo: 'back' };
 
 // Mando (la ventana tiene el foco: pad.exe la pone delante)
 let prev = [], held = null, next = 0;
@@ -570,6 +657,12 @@ function loop(t) {
 }
 // Teclado y ratón también
 addEventListener('keydown', e => {
+  // (con el teclado en pantalla abierto, el de verdad escribe en él, como en el de Playnido: antes las letras no hacían nada y Retroceso lo cerraba)
+  if (osk && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    if (e.key === 'Enter') { e.preventDefault(); oskKey('⏎'); return; }
+    if (e.key === 'Backspace') { e.preventDefault(); oskKey('⌫'); return; }
+    if (e.key.length === 1) { e.preventDefault(); osk.val = (osk.val + e.key).slice(0, 63); oskKey(''); return; }
+  }
   const k = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd' }[e.key];
   if (k) { e.preventDefault(); move(k); }
   else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(); }
@@ -580,7 +673,7 @@ addEventListener('mousedown', e => { if (!e.target.closest('#wrap') && !e.target
 // ---------- abrir y cerrar ----------
 window.qc.on('qc:show', c => {
   ctx = c || ctx;
-  open = true; pf = null; fo = null; inPanel = false; confirmClose = null; where = null; scFlow = null; mix = null; scr = null; asked.clear(); quick = null; media = null; wifiBusy = ''; vol = null; osk = null; $('osk').classList.remove('on');
+  open = true; pf = null; fo = null; inPanel = false; confirmClose = null; pwAsk = null; where = null; scFlow = null; mix = null; scr = null; asked.clear(); quick = null; media = null; wifiBusy = ''; vol = null; osk = null; $('osk').classList.remove('on');
   $('hb').textContent = ctx.from === 'playnido' ? 'Volver a Playnido' : 'Volver';
   buildCards();
   // (empieza en el juego si lo hay; si no, en la música)

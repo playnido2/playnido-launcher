@@ -40,6 +40,30 @@ body.show #wrap{transform:none;opacity:1}
 .wrow .wb{display:flex;gap:8px;flex:none}
 .wrow .wb .b{padding:1vh 1.1vw}
 #panel .vbar.mini{display:inline-block;width:9vw;height:.7vh;margin:0;vertical-align:middle}
+/* (13-12-2026) Sonido: una fila por app -icono, nombre, barra grande y su número-; ◀ ▶ salen en la elegida */
+.mxl{display:flex;flex-direction:column;gap:8px}
+.mx{display:flex;gap:14px;align-items:center;width:100%;padding:1vh 1.2vw;border-radius:14px;background:rgba(255,255,255,.06);border:0;color:var(--ink);font-family:inherit;text-align:left;outline:none;cursor:pointer;position:relative;transition:transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .14s,background .14s}
+.mx:focus{box-shadow:0 0 0 3px var(--acc);background:rgba(255,255,255,.12);transform:scale(1.015)}
+.mx .av{width:clamp(32px,2.5vw,48px);height:clamp(32px,2.5vw,48px);border-radius:12px;flex:none;background:#283048;display:grid;place-items:center;overflow:hidden}
+.mx .av img{width:100%;height:100%;object-fit:cover}
+.mx .av .ico,.mx .av .brand{width:58%;height:58%}
+.mx .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:.8vh}
+.mx .n{font-weight:700;font-size:clamp(14px,1.05vw,19px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mbar{height:1.1vh;min-height:8px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden;cursor:pointer}
+.mbar span{display:block;height:100%;border-radius:99px;background:var(--ink);transition:width .12s ease-out}
+.mx:focus .mbar span{background:var(--acc)}
+.mx.mute .n,.mx.mute .av{opacity:.55}
+.mv{min-width:4.4em;text-align:right;font-weight:800;font-size:clamp(15px,1.2vw,22px);font-variant-numeric:tabular-nums}
+.mx.mute .mv{color:var(--bad)}
+.mx .mv .ico{width:1.1em;height:1.1em}
+.mx::before,.mx::after{position:absolute;top:50%;transform:translateY(-50%);font-size:clamp(12px,.9vw,16px);color:var(--acc);opacity:0;transition:opacity .14s}
+.mx::before{content:"◀";left:.25vw}.mx::after{content:"▶";right:.25vw}
+.mx:focus::before,.mx:focus::after{opacity:1}
+.eq{display:flex;gap:2px;align-items:flex-end;width:14px;height:14px;flex:none;opacity:0}
+.eq.on{opacity:1}
+.eq i{flex:1;background:var(--good);border-radius:1px;height:30%}
+.eq.on i{animation:qcEq .9s ease-in-out infinite}.eq.on i:nth-child(2){animation-delay:-.3s}.eq.on i:nth-child(3){animation-delay:-.6s}
+@keyframes qcEq{0%,100%{height:25%}50%{height:100%}}
 #panel .body{flex:1;overflow:hidden;position:relative}
 #panel .scroll{max-height:100%;overflow-y:auto;scrollbar-width:none;padding:6px}
 #panel .scroll::-webkit-scrollbar{display:none}
@@ -116,6 +140,7 @@ body.show #wrap{transform:none;opacity:1}
 <div id="osk"><div class="q" id="oskQ"></div><div class="v" id="oskV"></div><div class="keys" id="oskK"></div><div class="hint">Ⓐ escribir · Ⓧ borrar · Ⓨ espacio · LT mayúsculas · Start aceptar · Ⓑ cancelar</div></div>
 <script src="icons.js"></script>
 <script src="sfx.js"></script>
+<script src="qc-captura.js"></script>
 <script src="qc.js"></script>
 </body>
 </html>

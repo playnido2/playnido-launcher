@@ -241,11 +241,16 @@ static class PadMain {
   // 3 = hay un juego a pantalla completa exclusiva (Direct3D); Windows tarda en sacarlo de ese modo al cambiar de ventana
   static int Quns() { int q; try { return SHQueryUserNotificationState(out q) == 0 ? q : 0; } catch { return 0; } }
   static int freezeGen;   // (cada «freeze» / «thaw» la sube: un «freeze» que espera no se hace si después ha llegado un «thaw»)
+  // (12-12-2026) un juego o una app colgados (o recién salidos de la pausa) no contestan: ShowWindow y BringWindowToTop se quedaban esperando a
+  // su ventana (medido: indefinidamente) y con ellos el hilo de pad.exe que la ponía delante. Sin contestar en 150 ms, se le pide sin esperar
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);
+  static bool Colgada(IntPtr h) { IntPtr r; return SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 0x0002, 150, out r) == IntPtr.Zero; }   // (WM_NULL, SMTO_ABORTIFHUNG)
   static void ToFront(IntPtr h) {
     if (h == IntPtr.Zero) return;
-    if (IsIconic(h)) ShowWindow(h, 9);   // SW_RESTORE
+    bool hung = Colgada(h);
+    if (IsIconic(h)) { if (hung) ShowWindowAsync(h, 9); else ShowWindow(h, 9); }   // SW_RESTORE
     if (GetForegroundWindow() == h) return;
-    BringWindowToTop(h);
+    if (!hung) BringWindowToTop(h);
     if (SetForegroundWindow(h) && GetForegroundWindow() == h) return;
     keybd_event(0x12, 0, 0, Inj.Mark); keybd_event(0xE8, 0, 0, Inj.Mark); keybd_event(0xE8, 0, 2, Inj.Mark); keybd_event(0x12, 0, 2, Inj.Mark);   // (Alt con una tecla muda en medio: así la app de delante no abre su barra de menú)
     SetForegroundWindow(h);
@@ -255,7 +260,7 @@ static class PadMain {
   // (da «bien» y no hace nada, comprobado): siempre encima un instante y otra vez normal, sí. Una que ya es «siempre encima» se queda como está
   static void Encima(IntPtr h) {
     if (!IsWindow(h)) return;
-    const uint f = 0x0001 | 0x0002 | 0x0010;   // SWP_NOSIZE | NOMOVE | NOACTIVATE
+    const uint f = 0x0001 | 0x0002 | 0x0010 | 0x4000;   // SWP_NOSIZE | NOMOVE | NOACTIVATE | ASYNCWINDOWPOS (12-12-2026: con la app colgada, se quedaba esperando y con ella todas las órdenes de Playnido)
     bool top = (Estilo(h, -20) & 0x8) != 0;   // WS_EX_TOPMOST
     SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, f);
     if (!top) SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, f);
@@ -618,12 +623,13 @@ static class PadMain {
           else if (l.StartsWith("apphwnd ")) AppMode.Hwnd(l.Substring(8).Trim());
           else if (l.StartsWith("apptv ")) AppMode.Tv(l.Substring(6).Trim());
           else if (l.StartsWith("appchat ")) AppMode.Chat(l.Substring(8).Trim());   // (el chat de Steam: B lo cierra)
+          else if (l.StartsWith("appweb ")) AppMode.Web(l.Substring(7).Trim());   // (la ventana de una tienda -Key4Games-: en modo consola, B la cierra)
           else if (l.StartsWith("appdlg ")) AppMode.Dlg(l.Substring(7).Trim());   // (un diálogo de Steam: A Intro, B Esc)
           else if (l.StartsWith("appown ")) AppMode.Own(l.Substring(7).Trim());
           else if (l.StartsWith("webtop ")) { ProcNames.Clear(); WebTop.Set(l.Substring(7)); }
           else if (l == "audio") new Thread(() => Say("audio " + Audio.ActivePids())) { IsBackground = true }.Start();
-          else if (l.StartsWith("mute ")) { string a = l.Substring(5); new Thread(() => Audio.Mute(a)) { IsBackground = true }.Start(); }
-          else if (l == "unmute") new Thread(Audio.Unmute) { IsBackground = true }.Start();
+          else if (l.StartsWith("mute ")) { string a = l.Substring(5); int ag = Volatile.Read(ref Audio.Gen); new Thread(() => Audio.Mute(a, ag)) { IsBackground = true }.Start(); }
+          else if (l == "unmute") { Interlocked.Increment(ref Audio.Gen); new Thread(Audio.Unmute) { IsBackground = true }.Start(); }
           else if (l == "vol" || l.StartsWith("vol ")) { string a = l.Length > 4 ? l.Substring(4) : ""; new Thread(() => Say(Audio.Volume(a))) { IsBackground = true }.Start(); }
           else if (l.StartsWith("url ") && long.TryParse(l.Substring(4), out n)) { IntPtr uh = new IntPtr(n); new Thread(() => Say("url " + Playnido.PageUrl.Get(uh))) { IsBackground = true }.Start(); }
           else if (l == "mixer" || l.StartsWith("mixer ")) { string a = l.Length > 6 ? l.Substring(6) : ""; new Thread(() => Say(Audio.Mixer(a))) { IsBackground = true }.Start(); }
@@ -654,12 +660,14 @@ static class PadMain {
       try { BlueCursor.Quit(); } catch { }                             // (el cursor de Windows, y ya no se vuelve a poner el azul)
       try { Freeze.Off(); } catch { }                                  // (Playnido se ha cerrado: el juego, como estaba)
       try { TareasXbox.Dejar("Playnido se ha cerrado"); } catch { }   // (y la vista de tareas del botón Xbox)
+      try { AutoPlay.Stop(); } catch { }                               // (12-12-2026: la ventana de un lanzador escondida mientras se abría el juego: se quedaba abierta e invisible)
       try { Audio.Unmute(); } catch { }
       Environment.Exit(0);
     }) { IsBackground = true }.Start();
     string dir = Environment.GetEnvironmentVariable("PLAYNIDO_DATA");
     if (!string.IsNullOrEmpty(dir)) logFile = System.IO.Path.Combine(dir, "pad.log");
     if (!string.IsNullOrEmpty(dir)) { Freeze.File = System.IO.Path.Combine(dir, "frozen.txt"); Freeze.Recover(); }
+    if (!string.IsNullOrEmpty(dir)) { Audio.File = System.IO.Path.Combine(dir, "silenciados.txt"); Audio.Log = Log; Audio.Recover(); }
     Freeze.Log = Log;
     AutoPlay.Say = Say; AutoPlay.Log = Log; AppMode.Log = Log; WebTop.Log = Log; NoJoy.Log = Log; Nav.Log = Log; NoJoy.Start();
     SteamHookStart();

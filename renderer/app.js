@@ -37,7 +37,7 @@ const PLATS = [
 const REDEEM = PLATS.map(p => [p.id, p.n, p.br]);
 // (Cuentas, las que no se conectan: sus juegos que Playnido ha encontrado en este PC; null mientras se buscan)
 const platGames = p => games ? games.filter(g => g.store === p.store).length : null;
-const platSub = p => { const n = platGames(p); return n == null ? 'Buscando juegos…' : n ? `${n} juegos instalados` : 'Ningún juego instalado'; };
+const platSub = p => { const n = platGames(p); return n == null ? 'Buscando juegos…' : n ? n === 1 ? '1 juego instalado' : `${n} juegos instalados` : 'Ningún juego instalado'; };
 // Ajustes › Pantalla (dispInfo: las pantallas; dispSel: la elegida) y el RTX HDR de la capturadora
 let dispInfo = null, dispSel = 0, dispBusy = false, rtxInfo = null, dispErrAt = 0;
 const dispCur = () => Array.isArray(dispInfo) ? dispInfo[Math.min(dispSel, dispInfo.length - 1)] : null;
@@ -386,7 +386,7 @@ function foDidTxt(d) {
     + (d.lim ? ` · <span>límite</span> ${foB(d.lim + ' FPS')}` : '') + (d.lat ? ` · <span>baja latencia</span> ${foB(d.lat === 'al2' ? 'Anti-Lag 2' : 'XeLL')}` : '');
   return '';
 }
-const FO_NOFG = { ac: 'Sin generación de fotogramas: el juego no la trae y tiene antitrampas (OptiScaler podría tomarse por trampa).', osOff: 'Sin generación de fotogramas: el juego no la trae y OptiScaler no está permitido en Ajustes › FPS objetivo.', noUp: 'Sin generación de fotogramas: el juego no la trae ni tiene escalado del que sacarla.', osBad: 'Sin generación de fotogramas: este juego se cerraba al abrirlo con OptiScaler, así que Playnido no lo vuelve a poner.', osFail: 'Sin generación de fotogramas: OptiScaler no se ha podido poner en este juego hace poco. Se vuelve a probar en unos días.', gpu: 'Sin generación de fotogramas: con esta gráfica no hay ninguna que se pueda poner.', api: 'Sin generación de fotogramas: el juego no la trae y no es DirectX 12 (la de OptiScaler solo va en DirectX 12).', dir: 'Sin generación de fotogramas: no se encuentra la carpeta del juego.', store: 'Sin generación de fotogramas: el juego no la trae y está en una carpeta protegida de Windows (Microsoft Store), donde no se puede poner OptiScaler.' };
+const FO_NOFG = { dead: 'Sin generación de fotogramas: Smooth Motion no funciona en este juego.', ac: 'Sin generación de fotogramas: el juego no la trae y tiene antitrampas (OptiScaler podría tomarse por trampa).', osOff: 'Sin generación de fotogramas: el juego no la trae y OptiScaler no está permitido en Ajustes › FPS objetivo.', noUp: 'Sin generación de fotogramas: el juego no la trae ni tiene escalado del que sacarla.', osBad: 'Sin generación de fotogramas: este juego se cerraba al abrirlo con OptiScaler, así que Playnido no lo vuelve a poner.', osFail: 'Sin generación de fotogramas: OptiScaler no se ha podido poner en este juego hace poco. Se vuelve a probar en unos días.', gpu: 'Sin generación de fotogramas: con esta gráfica no hay ninguna que se pueda poner.', api: 'Sin generación de fotogramas: el juego no la trae y no es DirectX 12 (la de OptiScaler solo va en DirectX 12).', dir: 'Sin generación de fotogramas: no se encuentra la carpeta del juego.', store: 'Sin generación de fotogramas: el juego no la trae y está en una carpeta protegida de Windows (Microsoft Store), donde no se puede poner OptiScaler.' };
 // (os: el estado de OptiScaler -lib/optiscaler.js, status-: si se está descargando de fondo o no se ha podido)
 // (12-12-2026, el usuario: «no entiendo por qué me sigue poniendo qué ajustes tengo que elegir, el launcher tiene que cambiarlos él») lo que
 // Playnido sabe poner ya no se pide; lo demás, una sola vez (lib/fpsobjetivo.js todoLearn) y, si sabe dónde guarda el juego sus ajustes
@@ -758,7 +758,7 @@ async function setLang(l, trailers) {
   i18n.set(r.lang, r.dict);
   prefs.uiLang = r.lang;
   // (el usuario: "al cambiar a inglés que los juegos se pongan en inglés también") la tienda y las fichas, otra vez en el idioma nuevo
-  shop = {}; shopErr = {}; details = {};
+  shop = {}; shopErr = {}; details = {}; shopKnown = {}; shopNew();
   if (trailers !== false) trKill && trKill();
   render(); if (desk()) deskRender && deskRender();
 }
@@ -781,16 +781,23 @@ let games = null, pt = {}, running = new Set(), stores = {}, ceInfo = null, pref
 let accounts = {}, busy = {};
 let resting = false, restAt = 0;   // (reposo de la pestaña Apagar)
 let sec = 'populares', shop = {}, shopErr = {}, searchTerm = '', details = {};
+// (12-12-2026, «mejora lo rápido que cargan las cosas en la tienda y se ven los precios») shopKnown: lo guardado de cada juego (shopLearn); shopGen cambia
+// con el idioma y con la región: lo que estuviera llegando de antes no se usa
+let shopKnown = {}, shopGen = 0;
+const shopNew = () => { shopGen++; heroIt = null; for (const o of [loading, detLoading]) for (const k in o) delete o[k]; };
 let gSearch = '';   // (el usuario: «en nuestros juegos añade un buscador como hay en la tienda») lo que se busca en Juegos
 const lastKey = {};
 const ovStack = [];
 
 // ---------- utilidades ----------
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const cssUrl = u => `url("${String(u).replace(/["'\\\n\r]/g, encodeURIComponent)}")`;
+// (encodeURIComponent deja ' tal cual: con la carpeta de un usuario como «O'Brien» cortaba style='…' y la portada no salía)
+const cssUrl = u => `url("${String(u).replace(/["'\\\n\r]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))}")`;
 const hue = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const grad = s => `linear-gradient(160deg,hsl(${hue(s)} 45% 16%),hsl(${(hue(s) + 30) % 360} 60% 40%))`;
-const fmtH = m => m < 60 ? `${m} min` : `${(m / 60).toFixed(m < 600 ? 1 : 0).replace('.', i18n.lang() === 'es' ? ',' : '.')} h`;
+const nOn = n => n === 1 ? '1 conectado' : `${n} conectados`;
+const decim = n => String(n).replace('.', /^(en|ja|ko|zh)$/.test(i18n.lang()) ? '.' : ',');   // (la coma o el punto de los decimales, según el idioma: en alemán, francés, italiano, portugués, ruso y turco también es coma)
+const fmtH = m => m < 60 ? `${m} min` : `${decim((m / 60).toFixed(m < 600 ? 1 : 0))} h`;
 // (12-12-2026, el usuario: «mejora fluidez») los formatos de fecha y de precio, hechos una vez: crear uno cuesta, y con cada noticia o cada
 // precio se creaba otro (entrar en Noticias o en la Tienda daba un tirón)
 const fmts = new Map();
@@ -824,14 +831,16 @@ const SHOP_BRAND = { 11: 'humble', 1: 'steam', 25: 'epic', 7: 'gog', 13: 'ubisof
 const offerPrice = o => o.eur == null ? esc(o.note || 'Sin precio aún') : o.eur === 0 ? 'Gratis' : o.cur ? moneyFmt(o.orig, null, o.cur) : `${o.approx ? '≈ ' : ''}${eur(o.eur)}${o.adj ? ' *' : ''}`;
 // Las filas de una lista de precios (la más barata, marcada, si hay alguna más cara) y su tarjeta. (10-12-2026) Con descuento, también el
 // precio de antes de la tienda (was), tachado: el de su ficha, no el de otra moneda (cur)
+// (12-12-2026) wait: esa tienda aún no ha contestado; sin act (nada que abrir todavía), solo su sitio, sin botón (gone: no lo tiene -shopRows-)
+const WAIT_TXT = () => `<span class="spin">${I('refresh-cw')}</span> Buscando precio…`;
 function offerRows(list) {
-  const priced = list.filter(o => o.eur != null);
-  const best = priced.length > 1 && priced.some(o => o.eur > priced[0].eur) ? priced[0].eur : null;
+  const P = list.filter(o => o.eur != null).map(o => o.eur), min = Math.min(...P), best = P.some(v => v > min) ? min : null;
   return list.map(o => {
-    const cheap = best != null && o.eur === best;
+    const cheap = best != null && o.eur === best, who = `<span class="ob">${B(SHOP_BRAND[o.id]) || I(o.icon)}</span><span class="on">${esc(o.name)}</span>`;
+    if (!o.act) return `<div class="btn offer igwait" data-m="${esc(o.id)}">${who}<span class="op na">${o.gone ? '—' : WAIT_TXT()}</span></div>`;
     // (hi: destacada -Instant Gaming-; solo el color, no el orden)
-    return `<button class="btn f offer ${cheap ? 'cheap' : ''} ${o.hi ? 'hi' : ''}" data-act="${esc(o.act)}"><span class="ob">${B(SHOP_BRAND[o.id]) || I(o.icon)}</span><span class="on">${esc(o.name)}</span>${o.kplat ? keyBadge(o.kplat) : ''}` +
-      `${cheap ? '<span class="tag">Más barato</span>' : ''}${o.disc && o.eur != null ? `<span class="od">−${o.disc} %</span>` : ''}${o.was > o.eur && o.eur > 0 && !o.cur ? `<s class="ow">${eur(o.was)}</s>` : ''}<span class="op${o.eur == null ? ' na' : ''}">${offerPrice(o)}</span></button>`;
+    return `<button class="btn f offer ${cheap ? 'cheap' : ''} ${o.hi ? 'hi' : ''}" data-act="${esc(o.act)}">${who}${o.kplat ? keyBadge(o.kplat) : ''}` +
+      `${cheap ? '<span class="tag">Más barato</span>' : ''}${o.disc && o.eur != null ? `<span class="od">−${o.disc} %</span>` : ''}${o.was > o.eur && o.eur > 0 && !o.cur ? `<s class="ow">${eur(o.was)}</s>` : ''}<span class="op${o.eur == null ? ' na' : ''}">${o.wait ? WAIT_TXT() : offerPrice(o)}</span></button>`;
   }).join('');
 }
 // (11-12-2026, el usuario: «pon Instant Gaming en grande a la derecha en lo de claves para que llame más la atención y la gente use mi enlace
@@ -850,7 +859,7 @@ const IG_PLATS = [['pc', 'PC', () => I('monitor')], ['ps', 'PlayStation', () => 
 function igPlats(id, d) {
   const on = {}, c = consP[id];
   if (d && CONSOLE_SHOPS.includes(d.console)) on[d.console] = true; else on.pc = true;
-  if (c) for (const s of CONSOLE_SHOPS) if (on[s] == null && String(c.want || '').split(',').includes(s)) on[s] = (c.list || []).some(o => o.store === s) ? true : c.retry ? null : false;
+  if (c) for (const s of CONSOLE_SHOPS) if (on[s] == null && c[s]) on[s] = c[s].o ? true : c[s].retry ? null : false;
   return [...IG_PLATS.filter(p => on[p[0]] === true), ...IG_PLATS.filter(p => on[p[0]] == null)].map(p => p[0]);
 }
 // (12-12-2026, el usuario: «hombre doy por hecho que consolas será igual») su precio también en las consolas (lib/keyprices.js igPlatPrice).
@@ -864,7 +873,7 @@ function igPlats(id, d) {
 // igPP[id][plat] = { o, out, at, retry }
 const IGPP_NEW = 6 * 3600e3, IGPP_OLD = 24 * 3600e3;   // (como su caché -lib/keyprices.js-: con Playnido abierto días, se vuelve a mirar)
 const igPP = {}, igPPBusy = {};
-const igTitle = id => (details[id] || {}).title || ((Object.values(shop).flat().find(i => i.id === id) || {}).title) || '';
+const igTitle = id => (details[id] || {}).title || (shopItem(id) || {}).title || '';
 async function loadIgPlat(id, title, plat) {
   const k = id + '|' + plat;
   if (igPPBusy[k] || !title) return;
@@ -877,8 +886,7 @@ async function loadIgPlat(id, title, plat) {
   (igPP[id] = igPP[id] || {})[plat] = r && !r.later ? { o: r.o || null, out: !!r.out, off: !!r.off, at: Date.now(), retry: 0 } : { o: (r && r.o) || (old && old.o) || null, out: false, at: old ? old.at : 0, retry: Date.now() + igLater(r) };
   // (se vuelve a mirar solo, sin salir de la ficha: antes, hasta que no te movías no se pedía otra vez)
   if (igPP[id][plat].retry && lookingAt(id)) setTimeout(() => { if (lookingAt(id)) heroRefresh('s:' + id); }, igLater(r) + 100);
-  heroRefresh('s:' + id);
-  shopBadges(sec === 'buscar' ? 'buscar:' + searchTerm : sec);
+  cardPaint(id);
 }
 // (cuánto se espera para volver a mirar, según por qué no se ha podido: lib/keyprices.js igWhy)
 const igLater = r => ({ busy: 4e3, net: 60e3, cap: 5 * 60e3, pause: 10 * 60e3, off: 30 * 60e3 })[r && r.why] || 60e3;
@@ -895,19 +903,18 @@ async function loadIgPc(id, title, app) {
   const ok = r && !r.later, wait = igLater(r);
   igPC[id] = ok ? { o: r.o || null, out: !!r.out, at: Date.now(), next: Date.now() + IGPP_NEW, why: '' } : { o: (r && r.o) || (s && s.o) || null, out: !!(s && s.out), at: (s && s.at) || 0, next: Date.now() + wait, why: (r && r.why) || 'net' };
   if (!ok && lookingAt(id)) setTimeout(() => { if (lookingAt(id)) heroRefresh('s:' + id); }, wait + 100);
-  heroRefresh('s:' + id);
-  shopBadges(sec === 'buscar' ? 'buscar:' + searchTerm : sec);   // (y su tarjeta, al momento)
+  cardPaint(id);   // (y su tarjeta, al momento)
 }
-// Lo que se sabe de su precio de PC: lo más nuevo entre lo de la ficha (d.igAsked) y lo pedido aparte
+// Lo que se sabe de su precio de PC: lo que ha contestado al mirar la ficha o, si aún no, lo último que se supo (con su fecha)
 function igPcOf(id, d, others) {
   const z = (others || (d && d.others) || []).find(o => o.storeID === 'ig' && o.eur != null) || null, s = igPC[id];
-  return s && s.at && !(d && d.igAsked > s.at) ? { o: s.o, out: s.out } : { o: (d && d.igAsked ? z : (s && s.o) || z) || null, out: !!(d && d.igOut) };
+  return s && s.at ? { o: s.o, out: s.out } : { o: (s && s.o) || z || null, out: false };
 }
 const igOld = o => !!(o && o.at && Date.now() - o.at > 24 * 3600e3);   // (un precio que no es de hoy: se dice de cuándo es)
 // (¿hay que preguntar por esa consola? nunca preguntada, lo que no se supo y ya toca, o lo de hace 6 horas)
 const igNeed = (id, plat) => { const s = (igPP[id] || {})[plat]; return !s || (s.retry ? Date.now() > s.retry : Date.now() - s.at > IGPP_NEW); };
-function igAsk(id, P) {
-  const title = igTitle(id);
+function igAsk(id) {
+  const title = igTitle(id), P = igPlats(id, details[id] || rowD(shopItem(id) || { id })).map(k => IG_PLATS.find(p => p[0] === k));
   if (!title || P.some(p => igPPBusy[id + '|' + p[0]])) return;   // (una cada vez: la siguiente, al llegar esta)
   const p = P.find(p => p[0] !== 'pc' && igSure(id, p[0]) && igNeed(id, p[0]));
   if (p) loadIgPlat(id, title, p[0]);
@@ -916,10 +923,10 @@ function igAsk(id, P) {
 // Gaming: sus preguntas van contadas (lib/keyprices.js IG_HOUR) y se gastaban en consolas en las que el juego no está, hasta quedarse sin precios
 function igSure(id, plat) {
   const d = details[id], c = consP[id];
-  return !!(d && d.console === plat) || !!(c && (c.list || []).some(o => o.store === plat));
+  return !!(d && d.console === plat) || !!(c && c[plat] && c[plat].o);
 }
 // (cómo está cada plataforma en la tarjeta: 'ok' con precio, 'out' agotado, 'wait' buscándolo, 'none' no sale. pcWait: su precio de PC aún sin
-// llegar; pcOut: en PC está agotado -lib/storeapi.js igOut-)
+// llegar; pcOut: en PC está agotado -igPcOf-)
 function igState(id, o, plat, pcWait, pcOut) {
   if (igOfferFor(id, o, plat)) return 'ok';
   if (plat === 'pc') return pcOut ? 'out' : pcWait ? 'wait' : (igPC[id] || {}).why ? 'later' : 'none';
@@ -940,12 +947,12 @@ function igOfferFor(id, o, plat) {
 }
 // (12-12-2026, «¿no puedes poner los precios que hay directamente?») en grande, la primera plataforma CON PRECIO (en el orden de igPlats: la
 // del juego primero); debajo, las demás en ese mismo orden: con su precio, «Sin stock» si está agotado o «Buscando precio…» si aún se busca
-// (estas dos, sin botón). Sin nada que decir de ninguna, no hay tarjeta (pcWait: el precio de PC aún no ha llegado -lib/storeapi.js igWait, o
-// la ficha de Epic / GOG-; pcOut: agotado en PC)
+// (estas dos, sin botón). Sin nada que decir de ninguna, no hay tarjeta (pcWait: el precio de PC aún no ha llegado -loadIgPc-; pcOut: agotado en PC)
+// (12-12-2026) la etiqueta tiene siempre su sitio, se vea o no: al pasar de una tarjeta a otra -ha llegado un precio mejor- no se mueve ningún precio
+const igTag = on => `<span class="tag igtag${on ? '' : ' no'}">La más barata</span>`;
 function igCard(o, id, best, plats, pcWait, pcOut) {
   if (!shopOn('ig')) return '';
   const P = (plats && plats.length ? plats : IG_PLATS.map(p => p[0])).map(k => IG_PLATS.find(p => p[0] === k)).filter(Boolean);
-  igAsk(id, P);
   const L0 = P.map(p => ({ p, s: igState(id, o, p[0], pcWait, pcOut), po: igOfferFor(id, o, p[0]) })), L = L0.filter(x => x.s !== 'none' && x.s !== 'later');
   // (sin precio de ninguna: por qué, en vez de nada)
   const late = L0.some(x => x.s === 'later'), why = (igPC[id] || {}).why, noPr = L.some(x => x.s === 'ok' || x.s === 'wait') ? ''
@@ -955,13 +962,16 @@ function igCard(o, id, best, plats, pcWait, pcOut) {
   const find = igTitle(id) && !L.some(x => x.s === 'ok' || x.s === 'wait') && (!L.length || L.length < P.length);
   const findBtn = `<button class="btn f igb igbig" data-act="${esc(`igBuy|all|${id}`)}">${I('search')}<span>Buscar en Instant Gaming</span></button>`;
   if (!L.length && !find) return '';
-  const m = L.find(x => x.s === 'ok') || null, rest = L.filter(x => x !== m), mo = m && m.po, cheap = !!mo && best != null && mo.eur <= best;
+  // (12-12-2026) bw: el precio en grande -el de la plataforma del juego- aún se está buscando: su sitio y el de su botón ya están puestos, para que al
+  // llegar no se mueva nada
+  const bw = L[0] && L[0].s === 'wait' ? L[0] : null, m = !bw && L.find(x => x.s === 'ok') || null, rest = L.filter(x => x !== m && x !== bw), mo = m && m.po, cheap = !!mo && best != null && mo.eur <= best;
   const pName = p => `<span data-noi18n>${p[1]}</span>`;
-  const waitRow = x => `<div class="btn igp igwait"><span class="ipn">${x.p[2]()}${pName(x.p)}</span><span class="ipv"><span class="spin">${I('refresh-cw')}</span> Buscando precio…</span></div>`;
+  const waitRow = x => `<div class="btn igp igwait" data-m="${x.p[0]}"><span class="ipn">${x.p[2]()}${pName(x.p)}</span><span class="ipv">${WAIT_TXT()}</span></div>`;
   const linkRow = x => `<button class="btn f igp" data-act="${esc(`igBuy|${x.p[0]}|${id}`)}"><span class="ipn">${x.p[2]()}${pName(x.p)}</span><span class="ipv">Ver precio</span></button>`;
-  const outRow = x => `<div class="btn igp igwait igout"><span class="ipn">${x.p[2]()}${pName(x.p)}</span><span class="ipv">Sin stock</span></div>`;
-  return `<div class="bgrp igc"><div class="bh"><span class="bhi">${B(SHOP_BRAND.ig) || I('key')}</span><div><b data-noi18n>Instant Gaming</b><small>Web de claves</small></div></div>` +
-    `<div class="igbody">${cheap ? '<span class="tag igtag">La más barata</span>' : ''}${noPr ? `<p class="info muted">${noPr}</p>` : ''}${mo ? `<div class="igprice">${offerPrice(mo)}</div>` : ''}` +
+  const outRow = x => `<div class="btn igp igwait igout" data-m="${x.p[0]}"><span class="ipn">${x.p[2]()}${pName(x.p)}</span><span class="ipv">Sin stock</span></div>`;
+  return `<div class="bgrp igc" data-m="ig"><div class="bh"><span class="bhi">${B(SHOP_BRAND.ig) || I('key')}</span><div><b data-noi18n>Instant Gaming</b><small>Web de claves</small></div></div>` +
+    `<div class="igbody">${mo || bw ? igTag(cheap) : ''}${noPr ? `<p class="info muted">${noPr}</p>` : ''}${mo ? `<div class="igprice">${offerPrice(mo)}</div>` : ''}` +
+    (bw ? `<div class="igprice wait">${WAIT_TXT()}</div><div class="igmeta"></div><div class="btn igb igbig igwait"><span class="igpn">${bw.p[2]()}${pName(bw.p)}</span><span>Comprar en Instant Gaming</span></div>` : '') +
     (igOld(mo) ? `<p class="info muted">Precio del ${esc(new Date(mo.at).toLocaleDateString(i18n.loc(), { day: 'numeric', month: 'short' }))}</p>` : '') +
     (mo ? `<div class="igmeta">${mo.disc ? `<span class="od">−${mo.disc} %</span>` : ''}${mo.was > mo.eur && mo.eur > 0 && !mo.cur ? `<s class="ow">${eur(mo.was)}</s>` : ''}${mo.kplat ? keyBadge(mo.kplat) : ''}${mo.ed ? `<span data-noi18n>${esc(mo.ed)}</span>` : ''}</div>` +
       `<button class="btn f igb igbig" data-act="${esc(`igBuy|${m.p[0]}|${id}`)}"><span class="igpn">${m.p[2]()}${pName(m.p)}</span><span>Comprar en Instant Gaming</span></button>` : '') +
@@ -974,10 +984,10 @@ function igCard(o, id, best, plats, pcWait, pcOut) {
 // su búsqueda (list: las ofertas de esa web, ya de más barata a más cara; best: el precio más bajo de toda la ficha)
 function keyCard(list, best) {
   const o = list[0], has = o.eur != null, rest = list.slice(1).filter(x => x.eur != null);
-  return `<div class="bgrp igc keyc"><div class="bh"><span class="bhi">${B(SHOP_BRAND[o.id]) || I('key')}</span><div><b data-noi18n>${esc(o.name)}</b><small>Web de claves</small></div></div>` +
-    `<div class="igbody">${has && best != null && o.eur <= best ? '<span class="tag igtag">La más barata</span>' : ''}${has ? `<div class="igprice">${offerPrice(o)}</div>` +
-      `<div class="igmeta">${o.disc ? `<span class="od">−${o.disc} %</span>` : ''}${o.was > o.eur && o.eur > 0 && !o.cur ? `<s class="ow">${eur(o.was)}</s>` : ''}${o.kplat ? keyBadge(o.kplat) : ''}</div>` : '<p class="info muted">Sin precio de este juego por ahora</p>'}` +
-    `<button class="btn f igb igbig" data-act="${esc(o.act)}">${has ? '' : I('search')}<span>${has ? 'Comprar en' : 'Buscar en'} ${esc(o.name)}</span></button>` +
+  return `<div class="bgrp igc keyc" data-m="${esc(o.id)}"><div class="bh"><span class="bhi">${B(SHOP_BRAND[o.id]) || I('key')}</span><div><b data-noi18n>${esc(o.name)}</b><small>Web de claves</small></div></div>` +
+    `<div class="igbody">${igTag(has && best != null && o.eur <= best)}${has ? `<div class="igprice">${offerPrice(o)}</div>` +
+      `<div class="igmeta">${o.disc ? `<span class="od">−${o.disc} %</span>` : ''}${o.was > o.eur && o.eur > 0 && !o.cur ? `<s class="ow">${eur(o.was)}</s>` : ''}${o.kplat ? keyBadge(o.kplat) : ''}</div>` : `<div class="igprice wait">${o.wait ? WAIT_TXT() : o.none ? 'Ahora no tiene clave de este juego' : 'Sin precio de este juego por ahora'}</div><div class="igmeta"></div>`}` +
+    (o.none ? '' : `<button class="btn f igb igbig" data-act="${esc(o.act)}">${has ? '' : I('search')}<span>${has ? 'Comprar en' : 'Buscar en'} ${esc(o.name)}</span></button>`) +
     (rest.length ? `<div class="offers">${offerRows(rest)}</div>` : '') + `</div></div>`;
 }
 // (12-12-2026, «no se abre bien») su web no contesta desde esta conexión, aunque el resto de internet sí (main.js, siteDown): se dice, en vez de una página en blanco
@@ -988,7 +998,7 @@ function shopDown(n) {
     <div class="actions">${btn('Entendido', 'close', 1, 'check')}</div>`);
 }
 const offerCard = (list, cls, icon, title, sub) => !list.length ? '' :
-  `<div class="bgrp ${cls}"><div class="bh"><span class="bhi">${I(icon)}</span><div><b>${title}</b><small>${sub}</small></div></div><div class="offers">${offerRows(list)}</div></div>`;
+  `<div class="bgrp ${cls}" data-m="${cls}"><div class="bh"><span class="bhi">${I(icon)}</span><div><b>${title}</b><small>${sub}</small></div></div><div class="offers">${offerRows(list)}</div></div>`;
 // De qué es cada clave (IsThereAnyDeal y Fanatical dicen dónde se activa -Steam, Epic…-; si no lo dicen, «PC»)
 const KEY_PLATS = { steam: ['Steam', 'steam'], epic: ['Epic', 'epic'], ea: ['EA App', 'ea'], ubisoft: ['Ubisoft', 'ubisoft'], gog: ['GOG', 'gog'], rockstar: ['Rockstar', 'rockstar'],
   battlenet: ['Battle.net', 'battlenet'], mspc: ['Microsoft Store', 'xbox'], pc: ['PC', null], ps: ['PlayStation', 'playstation'], xbox: ['Xbox', 'xbox'], switch: ['Switch', 'switch'] };
@@ -1062,10 +1072,7 @@ const affNote = one => {
 // (el nombre de cada país, en el idioma de Playnido; la lista, por orden alfabético con el tuyo primero)
 const regionName = cc => { try { return new Intl.DisplayNames([i18n.lang()], { type: 'region' }).of(cc) || cc; } catch { return cc; } };
 const regionList = () => { const cur = regionInfo.cur, L = (regionInfo.list || []).map(r => ({ cc: r.cc, n: regionName(r.cc) })).sort((a, b) => a.n.localeCompare(b.n, i18n.lang())); return [...L.filter(r => r.cc === cur), ...L.filter(r => r.cc !== cur)]; };
-const consP = {};   // precios de consola por juego (id de Steam)
-// (la ficha espera a tener los precios de todas las tiendas para enseñarlos juntos, pero como mucho 8 s desde que la abres: priceSeen)
-const PRICE_WAIT = 8000, priceSeen = {};
-let priceWaitT = null;
+const consP = {};   // precios de consola por juego (id de Steam): { ps: { o: su oferta, o null si no está en esa tienda; at: de cuándo es; retry }, xbox, nintendo }
 const usd = v => (+v === 0 ? 'Gratis' : `${(+v).toFixed(2)} US$`);
 const btn = (label, act, pri, icon) => `<button class="btn f ${pri ? 'pri' : ''}" data-act="${esc(act)}">${icon ? I(icon) : ''}${label}</button>`;
 // (12-12-2026, el usuario: «… no reabras el juego xd, simplemente cambia el foco a la pantalla del juego otra vez») con el juego abierto, su
@@ -1081,11 +1088,20 @@ function playLabels() {
 }
 const steamCap = (id, k) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/${k || 'library_600x900'}.jpg`;
 // Mismo juego en distintas versiones (Switch 2 Edition, Enhanced, Premium, Remastered...) = una sola entrada.
-const norm = t => String(t || '').replace(/[™®©]/g, '').replace(/\s\+\s.*$/, '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+// (12-12-2026, «mejora la fluidez») cada nombre, calculado una vez: con 500 juegos se calculaba decenas de miles de veces cada vez que cambiaba un ajuste,
+// las horas o una cuenta, y la pantalla se paraba entre 120 y 260 ms
+const normC = new Map();
+const norm = t => { let v = normC.get(t); if (v === undefined) { if (normC.size > 20000) normC.clear(); normC.set(t, v = normRaw(t)); } return v; };
+const normRaw = t => String(t || '').replace(/[™®©]/g, '').replace(/\s\+\s.*$/, '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
   .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
   .replace(/\b(nintendo switch( 2)?|switch 2|playstation ?[345]|ps[345]|xbox (one|series x\|s|series x|series s)|for xbox|windows|pc)\b/g, ' ')
   .replace(/\b(standard|digital|deluxe|premium|ultimate|gold|special|complete|definitive|legendary|enhanced|remastered|remaster|anniversary|collector'?s?|director'?s cut|game of the year|goty|edition|edicion|version|bundle|pack)\b/g, ' ')
-  .replace(/[^a-z0-9]+/g, ' ').trim();
+  // (letras de cualquier escritura: quedándose solo con las latinas, «Ведьмак 3» y «Мафия 3» eran los dos «3» -el mismo juego: uno desaparecía de
+  // la biblioteca- y los de nombre en japonés, chino o coreano compartían logros)
+  .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+// Buscar en tus juegos (la fila y el modo escritorio): sin acentos, mayúsculas, espacios ni signos -«spider man» encuentra «Spider-Man»-, y con todas
+// sus palabras (norm quita «gold», «pack», «pc»…: buscarlas sacaba todos los juegos)
+const srchN = s => String(s || '').replace(/[™®©]/g, '').normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 // Iconos de dónde tienes el juego (esquina de la carátula): tiendas de PC y consolas
 const PI = { steam: ['steam', 'Steam', '#1b2838'], epic: ['epic', 'Epic Games', '#2a2a2a'], gog: ['gog', 'GOG', '#7a3fb0'], riot: ['riot', 'Riot Games', '#d13639'], rockstar: ['rockstar', 'Rockstar Games', '#e8a400'], ea: ['ea', 'EA app', '#ff4747'], ubisoft: ['ubisoft', 'Ubisoft Connect', '#0070ff'], battlenet: ['battlenet', 'Battle.net', '#148eff'], ps: ['playstation', 'PlayStation', '#0070d1'], xbox: ['xbox', 'Xbox', '#107c10'], switch: ['switch', 'Switch', '#e4000f'] };
@@ -1169,8 +1185,9 @@ const loadingTile = t => tile('_load', 'noop', { title: t, icon: `<span class="s
 // Música: pieza ambiental tranquila: colchón suave, arpegio de piano de fieltro, bajo cálido
 // y una melodía sencilla que se inventa cada vez sobre ocho acordes que se repiten.
 let ac = null, sfxBus = null, musicBus = null, verb = null, noiseBuf = null;
+let acQ = 0, acOff = false;   // (desde cuándo no está Playnido delante; y si por eso se ha parado el sonido: musicLevel)
 function audio() {
-  if (ac) { if (ac.state === 'suspended') ac.resume(); return ac; }
+  if (ac) { if (acQ) { acQ = performance.now(); clearTimeout(musicLevel.t); musicLevel.t = setTimeout(musicLevel, 5100); } acOff = false; if (ac.state === 'suspended') ac.resume(); return ac; }
   ac = new AudioContext();
   // Sala: eco suave generado (ruido que se apaga poco a poco)
   verb = ac.createConvolver();
@@ -1329,6 +1346,7 @@ function musicBar(t, i) {
   }
 }
 function musicTick() {
+  if (acOff) { music.timer = setTimeout(musicTick, 1000); return; }   // (parado: ni una nota)
   if (music.next < ac.currentTime + 0.05) music.next = ac.currentTime + 0.15;
   musicBar(music.next, music.bar++);
   music.next += BAR;
@@ -1339,7 +1357,12 @@ let launchingNow = null;   // (abriendo un juego: pantalla de "Abriendo…")
 let starting = null;   // ({ key, until }: el juego que se está abriendo; hasta que se abre no se puede abrir otra vez)
 function musicLevel() {
   if (!ac || !musicBus) return;
-  const want = document.hasFocus() && !document.hidden && running.size === 0 && !trSound && !launchingNow && !resting ? 0.4 : 0;
+  // (12-12-2026, «mejora la fluidez») sin Playnido delante (jugando, otra ventana, en reposo), a los 5 s se para el sonido entero: con la música a cero
+  // se seguía calculando igual, un 9 % de un núcleo. Al volver, o con cualquier sonido (audio), sigue donde estaba
+  const away = !document.hasFocus() || document.hidden || resting;
+  clearTimeout(musicLevel.t);
+  if (!away) { acQ = 0; if (acOff) { acOff = false; ac.resume(); } } else if (acOff) return; else { const n = performance.now(); if (!acQ) acQ = n; if (n - acQ > 5000) { acOff = true; ac.suspend(); return; } musicLevel.t = setTimeout(musicLevel, 5100 - (n - acQ)); }
+  const want = !away && running.size === 0 && !trSound && !launchingNow ? 0.4 : 0;
   musicBus.gain.cancelScheduledValues(ac.currentTime);
   musicBus.gain.setTargetAtTime(want, ac.currentTime, want ? 1.2 : 0.3);
 }
@@ -1368,7 +1391,10 @@ const marks = () => { const m = Object.assign({}, prefs.marks || {}); for (const
 // (la de un juego sin instalar -own:steam:1- vale también instalado -steam:1- y al revés; en tu cuenta va sin «own:»: mkCanon)
 const mkCanon = k => String(k).startsWith('own:') ? String(k).slice(4) : String(k);
 const mkAlt = k => String(k).startsWith('own:') ? String(k).slice(4) : 'own:' + k;
-const markOf = k => { const m = marks(); return (m[k] || m[mkAlt(k)] || {}).s || null; };
+// (solo para mirar: la misma mientras no cambien las listas; marks() da una copia nueva cada vez, para cambiarla)
+let marksC = null, marksA, marksB;
+const marksNow = () => { if (!marksC || marksA !== prefs.marks || marksB !== prefs.hidden) { marksA = prefs.marks; marksB = prefs.hidden; marksC = marks(); } return marksC; };
+const markOf = k => { const m = marksNow(); return (m[k] || m[mkAlt(k)] || {}).s || null; };
 const isHidden = k => markOf(k) === 'hidden';
 const MARK_N = { playing: 'Jugando', done: 'Pasado', hidden: 'No lo tengo' };
 // (sin programas que no son juegos: Lossless Scaling, Wallpaper Engine, MSI Afterburner...)
@@ -1663,8 +1689,13 @@ function capSetup() {
     <p>Con una capturadora, tu <b>PlayStation</b>, <b>Switch</b> o <b>Xbox</b> se juega aquí mismo, a pantalla completa y con la imagen afinada por la gráfica del PC.</p>
     <p>¿No tienes? La <b>PS5</b> y la <b>Xbox Series</b> también llegan por la red de casa con <b>Remote Play</b>. Y si nada de esto te interesa, no pasa nada: tus juegos de consola, horas y logros se siguen viendo.</p>
     <div class="actions pick">${btn('Sí, tengo capturadora', 'capSet|1', 1, 'tv')}${btn('No, prefiero Remote Play', 'capSet|rp', 0, 'wifi')}${btn('No, solo quiero ver mis juegos', 'capSet|0', 0, 'power-off')}</div>
+    ${rpOfferHtml()}
     <p class="muted">Se cambia cuando quieras en <b>Ajustes</b>.</p>`);
 }
+// (13-12-2026, el usuario: «donde pregunta si tengo capturadora pon también que pueda desactivar que me salga la opción de shareplay») la de
+// Remote Play: al pulsar un juego de consola -«¿Con qué la abres?»- y su tarjeta en Consola. Lo mismo que Ajustes › Remote Play › Quitar
+// (prefs.rpHide); se vuelve a poner aquí, en Ajustes › Capturadora o en Ajustes › Remote Play
+const rpOfferHtml = () => `<div class="actions" style="margin-top:1.6vh">${btn(prefs.rpHide ? 'Ofrecer Remote Play: No' : 'Ofrecer Remote Play: Sí', 'rpOffer', 0, prefs.rpHide ? 'eye-off' : 'wifi')}</div>`;
 function capStep2() {
   if (ceInfo && ceInfo.path) overlay(`<div class="kicker" data-setup>${I('circle-check')} Configuración · Capturadora</div><h2>Capturadora lista</h2>
     <p>${ceInfo.cap && ceInfo.cap.device ? `Encontrada: <b>${esc(ceInfo.cap.device)}</b>. ` : ''}Si no sabes qué tocar, déjalo así: ya viene bien puesto.</p>
@@ -1718,9 +1749,10 @@ api.on('capInstall', p => {
   if (e) e.textContent = capInstTxt();
   else if ((fresh || (p && p.stage === 'auto-error')) && tab === 'ajustes' && lastKey.ajustes === 'capture') hero('capture');   // (antes decía «Falta instalar» hasta volver a entrar)
 });
+// (los de consola, por su juego de PC y por su nombre: buscarlos uno a uno para cada juego de la biblioteca era lo que más tardaba al pintarla)
+const consoleIx = memo(() => { const u = new Map(), pc = new Map(), nm = new Map(); for (const x of unified()) { if (x.pcKey && !u.has(x.pcKey)) u.set(x.pcKey, x); if (!mainCon(x)) continue; if (x.pcKey && !pc.has(x.pcKey)) pc.set(x.pcKey, x); const n = norm(x.title); if (!nm.has(n)) nm.set(n, x); } return { u, pc, nm }; });
 function consoleOf(g) {
-  const n = norm(g.title), U = unified();
-  const e = U.find(x => x.pcKey === g.key && mainCon(x)) || U.find(x => norm(x.title) === n && mainCon(x));
+  const X = consoleIx(), e = X.pc.get(g.key) || X.nm.get(norm(g.title));
   return e ? { e, cp: mainCon(e) } : null;
 }
 function askConsole(title, cp, img) {
@@ -1861,11 +1893,13 @@ async function trailerFull(hover) {
   stopFull();
   const st = { k, dead: false };
   fullTr = st;
-  const inf = await api.trailerInfo(q);
-  if (st.dead || !here()) { if (fullTr === st) stopFull(); return; }
+  // (12-12-2026) con Ⓧ y sin tráiler -no lo hay, o no hay internet- la pantalla se quedaba en negro hasta pulsar algo: se vuelve y se dice
+  const nada = (decir) => { if (fullTr !== st) return; stopFull(); if (trViewOff() && decir) toast('No se ha encontrado su tráiler'); };
+  const inf = await api.trailerInfo(q).catch(() => null);
+  if (st.dead || !here()) return nada();
   if (!inf) {   // (no está en Steam: el de la eShop de Nintendo o el de YouTube, entero y con sonido; el de YouTube solo a pantalla completa -Ⓧ, trView-, ver ytShow)
-    const id = q.title && !q.id ? (yt && yt.k === k ? yt.id : await api.ytTrailer(q.title)) : null;
-    if (st.dead || !id || !here() || (!/^https:/.test(id) && !trView)) { if (fullTr === st) stopFull(); return; }
+    const id = q.title && !q.id ? (yt && yt.k === k ? yt.id : await api.ytTrailer(q.title).catch(() => null)) : null;
+    if (st.dead || !id || !here() || (!/^https:/.test(id) && !trView)) return nada(!id);
     clearTimeout(trTimer); $('bgVid').classList.remove('on'); $('bgVid').pause();
     if (/^https:/.test(id)) {   // (el de la eShop de Nintendo: entero y con sonido en el mismo reproductor que los de Steam)
       const v = $('bgVid'); v.loop = false; v.muted = false; v.volume = trVol(); v.src = id;
@@ -1891,7 +1925,7 @@ async function trailerFull(hover) {
       await put(await api.trailerSeg(tr.init));
       for (const u of tr.segs) { if (st.dead) return; await put(await api.trailerSeg(u)); }
     };
-    try { await Promise.all([feed(inf.video), feed(inf.audio)]); if (!st.dead && ms.readyState === 'open') ms.endOfStream(); } catch {}
+    try { await Promise.all([feed(inf.video), feed(inf.audio)]); if (!st.dead && ms.readyState === 'open') ms.endOfStream(); } catch { if (!v.classList.contains('on')) nada(true); }
   }, { once: true });
   // Al acabar: se para y queda solo el fondo del juego hasta que te muevas
   v.onended = () => { if (fullTr === st) { stopFull(); trWant = k; trEnded = { k, full: true }; trViewOff(); } };
@@ -2074,7 +2108,8 @@ const CORE_COOP = [
   'luigi s mansion 3', 'kirby', 'super mario 3d world', 'new super mario bros', 'mario party', 'snipperclips', 'castle crashers',
   'tiny tina s wonderlands', 'the division', 'ghost recon', 'far cry 5', 'far cry 6', 'dead island 2', 'elden ring nightreign'];
 // (en cualquier parte del nombre, con palabras enteras: «super mario party jamboree» es «mario party»)
-const isCore = (n, L) => { const w = ' ' + n + ' '; return L.some(c => w.includes(' ' + c + ' ')); };
+// (12-12-2026, «mejora la fluidez») la lista entera de una vez, como una sola expresión: nombre a nombre eran 200 búsquedas por juego, en cada pintada de la biblioteca
+const isCore = (n, L) => (L.rx || (L.rx = new RegExp(' (?:' + L.join('|') + ') '))).test(' ' + n + ' ');
 // Un juego, una ficha: el que tienes en Steam y en Epic (o dos veces en la misma tienda) sale una vez, con todas sus tiendas.
 // Se queda el instalado (y si no, el último que jugaste); del otro se suman las etiquetas y los iconos.
 function dedupe(items) {
@@ -2110,10 +2145,11 @@ function gameItemsRaw() {
   // (Ajustes › Mis consolas: los juegos de consola pueden no salir en Juegos; siguen en Consola y en Progreso)
   const C = prefs.conInGames === false ? [] : consoleGames();
   const U = unified();
-  const pcPlats = g => { const u = U.find(e => e.pcKey === g.key) || (consoleOf(g) || {}).e; return new Set(['st:' + g.store, ...(u ? Object.keys(u.plats).filter(conOn).map(p => 'c:' + conGrp(p)) : [])]); };
+  const ueOf = g => consoleIx().u.get(g.key) || (consoleOf(g) || {}).e;
+  const pcPlats = g => { const u = ueOf(g); return new Set(['st:' + g.store, ...(u ? Object.keys(u.plats).filter(conOn).map(p => 'c:' + conGrp(p)) : [])]); };
   let items = [
     // (la última vez que lo jugaste, en el PC o en una consola: si lo tienes en Steam y en Switch y lo jugaste ayer en la Switch, sale arriba)
-    ...L.map(g => { const tags = pcPlats(g), ue = U.find(e => e.pcKey === g.key) || (consoleOf(g) || {}).e; return { key: g.key, g, pcInst: g.installed, inst: g.installed ? 1 : 0, last: Math.max(libLast(g), (ue && ue.last) || 0), min: libMin(g), title: g.title, img: g.tile, tags,
+    ...L.map(g => { const tags = pcPlats(g), ue = ueOf(g); return { key: g.key, g, pcInst: g.installed, inst: g.installed ? 1 : 0, last: Math.max(libLast(g), (ue && ue.last) || 0), min: libMin(g), title: g.title, img: g.tile, tags,
       icons: platIcons([g.store, ...[...tags].filter(t => t.startsWith('c:')).map(t => t.slice(2))]) }; }),
     ...C.map(e => ({ key: 'cg:' + e.key, e, inst: 1, last: e.last || 0, min: e.total || 0, title: e.title, img: e.img, tags: new Set(Object.keys(e.plats).filter(conOn).map(p => 'c:' + conGrp(p))),
       icons: platIcons(Object.keys(e.plats).filter(p => p !== 'pc' && conOn(p))) })),
@@ -2169,7 +2205,7 @@ const R = {
       // PC y consola juntos: primero los que puedes jugar ya (instalados y de consola), por la última vez que los jugaste
       const f = gFiltNow();
       items = byFilt(items, f);
-      if (gSearch) { const n = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), q = n(gSearch); items = items.filter(x => n(x.title).includes(q));
+      if (gSearch) { const q = srchN(gSearch); items = items.filter(x => srchN(x.title).includes(q));
         if (!items.length) return tile('_gsearch', 'gSearch', { title: `Nada con «${gSearch}»`, sub: 'Pulsa A para buscar otra cosa', icon: I('search'), grad: '#151a24' }); }
       if (!items.length) return tile('_nofilt', 'noop', { title: f === 'm:playing' ? 'No estás jugando a nada' : f === 'm:done' ? 'Aún no hay juegos pasados' : 'Ningún juego con este filtro', icon: I('search'), grad: '#151a24' });
       return items.sort(gSort(f)).map(x => x.g
@@ -2180,6 +2216,7 @@ const R = {
       if (k === '_load') { setBg(null, 'x'); return `<div class="kicker">Playnido</div><h1>Buscando tus juegos…</h1>`; }
       const gx = mkGhost(k); if (gx) return mkGhostHero(gx);
       if (k.startsWith('cg:')) { const e = consoleGames().find(x => 'cg:' + x.key === k); return e ? consoleHero(e) : ''; }
+      if (k === '_gsearch') { setBg(null, 'x'); return `<div class="kicker">${I('search')} Buscar</div><h1>Nada con «${esc(gSearch)}»</h1><p class="info">Pulsa A para buscar otra cosa</p>`; }
       if (k === '_nofilt') { setBg(null, 'x'); return `<div class="kicker">Filtro</div><h1>No hay juegos aquí</h1><p class="info">${prefs.gFilt === 'm:playing' || prefs.gFilt === 'm:done' ? `Ponte en un juego (en <b>Todos</b>) y pulsa <b>Options</b> (o la tecla <b>O</b>) → <b>${prefs.gFilt === 'm:playing' ? 'Lo estoy jugando' : 'Ya me lo he pasado'}</b>.<br>` : ''}Prueba con otro filtro, o con <b>Todos</b>.</p>`; }
       if (k === '_none') { setBg(null, 'x'); return `<div class="kicker">Biblioteca</div><h1>Aún no hay nada por aquí</h1><p class="info">No hay juegos instalados de Steam, Epic, GOG ni Xbox. Conecta tus tiendas en <b>Cuentas</b> y saldrán también los que tienes sin instalar.</p>`; }
       if (k === '_addGame') { setBg(null, 'x'); return `<div class="kicker">${I('plus')} Biblioteca</div><h1>Añadir un juego</h1><p class="info">Cualquier juego de este PC que no sea de una tienda (o de una que Playnido no lee): eliges su programa (.exe o un acceso directo) y sale en tu biblioteca para abrirlo desde aquí. No cuenta horas ni sale en tu perfil: solo valen las horas de las tiendas y las consolas.</p><div class="actions">${btn('Elegir el programa', 'addGameNC', 1, 'plus')}</div><p class="info muted">Se abre la ventana de Windows para elegir el archivo: con el ratón, o con el mando moviendo el cursor.</p>`; }
@@ -2206,7 +2243,7 @@ const R = {
       const ps = FR_PLATS.filter(p => friends.some(x => x.plat === p));
       if (frPlat !== 'all' && !ps.includes(frPlat)) frPlat = 'all';
       const tabs = ps.length > 1 ? [['all', 'Todos', friends.length]].concat(ps.map(p => [p, FR_PN[p] || p, friends.filter(x => x.plat === p).length]))
-        .map(([p, n, c]) => tile('frp:' + p, 'frPlat|' + p, { wide: 1, title: n, sub: `${c} · ${friends.filter(x => (p === 'all' || x.plat === p) && x.state !== 'offline').length} conectados`, icon: p === 'all' ? I('users') : B(FR_BR[p] || p) || I('users'), grad: frPlat === p ? 'linear-gradient(135deg,#1d3f7a,#4a7ce0)' : 'linear-gradient(135deg,#141822,#2a3142)', cls: frPlat === p ? 'on' : '' })).join('') : '';
+        .map(([p, n, c]) => tile('frp:' + p, 'frPlat|' + p, { wide: 1, title: n, sub: `${c} · ${nOn(friends.filter(x => (p === 'all' || x.plat === p) && x.state !== 'offline').length)}`, icon: p === 'all' ? I('users') : B(FR_BR[p] || p) || I('users'), grad: frPlat === p ? 'linear-gradient(135deg,#1d3f7a,#4a7ce0)' : 'linear-gradient(135deg,#141822,#2a3142)', cls: frPlat === p ? 'on' : '' })).join('') : '';
       return frSorted().filter(f => frPlat === 'all' || f.plat === frPlat).map(f => tile(frKey(f), 'focusHero', { img: f.avatar && f.avatar.replace(/^http:/, 'https:'), noArt: 1, cls: 'friend', title: f.name, plats: [f.plat === 'psn' ? 'ps' : f.plat], badge: f.state === 'playing' ? f.game : f.state === 'online' ? 'Conectado' : '', dim: f.state === 'offline', grad: '#151a24' })).join('');
     },
     hero(k) {
@@ -2218,8 +2255,8 @@ const R = {
     },
     platHero(k) {
       if (k.startsWith('frp:')) { setBg(null, 'amigos'); const p = k.slice(4), l = (friends || []).filter(x => p === 'all' || x.plat === p);
-        return `<div class="kicker">Amigos</div><h1>${p === 'all' ? 'Todos' : esc(FR_PN[p] || p)}</h1><p class="info">${l.filter(x => x.state === 'playing').length} jugando · ${l.filter(x => x.state !== 'offline').length} conectados · ${l.length} en total</p><div class="actions">${btn('Ver', 'frPlat|' + p, 1, 'users')}</div>${p === 'all' ? '<p class="info muted">Epic Games no deja que otras apps vean tu lista de amigos, así que esos no pueden salir aquí.' + (accounts.nsf ? '' : '<br>Los de Nintendo Switch salen si conectas Amigos de Switch en Cuentas.') + '</p>' : ''}`; }
-      if (k === '_noacc' || k === '_none' || k === '_load') { setBg(null, 'amigos'); return `<div class="kicker">Amigos</div><h1>¿Quién está jugando?</h1><p class="info">Tus amigos de <b>PlayStation</b>, <b>Steam</b> y <b>Nintendo Switch</b>: quién está en línea, a qué juega y cómo va. Si alguien se pone a jugar, te avisamos.<br>${k === '_noacc' ? 'Conecta PlayStation, Steam o <b>Amigos de Switch</b> en <b>Cuentas</b> para verlos.' : k === '_load' ? 'Cargando…' : 'Los que agregues en PlayStation o Steam aparecerán aquí.'}</p>`; }
+        return `<div class="kicker">Amigos</div><h1>${p === 'all' ? 'Todos' : esc(FR_PN[p] || p)}</h1><p class="info">${l.filter(x => x.state === 'playing').length} jugando · ${nOn(l.filter(x => x.state !== 'offline').length)} · ${l.length} en total</p><div class="actions">${btn('Ver', 'frPlat|' + p, 1, 'users')}</div>${p === 'all' ? '<p class="info muted">Epic Games no deja que otras apps vean tu lista de amigos, así que esos no pueden salir aquí.' + (accounts.nsf ? '' : '<br>Los de Nintendo Switch salen si conectas Amigos de Switch en Cuentas.') + '</p>' : ''}`; }
+      if (k === '_noacc' || k === '_none' || k === '_load') { setBg(null, 'amigos'); return `<div class="kicker">Amigos</div><h1>¿Quién está jugando?</h1><p class="info">Tus amigos de <b>PlayStation</b>, <b>Steam</b> y <b>Nintendo Switch</b>: quién está en línea, a qué juega y cómo va. Si alguien se pone a jugar, te avisamos.<br>${k === '_noacc' ? 'Conecta PlayStation, Steam o Amigos de Switch en <b>Cuentas</b> para verlos.' : k === '_load' ? 'Cargando…' : 'Los que agregues en PlayStation o Steam aparecerán aquí.'}</p>`; }
       const f = (friends || []).find(x => frKey(x) === k); if (!f) return '';
       const pn = f.plat === 'psn' ? 'PlayStation' : f.plat === 'xbox' ? 'Xbox' : f.plat === 'switch' ? 'Nintendo' : 'Steam';
       if (f.state === 'playing') { setBg(f.gameImg || f.avatar, f.game); trailer({ title: f.game }); } else setBg(null, f.name);
@@ -2248,7 +2285,7 @@ const R = {
         const rows = Object.entries(by).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([p, v]) => ({ n: PLAT[p].n, c: PLAT[p].c, m: v }));
         const off = [!accounts.psn && { n: 'PlayStation', c: PLAT.ps5.c, off: 'Sin conectar' }, !accounts.xbox && { n: 'Xbox', c: PLAT.xbox.c, off: 'Sin conectar' }, !accounts.nintendo && { n: 'Switch', c: PLAT.switch.c, off: 'Sin conectar' }].filter(Boolean);
         return `<div class="kicker">Progreso · horas jugadas</div><h1>${fmtH(rows.reduce((a, r) => a + r.m, 0))} en total</h1>${bars([...rows, ...off])}
-          ${(() => { const al = achievements(), ts = accounts.psn && accounts.psn.trophySummary; return al.length ? `<p class="info"><b>${al.reduce((s, a) => s + (a.cur || 0), 0)}</b> logros conseguidos en ${al.length} juegos${ts ? ` · Nivel PlayStation <b>${ts.level}</b>` : ''}</p>${ts ? trophyRow(ts.earned || {}) : ''}` : ''; })()}
+          ${(() => { const al = achievements(), ts = accounts.psn && accounts.psn.trophySummary; return al.length ? `<p class="info"><b>${al.reduce((s, a) => s + (a.cur || 0), 0)}</b> logros conseguidos en ${al.length === 1 ? '1 juego' : al.length + ' juegos'}${ts ? ` · Nivel PlayStation <b>${ts.level}</b>` : ''}</p>${ts ? trophyRow(ts.earned || {}) : ''}` : ''; })()}
           <p class="info">Elige un juego para ver sus horas y sus logros.</p>`;
       }
       const e = list.find(x => x.key === k); if (!e) return '';
@@ -2301,6 +2338,7 @@ const R = {
       if (shopErr[sec]) return tile('_err', 'reloadSec', { title: 'Sin conexión', sub: 'Pulsa A para reintentar', icon: I('wifi-off'), grad: '#151a24' });
       const items = shop[sec];
       if (!items) { loadSec(sec); return loadingTile('Cargando juegos…'); }
+      secFresh(sec);
       return items.map(shopTile).join('');
     },
     hero(k) {
@@ -2321,53 +2359,38 @@ const R = {
           <div class="actions">${btn('Canjear en ' + esc(x[1]), 'redeemFor|' + x[0], 1, 'key')}</div>`;
       }
       const id = k.slice(2);
-      const all = Object.values(shop).flat();
-      const x = all.find(i => i.id === id) || { id, title: '' };
-      setBg(x.hero, x.title);
-      let d = details[id];
-      // (sin las demás tiendas, o con sus precios guardados de cuando no había conexión: se vuelven a pedir al volver a la ficha)
-      if (d && (d.partial || d.stale) && Date.now() - d.at > 3 * 60e3) d = details[id] = null;
+      // (heroIt: la ficha que se ve. x: su juego, también si ya no está en la lista, que se ha puesto al día; ord: sus tiendas oficiales, por orden)
+      const x = shopItem(id) || (heroIt && heroIt.id === id && heroIt.x) || { id, title: '' };
+      if (!heroIt || heroIt.id !== id) heroIt = { id };
+      heroIt.x = x;
+      setBg(bgImg(x), x.title);
       // Juegos de las tiendas de consola: la ficha ya viene con la lista (no son de Steam)
-      if (!d && x.store) d = details[id] = { title: x.title, desc: x.desc, genres: x.genres, price: null, others: [], console: x.store };
+      if (!details[id] && x.store) details[id] = { title: x.title, desc: x.desc, genres: x.genres, price: null, others: [], console: x.store, at: Date.now() };
+      // (la ficha de Steam no ha contestado en 3 intentos: sale con lo que se sabe -lo de la fila y lo guardado-, las consolas y las claves, como a
+      // medias; pasados 2 minutos se vuelve a pedir)
+      const failed = !details[id] && detFail[id] && Date.now() - detFail[id] < 2 * 60e3;
+      // (12-12-2026, el usuario: «mejora lo rápido que cargan las cosas en la tienda y se ven los precios») al momento, lo que ya se sabe: lo de su
+      // fila y lo guardado de otras veces (rowD, shopLearn). Lo que falta se pide al pararte en ella (cardAsk), cada cosa por su lado, y sale en cuanto llega,
+      // en su sitio. Antes no salía ningún precio hasta tener los de todas las tiendas: de 3 a 8 segundos
+      const d = details[id] || (failed ? { ...rowD(x), rowOnly: false, partial: true } : rowD(x));
       // (11-12-2026) los de las secciones Epic y GOG (juegos de PC que no son de Steam): las webs de claves, el precio de Epic e Instant
       // Gaming, por su nombre (tOff)
-      const pcT = !!(d && (d.console === '25' || d.console === '7')), tO = pcT ? tOff[id] : null;
-      if (pcT && (!tO || (tO.retry && Date.now() > tO.retry))) loadTOff(id, x.title);
-      if (pcT && tO) Object.assign(d, { others: tO.others, stale: tO.stale, pricesAt: tO.pricesAt, pnOff: tO.pnOff, igOut: tO.igOut, igAsked: tO.igAsked });
-      // (la ficha de Steam no ha contestado en 3 intentos: sale con lo que trae la fila -su precio-, las consolas y las claves, como a medias;
-      // pasados 2 minutos se vuelve a pedir)
-      const failed = !d && detFail[id] && Date.now() - detFail[id] < 2 * 60e3;
-      if (failed) d = { title: x.title, price: null, others: [], partial: true, at: Date.now() };
-      else if (!d) loadDetails(id);
-      // (lo que se quedó a medio llegar -pending- en una ficha que dejaste y a la que vuelves: se pide otra vez, ya con prisa)
-      else if (d.pending && !detLoading[id] && Date.now() - d.at > 3000) fetchDetails(id, true, true);
-      if (!priceSeen[id]) priceSeen[id] = Date.now();   // (desde que abres la ficha: ver PRICE_WAIT)
-      const owned = ownedWhere(id, (d && d.title) || x.title);
-      const p = (d && d.price) || x.price;
+      const pcT = d.console === '25' || d.console === '7', tO = pcT ? tOff[id] : null;
+      if (pcT && tO) Object.assign(d, { others: tO.others, stale: tO.stale, pricesAt: tO.pricesAt, pnOff: tO.pnOff });
+      if (!shopKnown[id]) shopLearn([x]);
+      cardAsk(id);
+      const owned = ownedWhere(id, d.title || x.title);
+      const p = d.price || x.price;
       const buy = [];
-      trailer(x.store ? { title: x.title, year: x.year } : { id });
-      let pricesPending = !d, late = false;   // (no se enseña ningún precio hasta tener los de todas las tiendas; late: ver PRICE_WAIT)
-      if (d) {
-        const want = CONSOLE_SHOPS.filter(s => shopOn(s) && s !== d.console);
-        const c = want.length ? consP[id] : null;
-        // (año del juego: para no confundir un remake con el original del mismo nombre)
-        const year = x.year || (String(d.date || '').match(/(\d{4})/) || [])[1];
-        if (want.length && (!c || (c.retry && Date.now() > c.retry))) loadConsP(id, d.title || x.title, want, year);
-        pricesPending = !!(want.length && !c) || !!d.pending || (pcT && !(tO && tO.done));
-        // (el precio de PC de Instant Gaming, si aún no ha contestado o es de hace 6 horas. En los gratis, no)
-        if (shopOn('ig') && !d.free && (pcT ? tO && tO.done : !d.console) && !(d.igAsked && Date.now() - d.igAsked < IGPP_NEW)) loadIgPc(id, d.title || x.title, pcT ? '' : id);
+      if (!heroSoft) trailer(x.store ? { title: x.title, year: x.year } : { id });   // (al ponerse al día no: volvería a empezar su espera)
+      {
         // Todas las ofertas en la moneda de tu región, ordenadas (la más barata va primero y marcada): gameOffers, lo mismo que enseña su
         // tarjeta de la fila (12-12-2026: antes cada una lo calculaba a su manera y no coincidían)
-        const offers = gameOffers(id, x, d);
-        // (el usuario: «hay veces que la tienda se buguea y en algunos juegos no pone precios de nada») todos a la vez, pero sin esperar más de
-        // PRICE_WAIT a la tienda que tarde: pasado ese tiempo salen los que hay, y los que faltan se añaden al llegar
-        const t0 = priceSeen[id];
-        late = pricesPending && Date.now() - t0 >= PRICE_WAIT;
-        if (pricesPending && !late) { clearTimeout(priceWaitT); priceWaitT = setTimeout(() => heroRefresh('s:' + id), PRICE_WAIT - (Date.now() - t0) + 50); }
+        const offers = gameOffers(id, x, d), pn = pnWait(id, x, d);
         // (el usuario: "que se vea de primeras el precio en todas las tiendas, el más barato en verde, y las claves igual") las dos tarjetas en la
         // ficha: tiendas oficiales y claves (la más barata de cada plataforma), cada una con la más barata marcada
-        if (!pricesPending || late) {
-          const off = offers.filter(o => !isKeyShop(o.id));
+        {
+          const off = shopRows(offers.filter(o => !isKeyShop(o.id)), shopWait(id, x, d, pn));
           const kb = new Map();
           // (pedido: «sigue apareciendo solo Instant Gaming de keys»: antes, una sola por plataforma, la más barata, y casi siempre ganaba Instant Gaming) ahora, la más barata de cada tienda en cada plataforma
           for (const o of offers.filter(o => isKeyShop(o.id) && o.eur != null)) { const k = o.id + '|' + (o.kplat || 'pc'); if (!kb.has(k) || o.eur < kb.get(k).eur) kb.set(k, o); }
@@ -2376,7 +2399,7 @@ const R = {
           const igOffer = offers.find(o => o.id === 'ig') || null, bestAll = offers.filter(o => o.eur != null).reduce((m, o) => Math.min(m, o.eur), Infinity);
           const g = offerCard(off, 'shops', 'store', 'Tiendas oficiales', 'El juego va directo a tu cuenta') +
             [...new Set(keys.map(o => o.id))].map(s => keyCard(keys.filter(o => o.id === s), isFinite(bestAll) ? bestAll : null)).join('') +
-            igCard(igOffer, id, isFinite(bestAll) ? bestAll : null, igPlats(id, d), !!igPCBusy[id] || (pcT && !(tO && tO.done)), igPcOf(id, d).out);
+            igCard(igOffer, id, isFinite(bestAll) ? bestAll : null, igPlats(id, d), !!igPCBusy[id] || (!igPC[id] && !d.free && (pcT || !d.console)), igPcOf(id, d).out);
           if (g) { buy.push(`<div class="bgrid">${g}</div>`, affNote()); buy.many = true; }
           // (11-12-2026; Directiva 2005/29 modificada por la Ómnibus: un comparador dice qué tiendas compara) las webs de claves que salen son
           // solo las de los programas de afiliados de Playnido, no todo el mercado: lo dice la tarjeta «Claves» (antes, una línea al final; el
@@ -2392,21 +2415,20 @@ const R = {
           // (11-12-2026: de IsThereAnyDeal ya solo sale el precio de Epic Games; su mención está en Ajustes › Tienda › De dónde salen los
           // precios y en las licencias, no al final de cada ficha: el usuario no la quería ahí)
           // (sin conexión, o las tiendas sin contestar al servidor: los últimos precios que había de las demás tiendas, con su fecha)
-          if (d.stale && d.pricesAt) buy.push(`<div class="buyhead muted">${I('wifi-off')} Precios de otras tiendas del ${esc(new Date(d.pricesAt).toLocaleString(i18n.loc(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}: ahora no se pueden actualizar</div>`);
+          // (12-12-2026: y lo guardado de las tiendas de consola que no contestan; la fecha, la del más antiguo de los que se ven)
+          const oldP = [d.stale && d.pricesAt, ...Object.values(consP[id] || {}).map(c => c.retry && c.o && c.at)].filter(Boolean);
+          if (oldP.length) buy.push(`<div class="buyhead muted">${I('wifi-off')} Precios de otras tiendas del ${esc(new Date(Math.min(...oldP)).toLocaleString(i18n.loc(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}: ahora no se pueden actualizar</div>`);
           // (10-12-2026; sin conexión) el precio de la tienda es el último guardado (el de la fila o el de su ficha), con su fecha
-          const oldAt = d.steamAt || (d.console || d.partial || failed ? shopOld[sec] || 0 : 0);
+          const oldAt = d.steamAt || (d.console || d.partial || d.rowOnly ? shopOld[sec] || 0 : 0);
           if (oldAt) buy.push(`<div class="buyhead muted">${I('wifi-off')} Sin conexión: precios guardados del ${esc(new Date(oldAt).toLocaleString(i18n.loc(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div>`);
           if (d.partial && !d.console) buy.push(`<div class="buyhead muted">${I('clock')} Las demás tiendas no responden ahora mismo: se vuelve a mirar en unos minutos</div>`);
-          if (late) buy.push(`<div class="buyhead muted"><span class="spin">${I('refresh-cw')}</span> Aún buscando en más tiendas: se añaden al llegar</div>`);
           buy.push(btn('Elegir tiendas', 'shopPick', 0, 'sliders-horizontal'));
         }
       }
-      // (también sin la ficha todavía: antes solo salía el nombre del juego, sin precios ni nada que dijera que se estaban buscando)
-      if (pricesPending && !late) buy.push(`<span class="muted"><span class="spin">${I('refresh-cw')}</span> Buscando precios en todas las tiendas…</span>`);
       // (11-12-2026: Instant Gaming, siempre a mano, también mientras se buscaban los precios: un botón «Ver precio en Instant Gaming». 12-12-2026,
       // el usuario: «¿por qué das la opción de ver precio si no hay stock?»: ya no; su precio sale en su tarjeta en cuanto llega, si lo tiene)
-      return `<div class="kicker">${x.platform ? esc(x.platform) + (d && d.genres && d.genres.length ? ' · ' : '') : ''}${d && d.genres && d.genres.length ? esc(d.genres.slice(0, 3).join(' · ')) : x.platform ? '' : 'Tienda'}${owned.length ? ` · <span class="ok">${I('circle-check')}Ya lo tienes en ${esc(owned.join(', '))}</span>` : ''}</div><h1>${esc((d && d.title) || x.title)}</h1>
-        ${!d || buy.many ? '' : `<p class="info clamp">${p && (!pricesPending || late) ? `<span class="big">${eur(p.final)}</span>${p.discount ? ` <span class="strike">${eur(p.initial)}</span> (−${p.discount} %)` : ''}<br>` : ''}${d ? esc(d.desc || '') : 'Cargando ficha…'}</p>`}
+      return `<div class="kicker">${x.platform ? esc(x.platform) + (d.genres && d.genres.length ? ' · ' : '') : ''}${d.genres && d.genres.length ? esc(d.genres.slice(0, 3).join(' · ')) : x.platform ? '' : 'Tienda'}${owned.length ? ` · <span class="ok">${I('circle-check')}Ya lo tienes en ${esc(owned.join(', '))}</span>` : ''}</div><h1>${esc(d.title || x.title)}</h1>
+        ${buy.many ? '' : `<p class="info clamp">${p ? `<span class="big">${eur(p.final)}</span>${p.discount ? ` <span class="strike">${eur(p.initial)}</span> (−${p.discount} %)` : ''}<br>` : ''}${esc(d.desc || '')}</p>`}
         <div class="actions buy">${buy.join('')}</div>`;
     },
   },
@@ -2449,7 +2471,7 @@ const R = {
       const acc = k => {
         const a = ACC_INFO[k], s = accounts[k];
         const n = s ? (s.owned ? s.owned.length : (s.games || []).length) : 0;
-        return tile('acc:' + k, 'focusHero', { wide: 1, title: a.n, sub: busy[k] ? 'Conectando…' : s ? `${s.user || 'Conectada'}${a.friends ? '' : ` · ${n} juegos`}` : 'Sin conectar', icon: a.icon(), grad: a.grad, badge: a.group });
+        return tile('acc:' + k, 'focusHero', { wide: 1, title: a.n, sub: busy[k] ? 'Conectando…' : s ? `${s.user || 'Conectada'}${a.friends ? '' : ` · ${n} ${n === 1 ? 'juego' : 'juegos'}`}` : 'Sin conectar', icon: a.icon(), grad: a.grad, badge: a.group });
       };
       // (12-12-2026, el usuario: «en Cuentas faltan EA y otras que sí salen en Canjear claves») las plataformas de PLATS, en su orden (las
       // mismas que Tienda › Claves): las que se conectan, con su cuenta (ACC_INFO; Nintendo con la de sus amigos de Switch); las que no tienen
@@ -2482,10 +2504,10 @@ const R = {
       if (a.friends) return `<div class="kicker">${a.n} · conectada</div><h1>${esc(s.user || 'Tu cuenta')}</h1>
         <p class="info">${s.friends != null ? `<b>${s.friends}</b> <span>amigos</span><br>` : ''}Salen en la pestaña Amigos. La lista se pide solo cuando la miras, a través de nxapi-znca-api.</p>
         <div class="actions">${btn('Ver amigos', 'tab|amigos', 1, 'users')}${btn('Qué es nxapi-znca-api', 'nsfInfo', 0, 'info')}${btn('Desconectar', 'disconnect|' + id, 0, 'log-out')}</div>`;
-      const n = s.owned ? s.owned.length : s.games.length;
+      const n = s.owned ? s.owned.length : (s.games || []).length;
       const extra = id === 'nintendo' && s.source === 'control' ? '<br>Ahora las horas salen de Control Parental, que solo guarda parte de tu historial. Pulsa <b>Mejorar horas</b> para usar el historial completo de tu cuenta.' : '';
       return `<div class="kicker">${a.n} · conectada</div><h1>${esc(s.user || 'Tu cuenta')}</h1>
-        <p class="info"><b>${n}</b> juegos${s.synced ? `<br>Actualizado: ${new Date(s.synced).toLocaleString(i18n.loc())}` : ''}${extra}</p>
+        <p class="info"><b>${n}</b> ${n === 1 ? 'juego' : 'juegos'}${s.synced ? `<br>Actualizado: ${new Date(s.synced).toLocaleString(i18n.loc())}` : ''}${extra}</p>
         <div class="actions">${id === 'nintendo' && s.source === 'control' ? btn('Mejorar horas', 'connect|nintendo', 1, 'log-in') : ''}${btn('Actualizar', 'sync', !(id === 'nintendo' && s.source === 'control'), 'refresh-cw')}${btn('Desconectar', 'disconnect|' + id, 0, 'log-out')}</div>`;
     },
   },
@@ -2511,7 +2533,7 @@ const R = {
   },
   apps: {
     rail() {
-      if (!appsList) { api.apps().then(l => { appsList = l || []; if (tab === 'apps') render(); }); return loadingTile('Buscando tus apps…'); }
+      if (!appsList) { api.apps().catch(() => null).then(l => { appsList = l || []; if (tab === 'apps') render(); }); return loadingTile('Buscando tus apps…'); }
       const t = a => tile('app:' + a.id, 'openApp|' + a.id, { wide: 1, title: a.n, sub: a.sub, icon: B(a.id) || I(a.id === 'prime' || a.id === 'disney' ? 'film' : a.sc ? 'link' : a.id === 'chrome' ? 'globe' : 'app-window'), grad: a.g });
       // (el usuario: «debajo de Chrome, una pestañita de accesos directos») la pestaña de accesos directos: las webs guardadas como apps
       if (appsView === 'sc') return tile('scBack', 'appsView|main', { wide: 1, title: 'Volver a las apps', icon: I('arrow-back'), grad: 'linear-gradient(135deg,#141822,#2a3142)' }) +
@@ -2519,7 +2541,7 @@ const R = {
         tile('scNew', 'scNew', { wide: 1, title: 'Añadir acceso directo', sub: 'Una web como app', icon: I('plus'), grad: 'linear-gradient(135deg,#1b1f2a,#3a4256)' }) +
         tile('scProg', 'scProg', { wide: 1, title: 'Añadir un programa', sub: 'Una app de este PC', icon: I('app-window'), grad: 'linear-gradient(135deg,#1b1f2a,#3a4256)' });
       const main = appsList.filter(a => !a.sc), n = appsList.length - main.length, i = main.findIndex(a => a.id === 'chrome');
-      const scTile = tile('scTab', 'appsView|sc', { wide: 1, title: 'Accesos directos', sub: n ? `${n} guardados` : 'Webs como apps', icon: I('link'), grad: 'linear-gradient(135deg,#141822,#3a4256)' });
+      const scTile = tile('scTab', 'appsView|sc', { wide: 1, title: 'Accesos directos', sub: n ? n === 1 ? '1 guardado' : `${n} guardados` : 'Webs como apps', icon: I('link'), grad: 'linear-gradient(135deg,#141822,#3a4256)' });
       // (12-12-2026, el usuario: quitar «Apps» de Ajustes) lo que allí había -cerrar las que no usas, el mando en las apps, la imagen de
       // YouTube- está ahora aquí, al final de la fila
       const cfg = tile('appsCfg', 'focusHero', { wide: 1, title: 'Ajustes de las apps', sub: prefs.appsIdle !== false ? 'Se cierran las que no usas' : 'No se cierran solas', icon: I('settings'), grad: 'linear-gradient(135deg,#0f2a1c,#1db954)' });
@@ -2571,7 +2593,7 @@ const R = {
         tile('sound', 'qcPanel|sound', { wide: 1, title: 'Sonido', sub: 'Volumen y salida de audio', icon: I('volume-2'), grad: 'linear-gradient(135deg,#1a1030,#5a3fd0)' }) +
         // (el usuario: «apartado donde se ve nuestro almacenamiento como esta de lleno con iconos y asi»)
         tile('storage', 'focusHero', { wide: 1, title: 'Almacenamiento', sub: stoSub(), icon: I('hard-drive'), grad: 'linear-gradient(135deg,#0d2030,#2a86b8)' }) +
-        tile('hidden', 'focusHero', { wide: 1, title: 'Juegos que no tengo', sub: `${Object.values(marks()).filter(m => m.s === 'hidden').length} juegos quitados`, icon: I('eye-off'), grad: 'linear-gradient(135deg,#2a1a10,#b0703a)' }) +
+        tile('hidden', 'focusHero', { wide: 1, title: 'Juegos que no tengo', sub: (n => n === 1 ? '1 juego quitado' : `${n} juegos quitados`)(Object.values(marks()).filter(m => m.s === 'hidden').length), icon: I('eye-off'), grad: 'linear-gradient(135deg,#2a1a10,#b0703a)' }) +
         (ui.forced ? '' : tile('uimode', 'uiToggle', { wide: 1, title: 'Modo de Playnido', sub: desk() ? 'Escritorio' : ui.anchor === false ? 'Consola, como una app' : 'Consola', icon: I(desk() ? 'monitor' : ui.anchor === false ? 'app-window' : 'gamepad-2'), grad: 'linear-gradient(135deg,#1a2238,#5a6fd9)' })) +
         tile('startup', 'startup', { wide: 1, title: 'Iniciar con Windows', sub: START_N[startInfo.mode] || '…', icon: I('power'), grad: 'linear-gradient(135deg,#102a28,#1f9a8a)' }) +
         tile('frNotif', 'frNotif', { wide: 1, title: 'Avisos de amigos', sub: prefs.frNotif !== false ? 'Activados' : 'Desactivados', icon: I('user-round-plus'), grad: 'linear-gradient(135deg,#10243f,#3a7ad9)' }) +
@@ -2607,7 +2629,7 @@ const R = {
         return `<div class="kicker">Ajustes · Capturadora</div><h1 class="sm">Capturadora</h1><p class="info">${capOn()
           ? 'Cómo llegan la imagen y el sonido. FPS, HDR y generación de fotogramas se ajustan con la consola abierta.'
           : 'Sin capturadora, la consola solo se juega por Remote Play (si lo usas). Tus juegos de consola, horas y logros se siguen viendo.'}</p>${capFaltaHtml()}
-          <div class="actions wrap">${btn('Tengo capturadora', 'capSet|1', capOn(), capOn() ? 'check' : 'tv')}${btn('No tengo capturadora', 'capSet|0', !capOn(), !capOn() ? 'check' : 'power-off')}${capFaltaBtns(1)}</div>${ceInfo && ceInfo.path ? capCompsHtml() : ''}
+          <div class="actions wrap">${btn('Tengo capturadora', 'capSet|1', capOn(), capOn() ? 'check' : 'tv')}${btn('No tengo capturadora', 'capSet|0', !capOn(), !capOn() ? 'check' : 'power-off')}${capFaltaBtns(1)}</div>${capOn() ? rpOfferHtml() : ''}${ceInfo && ceInfo.path ? capCompsHtml() : ''}
           ${cfg}${cfg ? rtxHtml() : ''}${cfg && ceInfo.running ? '<p class="info muted">Cierra la consola para cambiar esto.</p>' : ''}
           ${cfg ? '<p class="info muted">¿Se ve en negro? En la PS5, ve a Ajustes › Sistema › HDMI y quita «Activar HDCP». El cable de la consola va al HDMI IN de la capturadora y, si es USB, mejor a un puerto USB 3 del PC (los azules).</p>' : ''}`;
       }
@@ -2662,10 +2684,11 @@ const PW = [
   ['reposo', 'Reposo', 'monitor', 'linear-gradient(135deg,#0d1a2a,#2a5a8f)', 'La pantalla se apaga y Playnido espera en silencio. Cualquier botón del mando lo despierta al momento.'],
   ['suspender', 'Suspender', 'moon', 'linear-gradient(135deg,#1d1238,#6a4bd9)', 'El PC casi no gasta y vuelve justo donde lo dejaste. Se despierta con el botón de encendido (o con el mando, si el PC lo permite).'],
   ['reiniciar', 'Reiniciar', 'refresh-cw', 'linear-gradient(135deg,#2a2210,#c0902a)', 'Guarda antes: los juegos abiertos se cerrarán.'],
-  ['apagar', 'Apagar', 'power-off', 'linear-gradient(135deg,#2a1010,#b03030)', 'Guarda antes: los juegos abiertos se cerrarán.'],
+  ['apagar', 'Apagar el PC', 'power-off', 'linear-gradient(135deg,#2a1010,#b03030)', 'Guarda antes: los juegos abiertos se cerrarán.'],
   ['quit', 'Volver a Windows', 'log-out', 'linear-gradient(135deg,#151a24,#3a4560)', 'Cierra Playnido y abre el escritorio de Windows. Tus horas quedan guardadas.'],
 ];
-const PW_DO = { apagar: ['¿Apagar el PC?', 'Apagar'], reiniciar: ['¿Reiniciar el PC?', 'Reiniciar'], suspender: ['¿Suspender el PC?', 'Suspender'] };
+// («Apagar» a secas es el nombre de la pestaña, que en los demás idiomas es «Power», «Ein/Aus»…: en el botón quedaba raro)
+const PW_DO = { apagar: ['¿Apagar el PC?', 'Apagar el PC'], reiniciar: ['¿Reiniciar el PC?', 'Reiniciar'], suspender: ['¿Suspender el PC?', 'Suspender'] };
 
 // Reposo: todo en negro (sin cursor) y la pantalla apagada; cualquier botón, tecla o ratón la vuelve.
 // (los primeros 1,5 s no cuentan, para que soltar el botón que lo ha puesto no lo quite)
@@ -2715,7 +2738,8 @@ function bootFx(snd) {
   const b = document.body;
   if (desk()) { b.classList.remove('booting', 'bootGo'); return; }
   b.classList.remove('bootGo'); b.classList.add('booting'); void b.offsetWidth;
-  requestAnimationFrame(() => { b.classList.add('bootGo'); b.classList.remove('booting'); if (snd) sound(snd); });
+  // (el sonido, en cuanto sale el primer fotograma: la primera vez hay que preparar el audio, unos 100 ms que antes retrasaban la animación)
+  requestAnimationFrame(() => { b.classList.add('bootGo'); b.classList.remove('booting'); if (snd) setTimeout(() => sound(snd)); });
   clearTimeout(bootFx.t); bootFx.t = setTimeout(() => b.classList.remove('bootGo'), 1500);
 }
 let booted = false;
@@ -2743,18 +2767,99 @@ const loading = {};
 // (10-12-2026; sin conexión) shopOld: la lista de esa sección es la última guardada, de esa fecha (la ficha lo dice); se vuelve a probar
 // cada 2 minutos (quiet: sin tocar nada si sigue sin conexión) y, en cuanto hay conexión, sale la de ahora
 const shopOld = {};
+// (12-12-2026, el usuario: «mejora lo rápido que cargan las cosas en la tienda y se ven los precios») primero, al momento, la última lista guardada de la
+// sección (storeSaved) con todo lo que se sabe de sus juegos (shopLearn); la de ahora se pide por detrás y, al llegar, se pone en su sitio (secMerge).
+// Con menos de media hora (SEC_NEW), la guardada es la de ahora. Cada lista lleva de cuándo es (when) y cuántos son de la primera página (n0)
+const SEC_NEW = 30 * 60e3, secKey = () => sec === 'buscar' ? 'buscar:' + searchTerm : sec, inSec = k => tab === 'tienda' && sec === k;
+const secFresh = k => { if (!loading[k] && !shopOld[k] && shop[k].when && Date.now() - shop[k].when > SEC_NEW) setTimeout(() => loadSec(k), 0); };
+const secPut = (k, L, at) => { L.when = at; L.n0 = L.length; shop[k] = L; delete shopErr[k]; };
+async function secSaved(k) {
+  const gen = shopGen, s = shop[k] ? null : await api.storeSaved(k).catch(() => null);
+  if (!s || !s.items.length || gen !== shopGen || shop[k]) return;
+  await shopLearn(s.items);
+  if (gen === shopGen && !shop[k]) secPut(k, s.items, s.at);
+}
 async function loadSec(k, quiet) {
   if (loading[k]) return;
-  loading[k] = true;
-  // (si la llamada falla del todo, la sección no se queda «cargando» para siempre: sale el error, con «Pulsa A para reintentar»)
-  const r = await api.storeSection(k).catch(e => ({ error: String((e && e.message) || e).replace(/^Error invoking remote method '\w+': (Error: )?/, '') }));
-  loading[k] = false;
-  if (quiet && (r.error || r.stale)) { shopRetry(k); return; }
-  if (r.error) shopErr[k] = r.error;
-  else { delete shopErr[k]; shop[k] = r.items; if (r.stale) { shopOld[k] = r.at; shopRetry(k); } else { delete shopOld[k]; delete shopEnd[k]; } shopFill(k); }
-  if (tab === 'tienda' && sec === k && !(quiet && inDetail())) render();
+  const me = loading[k] = {}, gen = shopGen;
+  try {
+    if (!shop[k] && !quiet) {
+      await secSaved(k);
+      if (gen !== shopGen) return;
+      if (shop[k] && inSec(k)) render();
+    }
+    // (con algo que enseñar, al pasar de largo por la sección -LT / RT- no se pide nada)
+    if (shop[k] && !quiet) { await new Promise(r => setTimeout(r, 200)); if (!inSec(k) || gen !== shopGen) return; shopFill(k); }
+    if (shop[k] && !shopOld[k] && Date.now() - shop[k].when < SEC_NEW) return;
+    if (!shop[k]) imgHost(k);
+    // (si la llamada falla del todo, la sección no se queda «cargando» para siempre: sale el error, con «Pulsa A para reintentar»)
+    const r = await api.storeSection(k).catch(e => ({ error: String((e && e.message) || e).replace(/^Error invoking remote method '\w+': (Error: )?/, '') }));
+    if (gen !== shopGen) return;
+    if (r.error || r.stale) {
+      const had = !!shop[k];
+      if (had) shopOld[k] = shop[k].when;
+      else if (r.stale) { await shopLearn(r.items); secPut(k, r.items, r.at); shopOld[k] = r.at; }
+      else if (!quiet || inSec(k)) shopErr[k] = r.error;
+      if (shop[k]) { shopRetry(k); shopFill(k); }
+      if (inSec(k)) { if (!had) render(); else if (lastKey.tienda) heroRefresh(lastKey.tienda); }
+      return;
+    }
+    delete shopErr[k]; delete shopOld[k]; delete shopEnd[k];
+    await shopLearn(r.items);
+    if (gen !== shopGen) return;
+    if (shop[k] && inSec(k) && railLast.tab === 'tienda' && $('rail').querySelector('[data-k^="s:"]')) secMerge(k, r.items);
+    else { secPut(k, r.items, Date.now()); if (inSec(k)) render(); }
+    shopFill(k);
+  } finally { if (loading[k] === me) loading[k] = false; else if (inSec(k) && !shop[k]) loadSec(k); }
 }
+// (mientras llega la lista, se va abriendo la conexión con el servidor de sus carátulas: al llegar, se bajan ya)
+const IMG_HOST = { playstation: 'image.api.playstation.com', xbox: 'store-images.s-microsoft.com', nintendo: 'www.nintendo.com', epic: 'cdn1.epicgames.com', gog: 'images.gog-statics.com' };
+const imgHost = k => { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = 'https://' + (IMG_HOST[k] || 'shared.akamai.steamstatic.com'); document.head.append(l); setTimeout(() => l.remove(), 8000); };
 const shopRetry = k => { clearTimeout(shopRetry[k]); shopRetry[k] = setTimeout(() => { if (shopOld[k]) loadSec(k, true); }, 120e3); };
+// La lista de ahora, en el sitio de la que se estaba viendo: las carátulas que siguen son las mismas (no se vuelven a cargar) y el juego en el que estás
+// no se mueve de su sitio: los demás se ponen alrededor en su orden de ahora. Lo que ya habías bajado de más (scroll infinito) sigue detrás
+function secMerge(k, L) {
+  const old = shop[k], rail = $('rail'), a = document.activeElement, inRail = !!(a && a.closest && a.closest('#rail')), cur = (lastKey.tienda || '').slice(2), i = old.findIndex(x => x.id === cur);
+  const me = i >= 0 ? L.find(x => x.id === cur) || old[i] : null;   // (aunque ya no salga en la de ahora)
+  let N = L.filter(x => x !== me);
+  if (me) N.splice(Math.min(i, N.length), 0, me);
+  const have = new Set(N.map(x => x.id));
+  N.push(...old.slice(old.n0).filter(x => !have.has(x.id)));
+  Object.assign(N, { when: Date.now(), n0: L.length, page: old.page, skipped: old.skipped });
+  shop[k] = N;
+  const by = new Map([...rail.children].map(t => [t.dataset.k, t])), box = document.createElement('div');
+  let at = rail.firstElementChild;
+  for (const x of N) {
+    let t = by.get('s:' + x.id); by.delete('s:' + x.id);
+    if (!t) { box.innerHTML = shopTile(x); t = box.firstElementChild; }
+    if (t === at) { at = at.nextElementSibling; continue; }
+    if (t.isConnected && rail.moveBefore) rail.moveBefore(t, at); else rail.insertBefore(t, at);
+    if (t.dataset.img) lazy.observe(t);
+  }
+  for (const t of by.values()) t.remove();
+  shopBadges(k);
+  if (inRail && document.activeElement !== a) { const el = a.isConnected ? a : rail.querySelector('.f'); el.focus({ preventScroll: true }); railTo(el, true); }
+  if (lastKey.tienda) heroRefresh(lastKey.tienda);
+}
+// Lo guardado de esos juegos (main.js: storeKnown), sin pedir nada: con eso salen al momento su tarjeta y su ficha -el texto, Steam, GOG, las demás tiendas
+// de PC y las de consola-, también sin internet. Lo de ahora lo sustituye al llegar (at: de cuándo es cada cosa). GOG y las de consola, que solo se miran al
+// abrir la ficha, si son de hoy (OLD_P): un precio de hace días, en la fila, pasaría por el de ahora. El de antes sale solo si su tienda no contesta, con su fecha
+const OLD_P = 24 * 3600e3;
+async function shopLearn(L) {
+  const need = L.filter(x => x.id && !shopKnown[x.id]), gen = shopGen;
+  if (!need.length) return;
+  for (const x of need) shopKnown[x.id] = {};
+  let r = null; try { r = await api.storeKnown(need.map(x => ({ id: x.id, title: x.title, app: x.store ? '' : x.id, year: x.year }))); } catch {}
+  if (!r || gen !== shopGen) return;
+  for (const x of need) {
+    const k = r[x.id]; if (!k) continue;
+    shopKnown[x.id] = k;
+    if (k.key && !keyP[x.id]) keyP[x.id] = { at: 0, v: k.key };   // (at 0: se pide igual lo de ahora -keyFill-)
+    if (k.d && k.d.gog && Date.now() - k.d.at > OLD_P) { k.d.gog = null; k.d.gogOld = true; }
+    for (const s in k.con || {}) { const c = consP[x.id] = consP[x.id] || {}; if (!c[s] && Date.now() - k.con[s].at < OLD_P) c[s] = { o: k.con[s].v, at: k.con[s].at, retry: 0 }; }
+    cardPaint(x.id);
+  }
+}
 // (10-12-2026, el usuario: «haz que haya los precios de todo») los precios de Steam que no llegaron con la lista (Steam tardó): se piden
 // aparte (los de 40 juegos, una sola petición) y se ponen en su ficha de la fila, sin volver a pintarla entera
 const fillBusy = {};
@@ -2770,21 +2875,37 @@ async function shopFill(k) {
   try { r = await api.storePrices(ids); } catch {} finally { fillBusy[k] = false; }
   const asked = new Set(ids);
   for (const x of L) if (x.pst === 'wait' && asked.has(x.id)) { const v = r && r[x.id]; if (v && v.price) { x.price = v.price; delete x.pst; } else x.pst = v && v.pst && v.pst !== 'wait' ? v.pst : 'off'; }
-  shopBadges(k);
-  if (shop[k] === L && L.some(x => x.pst === 'wait')) setTimeout(() => shopFill(k), 0);   // (los de una página que llegó mientras tanto)
+  cardPaint();
+  if (shop[k] && shop[k].some(x => x.pst === 'wait')) setTimeout(() => shopFill(k), 0);   // (los de una página -o la lista de ahora, secMerge- que llegó mientras tanto)
+}
+// (12-12-2026) lo que va llegando -Steam, GOG, las consolas, las claves…- se pinta junto, como mucho una vez por fotograma: en la ficha que se ve y en la
+// tarjeta de ese juego (sin id: en todas las de la fila)
+const paintL = new Set(); let paintT = 0;
+function cardPaint(id) { paintL.add(id || ''); if (!paintT) paintT = setTimeout(cardFlush, 16); }
+function cardFlush() {
+  const L = new Set(paintL), k = lastKey.tienda;
+  clearTimeout(paintT); paintT = 0; paintL.clear();
+  if (k && (L.has('') || L.has(k.slice(2)))) heroRefresh(k);
+  shopBadges(secKey(), L.has('') ? null : L);
 }
 // (las pastillas de precio de la fila que se ve, en su sitio: sin reconstruir la fila, las carátulas no parpadean)
-function shopBadges(k) {
-  if (tab !== 'tienda' || (sec === 'buscar' ? 'buscar:' + searchTerm : sec) !== k || !shop[k]) return;
-  const rail = $('rail');
-  for (const x of shop[k]) {
+function shopBadges(k, only) {
+  if (tab !== 'tienda' || secKey() !== k || !shop[k]) return;
+  const rail = $('rail'), L = only ? shop[k].filter(x => only.has(x.id)) : shop[k];
+  if (!L.length) return;
+  for (const x of L) {
     const t = rail.querySelector(`[data-k="s:${CSS.escape(x.id)}"]`); if (!t) continue;
     // (12-12-2026: lo mismo que su ficha -tilePrices/priceSum-; antes, el precio de Steam de la fila)
     const tp = tilePrices(x), s = t.querySelector('small'); if (s) s.innerHTML = tp.ico + esc(tp.badge);
     const s2 = t.querySelector('small.k2'); if (s2) { s2.innerHTML = esc(tp.k2 || '').replace('\n', '<br>'); s2.classList.toggle('off', !tp.k2); }
     t.classList.toggle('dc', tp.dc);
   }
-  if (railLast.tab === 'tienda' && railLast.n === rail.childElementCount) railLast.html = R.tienda.rail();
+  railSync(k);
+}
+// (render() no vuelve a construir la fila si ya es la de ahora: solo si las tarjetas que hay son, una a una, las de la lista)
+function railSync(k) {
+  const rail = $('rail'), T = rail.querySelectorAll('[data-k^="s:"]'), L = shop[k];
+  if (railLast.tab === 'tienda' && T.length === L.length && L.every((x, i) => T[i].dataset.k === 's:' + x.id)) { railLast.html = R.tienda.rail(); railLast.n = rail.childElementCount; }
 }
 // (11-12-2026) las webs de claves de los juegos de PC de la fila (tilePrices), de una vez (lib/storeapi.js: keyBatch; 3 horas). Sin
 // respuesta, a la próxima
@@ -2792,17 +2913,20 @@ const keyP = {}, keyBusy = {};
 async function keyFill(k) {
   const L = shop[k];
   if (!L || keyBusy[k]) return;
-  const want = L.filter(x => keyPC(x) && !(keyP[x.id] && Date.now() - keyP[x.id].at < 3 * 3600e3)).slice(0, 120);
+  // (12-12-2026: lo que salió sin ninguna oferta se vuelve a mirar antes -20 minutos, como en lib/storeapi.js-: el catálogo de una web de claves se va llenando)
+  // (y lo que no trae Key4Games, que es la que más se llena: lo guardado de lib/storeapi.js ya sabe si su catálogo está entero -full-; preguntarle no sale a la red si no hace falta)
+  const want = L.filter(x => keyPC(x) && !(keyP[x.id] && Date.now() - keyP[x.id].at < (keyP[x.id].v.some(o => o.s === 'key4games') ? 3 * 3600e3 : 20 * 60e3))).slice(0, 120);
   if (!want.length) return;
   keyBusy[k] = true;
-  let r = null;
+  let r = null; const gen = shopGen;
   try { r = await api.storeKeyPrices(want.map(x => ({ id: x.id, title: x.title, app: x.store ? '' : x.id }))); } catch {} finally { keyBusy[k] = false; }
+  if (gen !== shopGen) { keyFill(k); return; }   // (otra región: las de ahora)
   if (!r) return;
   // (nada de nada -sin conexión y sin nada guardado, o el servidor sin precios-: se vuelve a mirar a los 10 minutos, no a las 3 horas)
   const at = Object.keys(r).length ? Date.now() : Date.now() - 3 * 3600e3 + 10 * 60e3;
   for (const x of want) keyP[x.id] = { at, v: r[x.id] || [] };
-  shopBadges(k);
-  if (shop[k] === L && L.some(x => keyPC(x) && !keyP[x.id])) setTimeout(() => keyFill(k), 0);   // (los de una página que llegó mientras tanto)
+  cardPaint();
+  if (shop[k] && shop[k].some(x => keyPC(x) && !keyP[x.id])) setTimeout(() => keyFill(k), 0);   // (los de una página -o la lista de ahora- que llegó mientras tanto)
 }
 // Scroll infinito en las secciones de Steam (Populares, Ofertas, Novedades y los géneros): al acercarse al final de la fila se
 // pide la página siguiente y se añade al final, sin redibujar (la ficha elegida no se mueve). Las tiendas de consola traen su lista entera
@@ -2811,12 +2935,13 @@ const conSec = k => ['nintendo', 'playstation', 'xbox', 'epic', 'gog'].includes(
 const shopEnd = {};
 async function moreSec(k) {
   if (loading[k] || shopEnd[k] || !shop[k] || !(steamSec(k) || conSec(k))) return;
-  loading[k] = true;
+  const me = loading[k] = {}, gen = shopGen;
   // (Steam: desde qué puesto; las tiendas de consola, Epic y GOG: el número de página)
   const pg = (shop[k].page || 0) + 1;
   const r = await api.storeSection(k, conSec(k) ? pg : shop[k].length + (shop[k].skipped || 0)).catch(() => null);
-  loading[k] = false;
-  if (!r || r.error) return;
+  if (r && !r.error && gen === shopGen) await shopLearn(r.items || []);
+  if (loading[k] === me) loading[k] = false;
+  if (!r || r.error || gen !== shopGen || !shop[k]) return;
   shop[k].page = pg;
   const have = new Set(shop[k].map(x => x.id));
   const add = (r.items || []).filter(x => !have.has(x.id));
@@ -2829,25 +2954,26 @@ async function moreSec(k) {
   const rail = $('rail');
   rail.insertAdjacentHTML('beforeend', add.map(shopTile).join(''));
   for (const t of rail.querySelectorAll('[data-img]')) lazy.observe(t);
+  railSync(k);
 }
-let detTimer = null;
-// (precios antes) la ficha se pide a los 120 ms de pararse en un juego (antes 300) y, a la vez, las claves con el nombre de la fila; detrás,
-// la ficha y las claves del juego de al lado, para que al pasar al siguiente ya estén
-const shopItem = id => { for (const l of Object.values(shop)) { const x = (l || []).find(i => i.id === id); if (x) return x; } return null; };
+// (el juego, como está en la sección que se ve -la misma tarjeta, el mismo precio-; si no, en cualquier otra)
+const shopItem = id => { for (const l of [shop[secKey()], ...Object.values(shop)]) { const x = (l || []).find(i => i.id === id); if (x) return x; } return null; };
 // (el usuario: «hay veces que la tienda se buguea y en algunos juegos no pone precios de nada»)
 // - si la precarga ya estaba pidiendo la ficha que abres, la ficha no se repintaba al llegar y se quedaba en «Cargando ficha…»: ahora hay una
 //   sola petición por juego, la ficha se repinta al llegar, venga de donde venga, y la que miras pasa delante en la cola (prio);
 // - lo que aún estaba llegando (pending: las demás tiendas -el servidor de Playnido- o GOG) se vuelve a pedir a los 2,5 s mientras miras esa ficha (Playnido ya lo tendrá
 //   guardado), 6 veces como mucho;
 // - si no contesta, se vuelve a intentar a los 4 s mientras sigas en esa ficha, 3 veces
+// - (12-12-2026) lo que va llegando antes que lo demás -Steam, las demás tiendas o GOG- sale ya (storePart; need: lo que aún falta)
 const detLoading = {}, detFail = {}, detTries = {};
 const lookingAt = id => tab === 'tienda' && lastKey.tienda === 's:' + id;
 function fetchDetails(id, prio, again) {
+  const x = shopItem(id), gen = shopGen;
+  if (detLoading[id]) { const q = detLoading[id]; if (prio && !q.prio) { q.prio = true; api.storeDetails(id, x && x.title, true).catch(() => {}); } return q; }
   if (details[id] && !again) return Promise.resolve(details[id]);
-  const x = shopItem(id);
-  if (detLoading[id]) { if (prio) api.storeDetails(id, x && x.title, true).catch(() => {}); return detLoading[id]; }
   const p = api.storeDetails(id, x && x.title, !!prio).catch(() => null).then(d => {
     if (detLoading[id] === p) delete detLoading[id];
+    if (gen !== shopGen) { cardPaint(id); return null; }
     const old = details[id];
     if (!d) {
       // (solo cuentan los fallos de la ficha que miras -también si la pidió la precarga y ya estás en ella-; al tercero, la ficha sale con
@@ -2855,7 +2981,7 @@ function fetchDetails(id, prio, again) {
       if (!old && (prio || lookingAt(id))) {
         const n = detTries[id] = (detTries[id] || 0) + 1;
         if (n < 3) setTimeout(() => { if (!details[id] && lookingAt(id)) fetchDetails(id, true); }, 4000);
-        else { detFail[id] = Date.now(); detTries[id] = 0; heroRefresh('s:' + id); }
+        else { detFail[id] = Date.now(); detTries[id] = 0; cardPaint(id); }
       }
       return old || null;
     }
@@ -2866,80 +2992,179 @@ function fetchDetails(id, prio, again) {
     details[id] = d;
     // (12-12-2026) lo que sabe la ficha pasa a ser lo de su fila (keyP): si la ficha se olvida -al cambiar de idioma, la precarga de cada
     // 25 min-, su tarjeta sigue enseñando lo mismo que enseñaba la ficha, no lo de antes
-    if (!d.pending && !d.partial && Array.isArray(d.others)) keyP[id] = { at: Date.now(), v: d.others.filter(o => o.eur != null).map(o => ({ s: o.storeID, eur: o.eur, cur: o.cur, orig: o.orig, src: o.src, disc: o.disc || 0, drm: o.drm || '', at: o.at || 0 })) };
+    if (!d.pending && !d.partial && Array.isArray(d.others)) keyP[id] = { at: Date.now(), v: d.others.filter(o => o.eur != null).map(o => ({ s: o.storeID, eur: o.eur, cur: o.cur, orig: o.orig, src: o.src, disc: o.disc || 0, drm: o.drm || '', at: o.at || 0, url: o.url, url0: o.url0 || null })) };
     // (solo mientras la miras: lo de la precarga se completa al abrir esa ficha)
     if (d.pending) setTimeout(() => { if (details[id] === d && lookingAt(id)) fetchDetails(id, true, true); }, 2500);
-    heroRefresh('s:' + id);
-    shopBadges(sec === 'buscar' ? 'buscar:' + searchTerm : sec);   // (11-12-2026: su tarjeta, con la web de claves más barata de su ficha)
+    cardPaint(id);   // (y su tarjeta, con la web de claves más barata de su ficha)
     return d;
   });
-  detLoading[id] = p;
+  p.prio = !!prio; detLoading[id] = p;
   return p;
 }
-function loadDetails(id) {
-  clearTimeout(detTimer);
-  detTimer = setTimeout(async () => {
-    if (details[id]) return;
-    await fetchDetails(id, true);
-    prefetchNext(id);
+api.on('storePart', ({ id, d }) => {
+  if (!detLoading[id]) return;   // (ya está entera)
+  const o = details[id] || rowD(shopItem(id) || { id });
+  details[id] = { title: o.title, desc: o.desc, genres: o.genres, date: o.date, free: o.free, soon: o.soon, price: o.price, tries: o.tries, ...d, at: Date.now() };
+  cardPaint(id);
+});
+// (precios antes) lo que falta de una ficha se pide a los 120 ms de pararse en ella -al pasar de largo por la fila, nada- y cada cosa por su lado, sin que
+// unas esperen a otras: su ficha con las demás tiendas de PC e Instant Gaming, ya; las tiendas de consola, un cuarto de segundo después. Luego, la ficha
+// del juego de al lado -sin Instant Gaming: solo de la que miras- y los fondos de los dos, para que al pasar ya estén; y los de Instant Gaming en consolas
+let askId = null, askTo = null, askAt = 0, askT = 0;
+function cardAsk(id) {
+  if (askId === id) { cardGo(id); return; }
+  if (askTo === id) return;
+  clearTimeout(askT); askId = null; askTo = id;
+  askT = setTimeout(() => {
+    askTo = null;
+    if (!lookingAt(id)) return;
+    askId = id; askAt = Date.now(); cardGo(id);
+    askT = setTimeout(() => { cardGo(id); askT = setTimeout(() => { if (!lookingAt(id)) return; cardGo(id); prefetchNext(id); }, 650); }, 250);
   }, 120);
 }
+// (lo que ya se ha pedido o es de hace poco no se vuelve a pedir: se llama cada vez que se pinta la ficha)
+function cardGo(id) {
+  if (!lookingAt(id)) return;
+  const x = shopItem(id) || (heroIt && heroIt.id === id && heroIt.x) || { id, title: '' }, d = details[id], now = Date.now(), pcT = x.store === '25' || x.store === '7';
+  if (!x.store) {
+    // (a medio llegar en una ficha que dejaste, otra vez; a medias o con precios guardados de cuando no había conexión, a los 3 minutos; y, entera, a la media hora)
+    const again = d && (d.pending ? now - d.at > 3000 : now - d.at > (d.partial || d.stale ? 3 : 30) * 60e3);
+    if (detLoading[id] || again || (!d && !(detFail[id] && now - detFail[id] < 2 * 60e3))) fetchDetails(id, true, again);
+  } else if (pcT && (!tOff[id] || (tOff[id].retry && now > tOff[id].retry))) loadTOff(id, x.title);
+  // (el precio de PC de Instant Gaming, si aún no ha contestado o es de hace 6 horas. En los gratis, no)
+  if (shopOn('ig') && (pcT || !x.store) && !(d || rowD(x)).free) loadIgPc(id, (d && d.title) || x.title, pcT ? '' : id);
+  if (now - askAt >= 240) consAsk(id, x, askAt);
+  // (Instant Gaming en consolas: en un juego de consola, el de la suya es su precio de verdad, como el de PC en los de PC: ya)
+  if (shopOn('ig') && (now - askAt >= 880 || CONSOLE_SHOPS.includes(x.store))) igAsk(id);
+}
+// Las tiendas de consola de un juego. El año -para no confundir un remake con el original del mismo nombre- lo trae la fila o la ficha: Xbox y Nintendo, si
+// aún no se sabe, esperan a que llegue. prio: la ficha que miras (0: la precarga, que solo pregunta por lo que no se sabe)
+const yearOf = s => (String(s || '').match(/(\d{4})/) || [])[1];
+function consAsk(id, x, prio) {
+  const d = details[id], f = (shopKnown[id] || {}).d || {}, year = x.year || yearOf(d && d.date) || yearOf(f.date), got = x.store || detFail[id] || (d && !(d.need || []).includes('st'));
+  for (const s of CONSOLE_SHOPS) if (shopOn(s) && s !== x.store && (s === 'ps' || year || got)) loadCon(id, s, (d && d.title) || x.title || f.title, year, prio);
+}
+// (el servidor de Playnido vuelve a contestar -main.js: storeNet-: lo que se quedó sin sus precios, otra vez, sin esperar a que te muevas)
+api.on('storeNet', up => {
+  if (!up) return;
+  for (const id in details) if (details[id].partial || details[id].stale) details[id].at = 0;
+  for (const id in tOff) if (tOff[id].retry) tOff[id].retry = 1;
+  for (const x of shop[secKey()] || []) if (keyP[x.id]) keyP[x.id].at = 0;
+  if (tab !== 'tienda') return;
+  if (shopOld[sec]) loadSec(sec, true); else shopFill(secKey());
+  if (askId) cardGo(askId);
+});
 // (el usuario: "¿no se puede hacer que, cuando entremos en la tienda, ya hayan cargado?") a los 8 s de arrancar Playnido, por detrás y de uno
 // en uno (sin cargar la red ni la tienda de PlayStation): la lista de Populares y los precios de sus 8 primeros juegos, en todas las
 // tiendas. Al entrar en la Tienda, la ficha sale ya con sus precios. Cada 25 min se repite (los precios en Playnido valen 30)
+// (12-12-2026) antes, las listas guardadas de todas las secciones -solo se leen del disco-: entrar en cualquiera es al momento. Y de los 8 juegos, solo lo que
+// no se sepa de otras veces: lo guardado ya sale al abrir su ficha, que lo pone al día
 const WARM_N = 8;
 async function warmStore() {
   try {
     const k = 'populares';
-    if (!shop[k]) await loadSec(k);
+    for (const [s] of [...SEC_MAIN, ...SEC_PLAT]) await secSaved(s);
+    if (!shop[k] || Date.now() - shop[k].when > 25 * 60e3) await loadSec(k, true);
     for (const x of (shop[k] || []).slice(0, WARM_N)) {
       if (tab === 'tienda' && sec === k && lastKey.tienda === 's:' + x.id) continue;   // (el que estás mirando ya lo pide la ficha)
-      const d = details[x.id] || await fetchDetails(x.id);
-      const want = CONSOLE_SHOPS.filter(s => shopOn(s));
-      if (d && d.title && want.length && !consP[x.id]) await loadConsP(x.id, d.title, want, (String(d.date || '').match(/(\d{4})/) || [])[1]);
+      if (!details[x.id] && !(shopKnown[x.id] || {}).d) await fetchDetails(x.id);
+      consAsk(x.id, x, 0);
+      await new Promise(r => setTimeout(r, 1500));   // (de uno en uno y sin prisa: lo que estés haciendo va antes)
     }
   } catch {}
   clearTimeout(warmStore.t); warmStore.t = setTimeout(rewarm, 25 * 60e3);
 }
 function rewarm() {
-  // (lo de hace 25 min se vuelve a pedir: Playnido lo guarda en el proceso principal media hora)
   if (tab === 'tienda') { clearTimeout(warmStore.t); warmStore.t = setTimeout(rewarm, 60e3); return; }   // (mirando la Tienda: no se le cambia nada)
-  for (const x of (shop.populares || []).slice(0, WARM_N)) { delete details[x.id]; delete consP[x.id]; }
-  delete shop.populares;
   warmStore();
 }
-function prefetchNext(id) {
-  const t = $('rail').querySelector(`[data-k="s:${CSS.escape(id)}"]`), n = t && t.nextElementSibling;
-  const nid = n && n.dataset.k && n.dataset.k.startsWith('s:') ? n.dataset.k.slice(2) : null;
-  if (!nid || details[nid]) return;
-  const x = shopItem(nid);
-  setTimeout(async () => {
-    const d = x && !x.store ? await fetchDetails(nid) : null;
-    // (y sus precios de consola, con el año de su ficha)
-    if (d && d.title) { const want = CONSOLE_SHOPS.filter(s => shopOn(s)); if (want.length && !consP[nid]) loadConsP(nid, d.title, want, (String(d.date || '').match(/(\d{4})/) || [])[1]); }
-  }, 400);
+async function prefetchNext(id) {
+  const t = $('rail').querySelector(`[data-k="s:${CSS.escape(id)}"]`), of = n => n && n.dataset.k && n.dataset.k.startsWith('s:') ? shopItem(n.dataset.k.slice(2)) : null;
+  const x = of(t && t.nextElementSibling), p = of(t && t.previousElementSibling);
+  for (const y of [x, p]) if (y && y.hero) { const im = new Image(); im.decoding = 'async'; im.src = bgImg(y); }
+  if (!x) return;
+  if (!x.store && !details[x.id] && !(shopKnown[x.id] || {}).d) await fetchDetails(x.id);
+  consAsk(x.id, x, 0);
 }
 // (los precios que llegan tarde: la ficha se repinta aunque estés dentro de ella, en el mismo botón y a la misma altura. Antes, con el
 // foco dentro, no se repintaba y las claves no salían)
+// (12-12-2026, «los precios … se vean cuanto antes») los precios salen según llegan, así que se repinta más: se cambia solo lo que cambia (morph). El botón
+// con el foco es el mismo -no parpadea, ni se vuelve a «entrar» en él-, y lo que tiene que moverse se desliza en vez de saltar
+let heroOn = null, heroSoft = false, heroIt = null;
+const heroBusy = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('#hero')) || (desk() && $('hero').matches(':hover')); };   // (dentro de la ficha)
 function heroRefresh(k) {
   if (tab !== 'tienda' || lastKey.tienda !== k || deskLib()) return;
-  const h = $('hero'), a = document.activeElement, inHero = a && a.closest && a.closest('#hero'), act = inHero ? a.dataset.act : null, st = h.scrollTop;
-  hero(k); h.scrollTop = st;
-  if (inHero) { const b = act && h.querySelector(`[data-act="${CSS.escape(act)}"]`) || h.querySelector('.f'); if (b) b.focus({ preventScroll: true }); else backToRail(); }
+  const h = $('hero'), a = document.activeElement, inHero = a && a.closest && a.closest('#hero'), act = inHero ? a.dataset.act : null, card = inHero && a.closest('[data-m]'), t = document.createElement('div');
+  heroSoft = true; try { t.innerHTML = R.tienda.hero(k); } finally { heroSoft = false; }
+  const was = fxOff() ? [] : [...h.querySelectorAll('.btn')].map(b => [b, b.getBoundingClientRect().top]);
+  morph(h, t);
+  // (se mide cuando i18n.js ya lo ha traducido, antes de pintar)
+  queueMicrotask(() => {
+    const L = was.filter(([b]) => b.isConnected);
+    for (const [b] of L) if (b._mv) { b._mv.cancel(); b._mv = null; }
+    L.map(([b, y]) => [b, y - b.getBoundingClientRect().top]).forEach(([b, dy]) => { if (Math.abs(dy) > 2) b._mv = b.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { duration: 180, easing: 'ease-out' }); });
+  });
+  if (inHero && document.activeElement !== a) {
+    // (su tarjeta ya sin botón -Key4Games sin clave de este juego-: el botón más cercano, no el primero de la ficha)
+    const near = el => { const r = el.getBoundingClientRect(), d = f => { const q = f.getBoundingClientRect(); return Math.hypot(q.left + q.width / 2 - r.left - r.width / 2, q.top + q.height / 2 - r.top - r.height / 2); }; return [...h.querySelectorAll('.f')].sort((x, y) => d(x) - d(y))[0]; };
+    const b = (act && h.querySelector(`[data-act="${CSS.escape(act)}"]`)) || (card && card.isConnected && (card.querySelector('.f') || near(card))) || h.querySelector('.f');
+    if (b) b.focus({ preventScroll: true }); else backToRail();
+  }
 }
-// (antes, si la consulta fallaba, se quedaba «cargando» para siempre y la ficha de ese juego no enseñaba ningún precio hasta cerrar Playnido;
-// null: alguna tienda de consola no contestó a tiempo, se vuelve a pedir pasados 2 minutos)
-const consLoading = {};
-async function loadConsP(id, title, want, year) {
-  const k = id + '|' + want.join(',');
-  if (consLoading[k] || !title) return;
-  consLoading[k] = true;
-  let list = null;
-  try { list = await api.consolePrices(title, want, year ? +year : null); } catch {} finally { consLoading[k] = false; }
-  const old = consP[id];
-  consP[id] = { want: want.join(','), list: list || (old && old.list) || [], retry: list ? 0 : Date.now() + 2 * 60e3 };
-  heroRefresh('s:' + id);
-  shopBadges(sec === 'buscar' ? 'buscar:' + searchTerm : sec);   // (12-12-2026: si otra consola lo vende más barato, su tarjeta también)
+// Deja «a» como «b» tocando solo lo distinto. Cada cosa se empareja con la suya: por su data-act o data-m o, si no, por su etiqueta y su clase, en orden
+function morph(a, b) {
+  const key = n => n.nodeType !== 1 ? '#' + n.nodeType : n.tagName + '|' + (n.dataset.act || n.dataset.m || n.classList[0] || ''), by = new Map();
+  for (const n of a.childNodes) { const k = key(n); by.has(k) ? by.get(k).push(n) : by.set(k, [n]); }
+  let at = a.firstChild;
+  for (const n of [...b.childNodes]) {
+    const o = (by.get(key(n)) || []).shift();
+    if (!o) { a.insertBefore(n, at); continue; }
+    if (o === at) at = at.nextSibling; else if (a.moveBefore) a.moveBefore(o, at); else a.insertBefore(o, at);
+    if (o.isEqualNode(n)) continue;
+    if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; continue; }
+    for (const { name, value } of [...n.attributes]) if (o.getAttribute(name) !== value) o.setAttribute(name, value);
+    for (const { name } of [...o.attributes]) if (!n.hasAttribute(name)) o.removeAttribute(name);
+    morph(o, n);
+  }
+  for (const L of by.values()) for (const o of L) o.remove();
+}
+// Las tiendas oficiales de la ficha: las que tienen algo (off: de más barata a más cara) y, detrás, las que aún no han contestado (wait), con su sitio ya
+// puesto. (12-12-2026) Con el foco dentro de la ficha no se mueve ninguna: cada precio que llega se pone en su sitio, y la tienda que no lo tiene se queda
+// con una raya (gone) hasta que sales: lo que abre A no cambia nunca debajo del mando. Al volver a la fila se ordenan (focusin)
+function shopRows(off, wait) {
+  let L = [...off, ...wait.filter(s => !off.some(o => o.id === s)).map(s => ({ id: s, name: shopName(s), icon: 'store', wait: true }))];
+  if (heroIt.ord && heroBusy()) {
+    const now = new Map(L.map(o => [o.id, o])), had = new Set(heroIt.ord.map(o => o.id));
+    L = [...heroIt.ord.map(o => now.get(o.id) || (o.eur != null ? o : { id: o.id, name: o.name, icon: o.icon, gone: true })), ...L.filter(o => !had.has(o.id))];
+    heroIt.kept = true;
+  }
+  return heroIt.ord = L;
+}
+// (de qué tiendas oficiales no se sabe nada todavía: las que se están preguntando y no contestaron otra vez. pn: las del servidor -pnWait-)
+const pnWait = (id, x, d) => !keyP[id] && (x.store ? (x.store === '25' || x.store === '7') && !(tOff[id] && (tOff[id].done || tOff[id].others.length)) : !!d.rowOnly || (d.need || []).includes('pn'));
+function shopWait(id, x, d, pn) {
+  const W = [], c = consP[id] || {};
+  if (pn && x.store !== '25') W.push('25');
+  const f = (shopKnown[id] || {}).d;
+  if (!x.store && (d.rowOnly || (d.need || []).includes('gog')) && (!f || f.gogOld)) W.push('7');
+  if (d.title || x.title || !d.partial) for (const s of CONSOLE_SHOPS) if (s !== x.store && !c[s]) W.push(s);
+  return W.filter(shopOn);
+}
+// El precio de un juego en una tienda de consola. (antes, si la consulta fallaba, se quedaba «cargando» para siempre y la ficha de ese juego no enseñaba
+// ningún precio hasta cerrar Playnido) si no contesta, lo último que se supo, y se vuelve a pedir pasados 2 minutos. (12-12-2026) una tienda cada vez, sin
+// esperar unas a otras, y con lo guardado mientras tanto (shopLearn). prio: cuándo te paraste en esa ficha (0: la precarga)
+const CON_NEW = 30 * 60e3, conBusy = {};
+async function loadCon(id, s, title, year, prio) {
+  const k = id + '|' + s, e = (consP[id] || {})[s], gen = shopGen;
+  if (!title || (conBusy[k] != null && (!prio || conBusy[k] === prio)) || (e && (!prio || (e.retry ? Date.now() < e.retry : Date.now() - e.at < CON_NEW)))) return;
+  conBusy[k] = prio;
+  let r = null;
+  try { r = await api.consolePrice(title, s, year ? +year : null, !!prio); } catch {} finally { if (conBusy[k] === prio) delete conBusy[k]; }
+  if (gen !== shopGen || (r && r.cut)) return;   // (cut: se dejó para luego, al pasar a otra ficha)
+  const c = consP[id] = consP[id] || {}, old = c[s] || {};
+  c[s] = r && !r.fail ? { o: r.v || null, at: r.at || Date.now(), retry: 0 } : { o: (r && r.v) || old.o || null, at: (r && r.at) || old.at || 0, retry: Date.now() + 2 * 60e3 };
+  if (c[s].retry && lookingAt(id)) setTimeout(() => heroRefresh('s:' + id), 2 * 60e3 + 100);
+  cardPaint(id);   // (12-12-2026: si otra consola lo vende más barato, su tarjeta también)
 }
 // (11-12-2026) las webs de claves, el precio de Epic e Instant Gaming de un juego de las secciones Epic y GOG, por su nombre (lib/storeapi.js:
 // titleOffers). Lo que aún estaba llegando se vuelve a pedir a los 3 s (como mucho 6 veces); si no contesta, a los 2 minutos
@@ -2947,14 +3172,14 @@ const tOff = {}, tOffBusy = {};
 async function loadTOff(id, title) {
   if (tOffBusy[id] || !title) return;
   tOffBusy[id] = true;
-  let r = null;
+  let r = null; const gen = shopGen;
   try { r = await api.storeTitleOffers(title, lookingAt(id)); } catch {} finally { tOffBusy[id] = false; }
+  if (gen !== shopGen) return;
   const old = tOff[id], n = r && r.pending ? ((old && old.n) || 0) + 1 : 0;
-  tOff[id] = { others: (r && r.others) || (old && old.others) || [], stale: !!(r && r.stale), pricesAt: r && r.pricesAt, pnOff: !!(r && r.pnOff), igOut: !!(r && r.igOut), igAsked: (r && r.igAsked) || 0, n,
+  tOff[id] = { others: (r && r.others) || (old && old.others) || [], stale: !!(r && r.stale), pricesAt: r && r.pricesAt, pnOff: !!(r && r.pnOff), n,
     done: !!r && (!r.pending || n > 6), retry: !r ? Date.now() + 2 * 60e3 : r.pending && n <= 6 ? Date.now() + 3000 : r.stale ? Date.now() + 3 * 60e3 : 0 };
   if (tOff[id].retry && lookingAt(id)) setTimeout(() => heroRefresh('s:' + id), tOff[id].retry - Date.now() + 50);
-  heroRefresh('s:' + id);
-  shopBadges(sec === 'buscar' ? 'buscar:' + searchTerm : sec);
+  cardPaint(id);
 }
 async function loadCe() {
   ceInfo = await api.ceInfo(); ceButton();
@@ -2967,13 +3192,14 @@ async function loadCe() {
 async function showAch(key) {
   const a = achievements().find(x => x.key === key); if (!a) return;
   overlay(`<h2>${esc(a.title)}</h2><p>Cargando logros…</p>`, true);
-  const r = await api.achList(a.kind, a.id, a.extra);
+  const n = ovN, r = await api.achList(a.kind, a.id, a.extra).catch(() => ({ error: 'No se ha podido cargar' }));
+  if (ovN !== n) return;   // (cerrada mientras cargaba, o ya hay otra ventana: se pintaban encima)
   if (r.error) { $('panel').innerHTML = `<h2>${esc(a.title)}</h2><p>${esc(r.error)}</p><div class="actions">${btn('Cerrar', 'close', 1)}</div>`; $('panel').querySelector('.f').focus(); return; }
   // Conseguidos primero (los más recientes arriba); luego los pendientes, de más fácil a más difícil
   const list = r.list.sort((x, y) => (y.earned - x.earned) || (x.earned ? (Date.parse(y.date) || 0) - (Date.parse(x.date) || 0) : (+y.rate || 0) - (+x.rate || 0)));
   const got = list.filter(x => x.earned).length, pct = list.length ? Math.round(got / list.length * 100) : 0;
   const isPsn = a.kind === 'psn';
-  const rare = v => { v = +v; if (!v && v !== 0) return ''; const n = v < 1 ? 'Ultra raro' : v < 5 ? 'Muy raro' : v < 20 ? 'Raro' : 'Común'; return `<span class="rar ${v < 5 ? 'hi' : ''}">${n} · ${String(v).replace('.', ',')} %</span>`; };
+  const rare = v => { v = +v; if (!v && v !== 0) return ''; const n = v < 1 ? 'Ultra raro' : v < 5 ? 'Muy raro' : v < 20 ? 'Raro' : 'Común'; return `<span class="rar ${v < 5 ? 'hi' : ''}">${n} · ${decim(v)} %</span>`; };
   const cup = t => TROPHY[t] ? `<span class="cup" style="color:${TROPHY[t][1]}">${I('trophy')}${TROPHY[t][0]}</span>` : '';
   const counts = isPsn ? Object.keys(TROPHY).filter(k => (a.defined || {})[k]).map(k => `<span class="tc" style="--c:${TROPHY[k][1]}">${I('trophy')}<b>${(a.earned || {})[k] || 0}</b>/${a.defined[k]}<small>${TROPHY[k][0]}</small></span>`).join('') : '';
   $('panel').classList.add('trophies');
@@ -3006,7 +3232,7 @@ function keyboard(title, help, onDone, initial, opts) {
     <p class="hint kbhint"><span><b>Ⓧ</b> borrar</span> · <span><b>Ⓨ</b> espacio</span> · <span><b>LT</b> mayúsculas</span> · <span><b>Vista</b> ${kb.secret ? 'ver' : 'pegar'}</span> · <span><b>Start</b> / <b>RT</b> aceptar</span> · <span><b>Ⓑ</b> ${kb.back ? 'volver' : 'cerrar'}</span></p>`);
 }
 async function kbKey(v) {
-  if (v === 'DEL') kb.text = kb.text.slice(0, -1);
+  if (v === 'DEL') kb.text = [...kb.text].slice(0, -1).join('');   // (un emoji pegado ocupa dos letras: se borra entero)
   else if (v === 'SP') kb.text += ' ';
   else if (v === 'SHIFT') { kb.upper = !kb.upper; document.querySelectorAll('.kb .key[data-act^="key|"]').forEach(b => { const c = b.dataset.act.slice(4); if (c.length === 1) b.textContent = kbCase(c); }); sound('toggle'); return; }
   else if (v === 'SHOW') { kb.reveal = !kb.reveal; const b = document.querySelector('.kb [data-act="key|SHOW"]'); if (b) b.innerHTML = I(kb.reveal ? 'eye-off' : 'eye') + (kb.reveal ? ' Ocultar' : ' Ver'); sound('toggle'); }
@@ -3091,8 +3317,8 @@ async function rpPairStart() {
   if (!accounts.psn) { sound('error'); overlay(`<div class="kicker">${B('playstation')} Vincular la PS5</div><h2>Primero, tu cuenta de PlayStation</h2><p>La PS5 solo se vincula con la cuenta que usas en ella. Conéctala en <b>Cuentas</b> y vuelve.</p><div class="actions">${btn('Ir a Cuentas', 'tab|cuentas', 1, 'log-in')}${btn('Cancelar', 'close', 0)}</div>`); return; }
   overlay(`<div class="kicker">${B('playstation')} Vincular la PS5</div><h2>Buscando tu PS5…</h2>
     <div class="rpChk wait"><span class="spin">${I('refresh-cw')}</span><span>En tu red de casa. Tiene que estar encendida y conectada a la misma red que este PC.</span></div>`, true);
-  const found = await api.rpFind();
-  if (!$('ov').classList.contains('show')) return;   // (cancelado mientras buscaba)
+  const n = ovN, found = await api.rpFind().catch(() => []);
+  if (ovN !== n || !$('ov').classList.contains('show')) return;   // (cancelado mientras buscaba, o ya hay otra ventana)
   const known = rpInfo && rpInfo.ps5 && rpInfo.ps5.host;
   const ask = () => keyboard('IP de la PS5', 'No ha aparecido sola: tiene que estar encendida y en la misma red. Su IP está en <b>Ajustes → Red → Estado de la conexión</b> (algo como 192.168.1.50).', ip => { if (ip.trim()) rpPairPin(ip.trim()); }, known || '');
   if (!found.length && known) { rpPairPin(known); return; }
@@ -3154,7 +3380,8 @@ function ceButton() {
 // (coverCache3: las que no se encontraron antes se vuelven a buscar, ahora también en Wikipedia; lo vacío caduca a la semana)
 // (12-12-2026, el usuario: «No sé por qué Fortnite no tiene icono») lo apuntado como «no tiene» antes de buscar también en Microsoft Store
 // (11-12) se quedaba una semana sin volver a mirarse -Fortnite entre ellos-: se olvida una vez (coverMissV)
-const coverCache = (() => { try { localStorage.removeItem('coverCache2'); const c = JSON.parse(localStorage.coverCache3 || '{}'); const old = localStorage.coverMissV !== '4'; for (const k in c) if (c[k] && typeof c[k] === 'object' && (old || Date.now() - c[k].t > 7 * 864e5)) delete c[k]; if (old) { localStorage.coverMissV = '4'; localStorage.coverCache3 = JSON.stringify(c); } return c; } catch { return {}; } })();
+// (12-12-2026: y las fotos libres de Wikipedia, que podían no ser su carátula -lib/trailers.js, wikiCover-: se preguntan otra vez)
+const coverCache = (() => { try { localStorage.removeItem('coverCache2'); const c = JSON.parse(localStorage.coverCache3 || '{}'); const old = localStorage.coverMissV !== '4'; const wiki = localStorage.coverWikiV !== '1'; for (const k in c) if (c[k] && typeof c[k] === 'object' ? old || Date.now() - c[k].t > 7 * 864e5 : wiki && /\/wikipedia\/commons\//.test(c[k])) delete c[k]; if (old || wiki) { localStorage.coverMissV = '4'; localStorage.coverWikiV = '1'; localStorage.coverCache3 = JSON.stringify(c); } return c; } catch { return {}; } })();
 const imgRatio = u => new Promise(res => { const im = new Image(); im.onload = () => res(im.naturalWidth / im.naturalHeight); im.onerror = () => res(0); im.src = u; });
 const portrait = r => r > 0.58 && r < 0.76;
 // (11-12-2026) la carátula encontrada por el nombre de un juego que no la tiene (ver libRaw): de una en una, por detrás; al acabar, la
@@ -3187,7 +3414,9 @@ async function tileArt(t, u) {
     else t.style.backgroundImage = cssUrl(x) + ',' + base;
     t.classList.toggle('fit', !!fit);
   };
-  if (t.classList.contains('wide') || t.classList.contains('wideart')) { put(u); return; }
+  // (ni la suya ni ninguna otra imagen carga: con su nombre, como las que no tienen; antes quedaba una tarjeta de un color sin decir qué juego es)
+  const none = () => { t.classList.remove('img'); t.style.backgroundImage = base; };
+  if (t.classList.contains('wide') || t.classList.contains('wideart')) { put(u); if (!(await imgRatio(u))) none(); return; }
   // (las «portrait.png» de Steam de los juegos sin carátula vertical son la imagen ancha sobre un difuminado: se busca la de verdad)
   const fake = /\/portrait\.png(\?|$)/i.test(u);
   const r = fake ? 0 : await imgRatio(u);
@@ -3201,6 +3430,7 @@ async function tileArt(t, u) {
     coverCache[title] = c || { t: Date.now() }; try { localStorage.coverCache3 = JSON.stringify(coverCache); } catch {}
   }
   // (sin carátula vertical: la imagen llena la tarjeta, sin el fondo difuminado de antes, que no gustó)
+  if (!c && !r && !(fake && await imgRatio(u))) { none(); return; }
   put(c || u);
 }
 // (12-12-2026, «mejora fluidez») unas pocas imágenes por fotograma, primero las que se ven: al entrar en Noticias se ponían más de cien a la vez
@@ -3244,9 +3474,18 @@ function deskNav() {
     <div class="dNavF"><button class="dNavB dMe f" data-act="meOpen">${meChipHtml()}</button>${ui.forced ? '' : `<button class="dNavB f" data-act="uiSet|consola" title="Pantalla completa, con mando">${I('gamepad-2')}<span>Modo consola</span></button>`}
       <button class="dNavB f" data-act="quit">${I('power')}<span>Salir</span></button></div>`;
 }
+// (al repintarse con datos que llegan solos, el botón elegido con el teclado o el mando sigue elegido; antes se perdía y había que empezar de nuevo.
+// Si ese botón ha cambiado -«Ya me lo he pasado» ↔ «Pasado»-, el que ocupa su sitio)
+function deskKeep() {
+  const a = document.activeElement, z = a && a.closest && a.closest('#dNav, #dFilt, #dSorts, #dViews, #dDet');
+  if (!z) return () => {};
+  const i = [...z.querySelectorAll('.f')].indexOf(a), was = a.dataset.act;
+  return () => { if (document.activeElement !== document.body) return; const l = [...z.querySelectorAll('.f')], b = l.find(e => e.dataset.act === was) || l[Math.min(i, l.length - 1)]; b && b.focus({ preventScroll: true }); };
+}
 function deskRender() {
+  const sigue = deskKeep();
   deskNav();
-  if (tab !== 'juegos') return;
+  if (tab !== 'juegos') { sigue(); return; }
   trKill(); ceButton();
   const all = gameItems();
   const f = all ? gFiltNow() : 'all';
@@ -3257,40 +3496,47 @@ function deskRender() {
   const so = G_BY[prefs.gSort] ? prefs.gSort : 'recent', view = prefs.dView === 'list' ? 'list' : 'grid';
   $('dSorts').innerHTML = D_SORTS.map(([k, l]) => `<button class="chip f ${k === so ? 'on' : ''}" data-act="dSort|${k}">${l}</button>`).join('');
   $('dViews').innerHTML = `<button class="dIco f ${view === 'grid' ? 'on' : ''}" data-act="dView|grid" title="Cuadrícula">${I('layout-grid')}</button><button class="dIco f ${view === 'list' ? 'on' : ''}" data-act="dView|list" title="Lista">${I('list')}</button>`;
-  deskList();
+  deskList(); sigue();
 }
 function deskItems() {
   const all = gameItems(); if (!all) return null;
-  const q = norm(dQuery);
-  return byFilt(all, gFiltNow()).filter(x => !q || norm(x.title).includes(q)).sort(gSort(gFiltNow()));
+  const q = srchN(dQuery);
+  return byFilt(all, gFiltNow()).filter(x => !q || srchN(x.title).includes(q)).sort(gSort(gFiltNow()));
 }
+let deskLast = null;
 function deskList() {
   const grid = $('dGrid'), items = deskItems(), view = prefs.dView === 'list' ? 'list' : 'grid';
   const hadFocus = document.activeElement && document.activeElement.closest('#dGrid') ? document.activeElement.dataset.k : null;
   const st = grid.scrollTop;
-  grid.className = 'dGrid ' + view;
+  grid.className = 'dGrid ' + view; if (!items || !items.length) deskLast = null;
   if (!items) { grid.innerHTML = `<div class="dMsg"><span class="spin">${I('refresh-cw')}</span> Buscando tus juegos…</div>`; $('dCount').textContent = ''; deskDetail(); return; }
   $('dCount').textContent = `${items.length} ${items.length === 1 ? 'juego' : 'juegos'}`;
   if (items.length && !items.some(x => x.key === dSel)) dSel = items[0].key;
   if (!items.length) grid.innerHTML = `<div class="dMsg">${dQuery ? `Ningún juego con «${esc(dQuery)}»` : gFiltNow() === 'all' ? 'No se encontraron juegos. Conecta tus tiendas en <b>Cuentas</b>.' : 'Ningún juego con este filtro'}</div>`;
-  else grid.innerHTML = items.map(x => {
+  // (12-12-2026, «mejora la fluidez») si la cuadrícula sale igual que estaba, se deja (con sus carátulas puestas) y solo se mueve lo elegido: se construía entera
+  // -500 carátulas, hasta 190 ms- cada vez que se volvía a Biblioteca o llegaban datos
+  else { const html = items.map(x => {
     const pl = x.icons.length ? `<span class="pl">${x.icons.map(platIco).join('')}</span>` : '';
     const run = running.has(x.key) ? '<span class="run">Jugando</span>' : unJob && unJob.key === x.key && !unEnd(unJob) ? '<span class="run un">Desinstalando…</span>' : '';   // (12-12-2026: unBadge)
     const dim = (x.g && !x.g.installed) || x.r ? ' dim' : '';
-    if (view === 'list') return `<button class="dRow f${dim} ${x.key === dSel ? 'on' : ''}" data-k="${esc(x.key)}" data-act="dSel|${esc(x.key)}">
+    if (view === 'list') return `<button class="dRow f${dim}" data-k="${esc(x.key)}" data-act="dSel|${esc(x.key)}">
       <span class="dThumb" style='background-image:${x.img ? cssUrl(x.img) + ',' : ''}${grad(x.title)}'></span>
       <span class="dT"><b>${esc(x.title)}</b>${run}</span><span class="dSrc">${pl}${x.g ? esc(STORE[x.g.store] || '') : x.r ? 'No está en este PC' : 'Consola'}</span>
       <span class="dM">${x.min ? fmtH(x.min) : '—'}</span><span class="dM">${x.last ? new Date(x.last * 1000).toLocaleDateString(i18n.loc()) : '—'}</span></button>`;
-    return `<button class="dCard f${dim} ${x.key === dSel ? 'on' : ''}" data-k="${esc(x.key)}" data-act="dSel|${esc(x.key)}"${x.img ? ` data-img="${esc(x.img)}" data-title="${esc(x.title)}"` : ''} style='background-image:${grad(x.title)}'>${pl}${run}<span class="lab">${esc(x.title)}</span></button>`;
+    return `<button class="dCard f${dim}" data-k="${esc(x.key)}" data-act="dSel|${esc(x.key)}"${x.img ? ` data-img="${esc(x.img)}" data-title="${esc(x.title)}"` : ''} style='background-image:${grad(x.title)}'>${pl}${run}<span class="lab">${esc(x.title)}</span></button>`;
   }).join('');
+    if (html !== deskLast || grid.childElementCount !== items.length) { grid.innerHTML = html; deskLast = html; }
+    for (const el of grid.querySelectorAll('.on')) if (el.dataset.k !== dSel) el.classList.remove('on');
+    const el = dSel && grid.querySelector(`[data-k="${CSS.escape(dSel)}"]`); el && el.classList.add('on'); }
   grid.scrollTop = st;
   for (const t of grid.querySelectorAll('[data-img]')) dLazy.observe(t);
   deskDetail();
-  if (hadFocus) { const el = grid.querySelector(`[data-k="${CSS.escape(hadFocus)}"]`); el && el.focus({ preventScroll: true }); }
+  if (hadFocus) { const el = grid.querySelector(`[data-k="${CSS.escape(hadFocus)}"]`) || grid.querySelector('.on'); el && el.focus({ preventScroll: true }); }
 }
 const deskItem = k => (gameItems() || []).find(x => x.key === k) || null;
 function deskDetail() {
   const x = dSel && deskItem(dSel), d = $('dDet');
+  queueMicrotask(deskKeep());
   if (!x) { d.innerHTML = `<div class="dMsg">Elige un juego para ver su ficha</div>`; return; }
   // (de tus listas, sin estar en este PC: su título, su portada y quitarlo de la lista)
   if (x.r) { const w = mkWhere(x); d.innerHTML = `<div class="dHero" style='background-image:${x.hero || x.img ? cssUrl(x.hero || x.img) + ',' : ''}${grad(x.title)}'></div>
@@ -3348,17 +3594,24 @@ let railLast = { html: null, tab: null, n: -1 };
 const railCache = new Map();
 function render() {
   if (tab === 'energia' && desk()) tab = 'ajustes';
+  if (tab === 'consola' && !conOK()) tab = 'juegos';   // (antes de pintar el escritorio: si no, salía la fila del modo consola en vez de la biblioteca)
   meChip();
   document.body.classList.toggle('desk', desk());
   document.body.classList.toggle('dlib', deskLib());
   if (desk()) { deskRender(); if (tab === 'juegos') { document.body.dataset.tab = tab; return; } }
   ceButton();
-  document.body.dataset.tab = tab;
-  if (tab === 'consola' && !conOK()) tab = 'juegos';
   // (dónde estaba la píldora blanca, para que se deslice a la pestaña nueva: tabPillPut)
+  // (12-12-2026, «mejora la fluidez») medir obliga a colocar toda la página: antes de cambiar nada (aún está colocada) y, lo de las pestañas y los filtros, una sola
+  // vez con todo ya escrito; antes se colocaba hasta tres veces por cambio de pestaña, dos de ellas con la fila de la pestaña que ya no iba a verse
   { const po = $('tabs').querySelector('.tab.on'), pm = $('tabs').querySelector('.tab:not(.on)'); tabPillFrom = po ? { l: po.offsetLeft, w: po.offsetWidth, k: po.dataset.act, c: pm ? getComputedStyle(pm).color : null } : null; }
+  document.body.dataset.tab = tab;
+  // (arriba, en las pestañas o en los filtros: si se pinta lo mismo con datos que llegan solos -carátulas, cuentas, precios…-, se sigue en el mismo
+  // botón; antes cada dato te bajaba a la fila. Al cambiar de pestaña, de sección o de filtro, a la fila como siempre)
+  const view = [tab, tab === 'tienda' ? sec : tab === 'juegos' ? prefs.gFilt + '|' + gSearch : tab === 'amigos' ? frSrc + frPlat : ''].join('|'), fa = document.activeElement;
+  const topAct = view === render.view && fa && fa.closest && fa.closest('#tabs, #sub, #dNav') ? fa.dataset.act : '';
+  render.view = view;
   $('tabs').innerHTML = tabList().map(([k, l]) => `<button class="tab f ${k === tab ? 'on' : ''}" data-act="tab|${k}">${l}</button>`).join('');
-  tabsScroll();
+  if (paintT && tab === 'tienda' && railLast.tab === tab) cardFlush();   // (los precios que estaban a punto de pintarse)
   // (si la fila sale igual que la última vez -datos que llegan solos y no la cambian-, no se vuelve a construir: con cientos de juegos
   // eran 50-100 ms de tirón y las carátulas parpadeaban al volver a cargarse)
   const rh = R[tab].rail(), railEl = $('rail'), prevTab = railLast.tab;
@@ -3378,6 +3631,7 @@ function render() {
   $('sub').innerHTML = tab === 'tienda' ? subLt(storeBar())
     // (el orden y los filtros, cada uno en su grupo: si los filtros no caben, bajan a otra línea debajo de los filtros, no de Recientes)
     : tab === 'juegos' && lib() ? subLt(gamesBar()) : tab === 'amigos' ? friendsBar() : '';
+  tabsScroll();
   subFit();
   if (prevTab && prevTab !== tab) tabEnter(prevTab, tab);
   for (const t of $('rail').querySelectorAll('[data-img]')) lazy.observe(t);
@@ -3390,10 +3644,11 @@ function render() {
   if (act && el && el.dataset.k === want) {
     const h = $('hero'), st = h.scrollTop;
     hero(want); h.scrollTop = st;
-    const b = h.querySelector(`[data-act="${CSS.escape(act)}"]`);
-    if (b) { b.focus({ preventScroll: true }); railTo(el, true); return; }
+    if (h.contains(document.activeElement)) { railTo(el, true); return; }   // (hero() deja elegido el mismo botón)
   }
-  if (el) { el.focus({ preventScroll: true }); hero(el.dataset.k); railTo(el, true); }
+  const top = topAct && [...document.querySelectorAll('#tabs .f, #sub .f, #dNav .f')].find(e => e.offsetParent && e.dataset.act === topAct);
+  // (al darle el foco, la primera vez que se ve una pestaña, la ficha ya se pinta -focusin-: no otra vez)
+  if (el) { const n = heroN; (top || el).focus({ preventScroll: true }); if (heroN === n) hero(el.dataset.k); railTo(el, true); } else if (top) top.focus({ preventScroll: true });
 }
 // Desplazamiento de la fila: una sola animación continua que persigue al seleccionado
 // (al mantener pulsado no se queda atrás ni se reinicia en cada paso).
@@ -3416,15 +3671,24 @@ function railStep(now) {
   railAnim = requestAnimationFrame(railStep);
 }
 function refreshHero() { if (lastKey[tab]) hero(lastKey[tab]); }
-let trCalled = false;
+let trCalled = false, heroN = 0;
 function hero(k) {
   if (deskLib()) return;   // (en la biblioteca del modo escritorio, la ficha va en su panel)
+  heroN++;
+  // (la misma ficha de la Tienda: solo lo que ha cambiado; y el tráiler, si se había parado -un juego que se cierra…-)
+  if (tab === 'tienda' && heroOn === k && lastKey.tienda === k) { heroRefresh(k); if (trWant === null && trQ) trailer(trQ); return; }
+  heroOn = tab === 'tienda' ? k : null;
   const changed = lastKey[tab] !== k && !!$('hero').innerHTML;
   if (lastKey[tab] !== k) $('hero').scrollTop = 0;
   lastKey[tab] = k; trCalled = false;
+  // (la misma ficha otra vez, con datos nuevos y uno de sus botones elegido: se sigue en él o, si ya no está, en el que ocupa su sitio. Antes se
+  // perdía y el mando bajaba a la fila: tras «Buscar actualizaciones», un precio que llega, un ajuste cambiado desde el menú rápido…)
+  const h = $('hero'), a = document.activeElement, at = tab + '|' + k, was = hero.at === at && a && a !== h && h.contains(a) ? { act: a.dataset.act, i: [...h.querySelectorAll('.f')].indexOf(a) } : null;
+  hero.at = at;
   const wantBt = tab === 'ajustes' && k === 'bt';
   if (wantBt && !btLive) { btLive = true; api.bt('start'); } else if (!wantBt && btLive) { btLive = false; bt = null; btForget = null; api.bt('stop'); }
   $('hero').innerHTML = R[tab].hero(k); if (!trCalled) trailer(null);
+  if (was) { const L = [...h.querySelectorAll('.f')], b = L.find(e => e.dataset.act === was.act) || L[Math.min(was.i, L.length - 1)]; if (b) { b.focus({ preventScroll: true }); padReveal(b); } }
   heroFit();
   if (changed) heroIn();
 }
@@ -3468,6 +3732,7 @@ document.addEventListener('focusin', e => {
   if (t.closest('#rail')) {
     if (!hoverSound() && stopFull()) { trWant = null; trailer(trQ); }
     if (lastKey[tab] !== t.dataset.k || !$('hero').innerHTML) hero(t.dataset.k);
+    else if (tab === 'tienda' && heroIt && heroIt.kept) { heroIt.kept = false; heroRefresh(t.dataset.k); }   // (al salir de la ficha: sus tiendas, por orden -shopRows-)
     railTo(t);
     if (tab === 'tienda' && t.dataset.k && t.dataset.k.startsWith('s:')) { const all = $('rail').children; if ([...all].indexOf(t) >= all.length - 10) moreSec(sec); }
   } else if (t.closest('.alist')) listGlide(t.closest('.alist'), t);
@@ -3502,17 +3767,23 @@ function listGlide(box, el) {
 }
 
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 2800); }
+let ovN = 0;   // (cada ventana que se abre o se cierra: lo que llega tarde solo se pinta si la suya sigue puesta)
 function overlay(html, noFocus) {
-  ovStack.push(document.activeElement);
+  const a = document.activeElement; ovN++;
+  ovStack.push({ e: a, act: a && a.closest && a.closest('#hero') ? a.dataset.act : '' });
   $('panel').className = 'panel'; $('panel').innerHTML = html; $('ov').classList.add('show');
   if (!noFocus) { const f = $('panel').querySelector('.f'); f && f.focus(); }
+  else if (a && a !== document.body && !$('panel').contains(a)) a.blur();   // («Cargando…»: el botón de detrás no se queda elegido -otra Ⓐ lo pulsaba-)
 }
 function closeOv() {
   if (!$('ov').classList.contains('show')) return false;
-  ovGhost();
+  ovGhost(); ovN++;
   $('ov').classList.remove('show');
-  const p = ovStack.pop();
-  p && document.body.contains(p) ? p.focus({ preventScroll: true }) : backToRail();
+  // (una ventana abierta desde otra deja apuntado un botón que ya no existe: se vuelve al último que siga ahí o, si la ficha se ha pintado otra
+  // vez mientras tanto, a ese mismo botón. Antes bajaba a la fila y la ficha del juego se cerraba)
+  let p = null;
+  for (const x of ovStack.splice(0).reverse()) { p = x.e && x.e !== document.body && x.e.isConnected && !$('panel').contains(x.e) ? x.e : x.act ? $('hero').querySelector(`[data-act="${CSS.escape(x.act)}"]`) : null; if (p) break; }
+  p ? p.focus({ preventScroll: true }) : backToRail();
   return true;
 }
 // (la ventana que se cierra se desvanece: una copia quieta e inerte que se funde en 0,16 s; la de verdad ya está cerrada y el foco ya ha
@@ -3620,12 +3891,12 @@ async function act(a) {
     if (!firstSetup()) { if (rebootLater) rebootHint(); else toast(`Iniciar con Windows: ${START_N[r.mode]}`); }
     return;
   }
-  if (k === 'tab') { closeOv(); tab = v; sound('tab'); render(); if (v === 'juegos' || v === 'consola') loadCe(); if (v === 'consola') { api.ceWarm(); if (rpAny()) loadRp(); } if (v === 'ajustes') loadRp(); }
+  if (k === 'tab') { closeOv(); tab = v; sound('tab'); render.view = null; render(); if (v === 'juegos' || v === 'consola') loadCe(); if (v === 'consola') { api.ceWarm(); if (rpAny()) loadRp(); } if (v === 'ajustes') loadRp(); }
   else if (k === 'genres') overlay(`<div class="kicker">${I('layers')} Tienda</div><h2>Géneros</h2>
     <div class="actions wrap pick">${SEC_GEN.map(g => btn(secName(g), 'secPick|' + g, g === sec, g === sec ? 'check' : '')).join('')}</div>
     <div class="actions pick">${btn('Cerrar', 'close', 0)}</div>`);
   else if (k === 'secPick') { closeOv(); sec = v; sound('tab'); render(); const c = $('sub').querySelector('[data-act="genres"]'); c && c.focus(); }
-  else if (k === 'sec') { sec = v; sound('tab'); render(); if (v === 'buscar' && !searchTerm) act('search'); }
+  else if (k === 'sec') { sec = v; sound('tab'); render.view = null; render(); if (v === 'buscar' && !searchTerm) act('search'); }
   else if (k === 'gStores') gPickOv('Juegos', 'Tiendas', [['all', 'Todas'], ...gFilters.filter(f => f[0].startsWith('st:'))], 'gFiltOv', gFiltNow(), x => x === 'all' ? I('layout-grid') : gStoreIco(x));
   else if (k === 'gCats') gPickOv('Juegos', 'Categorías', [['all', 'Todas'], ...gFilters.filter(f => ['cat:coop', 'cat:online', 'demo'].includes(f[0]))], 'gFiltOv', gFiltNow(), x => G_ICO[x]);
   else if (k === 'gSorts') gPickOv('Juegos', 'Ordenar', G_SORTS, 'gSortOv', prefs.gSort || 'recent', x => G_SORT_ICO[x]);
@@ -3766,6 +4037,12 @@ async function act(a) {
     if (inOv) { ovStack.pop(); capStep2(); } else { render(); if (tab === 'ajustes') hero('capture'); }
     const b = (inOv ? $('panel') : $('hero')).querySelector(`[data-act="capV|${v}|${w}"]`); b && b.focus();
   }
+  else if (k === 'rpOffer') {
+    const hide = !prefs.rpHide, inOv = $('ov').classList.contains('show') && !!$('panel').querySelector('[data-setup]');
+    prefs = await api.prefs(hide ? { rp: { ps5: false, xbox: false }, rpHide: true } : { rpHide: false }); sound('toggle');
+    if (inOv) { ovStack.pop(); capSetup(); } else { render(); if (tab === 'ajustes') hero(lastKey.ajustes); }
+    const b = (inOv ? $('panel') : $('hero')).querySelector('[data-act="rpOffer"]'); b && b.focus();
+  }
   else if (k === 'capInst') capInstallRun(v === 'setup');
   else if (k === 'capHist') api.avOpen(!!(capInst && capInst.av && capInst.av.def));   // (no «avOpen»: ese es el del avatar)
   else if (k === 'capDone') { closeOv(); if (!prefs.accAsked) accSetup(); }
@@ -3792,9 +4069,9 @@ async function act(a) {
   }
   else if (k === 'updCheck') {
     upd.checking = true; upd.err = null; updRefresh();
-    const r = await api.updCheck(); upd.checking = false;
+    const r = await api.updCheck().catch(() => ({ error: 'sin conexión' })); upd.checking = false;
     if (r && r.error) upd.err = r.error; else upd.info = r;
-    hero('update'); render();
+    if (tab === 'ajustes') render();   // (si mientras buscaba te has ido a otra cosa, no te mueve de ahí)
     if (upd.info && !upd.info.available) toast('Tienes la última versión');
   }
   else if (k === 'updGo') {
@@ -3810,8 +4087,8 @@ async function act(a) {
       const r = await api.setRegion(v); regionInfo.cur = (r && r.cur) || v; regionInfo.currency = (r && r.currency) || regionInfo.currency;
       // (las noticias, otra vez de internet y de los periódicos de la nueva región; lo que estuviera llegando de la de antes no se pone)
       newsGen++; for (const c of new Set([...Object.keys(newsList), ...Object.keys(newsBusy)])) { delete newsList[c]; delete newsBusy[c]; }
-      for (const o of [consP, details]) for (const id in o) delete o[id];
-      for (const s in shop) delete shop[s];
+      for (const o of [consP, details, shopKnown, keyP, tOff, igPC, igPP, shop, shopErr, shopOld, shopEnd]) for (const id in o) delete o[id];
+      shopNew();
     }
     sound('toggle');
     if (k === 'setupRegion') { prefs = await api.prefs({ regionAsked: true }); closeOv(); render(); firstSetup(); return; }
@@ -3858,7 +4135,7 @@ async function act(a) {
     dispLoad(true);
   }
   else if (k === 'dispKeep') { closeOv(); await api.displayKeep(v === '1'); dispLoad(true); }
-  else if (k === 'rtxSet') { const r = await api.ceRtx(v === '1'); if (r) rtxInfo = r; if (r && r.error) { sound('error'); toast(r.error); } else sound('toggle'); hero('capture'); const b = $('hero').querySelector(`[data-act="rtxSet|${v}"]`); b && b.focus(); }
+  else if (k === 'rtxSet') { const r = await api.ceRtx(v === '1'); if (r) rtxInfo = r; if (r && r.error) { sound('error'); toast(r.error); } else sound('toggle'); if (tab === 'ajustes' && lastKey.ajustes === 'capture') { hero('capture'); const b = $('hero').querySelector(`[data-act="rtxSet|${v}"]`); b && b.focus(); } }
   else if (k === 'newsReload') { delete newsList[v]; delete newsBusy[v]; newsFill(v); }
   else if (k === 'newsOpen') { const [c, i] = String(v).split(':'), n = (newsList[c] || [])[+i]; if (n) { sound('launch'); api.openNews(n.link); } }
   else if (k === 'frSrc' || k === 'frTab') { frSrc = k === 'frTab' ? 'plat' : 'pn'; if (k === 'frTab') frPlat = v; sound('tab'); render(); const b = $('sub').querySelector(`[data-act="${k}|${v}"]`); b && b.focus(); }
@@ -3961,7 +4238,7 @@ async function act(a) {
     // Juegos: al pulsar A en un juego se abre su ficha (el tráiler casi a pantalla completa y el botón de jugar)
     const det = tab === 'juegos' && document.activeElement && document.activeElement.closest('#rail');
     if (det) document.body.classList.add('gdetail');
-    const b = $('hero').querySelector('.btn');
+    const b = $('hero').querySelector('.btn.f');
     if (b) b.focus(); else document.body.classList.remove('gdetail');
   }
   else if (k === 'play') {
@@ -3998,11 +4275,11 @@ async function act(a) {
     if (v.startsWith('cg:')) { const e = consoleGames().find(x => 'cg:' + x.key === v); if (e) askConsole(e.title, e.cp, e.img); }
     else if (v.startsWith('pc:')) { const g = lib().find(z => z.key === v.slice(3)), con = g && consoleOf(g); if (g) askConsole(g.title, con && con.cp, g.hero || g.tile); }
   }
-  else if (k === 'install') { const g = lib().find(z => z.key === v); if (g.store !== 'steam') toast(`Abriendo ${STORE[g.store]} para instalar ${g.title}…`); await api.install({ store: g.store, id: g.id, ns: g.ns, cat: g.cat, url: g.url }); }
+  else if (k === 'install') { const g = (lib() || []).find(z => z.key === v); if (!g) return; if (g.store !== 'steam') toast(`Abriendo ${STORE[g.store]} para instalar ${g.title}…`); await api.install({ store: g.store, id: g.id, ns: g.ns, cat: g.cat, url: g.url }); }
   else if (k === 'hours') { lastKey.horas = v; tab = 'horas'; render(); }
   else if (k === 'ach') showAch(v);
   else if (k === 'gSearch') keyboard('Buscar en tus juegos', 'Escribe el nombre (o parte). Déjalo vacío para verlos todos.', q => {
-    gSearch = String(q || '').trim(); lastKey.juegos = null; sound('tab'); render();
+    gSearch = String(q || '').trim(); lastKey.juegos = null; sound('tab'); render.view = null; render();
   }, gSearch);
   else if (k === 'gSearchOff') { gSearch = ''; lastKey.juegos = null; render(); }
   else if (k === 'search') keyboard('Buscar juego', 'Escribe el nombre del juego.', async q => {
@@ -4010,21 +4287,23 @@ async function act(a) {
     searchTerm = q; sec = 'buscar'; toast('Buscando…');
     const r = await api.storeSearch(q);
     shop['buscar:' + q] = r.items || [];
+    await shopLearn(shop['buscar:' + q]);
     setTimeout(() => shopFill('buscar:' + q), 0);   // (10-12-2026: los precios que aún no habían llegado)
     if (r.error) toast(r.error); else if (!r.items.length) toast('No hay resultados');
     lastKey.tienda = r.items && r.items[0] ? 's:' + r.items[0].id : '_search';
-    render();
+    render.view = null; render();
   }, searchTerm);
   else if (k === 'reloadSec') { delete shopErr[sec]; delete shop[sec]; render(); }
   else if (k === 'buy') {
     closeOv();
-    const all = Object.values(shop).flat(), x = all.find(i => i.id === w) || {}, d = details[w] || {};
+    const x = shopItem(w) || (heroIt && heroIt.id === w && heroIt.x) || {}, d = details[w] || rowD(x);
     if (v === 'own') { toast(`Abriendo ${shopName(x.store)}…`); await api.openStore({ storeID: x.store, title: x.title, url: x.url }); return; }
     toast(`Abriendo ${shopName(v)}…`);
     // (Instant Gaming: su ficha, si su servicio la ha dado con su precio; si no, su búsqueda de ese juego, en la web de tu región: storeUrl en
     // main.js. Las dos con el afiliado de Playnido, si está activado)
     if (v === 'ig') { const g = igPcOf(w, d).o; await api.openStore({ storeID: 'ig', title: d.title || x.title || '', url: g ? g.url : null, src: g ? g.src : null }); return; }
-    const o = CONSOLE_SHOPS.includes(v) ? ((consP[w] || {}).list || []).find(z => z.store === v) : (d.others || []).find(z => z.storeID === v);
+    // (12-12-2026) la misma oferta que se ve (gameOffers), con su enlace, venga de la ficha, de su fila o de lo guardado
+    const o = gameOffers(w, x, d).find(z => z.id === v && z.eur != null) || ((heroIt && heroIt.id === w && heroIt.ord) || []).find(z => z.id === v);
     // (src: de dónde viene la oferta -las de IsThereAnyDeal se abren con su enlace tal cual-; url0: la de Fanatical sin código de afiliado)
     const r = await api.openStore({ storeID: v, title: d.title || x.title, steamAppID: w, url: o && o.url ? o.url : null, src: (o && o.src) || null, url0: (o && o.url0) || null });
     if (r && r.down) shopDown(shopName(v));
@@ -4034,7 +4313,7 @@ async function act(a) {
   // precio es el de PC). Con el afiliado de Playnido, si está activado, como cualquier enlace suyo
   else if (k === 'igBuy') {
     closeOv();
-    const all = Object.values(shop).flat(), x = all.find(i => i.id === w) || {}, d = details[w] || {};
+    const x = shopItem(w) || (heroIt && heroIt.id === w && heroIt.x) || {}, d = details[w] || rowD(x);
     toast(`Abriendo ${shopName('ig')}…`);
     // (12-12-2026: en una consola, su ficha de esa consola si su servicio la ha dado con el precio -igPP-)
     const g = v === 'pc' ? igPcOf(w, d).o : (((igPP[w] || {})[v] || {}).o || null);
@@ -4169,8 +4448,8 @@ async function act(a) {
     keyboard('Código de la PS5', 'Los 8 números de <b>Vincular dispositivo</b>.', async pin => {
       pin = pin.replace(/\D/g, ''); if (!pin) return;
       overlay(`<div class="kicker">${B('playstation')} Vincular la PS5</div><h2>Vinculando…</h2><p><span class="spin">${I('refresh-cw')}</span> Conectando con la PS5 (${esc(host)}).</p>`, true);
-      const r = await api.rpPair(host, pin);
-      closeOv();
+      const nv = ovN, r = await api.rpPair(host, pin).catch(() => ({ error: 'No se ha podido' }));
+      if (ovN === nv) closeOv();   // (si la has cerrado y has abierto otra, esa no se toca)
       if (r.ok) { rpInfo = r.info || rpInfo; sound('launch'); if (!rpOn('ps5')) prefs = await api.prefs({ rp: Object.assign({}, prefs.rp || {}, { ps5: true }) }); toast(`${rpInfo && rpInfo.ps5 && rpInfo.ps5.nick ? rpInfo.ps5.nick : 'PS5'} vinculada. Ya está en Consola`); render(); if (tab === 'ajustes') hero('remote'); }
       else { sound('error'); overlay(`<div class="kicker">${B('playstation')} Vincular la PS5</div><h2>No se ha podido vincular</h2><p>${esc(r.error || 'Error desconocido')}</p><div class="actions pick">${r.needPsn ? btn('Ir a Cuentas', 'tab|cuentas', 1, 'log-in') : ''}${btn('Probar otra vez', 'rpHost|' + host, !r.needPsn, 'refresh-cw')}${btn('Otra IP', 'rpIp', 0, 'wifi')}${btn('Cancelar', 'close', 0)}</div>`); }
     });
@@ -4214,7 +4493,7 @@ async function act(a) {
   else if (k === 'xblKey') keyboard('Clave de OpenXBL', 'Escribe la clave que te da xbl.io en tu perfil (o pégala).', async key => {
     if (!key) return;
     busy.xbox = true; render(); toast('Conectando con Xbox…');
-    const r = await api.xboxConnect(key);
+    const r = await api.xboxConnect(key).catch(() => ({ error: 'No se ha podido' }));
     busy.xbox = false;
     if (r.ok) { accounts = r.status; sound('launch'); toast('Xbox conectada'); } else { sound('error'); toast(r.error); }
     render();
@@ -4222,14 +4501,13 @@ async function act(a) {
   else if (k === 'sync') { toast('Actualizando…'); const r = await api.accountsSync(); accounts = r; const e = Object.values(r.errors || {})[0]; e ? (sound('error'), toast(e)) : toast('Actualizado'); render(); }
   else if (k === 'disconnect') { accounts = await api.disconnect(v); toast('Cuenta desconectada'); render(); }
   else if (k === 'key') kbKey(v);
-  else if (k === 'rescan') { toast('Buscando juegos…'); await loadGames(); toast(`${games.length} juegos instalados`); }
+  else if (k === 'rescan') { toast('Buscando juegos…'); await loadGames(); toast(games.length === 1 ? '1 juego instalado' : `${games.length} juegos instalados`); }
   else if (k === 'qcPanel') { sound('select'); await api.openQc(v); }
   else if (k === 'shopPick') { closeOv(); tab = 'ajustes'; lastKey.ajustes = 'shops'; sound('tab'); render(); }
   else if (k === 'shopTog') {
     const cur = new Set(prefs.shops || SHOPS.map(s => s[0]).filter(x => !OPT_SHOPS.includes(x)));
     if (cur.has(v)) { if (cur.size === 1) { sound('error'); toast('Deja al menos una tienda'); return; } cur.delete(v); } else cur.add(v);
     prefs = await api.prefs({ shops: SHOPS.map(s => s[0]).filter(s => cur.has(s)), shopsHumble: true, shopsFeeds: true, shopsIg: true });   // (lo quitado a mano no vuelve al arrancar)
-    for (const id in consP) delete consP[id];
     sound('toggle');
     const t = $('rail').querySelector('[data-k="shops"] .lab span'); if (t) t.textContent = shopCount();
     hero('shops'); const b = $('hero').querySelector(`[data-act="shopTog|${v}"]`); if (b) { b.focus({ preventScroll: true }); heroReveal(b); }
@@ -4482,7 +4760,7 @@ async function loadFriends() {
       try { localStorage.setItem('frNotified', JSON.stringify(frNotified)); } catch {}
       frPrev = new Map([...now].map(([k, f]) => [k, f.game]));
       friends = r.list; pnLinkUpdate();
-      if (tab === 'amigos' && !$('ov').classList.contains('show')) { const a = document.activeElement, inRail = a && a.closest('#rail'); if (inRail || !a || a === document.body) render(); else { $('rail').innerHTML = R.amigos.rail(); for (const t of $('rail').querySelectorAll('[data-img]')) lazy.observe(t); } }
+      if (tab === 'amigos' && !$('ov').classList.contains('show')) { const a = document.activeElement, inRail = a && a.closest('#rail'); if (inRail || !a || a === document.body) render(); else { const h = R.amigos.rail(); $('rail').innerHTML = h; railLast = { html: h, tab, n: $('rail').childElementCount }; for (const t of $('rail').querySelectorAll('[data-img]')) lazy.observe(t); } }
     } catch {}
   }
   frTimer = setTimeout(loadFriends, 60000);
@@ -4496,8 +4774,9 @@ function frNotify(f) {
 async function friendProgress(k) {
   const f = (friends || []).find(x => frKey(x) === k); if (!f) return;
   overlay(`<h2>${esc(f.name)}</h2><p>Cargando su progreso…</p>`, true);
-  const d = await api.friendDetail(f.plat, f.id);
-  if (!$('ov').classList.contains('show')) return;
+  const ov = ovN, d = await api.friendDetail(f.plat, f.id).catch(() => ({ error: 1 }));
+  if (ovN !== ov) return;   // (cerrada mientras cargaba, o ya hay otra ventana)
+  const where = FR_PN[f.plat] || f.plat;
   // Juegos con sus horas y sus trofeos/logros (por nombre), los más recientes arriba
   const rows = new Map();
   for (const g of d.games || []) { if (g.app) continue; const n = norm(g.title); const r = rows.get(n) || { title: g.title, img: g.img, min: 0, last: 0, plats: new Set() }; r.min += g.minutes || 0; r.last = Math.max(r.last, g.last || 0); if (g.platform) r.plats.add(PLAT[g.platform] ? PLAT[g.platform].n : g.platform); if (g.ach) r.ach = { cur: g.ach.cur, total: g.ach.total, pct: Math.round(g.ach.cur / g.ach.total * 100) }; rows.set(n, r); }
@@ -4506,15 +4785,15 @@ async function friendProgress(k) {
   const total = list.reduce((s, r) => s + r.min, 0);
   $('panel').classList.add('trophies');
   $('panel').innerHTML = `<div class="thead">${f.avatar ? `<img src="${esc(f.avatar)}" alt="">` : ''}
-      <div><div class="kicker">${f.plat === 'psn' ? 'PlayStation' : 'Steam'} · Progreso</div><h2>${esc(f.name)}</h2>
-      <p class="info">${list.length ? `<b>${list.length}</b> juegos${total ? ` · <b>${fmtH(total)}</b> jugadas` : ''}${d.level ? ` · Nivel de trofeos <b>${d.level}</b>` : ''}` : ''}</p>
+      <div><div class="kicker">${esc(where)} · Progreso</div><h2>${esc(f.name)}</h2>
+      <p class="info">${list.length ? `<b>${list.length}</b> ${list.length === 1 ? 'juego' : 'juegos'}${total ? ` · <b>${fmtH(total)}</b> jugadas` : ''}${d.level ? ` · Nivel de trofeos <b>${d.level}</b>` : ''}` : ''}</p>
       ${d.earned ? trophyRow(d.earned) : ''}</div></div>
     ${list.length ? `<div class="alist">${list.map(r => `<button class="ach f got" data-act="noop">
       ${r.img ? `<img src="${esc(r.img)}" alt="" loading="lazy">` : '<span class="noimg"></span>'}
-      <span class="at"><b>${esc(r.title)}</b><small>${[...r.plats].join(' · ')}${r.last ? ' · Última vez: ' + fmtDate(r.last) : ''}</small>
+      <span class="at"><b>${esc(r.title)}</b><small>${[...[...r.plats].map(esc), ...(r.last ? ['Última vez: ' + fmtDate(r.last)] : [])].join(' · ')}</small>
       ${r.ach && r.ach.total ? progress(r.ach.pct, `${f.plat === 'psn' ? 'Trofeos' : 'Logros'}: ${r.ach.cur} de ${r.ach.total}${r.ach.plat ? ' · Platino' : ''}`) : ''}</span>
       <span class="am">${r.min ? fmtH(r.min) : ''}</span></button>`).join('')}</div>`
-    : `<p class="info">${d.private ? `${esc(f.name)} tiene su progreso oculto en su configuración de privacidad${f.plat === 'psn' ? ' de PlayStation' : ' de Steam'}.` : 'No hay nada que mostrar.'}</p><div class="actions">${btn('Cerrar', 'close', 1)}</div>`}
+    : `<p class="info">${d.private ? `${esc(f.name)} tiene su progreso oculto en su configuración de privacidad de ${esc(FR_PN[f.plat] || f.plat)}.` : d.error ? 'No se ha podido cargar' : 'No hay nada que mostrar.'}</p><div class="actions">${btn('Cerrar', 'close', 1)}</div>`}
     <p class="hint"><b>B</b> para cerrar</p>`;
   const el = $('panel').querySelector('.f'); el && el.focus();
 }
@@ -4911,16 +5190,16 @@ async function pnLoad() {
         if (r.me && typeof r.me.email === 'string') { pnSt.email = r.me.email; pnSt.eok = !!r.me.eok; pnSt.news = !!r.me.news; if (!policyNotice() && !userAsk() && !emAsk()) platAsk(); }
         // (aviso cuando un amigo de Playnido se pone a jugar, como con los de PlayStation y Steam)
         const now = new Map(r.friends.filter(pnPlaying).map(f => [f.id, pnPlaying(f).title]));
-        pnData = r; await pnLinkUpdate();
+        const antes = pnData; pnData = r; await pnLinkUpdate();
         if (pnPrevPlay && prefs.frNotif !== false) for (const [id, t] of now) if (pnPrevPlay.get(id) !== t && !frMuted('pn:' + id)) {
           const nk = 'pn:' + id + '|' + norm(t); if (Date.now() - (frNotified[nk] || 0) < 4 * 3600e3) continue; frNotified[nk] = Date.now();
           const f = r.friends.find(x => x.id === id); api.notify({ name: f.name, game: t, where: pnWhere(pnPlaying(f)) || 'Playnido', icon: pnPic(f) }); sound('select');
         }
-        const newIn = pnData && r.incoming.some(x => !pnData.incoming.some(y => y.id === x.id));
+        const newIn = antes && r.incoming.find(x => !(antes.incoming || []).some(y => y.id === x.id));   // (antes: lo de la vez anterior; con lo nuevo ya puesto no salía nunca)
         const newPg = pnPrevPlay && (r.pings || []).find(x => !(pnLoad.seenPg || []).includes(x.from + x.plat)); pnLoad.seenPg = (r.pings || []).map(x => x.from + x.plat);
         if (newPg) { const f = r.friends.find(x => x.id === newPg.from); if (f) { sound('select'); toast(`${f.name} te ha enviado solicitud en ${PN_PN[newPg.plat]}`); } }
-        pnPrevPlay = now; pnData = r;
-        if (newIn) { sound('select'); toast(`${r.incoming[r.incoming.length - 1].name} quiere ser tu amigo en Playnido`); }
+        pnPrevPlay = now;
+        if (newIn) { sound('select'); toast(`${newIn.name} quiere ser tu amigo en Playnido`); }
       } else if (r && r.status === 401) { pnSt = await api.pnState(); pnData = null; meChip(); }   // (sesión cerrada desde otro PC o contraseña cambiada)
       if (tab === 'amigos' && frSrc === 'pn' && !$('ov').classList.contains('show')) { const a = document.activeElement; if (!a || a === document.body || a.closest('#rail')) { const k = a && a.dataset && a.dataset.k; render(); const b = k && $('rail').querySelector(`[data-k="${k}"]`); b && b.focus(); } }
     }
@@ -4939,7 +5218,7 @@ const pnWhere = p => p.plat === 'pc' ? (PI[p.store] ? PI[p.store][1] : 'PC') : P
 const pnWhereIco = p => p.plat === 'pc' ? (PI[p.store] ? platIco(p.store) : '') : platIco(platIcons([p.plat])[0]);
 const pnRecIcons = r => platIcons([...(r.store ? [r.store] : []), ...(r.plats || []).filter(x => x !== 'pc')]).map(platIco).join('');
 // Ficha de un amigo de Playnido: el avatar redondo en el centro, el nombre y el estado debajo; jugando, el arte del juego de fondo
-const pnTile = (k, f, o = {}) => `<button class="tile f pnt ${o.cls || ''} ${o.dim ? 'dim' : ''}" data-k="${esc(k)}" data-act="${esc(o.act || 'focusHero')}"${o.art ? ` style="--gart:url('${esc(o.art)}')"` : ''}>
+const pnTile = (k, f, o = {}) => `<button class="tile f pnt ${o.cls || ''} ${o.dim ? 'dim' : ''}" data-k="${esc(k)}" data-act="${esc(o.act || 'focusHero')}"${o.art ? ` style="--gart:${esc(cssUrl(o.art))}"` : ''}>
   ${o.art ? '<span class="gart"></span>' : ''}<span class="pav"><img src="${esc(pnPic(f))}" alt="" loading="lazy"><i class="pdot"></i></span>
   <div class="lab">${esc(f.name)}<span>${esc(o.sub || '')}</span></div></button>`;
 function pnAv(f) {
@@ -5015,7 +5294,7 @@ const AV_N = {
   blush: ['Sin colorete', 'Con colorete'],
   bgP: ['Liso', 'Círculo', 'Lunares', 'Rayas', 'Ondas', 'Horizonte', 'Cuadros', 'Confeti', 'Trama'],
   // (el usuario: «que parezca menos IA») cómo se dibuja: a mano (trazo que tiembla y grano de papel), limpio o como pegatina
-  style: ['A mano', 'Limpio', 'Pegatina'], tilt: ['Muy ladeada', 'Ladeada', 'Recta', 'Ladeada', 'Muy ladeada'],
+  style: ['A mano', 'Limpio', 'Pegatina', 'Realista'], tilt: ['Muy ladeada', 'Ladeada', 'Recta', 'Ladeada', 'Muy ladeada'],
 };
 // Paletas: cada cosa con sus colores
 const AV_PALS = {
@@ -5075,10 +5354,10 @@ function avRender(focus) {
       <div class="avPadHints"><span><span class="lb">LB</span><span class="lb">RB</span> Parte</span><span><span class="lb">LT</span><span class="lb">RT</span> Pestaña</span><span><span class="g gx">X</span>Al azar</span><span><span class="g gy">Y</span>Deshacer</span><span><span class="lb">☰</span> Guardar</span><span><span class="g gb">B</span>Atrás</span></div></div></div>`;
   const f = focus && p.querySelector(`[data-act="${focus}"]`) || p.querySelector('.avBody .on') || p.querySelector(`[data-act="avCat|${cat}"]`);
   f && f.focus({ preventScroll: true }); f && f.scrollIntoView && f.closest('.avBody') && f.scrollIntoView({ block: 'nearest' });
-  // al pasar por una opción, se ve puesta en el avatar grande (con A se queda)
-  p.onfocusin = e => { const b = e.target.closest('[data-act^="avSet|"]'), big = p.querySelector('.avBig'); if (!big) return;
+  // al pasar por una opción, se ve puesta en el avatar grande (con A se queda). (addEventListener: «onfocusin» no existe y no hacía nada)
+  p.firstElementChild.addEventListener('focusin', e => { const b = e.target.closest('[data-act^="avSet|"]'), big = p.querySelector('.avBig'); if (!big) return;
     if (!b) { big.src = PNAV.url(avView(avEd.o)); return; }
-    const [, k2, v2] = b.dataset.act.split('|'); big.src = PNAV.url(avView({ ...avEd.o, [k2]: avIsCol(k2) ? v2 : +v2 })); };
+    const [, k2, v2] = b.dataset.act.split('|'); big.src = PNAV.url(avView({ ...avEd.o, [k2]: avIsCol(k2) ? v2 : +v2 })); });
 }
 function avAct(k, v, w) {
   if (k === 'avOpen') return closeOv(), avOpen();
@@ -5087,10 +5366,10 @@ function avAct(k, v, w) {
   const a = [k, v, w].filter(x => x != null).join('|');
   if (k === 'avCat') { avEd.cat = v; avEd.sub = 0; return avRender('avCat|' + v); }
   if (k === 'avSub') { avEd.sub = +v; return avRender('avSub|' + v); }
-  if (k === 'avSet') { push(); avEd.o[v] = avIsCol(v) && /^[0-9a-f]{6}$/.test(w) ? w : +w; sound('toggle'); return avRender(avIsCol(v) ? `avSet|${v}|${avEd.o[v]}` : a); }
-  if (k === 'avRnd') { push(); avEd.o = { ...PNAV.random(), style: avEd.o.style }; sound('toggle'); return avRender(document.activeElement && document.activeElement.closest('.avBody') ? null : 'avRnd'); }
+  if (k === 'avSet') { push(); if (v === 'style') avEd.styleSet = 1; avEd.o[v] = avIsCol(v) && /^[0-9a-f]{6}$/.test(w) ? w : +w; sound('toggle'); return avRender(avIsCol(v) ? `avSet|${v}|${avEd.o[v]}` : a); }
+  if (k === 'avRnd') { push(); avEd.o = avEd.styleSet ? { ...PNAV.random(), style: avEd.o.style } : PNAV.random(); sound('toggle'); return avRender(document.activeElement && document.activeElement.closest('.avBody') ? null : 'avRnd'); }
   if (k === 'avUndo') { if (avEd.undo.length) avEd.o = avEd.undo.pop(); return avRender('avUndo'); }
-  if (k === 'avSave') return (async () => { const r = await api.pnAvatar(PNAV.encode(avEd.o)); if (r.error) return pnErr(r);
+  if (k === 'avSave') return (async () => { const ed = avEd; if (ed.busy) return; ed.busy = 1; const r = await api.pnAvatar(PNAV.encode(ed.o)).catch(() => ({ error: 'no' })); ed.busy = 0; if (r.error) return pnErr(r); if (avEd !== ed) return;
     avEd = null; closeOv(); sound('toggle'); toast('Avatar guardado'); pnSt = await api.pnState(); await pnLoad(); render(); })();
 }
 // ¿Está abierto el creador de avatar? Y sus botones del mando (LB/RB parte, LT/RT pestaña, X al azar, Y deshacer, Menú guardar)
@@ -5126,7 +5405,7 @@ function pnHero(k) {
   const f = pnFind(id); if (!f) return '';
   const s = f.status || {}, p = pnPlaying(f), on = pnOnline(f);
   if (p && pnHttps(p.img)) { setBg(pnHttps(p.img), p.title); trailer({ title: p.title }); } else setBg(null, f.name);
-  const st = p ? `<div class="frSt play"><i></i>Jugando a ${esc(p.title)}${pnWhere(p) ? `<span class="where">${pnWhereIco(p)}<span>${esc(pnWhere(p))}</span></span>` : ''}</div>` : on ? '<div class="frSt on"><i></i>Conectado</div>' : `<div class="frSt"><i></i>Visto por última vez: ${fmtDate(f.seen / 1000)}</div>`;
+  const st = p ? `<div class="frSt play"><i></i>Jugando a ${esc(p.title)}${pnWhere(p) ? `<span class="where">${pnWhereIco(p)}<span>${esc(pnWhere(p))}</span></span>` : ''}</div>` : on ? '<div class="frSt on"><i></i>Conectado</div>' : `<div class="frSt"><i></i>${f.seen ? `Visto por última vez: ${fmtDate(f.seen / 1000)}` : 'Desconectado'}</div>`;
   // Horas por plataforma en una sola barra de colores, con la leyenda debajo
   const rows = Object.entries(s.hours || {}).filter(([pl, v]) => PLAT[pl] && v > 0).sort((a, b) => b[1] - a[1]);
   const tot = rows.reduce((a, r) => a + r[1], 0);
@@ -5148,7 +5427,7 @@ function meChipHtml() {
   if (!pnSt || !pnSt.on) return `<span class="meAv none">${I('user-round-plus')}</span><span class="meN">Crear perfil</span>${y}`;
   return `<img class="meAv" src="${esc(pnPic({ id: 'me', name: pnSt.name, avatar: pnSt.avatar }))}" alt=""><span class="meN">${esc(pnSt.name)}</span>${y}`;
 }
-function meChip() { const c = $('meChip'); if (!c) return; if (!pnSt && !meChip.asked) { meChip.asked = 1; api.pnState().then(s => { if (!pnSt) pnSt = s; meChip(); if (desk()) deskNav(); }).catch(() => {}); } c.innerHTML = meChipHtml(); c.hidden = desk(); }
+function meChip() { const c = $('meChip'); if (!c) return; if (!pnSt && !meChip.asked) { meChip.asked = 1; api.pnState().then(s => { if (!pnSt) pnSt = s; meChip(); if (desk()) deskNav(); }).catch(() => {}); } const h = meChipHtml(); if (h !== meChip.h) c.innerHTML = meChip.h = h; c.hidden = desk(); }
 let meWait = 0;
 function meOpen() {
   if (pnSt && pnSt.on) return pnMe();
@@ -5648,7 +5927,7 @@ function pnProgress(id) {
   const f = pnFind(id); if (!f) return;
   const s = f.status || {}, list = s.recent || [];
   overlay(`<div class="thead"><div><div class="kicker">Amigo de Playnido · Últimos juegos</div><h2>${esc(f.name)}</h2>
-      <p class="info">${s.ach && s.ach.cur ? `<b>${s.ach.cur}</b> logros en ${s.ach.games} juegos` : ''}${s.psn && s.psn.level ? ` · Nivel PlayStation <b>${s.psn.level}</b>` : ''}</p>${s.psn && s.psn.earned ? trophyRow(s.psn.earned) : ''}</div></div>
+      <p class="info">${s.ach && s.ach.cur ? `<b>${s.ach.cur}</b> logros en ${s.ach.games === 1 ? '1 juego' : s.ach.games + ' juegos'}` : ''}${s.psn && s.psn.level ? ` · Nivel PlayStation <b>${s.psn.level}</b>` : ''}</p>${s.psn && s.psn.earned ? trophyRow(s.psn.earned) : ''}</div></div>
     ${list.length ? `<div class="alist">${list.map(r => `<button class="ach f got" data-act="noop">
       ${pnHttps(r.img) ? `<img src="${esc(r.img)}" alt="" loading="lazy">` : '<span class="noimg"></span>'}
       <span class="at"><b>${esc(r.title)}</b><small>${(r.plats || []).map(pl => PLAT[pl] ? PLAT[pl].n : '').filter(Boolean).join(' · ')}${r.last ? ' · Última vez: ' + fmtDate(r.last) : ''}</small>
@@ -5658,7 +5937,7 @@ function pnProgress(id) {
   $('panel').classList.add('trophies');
 }
 async function pnAct(k, v, w) {
-  const after = async (msg, focus) => { if (msg) { sound('toggle'); toast(msg); } pnSt = await api.pnState(); await pnLoad(); render(); const b = focus && $('rail').querySelector(`[data-k="${focus}"]`); b && b.focus(); };
+  const after = async (msg, focus) => { if (msg) { sound('toggle'); toast(msg); } pnSt = await api.pnState(); await pnLoad(); render.view = null; render(); const b = focus && $('rail').querySelector(`[data-k="${focus}"]`); b && b.focus(); };
   if (k === 'pnOn') return meOpen();   // (los perfiles nuevos, siempre con cuenta y contraseña)
   if (k === 'pnOnOld') keyboard('Tu nombre en Playnido', 'Así te verán tus amigos. Lo puedes cambiar cuando quieras.', async n => {
     n = String(n || '').trim(); if (!n) return pnErr({ error: 'name' });
@@ -5888,7 +6167,8 @@ api.on('uninst', unUpdate);
 // (la ventana recargada a medias de uno: cómo va)
 api.uninstState().then(s => { if (s && !unJob) { unJob = { ...s }; unBadge(); } }).catch(() => {});
 const inDetail = () => document.body.classList.contains('gdetail') && !$('ov').classList.contains('show');   // (ficha del juego abierta: LB/RB y las pestañas quietos)
-function cycle(n) { if (launchingNow || inDetail()) return; closeOv(); const T = tabList(), i = T.findIndex(t => t[0] === tab); tab = T[(i + n + T.length) % T.length][0]; sound(n > 0 ? 'tabR' : 'tabL'); render(); if (tab === 'juegos') loadCe(); if (tab === 'consola') { loadCe(); api.ceWarm(); if (rpAny()) loadRp(); } if (tab === 'ajustes') loadRp(); }
+// (con los primeros pasos delante no: los cerraban y la configuración se quedaba a medias hasta la próxima vez que se abriera Playnido)
+function cycle(n) { if (launchingNow || inDetail() || ($('ov').classList.contains('show') && $('panel').querySelector('[data-setup]'))) return; closeOv(); const T = tabList(), i = T.findIndex(t => t[0] === tab); tab = T[(i + n + T.length) % T.length][0]; sound(n > 0 ? 'tabR' : 'tabL'); render(); if (tab === 'juegos') loadCe(); if (tab === 'consola') { loadCe(); api.ceWarm(); if (rpAny()) loadRp(); } if (tab === 'ajustes') loadRp(); }
 // (el usuario: "la barra de arriba de los filtros es horrible") la barra de la Tienda en una línea, por grupos: lo de descubrir, las tiendas
 // (con su logo), los géneros en un solo botón que abre la lista, y Buscar a la derecha. LB / RB siguen pasando por todas
 const SEC_MAIN = [['populares', 'star'], ['ofertas', 'zap'], ['novedades', 'sparkles'], ['claves', 'key'], ['saldo', 'wallet']];
@@ -5909,25 +6189,31 @@ function gameOffers(id, x, d) {
   const why = soon => soon ? 'Próximamente' : 'Sin precio aún';
   if (d.console) offers.push({ id: d.console, name: shopName(d.console), eur: x.price ? x.price.final : null, disc: x.price && x.price.discount, was: x.price && x.price.initial, note: why(x.pst === 'soon', x.pst !== 'off'), act: `buy|own|${id}`, icon: 'gamepad-2' });
   else if (shopOn('1')) offers.push({ id: '1', name: d.free ? 'Gratis en Steam' : 'Steam', eur: d.free ? 0 : p ? p.final : null, approx: !d.free && !!(p && p.approx), disc: p && p.discount, was: p && p.initial,
-    note: why(d.soon || x.pst === 'soon', (!!d.title && !d.partial) || x.pst === 'none'), act: `buy|1|${id}`, icon: 'shopping-cart' });
-  const others = (d.others || []).slice();
+    note: why(d.soon || x.pst === 'soon', (!!d.title && !d.partial) || x.pst === 'none'), act: `buy|1|${id}`, icon: 'shopping-cart',
+    wait: !p && !d.free && (x.pst === 'wait' || (!x.pst && (!!d.rowOnly || (d.need || []).includes('st')))) });
+  const others = (d.others || []).slice(), K = (keyP[id] || {}).v || [];
+  // (12-12-2026) mientras GOG no contesta, el precio suyo de la última vez (shopLearn), con el enlace de su feed si lo hay, como en la ficha
+  const gg = !x.store && (d.rowOnly || (d.need || []).includes('gog')) ? ((shopKnown[id] || {}).d || {}).gog : null, fd = gg && K.find(o => o.s === '7' && o.src === 'feed');
+  if (gg && !others.some(z => z.storeID === '7' && z.eur != null)) others.push({ storeID: '7', eur: gg.eur, disc: gg.disc, url: fd ? fd.url : gg.url, url0: fd ? gg.url : null, src: fd ? 'feed' : null });
   if (d.rowOnly || d.pending || d.partial || (pcT && !(tO && tO.done)))
-    for (const o of (keyP[id] || {}).v || []) if (!others.some(z => z.storeID === o.s)) others.push({ storeID: o.s, eur: o.eur, cur: o.cur || null, orig: o.orig, disc: o.disc || 0, src: o.src, drm: o.drm || '', at: o.at || 0 });
+    for (const o of K) if (!others.some(z => z.storeID === o.s && z.eur != null)) others.push({ storeID: o.s, eur: o.eur, cur: o.cur || null, orig: o.orig, disc: o.disc || 0, src: o.src, drm: o.drm || '', at: o.at || 0, url: o.url, url0: o.url0 || null });
   // (GOG, de su tienda; las demás de PC, del servidor de Playnido -src: de dónde viene cada oferta, para abrirla con su enlace-; Epic sin
   // precio si IsThereAnyDeal no lo tiene: se abre su ficha, «Ver precio». La clave, de dónde es -drm: Steam, Epic…- si la tienda lo dice)
   // (12-12-2026, el usuario: «¿por qué das la opción de ver precio si no hay stock? ¿No puedes poner los precios que hay directamente?») las
   // demás tiendas, solo con precio: sin él -Epic, que sale siempre aunque no lo venda; una tienda que no lo tiene-, no salen
   // (12-12-2026, el usuario) Key4Games, aunque aún no se sepa su precio: su búsqueda de ese juego. No en los gratis ni en los de consola
-  if (!d.console && !d.rowOnly && !d.free && !d.soon && shopOn('key4games') && !others.some(o => o.storeID === 'key4games' && o.eur != null))
-    offers.push({ id: 'key4games', name: 'Key4Games', eur: null, note: 'Buscar', act: `buy|key4games|${id}`, icon: 'key' });
+  if (!d.console && !d.free && !d.soon && shopOn('key4games') && !others.some(o => o.storeID === 'key4games' && o.eur != null))
+    // (12-12-2026, el usuario: «¿No puedes filtrar por llaves canjeables…?») con su catálogo leído entero (el servidor lo dice: full -lib/storeapi.js-, none)
+    // y sin oferta suya, su búsqueda no lleva a una clave -salen cuentas y otras cosas-: se dice que ahora no tiene clave de este juego
+    offers.push(others.some(o => o.storeID === 'key4games' && o.none) ? { id: 'key4games', name: 'Key4Games', eur: null, note: 'Ahora no tiene clave de este juego', act: '', none: true, icon: 'key' }
+      : { id: 'key4games', name: 'Key4Games', eur: null, note: 'Buscar', act: `buy|key4games|${id}`, icon: 'key', wait: pnWait(id, x, d) });
   for (const o of others.filter(o => o.eur != null && shopOn(o.storeID) && SHOPS.some(s => s[0] === o.storeID) && o.storeID !== d.console && o.storeID !== 'ig'))
-    offers.push({ id: o.storeID, name: shopName(o.storeID), eur: o.eur != null ? o.eur : null, approx: !!o.approx, cur: o.cur || null, orig: o.orig, disc: o.disc, src: o.src,
+    offers.push({ id: o.storeID, name: shopName(o.storeID), eur: o.eur != null ? o.eur : null, approx: !!o.approx, cur: o.cur || null, orig: o.orig, disc: o.disc, src: o.src, url: o.url || null, url0: o.url0 || null,
       act: `buy|${o.storeID}|${id}`, icon: 'store', kplat: isKeyShop(o.storeID) ? keyPlat(o.drm) : null });
   // (10-12-2026: sin el servicio de precios de las webs de claves -pnOff, o sin contestar-, las elegidas salían como enlace a su búsqueda,
   // «Ver precio». 12-12-2026, el usuario: «¿por qué das la opción de ver precio…?»: ya no; la ficha dice que no responden y se vuelve a mirar)
   // (las tiendas de las demás consolas: consP, lo que la ficha les ha preguntado; también solo con precio)
-  const c = consP[id];
-  if (c) for (const o of c.list.filter(o => o.price != null && shopOn(o.store) && o.store !== d.console)) offers.push({ id: o.store, name: shopName(o.store), eur: o.price, disc: o.discount, was: o.initial, act: `buy|${o.store}|${id}`, icon: 'gamepad-2' });
+  for (const { o } of Object.values(consP[id] || {})) if (o && o.price != null && shopOn(o.store) && o.store !== d.console) offers.push({ id: o.store, name: shopName(o.store), eur: o.price, disc: o.discount, was: o.initial, url: o.url || null, act: `buy|${o.store}|${id}`, icon: 'gamepad-2' });
   // Instant Gaming: siempre, destacada (11-12-2026, el usuario: «instant es la más importante»). Con su precio si su servicio lo da
   // (lib/keyprices.js: solo juegos de PC, al abrir su ficha; se abre su ficha con el afiliado); si no, un enlace a su búsqueda de ese juego
   const igo = shopOn('ig') && (!d.console || pcT) ? igPcOf(id, d, others).o : null;
@@ -5940,8 +6226,13 @@ function gameOffers(id, x, d) {
   return offers;
 }
 // (lo de la fila de un juego cuya ficha aún no se ha abierto: su precio -x.price-, las demás tiendas y las webs de claves -keyP- y, los de las
-// secciones Epic y GOG, lo que ya se haya pedido por su nombre -tOff-)
-const rowD = x => ({ rowOnly: true, price: null, console: x.store || null, others: (x.store && tOff[x.id] && tOff[x.id].others) || [] });
+// secciones Epic y GOG, lo que ya se haya pedido por su nombre -tOff-). (12-12-2026) Y lo guardado de otra vez que se miró (shopKnown): el texto de su ficha
+// y, si no viene de una fila, su precio de Steam
+const rowD = x => {
+  const k = shopKnown[x.id] || {}, f = k.d || {}, st = !x.price && !x.pst && k.st && k.st.price;
+  return { rowOnly: true, title: f.title || '', desc: x.desc || f.desc || '', genres: x.genres && x.genres.length ? x.genres : f.genres || [], date: f.date || '', free: !x.store && !!(x.price ? x.price.final === 0 : f.free),
+    soon: !x.store && (x.pst === 'soon' || (!x.pst && !x.price && !!f.soon)), price: st || null, console: x.store || null, others: (x.store && tOff[x.id] && tOff[x.id].others) || [] };
+};
 // Lo que enseña la tarjeta: la tienda oficial más barata (lo que en su ficha sale como «Más barato» en «Tiendas oficiales») y la web de
 // claves más barata (la de «Claves» o Instant Gaming), las dos de gameOffers con su ficha si ya se ha abierto: siempre lo mismo que la ficha
 function priceSum(x) {
@@ -5970,7 +6261,12 @@ function tilePrices(x) {
     dc: !!(o && o.disc > 0),
   };
 }
-const shopTile = x => { const t = tilePrices(x); return tile('s:' + x.id, 'focusHero', { img: x.tile, wideArt: x.wideArt, title: x.title, badge: t.badge, bico: t.ico, badge2: t.k2, cls: 'pr' + (t.dc ? ' dc' : '') }); };
+// (12-12-2026) las imágenes, del tamaño al que se ven: las carátulas de la tienda de Xbox vienen a 1440 × 2160 -20 MB la fila- y sus fondos en 4K; se le pide
+// el suyo. Las de Steam, las dobles solo en las pantallas que las aprovechan (una carátula: style.css, .tile)
+const artW = (u, w) => u && /^https:\/\/store-images\.s-microsoft\.com\/[^?]+$/.test(u) ? `${u}?q=90&w=${w}` : u;
+const tileImg = x => Math.min(210, Math.max(120, innerWidth / 10)) * devicePixelRatio > 330 ? x.tile2 || artW(x.tile, 640) : artW(x.tile, 400);
+const bgImg = x => innerWidth * devicePixelRatio > 2000 ? x.hero : artW(x.hero, 1920);
+const shopTile = x => { const t = tilePrices(x); return tile('s:' + x.id, 'focusHero', { img: tileImg(x), wideArt: x.wideArt, title: x.title, badge: t.badge, bico: t.ico, badge2: t.k2, cls: 'pr' + (t.dc ? ' dc' : '') }); };
 // (el usuario: "mejora también la barra de filtros de los juegos, como en la tienda") una línea por grupos: lo tuyo (Todos, Jugando, Pasados,
 // Instalados) y las consolas a la vista, con icono; las tiendas y las categorías en un botón cada una que abre su lista; el orden a la derecha
 const G_ICO = { all: I('layout-grid'), 'm:playing': I('play'), 'm:done': I('circle-check'), inst: I('hard-drive'), 'c:ps': B('playstation'), 'c:xbox': B('xbox'), 'c:switch': B('switch'),
@@ -6061,11 +6357,18 @@ document.addEventListener('keydown', e => {
 // (el usuario: «sigue optimizando para AMD e Intel») los difuminados de fondo (backdrop-filter) y los desenfoques grandes son lo que más
 // cuesta en una gráfica integrada a 1440p / 4K. Con una integrada, o si la interfaz va a menos de 40 fps, se quitan (body.lowfx): la misma
 // interfaz, con fondos lisos. Se puede forzar con localStorage.fx = 'low' | 'high'
-const gpuName = (() => { try { const c = document.createElement('canvas').getContext('webgl'), x = c && c.getExtension('WEBGL_debug_renderer_info'); const n = x ? c.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; const l = c && c.getExtension('WEBGL_lose_context'); l && l.loseContext(); return String(n || ''); } catch { return ''; } })();
+// (12-12-2026, «mejora la fluidez») preguntarle el nombre (WebGL) dejaba la página parada hasta que la gráfica acababa de arrancar, antes de pintar nada: 190 ms aquí
+// y mucho más recién encendido el PC. Al abrir vale el de la última vez (localStorage.gpuN); se pregunta otra vez con Playnido ya a la vista
+const gpuAsk = () => { try { const c = document.createElement('canvas').getContext('webgl'), x = c && c.getExtension('WEBGL_debug_renderer_info'); const n = x ? c.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; const l = c && c.getExtension('WEBGL_lose_context'); l && l.loseContext(); return String(n || ''); } catch { return ''; } };
+let gpuName = localStorage.gpuN || '';
 const isIgpu = n => /intel/i.test(n) ? !/arc(\(tm\))?\s*[ab]\d{3}/i.test(n) : /amd|radeon|ati\b/i.test(n) && /radeon(\(tm\))?\s*(graphics|\d{3}m\b)|vega\s*\d+\s*graphics/i.test(n);
 function fxLow(on, why) { if (document.body.classList.contains('lowfx') === on) return; document.body.classList.toggle('lowfx', on); console.log('[efectos]', on ? 'ligeros' : 'completos', '·', why); }
-const fxM = { last: 0, n: 0, sum: 0, secs: [], done: false };
-(() => { const f = localStorage.fx; if (f === 'low' || f === 'high') { fxM.done = true; fxLow(f === 'low', 'a mano'); } else if (isIgpu(gpuName)) { fxM.done = true; fxLow(true, 'gráfica integrada: ' + gpuName); } })();
+const fxM = { last: 0, n: 0, sum: 0, secs: [], done: false, igpu: false };
+// (igpu: ligeros por ser una integrada; si luego resulta ser otra gráfica -se ha cambiado-, completos y a medir)
+const fxAuto = () => { const f = localStorage.fx; if (f === 'low' || f === 'high') { fxM.done = true; fxLow(f === 'low', 'a mano'); } else if (isIgpu(gpuName)) { fxM.done = fxM.igpu = true; fxLow(true, 'gráfica integrada: ' + gpuName); } else if (fxM.igpu) { fxM.done = fxM.igpu = false; fxLow(false, 'otra gráfica: ' + gpuName); } };
+fxAuto();
+// (la primera vez, en cuanto acaba la animación de encendido; las demás, más tarde y sin nada que hacer)
+setTimeout(() => requestIdleCallback(() => { const n = gpuAsk(); if (n && n !== gpuName) { gpuName = localStorage.gpuN = n; fxAuto(); } }, { timeout: 4000 }), gpuName ? 8000 : 2000);
 // (midiendo: un minuto de fotogramas con Playnido delante, a partir de los 20 s -la biblioteca cargando no cuenta-; la mediana)
 function fxMeter(t) {
   if (fxM.done || performance.now() < 20000) return;
@@ -6092,9 +6395,10 @@ function poll(t) {
   const foc = document.hasFocus();
   if (gp && ((foc && !poll.foc) || t - (poll.lt || 0) > 1000)) prev = gp.buttons.map(b => b.pressed);
   poll.foc = foc; poll.lt = t;
+  if (gp && foc && (gp.buttons.some(b => b.pressed) || gp.axes.some(a => Math.abs(a) > 0.2))) poll.act = t;
   if (resting) {   // (en reposo: cualquier botón o palanca lo quita, y no hace nada más)
     if (gp) { const any = gp.buttons.some((b, i) => b.pressed && !prev[i]) || gp.axes.some(a => Math.abs(a) > 0.6); if (any) restEnd(); prev = gp.buttons.map(b => b.pressed); }
-    requestAnimationFrame(poll); return;
+    pollNext(t); return;
   }
   if (gp && padFwd && !document.hasFocus()) {
     // A = aceptar (Intro), B = cancelar (Esc), izquierda/derecha = cambiar de botón (Tab), arriba/abajo = flechas
@@ -6106,7 +6410,8 @@ function poll(t) {
     if (d) { if (held !== d || t > next) { api.padKey(d); next = t + (held === d ? 140 : 380); held = d; } } else held = null;
     prev = gp.buttons.map(b => b.pressed);
   } else if (gp && document.hasFocus()) {
-    $('pad').innerHTML = `${I('gamepad-2')} Conectado`;
+    // (12-12-2026, «mejora la fluidez») solo la primera vez: se volvía a escribir en cada fotograma, y con el mando puesto la pantalla no paraba de pintarse
+    if (!poll.con) { poll.con = true; $('pad').innerHTML = `${I('gamepad-2')} Conectado`; }
     const p = i => gp.buttons[i] && gp.buttons[i].pressed, ed = i => p(i) && !prev[i];
     if (gp.buttons.some((b, i) => b.pressed && !prev[i]) || gp.axes.some(a => Math.abs(a) > 0.5)) curHide();   // (con el mando, sin cursor)
     // (el tráiler a pantalla completa: cualquier botón o palanca lo quita, y no hace nada más)
@@ -6145,8 +6450,18 @@ function poll(t) {
     if (Math.abs(ry) > 0.25 && !launchingNow) padScroll(Math.sign(ry) * Math.pow(Math.abs(ry), 1.6) * 26);
     prev = gp.buttons.map(b => b.pressed);
   } else if (gp) prev = gp.buttons.map(b => b.pressed);
-  requestAnimationFrame(poll);
+  pollNext(t);
 }
+// (12-12-2026, «mejora la fluidez») el mando se miraba en cada fotograma siempre, y eso tenía despiertas a la página y a la gráfica (hasta un 17 % de un núcleo jugando):
+// sin el foco no hay nada que hacer con él (salvo llevar un diálogo: padFwd), así que cuatro veces por segundo; y con Playnido delante y el mando quieto 5 s, 60 veces por segundo
+// y sin pedir fotograma. Al volver el foco o al tocar algo, como siempre
+function pollNext(t) {
+  const tm = f => ms => { poll.w = setTimeout(() => { poll.w = 0; f(); }, ms); };
+  if (!document.hasFocus() && !padFwd && !resting) tm(() => requestAnimationFrame(poll))(250);
+  else if (fxM.done && t - (poll.act || 0) > 5000) tm(() => poll(performance.now()))(16);
+  else requestAnimationFrame(poll);
+}
+window.addEventListener('focus', () => { if (poll.w) { clearTimeout(poll.w); poll.w = 0; requestAnimationFrame(poll); } });
 requestAnimationFrame(poll);
 
 // ---------- eventos del proceso principal ----------
@@ -6198,7 +6513,7 @@ api.on('steamUpd', d => {
     p.querySelector('span').style.width = d.pct + '%';
     // (11-12-2026: y cuánto falta, con lo que ha bajado en los últimos minutos)
     const m = Math.round((+d.eta || 0) / 60), eta = !d.eta ? '' : d.eta < 60 ? ' · queda menos de 1 min' : m < 60 ? ` · quedan unos ${m} min` : ` · quedan ${Math.floor(m / 60)} h ${m % 60} min`;
-    p.querySelector('.info').textContent = `${d.pct} %${d.size ? ' · ' + (d.size / 1073741824 >= 1 ? (d.size / 1073741824).toFixed(1) + ' GB' : Math.max(1, Math.round(d.size / 1048576)) + ' MB') : ''}${eta} · se abrirá al terminar`;
+    p.querySelector('.info').textContent = `${d.pct} %${d.size ? ' · ' + (d.size / 1073741824 >= 1 ? decim((d.size / 1073741824).toFixed(1)) + ' GB' : Math.max(1, Math.round(d.size / 1048576)) + ' MB') : ''}${eta} · se abrirá al terminar`;
   }
 });
 // (11-12-2026) Lo que está haciendo Steam para abrir el juego (main.js, steamLaunchWatch: su registro), o el lanzador del juego (pad.exe)
@@ -6254,8 +6569,8 @@ function askSwap(title, next, key, toCe) {
   const others = [...running].filter(x => x !== key);
   const ce = !toCe && !!(ceInfo && ceInfo.running);
   if (!others.length && !ce) return false;
-  const names = [...others.map(gameName), ...(ce ? ['la consola'] : [])];
-  const list = names.length > 1 ? names.slice(0, -1).join(', ') + ' y ' + names[names.length - 1] : names[0];
+  const names = [...others.map(gameName), ...(ce ? [i18n.t('la consola')] : [])];
+  const list = new Intl.ListFormat(i18n.loc(), { type: 'conjunction' }).format(names);   // («Uno, Dos y la consola», en tu idioma: antes la «y» salía siempre en español)
   swap = { games: others, ce, next, names: list, ceNext: !!toCe };
   sound('error');
   overlay(`<div class="kicker">${I('triangle-alert')} Ya hay algo abierto</div><h2>¿Cerrar ${esc(list)}?</h2>
@@ -6426,7 +6741,6 @@ $('pad').innerHTML = `${I('gamepad-2')} Sin mando`;
   ui = (await api.uiMode()) || ui; document.body.classList.toggle('desk', desk());
   accounts = await api.accounts();
   if (desk()) document.body.classList.remove('booting');
-  musicStart();
   loadCe();
   // (con capturadora o Remote Play: el estado de la PS5 a mano y los archivos de la consola ya leídos, para que abra antes)
   if (rpAny()) loadRp();
@@ -6442,6 +6756,9 @@ $('pad').innerHTML = `${I('gamepad-2')} Sin mando`;
   api.bootMark('script');
   await loadGames(true);
   api.bootMark('listo');
+  // (12-12-2026, «mejora la fluidez») la música, con la biblioteca ya pintada: preparar el sonido para la página ~120 ms. En modo consola, con la
+  // animación de encendido ya en marcha (no la para: va en la gráfica); en escritorio, en el primer rato libre
+  if (desk()) requestIdleCallback(musicStart, { timeout: 1500 }); else requestAnimationFrame(() => setTimeout(musicStart));
   await st0;
   setupSteps = [!prefs.uiAsked && !ui.forced && 'modo', !prefs.bootAsked && 'inicio', !prefs.consAsked && 'cons', prefs.capture === undefined && 'cap', !prefs.accAsked && 'acc'].filter(Boolean);
   // (el idioma, lo primero, en una configuración nueva: quien ya usaba Playnido lo tiene en Ajustes › Idioma)
@@ -6466,6 +6783,7 @@ document.addEventListener('error', e => { const t = e.target; if (t && t.tagName
 var tabsGoal = null, tabsBusy = 0;
 function tabsLayout() {
   const w = $('tabs'); if (!w || desk()) return;
+  i18n.now();
   const tabs = [...w.querySelectorAll('.tab')]; if (!tabs.length) return;
   const a = document.activeElement, want = a && a.classList && a.classList.contains('tab') && w.contains(a) ? a : w.querySelector('.tab.on');
   const cs = getComputedStyle(w), pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0;
@@ -6478,7 +6796,8 @@ function tabsLayout() {
     if (wi >= 0) { if (pos[wi][0] - pl < S) S = pos[wi][0] - pl; else if (pos[wi][1] + pr > S + avail) S = pos[wi][1] + pr - avail; }
     first = 0; while (first < tabs.length - 1 && pos[first][0] - pl < S - 1) first++;
     S = first ? pos[first][0] - pl : 0;
-    last = first; while (last + 1 < tabs.length && pos[last + 1][1] + pr <= S + avail + 0.5) last++;
+    // (el mismo píxel de margen que arriba: con 0,5 la pestaña elegida podía quedarse fuera por seis décimas, y no se veía en cuál estabas)
+    last = first; while (last + 1 < tabs.length && pos[last + 1][1] + pr <= S + avail + 1.01) last++;
     const hadL = $('tabMoreL').classList.contains('on'), hadR = $('tabMoreR').classList.contains('on');
     tabsMore(tabs, first, last);
     if (last < tabs.length - 1) w.style.maxWidth = Math.ceil(pos[last][1] + pr - S) + 'px';
@@ -6530,6 +6849,7 @@ if (window.ResizeObserver && document.querySelector('.tabsWrap')) new ResizeObse
 // solo con su icono: primero los de plataformas / consolas y, si aún no cabe, todos menos el elegido (con pantallas o escalas pequeñas)
 function subFit() {
   const s = $('sub'); if (!s) return;
+  i18n.now();
   s.classList.remove('t1', 't2');
   // (no cabe = se sale por la derecha o algo baja a otra línea)
   // (o se mete en el margen derecho de la pantalla)

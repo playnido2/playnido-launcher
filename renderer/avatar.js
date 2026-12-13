@@ -13,7 +13,8 @@
     ['hair', 32], ['hairC', 'c'], ['beard', 8], ['beardC', 'c'], ['hat', 18], ['hatC', 'c'], ['glass', 9], ['glassC', 'c'],
     ['top', 11], ['topC', 'c'], ['top2', 'c'], ['ear', 4], ['earC', 'c'],
     // (nuevos)
-    ['eyeY', 5], ['mouthY', 5], ['tilt', 5], ['build', 3], ['acc', 7], ['accC', 'c'], ['earS', 4], ['style', 3], ['blush', 2],
+    // (13-12-2026: style 3 = realista; los de antes, del 0 al 2, se ven igual que siempre)
+    ['eyeY', 5], ['mouthY', 5], ['tilt', 5], ['build', 3], ['acc', 7], ['accC', 'c'], ['earS', 4], ['style', 4], ['blush', 2],
     // (09-12-2026, el usuario: «añade más personalización y peinados de hoy en día») mechas de color
     ['hairM', 3], ['hairMC', 'c'],
   ];
@@ -49,11 +50,16 @@
     const k = 1 - a; return '#' + [r * k + 40 * a, g * k + 14 * a, b * k + 30 * a].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
   }
   const C = h => '#' + h;
-  const INK = '#2a2124';   // (tinta cálida: el contorno de todo, como un dibujo a mano)
-  const LINE = 2.6;
+  // (tinta cálida: el contorno de todo, como un dibujo a mano. En el estilo realista -REAL, 13-12-2026- el contorno es más fino y suave; la
+  // piel, el pelo y la ropa llevan volumen -degradados y sombras difuminadas- y la cara, otras proporciones. svg() lo cambia mientras pinta)
+  const INK0 = '#2a2124', LINE0 = 2.6;
+  let INK = INK0, LINE = LINE0, REAL = false, RID = '';
 
   // Medidas de la cabeza según su forma: [semiancho, alto arriba, alto abajo]
-  const HEADS = [[44, 48, 48], [40, 52, 52], [45, 46, 50], [50, 46, 46], [42, 50, 44]];
+  const HEADS0 = [[44, 48, 48], [40, 52, 52], [45, 46, 50], [50, 46, 46], [42, 50, 44]];
+  // (realista: más estrecha y con más barbilla, como una cabeza de verdad)
+  const HEADSR = [[41, 49, 53], [38, 52, 56], [42, 47, 54], [46, 47, 50], [40, 51, 48]];
+  let HEADS = HEADS0;
   function headPath(t, cx = 100, cy = 90) {
     const [w, up, dn] = HEADS[t];
     if (t === 2) return `M${cx - w} ${cy - up + 26} Q${cx - w} ${cy - up} ${cx - w + 26} ${cy - up} L${cx + w - 26} ${cy - up} Q${cx + w} ${cy - up} ${cx + w} ${cy - up + 26} L${cx + w} ${cy + dn - 30} Q${cx + w} ${cy + dn} ${cx} ${cy + dn} Q${cx - w} ${cy + dn} ${cx - w} ${cy + dn - 30} Z`;
@@ -63,7 +69,8 @@
   }
   // Dónde va cada cosa de la cara (como los editores de consola: los ojos y la boca se suben o se bajan)
   const EYO = [-7, -3.5, 0, 3.5, 7], MOO = [-6, -3, 0, 3.5, 7], TILT = [-8, -4, 0, 4, 8];
-  const eyeY = o => 92 + EYO[o.eyeY], mouthY = o => 118 + MOO[o.mouthY], noseY = o => 104 + (EYO[o.eyeY] + MOO[o.mouthY]) / 2;
+  // (realista: los ojos en la mitad de la cabeza y la boca un poco más abajo)
+  const eyeY = o => 92 + EYO[o.eyeY] + (REAL ? 3 : 0), mouthY = o => 118 + MOO[o.mouthY] + (REAL ? 5 : 0), noseY = o => 104 + (EYO[o.eyeY] + MOO[o.mouthY]) / 2 + (REAL ? 4.5 : 0);
 
   // ---- piezas ----
   // (sin degradados ni rayos: fondos planos y los dibujos del fondo tono sobre tono, como un cromo o una pegatina)
@@ -91,12 +98,15 @@
   function body(o, id) {
     const c = C(o.topC), dk = shade(o.topC, -.25), lt = shade(o.topC, .25), sk = C(o.skin), skd = shade(o.skin, -.18), t2 = C(o.top2);
     const torso = TORSO[o.build] || TORSO[1];
-    let h = `<path d="M86 118 L114 118 L114 160 L86 160 Z" fill="${skd}" stroke="${INK}" stroke-width="${LINE}"/>`;
+    // (realista: el cuello más fino, con la sombra difuminada que le echa la barbilla)
+    let h = REAL ? `<path d="M88 118 L112 118 L113 160 L87 160 Z" fill="${skd}" stroke="${INK}" stroke-width="${LINE}"/><ellipse cx="100" cy="${90 + HEADS[o.head][2] + 2}" rx="${HEADS[o.head][0] * .55}" ry="9" fill="${shade(o.skin, -.45)}" opacity=".55" filter="url(#b${id})"/>`
+      : `<path d="M86 118 L114 118 L114 160 L86 160 Z" fill="${skd}" stroke="${INK}" stroke-width="${LINE}"/>`;
     if (o.top === 1) h += `<path d="M64 156 C70 138 130 138 136 156 L124 166 C112 156 88 156 76 166 Z" fill="${dk}"/>`;   // capucha
     if (o.top === 9) h += `<path d="M84 128 L116 128 L118 158 L82 158 Z" fill="${c}" stroke="${INK}" stroke-width="${LINE}"/><path d="M84 136 L116 136 M84 144 L117 144" stroke="${dk}" stroke-width="2"/>`;   // cuello alto
-    h += `<path d="${torso}" fill="${c}" stroke="${INK}" stroke-width="${LINE}" stroke-linejoin="round"/>`;
-    // sombra plana en el lado de la derecha (la luz viene de arriba a la izquierda)
-    h += `<clipPath id="tc${id}"><path d="${torso}"/></clipPath><g clip-path="url(#tc${id})"><ellipse cx="176" cy="204" rx="46" ry="52" fill="${dk}" opacity=".45"/>`;
+    h += `<path d="${torso}" fill="${REAL ? `url(#tg${id})` : c}" stroke="${INK}" stroke-width="${LINE}" stroke-linejoin="round"/>`;
+    // sombra plana en el lado de la derecha (la luz viene de arriba a la izquierda); en el realista, difuminada y con un par de pliegues
+    h += `<clipPath id="tc${id}"><path d="${torso}"/></clipPath><g clip-path="url(#tc${id})">` + (REAL ? `<ellipse cx="176" cy="204" rx="46" ry="52" fill="${dk}" opacity=".3" filter="url(#b${id})"/><path d="M62 186 Q70 176 78 172 M138 186 Q130 176 122 172" fill="none" stroke="${dk}" stroke-width="2.2" opacity=".35" filter="url(#b1${id})"/>`
+      : `<ellipse cx="176" cy="204" rx="46" ry="52" fill="${dk}" opacity=".45"/>`);
     if (o.top === 4) h += `<g fill="${t2}" opacity=".85"><rect x="0" y="172" width="200" height="7"/><rect x="0" y="188" width="200" height="7"/></g>`;
     if (o.top === 7) h += `<path d="M70 176 L130 176 L134 205 L66 205 Z" fill="${t2}" stroke="${INK}" stroke-width="2"/><path d="M76 176 L72 150 M124 176 L128 150" stroke="${t2}" stroke-width="7" stroke-linecap="round"/><circle cx="76" cy="178" r="3" fill="${INK}"/><circle cx="124" cy="178" r="3" fill="${INK}"/>`;   // peto
     if (o.top === 10) h += `<path d="M0 140 L72 140 Q64 176 76 205 L0 205 Z M200 140 L128 140 Q136 176 124 205 L200 205 Z M80 140 Q100 180 120 140 Z" fill="${sk}"/><path d="M72 146 Q64 176 76 205 M128 146 Q136 176 124 205 M82 148 Q100 180 118 148" fill="none" stroke="${INK}" stroke-width="2.2"/>`;   // camiseta de tirantes
@@ -127,7 +137,7 @@
     return '';
   }
   function ears(o) {
-    const w = HEADS[o.head][0], sk = C(o.skin), skd = shade(o.skin, -.15), L = 100 - w, R = 100 + w;
+    const w = HEADS[o.head][0], sk = REAL ? `url(#sk${RID})` : C(o.skin), skd = shade(o.skin, -.15), L = 100 - w, R = 100 + w;
     const st = `stroke="${INK}" stroke-width="${LINE}" stroke-linejoin="round"`;
     let h;
     if (o.earS === 2) h = `<path d="M${L + 3} 86 Q${L - 12} 80 ${L - 20} 68 Q${L - 16} 92 ${L - 4} 108 Q${L + 2} 104 ${L + 3} 96 Z" fill="${sk}" ${st}/><path d="M${L - 2} 90 Q${L - 9} 84 ${L - 13} 78 Q${L - 10} 94 ${L - 3} 102 Z" fill="${skd}"/>`
@@ -155,7 +165,30 @@
     if (o.mark === 8) return [[88, ny - 3], [93, ny - 6], [96, ny - 1], [104, ny - 1], [107, ny - 6], [112, ny - 3], [91, ny + 1], [109, ny + 1]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.3" fill="${sk}"/>`).join('');   // pecas en la nariz
     return '';
   }
+  // (realista: ojo almendrado con el blanco algo cálido, iris con degradado y su aro, brillo, la línea de las pestañas, el pliegue del
+  // párpado y la sombra que este echa sobre el ojo. Los párpados medio cerrados de 3, 6, 12 y 13, con piel por encima; 4 guiña)
+  function eyesReal(o) {
+    const s = [.84, .95, 1.07][o.eyeS] * (o.eyes === 5 ? 1.12 : 1), d = [13, 17, 21][o.eyeD] + 1, y = eyeY(o), sd = shade(o.skin, -.3), lash = '#231815';
+    const top = { 3: 3.2, 12: 2, 6: 1.2, 13: 3.8 }[o.eyes] || 0, bot = o.eyes === 12 ? 1.6 : 0, lidY = -6.6 + top * 2.2;
+    const eye = 'M-10 .5 Q-5 -6.6 1 -6.6 Q7 -6 10 -.5 Q5 5 -.5 5.2 Q-6.5 5 -10 .5 Z';
+    const one = (x, closed) => {
+      const t = `translate(${x} ${y}) scale(${x > 100 ? -s : s} ${s})`, k = `e${RID}${x > 100 ? 'r' : 'l'}`;
+      if (closed) return `<g transform="${t}"><path d="M-9 0 Q0 5 9 -.5" fill="none" stroke="${lash}" stroke-width="1.8" stroke-linecap="round"/><path d="M-9 -5 Q0 -10 9 -5" fill="none" stroke="${sd}" stroke-width="1" opacity=".5"/></g>`;
+      return `<g transform="${t}"><clipPath id="${k}"><path d="${eye}"/></clipPath>` +
+        `<path d="M-10.5 -7.5 Q0 -13.5 10.5 -6.5" fill="none" stroke="${sd}" stroke-width="1.1" opacity=".55"/>` +
+        `<path d="${eye}" fill="#f6f1ea"/><g clip-path="url(#${k})"><circle cy="-.6" r="5" fill="url(#ir${RID})"/><circle cy="-.6" r="5" fill="none" stroke="${shade(o.eyeC, -.5)}" stroke-width=".9"/><circle cy="-.6" r="2.3" fill="#120d0c"/><circle cx="-1.8" cy="-2.6" r="1.25" fill="#fff" opacity=".95"/><circle cx="1.8" cy="1.4" r=".6" fill="#fff" opacity=".6"/>` +
+        `<path d="M-11 -8 L11 -8 L11 ${(lidY + 2.4).toFixed(1)} Q0 ${(lidY - 1).toFixed(1)} -11 ${(lidY + 3).toFixed(1)} Z" fill="#000" opacity=".16"/>` +
+        (top ? `<path d="M-11 -9 L11 -9 L11 ${(lidY + 1).toFixed(1)} Q0 ${(lidY - 2.4).toFixed(1)} -11 ${(lidY + 1.6).toFixed(1)} Z" fill="url(#sk${RID})"/>` : '') +
+        (bot ? `<path d="M-11 7 L11 7 L11 ${(5 - bot * 1.6).toFixed(1)} Q0 ${(5.4 - bot * 2.4).toFixed(1)} -11 ${(4 - bot).toFixed(1)} Z" fill="url(#sk${RID})"/>` : '') + `</g>` +
+        `<path d="${top ? `M-10.5 ${(lidY + 1.6).toFixed(1)} Q0 ${(lidY - 2.4).toFixed(1)} 10.5 ${(lidY + 1).toFixed(1)}` : 'M-10.5 .6 Q-5 -7.2 1 -7.2 Q7 -6.6 10.5 -.6'}" fill="none" stroke="${lash}" stroke-width="2" stroke-linecap="round"/>` +
+        `<path d="M-8.8 -3.2 L-11.8 -5.4${o.eyes === 11 ? ' M-6.8 -5 L-9.4 -8.2 M-4.2 -6.2 L-6 -9.6' : ''}" stroke="${lash}" stroke-width="1.3" stroke-linecap="round"/>` +
+        `<path d="M-8 2.8 Q-1 6.6 8.4 1.6" fill="none" stroke="${sd}" stroke-width=".9" opacity=".6"/>` +
+        (o.eyes === 13 ? `<path d="M-7 7.5 Q0 10.5 7 7" fill="none" stroke="${sd}" stroke-width="1.2" opacity=".5"/>` : '') + `</g>`;
+    };
+    return one(100 - d, false) + one(100 + d, o.eyes === 4);
+  }
   function eyes(o) {
+    if (REAL && ![2, 7, 8, 9, 10].includes(o.eyes)) return eyesReal(o);   // (estrellas, corazones, cerrados, risa y píxel: los de dibujo)
     const s = [.82, 1, 1.22][o.eyeS], d = [13, 17, 21][o.eyeD], y = eyeY(o), ec = C(o.eyeC), sk = C(o.skin), ecd = shade(o.eyeC, -.35);
     // (párpado de tinta arriba: así parecen dibujados, no pegados)
     const lid = (w, up = -8.6) => `<path d="M${-w} ${up + 3.4} Q0 ${up - 3} ${w} ${up + 3.4}" fill="none" stroke="${INK}" stroke-width="2.8" stroke-linecap="round"/>`;
@@ -182,7 +215,7 @@
   function brows(o) {
     const d = [13, 17, 21][o.eyeD], y = eyeY(o) - 15 - (o.eyeS === 2 ? 3 : 0), c = shade(o.hairC, -.1);
     const L = 100 - d, R = 100 + d;
-    const st = w => `fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round"`;
+    const st = w => `fill="none" stroke="${c}" stroke-width="${REAL ? w * .8 : w}" stroke-linecap="round"${REAL ? ' opacity=".88"' : ''}`;
     // (un poco distintas la una de la otra, como en una cara de verdad)
     if (o.brows === 1) return `<path d="M${L - 8} ${y} L${L + 8} ${y - .6} M${R - 8} ${y - .4} L${R + 8} ${y + .4}" ${st(3.4)}/>`;
     if (o.brows === 2) return `<path d="M${L - 9} ${y + 2} Q${L - 1} ${y - 6} ${L + 9} ${y + 1} M${R - 9} ${y + 1} Q${R + 1} ${y - 5} ${R + 9} ${y + 2.5}" ${st(3.4)}/>`;
@@ -192,7 +225,16 @@
     if (o.brows === 6) return `<path d="M${L - 9} ${y} Q${L} ${y - 4} ${L + 9} ${y} M${R - 9} ${y - 5} Q${R} ${y - 11} ${R + 9} ${y - 5}" ${st(3.4)}/>`;
     return '';
   }
+  // (realista: la sombra del tabique, la de debajo de la punta, un brillo y las aletas; cada nariz, de un tamaño)
+  function noseReal(o) {
+    const y = noseY(o), k = [.75, 1, 1.12, 1.28, .9][o.nose], c = shade(o.skin, -.32), w = 5.5 * k;
+    return `<path d="M${97 - k} ${y - 15 * k} Q${95.5 - k} ${y - 6} ${100 - w} ${y + 1}" fill="none" stroke="${c}" stroke-width="1.6" opacity=".4" filter="url(#b1${RID})"/>` +
+      `<ellipse cx="100" cy="${y + 1.5}" rx="${w + 1.5}" ry="${3.6 * k}" fill="${c}" opacity=".3" filter="url(#b1${RID})"/>` +
+      `<ellipse cx="100.5" cy="${y - 2}" rx="${1.5 * k}" ry="${2.6 * k}" fill="#fff" opacity=".22"/>` +
+      `<path d="M${100 - w} ${y + 2.4} q${1.6 * k} ${1.9 * k} ${3.6 * k} ${.5 * k} M${100 + w} ${y + 2.4} q${-1.6 * k} ${1.9 * k} ${-3.6 * k} ${.5 * k}" fill="none" stroke="${c}" stroke-width="1.5" stroke-linecap="round" opacity=".85"/>`;
+  }
   function nose(o) {
+    if (REAL) return noseReal(o);
     const c = shade(o.skin, -.22), y = noseY(o);
     if (o.nose === 1) return `<path d="M96 ${y + 1} Q100 ${y + 4} 104 ${y + 1}" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="99" cy="${y - 1}" rx="3.6" ry="2.6" fill="${c}" opacity=".55"/>`;
     if (o.nose === 2) return `<path d="M100 ${y - 10} Q95 ${y + 2} 101 ${y + 4}" fill="none" stroke="${c}" stroke-width="2.6" stroke-linecap="round"/>`;
@@ -200,7 +242,21 @@
     if (o.nose === 4) return `<circle cx="96" cy="${y + 2}" r="1.6" fill="${c}"/><circle cx="104" cy="${y + 2}" r="1.6" fill="${c}"/>`;
     return '';
   }
+  // (realista: las bocas cerradas con labios -el de arriba más oscuro, brillo en el de abajo- y su sombra debajo; las abiertas, las de dibujo)
+  const mix = (a, b, t) => '#' + [16, 8, 0].map(s => Math.round(((parseInt(a, 16) >> s) & 255) * (1 - t) + ((parseInt(b, 16) >> s) & 255) * t).toString(16).padStart(2, '0')).join('');
+  function mouthReal(o) {
+    const y = mouthY(o), k = { 0: 2.6, 3: 0, 4: 1.4, 6: -2.4, 13: 3.6 }[o.mouth], w = o.mouth === 13 ? 13 : 11;
+    const lip = mix(o.skin, 'b8545a', .45).slice(1), x0 = 100 - w, x1 = 100 + w, yc = y - k, sk = o.mouth === 4 ? 1.6 : 0;
+    const yl = yc + sk, yr = yc - sk, ym = y + k * .25;   // (4, media sonrisa: la comisura de la derecha más alta)
+    return `<path d="M${x0} ${yl} Q${100 - w * .45} ${ym - 4.2} 100 ${ym - 2.6} Q${100 + w * .45} ${ym - 4.2} ${x1} ${yr} Q100 ${ym + .6} ${x0} ${yl} Z" fill="${shade(lip, -.22)}"/>` +
+      `<path d="M${x0 + .5} ${yl + .3} Q100 ${ym + 1} ${x1 - .5} ${yr + .3} Q${100 + w * .5} ${ym + 6.2} 100 ${ym + 6.4} Q${100 - w * .5} ${ym + 6.2} ${x0 + .5} ${yl + .3} Z" fill="#${lip}"/>` +
+      `<ellipse cx="100" cy="${ym + 3.4}" rx="${w * .32}" ry="1.2" fill="${shade(lip, .35)}" opacity=".55"/>` +
+      `<path d="M${x0} ${yl} Q100 ${ym + 1.2} ${x1} ${yr}" fill="none" stroke="${shade(lip, -.55)}" stroke-width="1.3" stroke-linecap="round"/>` +
+      (k > 1.5 ? `<path d="M${x0 - 1.5} ${yl - 1.4} q-.6 1.6 .4 3 M${x1 + 1.5} ${yr - 1.4} q.6 1.6 -.4 3" fill="none" stroke="${shade(o.skin, -.3)}" stroke-width="1" opacity=".6"/>` : '') +
+      `<ellipse cx="100" cy="${ym + 10}" rx="5" ry="1.8" fill="${shade(o.skin, -.3)}" opacity=".3" filter="url(#b1${RID})"/>`;
+  }
   function mouth(o) {
+    if (REAL && [0, 3, 4, 6, 13].includes(o.mouth)) return mouthReal(o);
     const M = '#6b2433', T = '#ff8c9a', y = mouthY(o);
     const st = `fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"`;
     switch (o.mouth) {
@@ -222,7 +278,7 @@
     return '';
   }
   function beard(o) {
-    const c = C(o.beardC), w = HEADS[o.head][0], my = MOO[o.mouthY];
+    const c = REAL ? `url(#bp${RID})` : C(o.beardC), w = HEADS[o.head][0], my = MOO[o.mouthY] + (REAL ? 4 : 0);
     const mv = (s, k = 1) => `<g transform="translate(0 ${my * k})">${s}</g>`;
     const stI = `stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"`;
     if (o.beard === 1) return `<path d="M${100 - w + 4} 104 Q${100 - w + 8} 140 100 140 Q${100 + w - 8} 140 ${100 + w - 4} 104 Q${100 + w - 12} 126 100 126 Q${100 - w + 12} 126 ${100 - w + 4} 104 Z" fill="${c}" opacity=".35"/>`;
@@ -236,7 +292,7 @@
   }
   // Pelo: la parte de detrás (antes de la cabeza) y la de delante
   function hairBack(o) {
-    const c = shade(o.hairC, -.12);
+    const c = REAL ? `url(#hk${RID})` : shade(o.hairC, -.12);
     switch (o.hair) {
       case 6: return `<circle cx="100" cy="74" r="66" fill="${c}"/>`;
       case 8: return `<path d="M50 80 Q46 34 100 32 Q154 34 150 80 L156 160 Q130 172 100 168 Q70 172 44 160 Z" fill="${c}"/>`;
@@ -256,11 +312,11 @@
     return '';
   }
   function hairFront(o, sombra) {
-    const c = C(o.hairC), w = HEADS[o.head][0], k = (w / 44).toFixed(3), up = HEADS[o.head][1], lt = shade(o.hairC, .22);
+    const c = REAL ? `url(#hp${RID})` : C(o.hairC), w = HEADS[o.head][0], k = (w / 44).toFixed(3), up = HEADS[o.head][1], lt = shade(o.hairC, .22);
     // (con contorno de tinta y, debajo, la sombra plana que el pelo echa en la frente)
     const g = s => `<g transform="translate(100 ${90 - up}) scale(${k} 1) translate(-100 -42)">${sombra ? `<g transform="translate(0 6)" fill="${shade(o.skin, -.22)}" stroke="none">${s.replace(/ (fill|stroke|stroke-width|opacity)="[^"]*"/g, '')}</g>` : `<g stroke="${INK}" stroke-width="${(LINE / k).toFixed(2)}" stroke-linejoin="round">${s}</g>`}</g>`;
     // brillo del pelo: una mancha plana más clara, de cómic (sin contorno; en la sombra no sale)
-    const shine = sombra ? '' : `<path d="M68 58 Q80 44 100 42 Q84 50 76 62 Z" fill="${lt}" stroke="none" opacity=".75"/>`;
+    const shine = sombra || REAL ? '' : `<path d="M68 58 Q80 44 100 42 Q84 50 76 62 Z" fill="${lt}" stroke="none" opacity=".75"/>`;
     const cap = `M55 92 C50 50 74 34 100 34 C126 34 150 50 145 92 C140 70 126 60 100 60 C74 60 60 70 55 92 Z`;
     switch (o.hair) {
       case 1: return g(`<path d="${cap}" fill="${c}"/>${shine}`) + mecha(o, g);
@@ -353,24 +409,48 @@
       + `<filter id="g${id}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="1" seed="9"/><feColorMatrix values="0 0 0 0 .16  0 0 0 0 .12  0 0 0 0 .1  0 0 0 1.9 -.95"/></filter>`;
     if (o.style === 2) return `<filter id="w${id}" x="-12%" y="-12%" width="124%" height="124%"><feMorphology in="SourceAlpha" operator="dilate" radius="4.2" result="d"/><feFlood flood-color="#fffdf7"/><feComposite in2="d" operator="in" result="b"/>`
       + `<feOffset in="d" dy="3.5" result="d2"/><feFlood flood-color="#000" flood-opacity=".28"/><feComposite in2="d2" operator="in" result="s"/><feMerge><feMergeNode in="s"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+    // 3 realista: la piel con volumen (más clara arriba a la izquierda, de donde viene la luz), el iris, la ropa, el pelo y la barba con
+    // degradado y mechones finos (un patrón: vale para cualquier peinado), dos difuminados para las sombras y una viñeta suave en el fondo
+    if (o.style === 3) {
+      const hair = (pid, base) => `<linearGradient id="${pid}g" x1="0" y1="24" x2="0" y2="190" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${shade(base, .22)}"/><stop offset=".3" stop-color="#${base}"/><stop offset="1" stop-color="${shade(base, -.4)}"/></linearGradient>` +
+        `<pattern id="${pid}" patternUnits="userSpaceOnUse" width="200" height="200"><rect width="200" height="200" fill="url(#${pid}g)"/><g fill="none" stroke-linecap="round">` +
+        Array.from({ length: 22 }, (_, i) => { const x = 34 + i * 6.3, b = (i % 3 - 1) * 9; return `<path d="M${x.toFixed(1)} 26 Q${(x + (i % 2 ? 7 : -6)).toFixed(1)} 92 ${(x + b).toFixed(1)} 196" stroke="${i % 4 === 1 ? '#fff' : '#000'}" stroke-width="${i % 2 ? .9 : 1.3}" opacity="${i % 4 === 1 ? .13 : .17}"/>`; }).join('') +
+        `<path d="M66 60 Q84 40 114 40" stroke="#fff" stroke-width="6" opacity=".13"/></g></pattern>`;
+      return `<radialGradient id="sk${id}" cx=".4" cy=".36" r=".72"><stop offset="0" stop-color="${shade(o.skin, .14)}"/><stop offset=".6" stop-color="#${o.skin}"/><stop offset="1" stop-color="${warm(o.skin, .22)}"/></radialGradient>` +
+        `<radialGradient id="ir${id}"><stop offset="0" stop-color="${shade(o.eyeC, .35)}"/><stop offset=".55" stop-color="#${o.eyeC}"/><stop offset="1" stop-color="${shade(o.eyeC, -.4)}"/></radialGradient>` +
+        `<linearGradient id="tg${id}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${shade(o.topC, .12)}"/><stop offset=".5" stop-color="#${o.topC}"/><stop offset="1" stop-color="${shade(o.topC, -.25)}"/></linearGradient>` +
+        `<radialGradient id="vg${id}" cx=".5" cy=".42" r=".78"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></radialGradient>` +
+        hair('hp' + id, o.hairC) + hair('hk' + id, shade(o.hairC, -.14).slice(1)) + hair('bp' + id, o.beardC) +
+        `<filter id="b${id}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3"/></filter><filter id="b1${id}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.2"/></filter>`;
+    }
     return '';
   }
 
   let uid = 0;
   function svg(spec, vb) {
     const o = typeof spec === 'string' ? decode(spec) : { ...DEF, ...spec };
-    const id = 'a' + (++uid), hp = headPath(o.head), sk = C(o.skin);
+    const id = 'a' + (++uid);
+    // (el estilo realista cambia el contorno, las medidas de la cabeza y dónde va cada cosa mientras se pinta este; luego, como estaba)
+    const was = [INK, LINE, REAL, RID, HEADS];
+    REAL = o.style === 3; INK = REAL ? 'rgba(38,26,24,.62)' : INK0; LINE = REAL ? 1.7 : LINE0; HEADS = REAL ? HEADSR : HEADS0; RID = id;
+    try {
+    const hp = headPath(o.head), sk = REAL ? `url(#sk${id})` : C(o.skin), [hw, hu, hd] = HEADS[o.head];
     const rot = TILT[o.tilt] ? `transform="rotate(${TILT[o.tilt]} 100 150)"` : '';
     const fx = o.style === 0 || o.style === 2 ? `filter="url(#w${id})"` : '';
-    // la sombra plana de la cara (lado derecho y bajo la barbilla) y el colorete de siempre
-    const faceShade = `<path d="${hp}" fill="${warm(o.skin, .14)}"/><path d="${hp}" transform="translate(-7 -5)" fill="${sk}"/>`;
-    const blush = o.blush ? `<ellipse cx="${100 - [13, 17, 21][o.eyeD] - 4}" cy="${eyeY(o) + 15}" rx="7.5" ry="4.2" fill="#ff7a7a" opacity=".22"/><ellipse cx="${100 + [13, 17, 21][o.eyeD] + 4}" cy="${eyeY(o) + 15}" rx="7.5" ry="4.2" fill="#ff7a7a" opacity=".22"/>` : '';
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb || '0 0 200 200'}"><defs>${defs(o, id)}<clipPath id="h${id}"><path d="${hp}"/></clipPath></defs>${background(o, id)}${o.style === 0 ? `<rect x="-60" y="-60" width="320" height="320" filter="url(#g${id})" opacity=".32"/>` : ''}
+    // la sombra plana de la cara (lado derecho y bajo la barbilla) y el colorete de siempre; en el realista, difuminada, con luz en el
+    // pómulo y la frente
+    const faceShade = REAL ? `<ellipse cx="${100 + hw * .95}" cy="104" rx="${hw * .5}" ry="${(hu + hd) * .62}" fill="${warm(o.skin, .32)}" opacity=".42" filter="url(#b${id})"/><ellipse cx="100" cy="${90 + hd + 6}" rx="${hw * .8}" ry="14" fill="${warm(o.skin, .3)}" opacity=".35" filter="url(#b${id})"/>` +
+      `<ellipse cx="${100 - hw * .45}" cy="${eyeY(o) + 13}" rx="10" ry="6" fill="#fff" opacity=".13" filter="url(#b${id})"/><ellipse cx="94" cy="${90 - hu * .55}" rx="16" ry="7" fill="#fff" opacity=".1" filter="url(#b${id})"/>`
+      : `<path d="${hp}" fill="${warm(o.skin, .14)}"/><path d="${hp}" transform="translate(-7 -5)" fill="${sk}"/>`;
+    const bl = REAL ? `opacity=".17" filter="url(#b1${id})"` : 'opacity=".22"';
+    const blush = o.blush ? `<ellipse cx="${100 - [13, 17, 21][o.eyeD] - 4}" cy="${eyeY(o) + 15}" rx="7.5" ry="4.2" fill="#ff7a7a" ${bl}/><ellipse cx="${100 + [13, 17, 21][o.eyeD] + 4}" cy="${eyeY(o) + 15}" rx="7.5" ry="4.2" fill="#ff7a7a" ${bl}/>` : '';
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb || '0 0 200 200'}"><defs>${defs(o, id)}<clipPath id="h${id}"><path d="${hp}"/></clipPath></defs>${background(o, id)}${o.style === 0 ? `<rect x="-60" y="-60" width="320" height="320" filter="url(#g${id})" opacity=".32"/>` : ''}${REAL ? `<rect x="-60" y="-60" width="320" height="320" fill="url(#vg${id})"/>` : ''}
       <g ${fx}><g ${rot}><g stroke="${INK}" stroke-width="${LINE}" stroke-linejoin="round">${hairBack(o)}</g></g>${body(o, id)}${acc(o)}<g ${rot}>${ears(o)}
       <path d="${hp}" fill="${sk}"/>
-      <g clip-path="url(#h${id})">${faceShade}<g opacity=".5">${hairFront(o, true)}</g></g>
+      <g clip-path="url(#h${id})">${faceShade}<g opacity="${REAL ? ".38" : ".5"}"${REAL ? ` filter="url(#b${id})"` : ''}>${hairFront(o, true)}</g></g>
       <path d="${hp}" fill="none" stroke="${INK}" stroke-width="${LINE + .3}"/>
       ${blush}${marks(o)}${beard(o)}${nose(o)}${mouth(o)}${eyes(o)}${brows(o)}${hairFront(o)}<g stroke="${INK}" stroke-width="${LINE}" stroke-linejoin="round">${hat(o)}</g>${glasses(o)}</g></g></svg>`;
+    } finally { [INK, LINE, REAL, RID, HEADS] = was; }
   }
   const url = (spec, vb) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg(spec, vb));
 
@@ -384,7 +464,7 @@
     const r = n => Math.floor(Math.random() * n), pick = a => a[r(a.length)], ch = p => Math.random() < p;
     const o = { ...DEF, ...(base || {}) };
     for (const [k, n] of F) if (n !== 'c') o[k] = r(n);
-    o.skin = pick(SKINS.slice(0, 7).concat(ch(.12) ? SKINS.slice(7) : [])); o.hairC = pick(HAIRS); o.beardC = o.hairC;
+    o.skin = pick(SKINS.slice(0, 7).concat(ch(.05) ? SKINS.slice(7) : [])); o.hairC = pick(HAIRS); o.beardC = o.hairC;
     o.bg = pick(BGS); o.bg2 = pick(['f4efe6', '24232a', 'ffffff']); do { o.topC = pick(VIVID); } while (o.topC === o.bg); o.top2 = pick(['ffffff', '222831', 'f0c43a']); o.hatC = pick(VIVID); o.glassC = pick(['222831', 'f0c43a', 'e04848', '4a7ce0', 'f2f4f8']);
     o.eyeC = pick(['5a3a22', '8a6234', '3f7d4a', '4d79a8', '6f8aa0']); o.hatC = pick(VIVID.filter(c => c !== o.bg)); o.accC = pick(VIVID.filter(c => c !== o.topC));
     if (['e04848', 'ff7ac0', '4a7ce0', '2fbf8f', '9b5de5'].includes(o.hairC)) { if (ch(.7)) o.hairC = pick(HAIRS.slice(0, 7)); } o.beardC = o.hairC; o.markC = pick(['ff7a90', 'e04848', '4a7ce0', 'f0c43a']); o.earC = pick(['f0c43a', 'c0c8d4', 'e04848']);
@@ -392,7 +472,9 @@
     if (o.eyes === 7 || o.eyes === 8 || o.eyes === 10 || ch(.3)) o.eyes = pick([0, 1, 1, 11, 12]); o.eyeS = ch(.7) ? 1 : r(3); o.eyeD = ch(.7) ? 1 : r(3); if (ch(.3)) o.ear = 0;
     // (la cara, casi siempre en su sitio; a veces un poco más arriba o más abajo, y la cabeza ladeada de vez en cuando)
     o.eyeY = ch(.6) ? 2 : pick([1, 3]); o.mouthY = ch(.6) ? 2 : pick([1, 3]); o.tilt = ch(.55) ? 2 : pick([1, 3]); o.build = ch(.6) ? 1 : r(3);
-    o.earS = ch(.8) ? 0 : r(4); o.style = 0; o.blush = ch(.6) ? 1 : 0;
+    o.earS = ch(.8) ? 0 : r(4); o.style = 3; o.blush = ch(.6) ? 1 : 0;
+    // (13-12-2026: al azar, en el estilo realista, y casi siempre con una boca cerrada -las abiertas son de dibujo-)
+    if (ch(.75)) o.mouth = pick([0, 0, 3, 4, 13]); if (o.nose === 0) o.nose = 1;
     o.hairM = ch(.8) ? 0 : 1 + r(2); o.hairMC = pick(['f2e3b3', 'ff7ac0', '4a7ce0', '9b5de5', 'e04848', '2fbf8f', 'ffffff']);
     return o;
   }

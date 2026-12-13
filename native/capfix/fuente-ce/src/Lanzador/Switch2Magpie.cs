@@ -5696,6 +5696,7 @@ namespace ConsoleEnhancer
 
             ui = new Control();
             ui.CreateControl();
+            PlaynidoOrdenes();   // (Playnido, 13-12-2026: el menu rapido de Playnido ve y cambia los ajustes de esta app; OrdenesPlaynido.cs)
 
             ContextMenuStrip menu = new ContextMenuStrip();
             // (1.2.4 ronda 6, QUITAFG: sin "Escalar ahora (atajo de Magpie)": sin Magpie)
@@ -13517,6 +13518,7 @@ namespace ConsoleEnhancer
                 // (1.3.11) el juego detectado (src\PruebaSeguimientoJuego.cs) y el encendido / Bluetooth (src\PruebaConexiones.cs)
                 if (arg.StartsWith("--test-seguimiento=")) return PruebaSeguimientoJuego.Run(arg.Substring(19));
                 if (arg.StartsWith("--test-porjuego=")) return TrayApp.PruebaPorJuego(arg.Substring(16));   // (Playnido: AjustesPorJuego.cs; con --datos=)
+                if (arg.StartsWith("--test-playnido=")) return TrayApp.PruebaPlaynido(arg.Substring(16));   // (Playnido: OrdenesPlaynido.cs; con --datos=)
                 if (arg.StartsWith("--test-conexiones=")) return PruebaConexiones.Run(arg.Substring(18));
                 if (arg.StartsWith("--test-menu-png=")) { if (PruebaSeguimientoJuego.DatosDeVerdad()) return -1; TrayApp.MenuPng(arg.Substring(16)); return 0; }   // (1.3.12: el menu a PNG, sin ventana)
                 // 1.2.3 (JUEGO): el juego en marcha (primer foco de la visita, modo guardado, huella del HUD): --test-juego-en-marcha=<informe>[;<capturas>]

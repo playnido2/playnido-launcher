@@ -44,13 +44,14 @@
       else { if (SKIP.has(n.tagName)) continue; for (const a of ATTRS) if (n.hasAttribute(a)) atributo(n, a); }
     }
   }
-  const mo = new MutationObserver(muts => {
+  const mira = muts => {
     for (const m of muts) {
       if (m.type === 'characterData') texto(m.target);
       else if (m.type === 'attributes') atributo(m.target, m.attributeName);
       else for (const n of m.addedNodes) recorre(n);
     }
-  });
+  };
+  const mo = new MutationObserver(mira);
   const observa = () => mo.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
 
   // Cambiar de idioma: todo lo que hay en pantalla vuelve a su original y se traduce otra vez
@@ -65,12 +66,14 @@
       if (n.nodeType === 3) { const o = orig.get(n); if (o != null && n.nodeValue === puesto.get(n)) n.nodeValue = o; puesto.delete(n); texto(n); }
       else { const m = attrOrig.get(n); if (m) for (const a of Object.keys(m)) if (n.getAttribute(a) === m[a].puesto) { n.setAttribute(a, m[a].orig); m[a].puesto = null; } for (const a of ATTRS) if (n.hasAttribute(a)) atributo(n, a); }
     }
-    observa();
+    if (tr) observa();
   }
 
   window.i18n = {
     set,
     lang: () => lang,
+    // traducir ya lo que se acaba de pintar, para medirlo con su texto de verdad (las pestañas se medían en español: en alemán la elegida salía cortada)
+    now: () => mira(mo.takeRecords()),
     // un texto suelto (un aviso de Windows, el título de la ventana…)
     t: s => { if (!tr || s == null) return s; const r = tr.tKeep(String(s)); return r == null ? s : r; },
     // para fechas y horas
@@ -82,5 +85,6 @@
     const r = (window.nexo && window.nexo.i18n && window.nexo.i18n()) || (window.qc && window.qc.i18n && window.qc.i18n());
     if (r && r.lang && r.lang !== 'es') { lang = r.lang; tr = I18nCore(r.dict); document.documentElement.lang = lang; }
   } catch {}
-  if (document.documentElement) { recorre(document.documentElement); observa(); }
+  // (12-12-2026, «mejora la fluidez») en español no hay nada que traducir: no se vigila la página (repasaba cada cosa que se pintaba); al elegir otro idioma, set() la recorre entera
+  if (document.documentElement && tr) { recorre(document.documentElement); observa(); }
 })();

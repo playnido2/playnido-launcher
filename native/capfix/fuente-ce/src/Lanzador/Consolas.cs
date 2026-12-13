@@ -85,8 +85,12 @@ namespace ConsoleEnhancer
         }
 
         // ¿Tiene sentido esta captura con esta consola? (mas alta que lo que saca, la capturadora solo agranda)
+        // (Playnido, 13-12-2026, el usuario: «En remote si dices que 1080p la version tope porque no pones que sea 1080 el tope de captura?»)
+        // con Remote Play la imagen es el stream (1080p como mucho, RemotePlay.TamStream): 1440p y 4K ni salen en el menu ni valen en un perfil
+        public const int RemoteTope = 1080;
         public bool CapturaUtil(string size)
         {
+            if (RemotePlay.On && Alto(size) > RemoteTope) return false;
             if (Capturas == null) return true;
             foreach (string c in Capturas) if (c == size) return true;
             return false;
@@ -95,8 +99,9 @@ namespace ConsoleEnhancer
         // La captura que se usa si la pedida no tiene sentido: la mas alta de las suyas que no pase de la pedida
         public string CapturaCercana(string size)
         {
-            if (CapturaUtil(size) || Capturas == null || Capturas.Length == 0) return size;
-            int want = Alto(size);
+            // (Playnido: con Remote Play, hasta 1080p -RemoteTope-; un perfil de 1440p o 4K de la capturadora va a 1080p)
+            if (CapturaUtil(size) || Capturas == null || Capturas.Length == 0) return RemotePlay.On && Alto(size) > RemoteTope ? RemotePlay.TamStream : size;
+            int want = RemotePlay.On ? Math.Min(Alto(size), RemoteTope) : Alto(size);
             string best = Capturas[0];
             foreach (string c in Capturas) if (Alto(c) <= want) best = c;
             return best;
@@ -106,6 +111,7 @@ namespace ConsoleEnhancer
         public string AvisoCaptura(string size, string sizeName)
         {
             if (CapturaUtil(size)) return null;
+            if (RemotePlay.On) return "Captura " + sizeName + " · Remote Play da como mucho 1080p";   // (Playnido: el tope del stream)
             return "Captura " + sizeName + " · la consola da como mucho " + (SalidaMaxAlto >= 2160 ? "4K" : SalidaMaxAlto + "p");
         }
 

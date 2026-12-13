@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('nexo', {
   storeSection: (k, start) => inv('storeSection', k, start),
   storeSearch: q => inv('storeSearch', q),
   storeDetails: (id, hint, prio) => inv('storeDetails', id, hint, prio),
+  storeSaved: k => inv('storeSaved', k), storeKnown: items => inv('storeKnown', items),   // (12-12-2026: lo guardado, sin pedir nada)
   storePrices: ids => inv('storePrices', ids),
   storeKeyPrices: items => inv('storeKeyPrices', items),
   storeTitleOffers: (title, prio) => inv('storeTitleOffers', title, prio),
@@ -35,7 +36,7 @@ contextBridge.exposeInMainWorld('nexo', {
   friendDetail: (p, id) => inv('friendDetail', p, id),
   // (12-12-2026: unirse a la partida de un amigo de Steam y su chat con el mando: lib/steaminvite.js)
   steamJoinInfo: id => inv('steamJoinInfo', id), steamJoin: id => inv('steamJoin', id), steamChat: (id, name) => inv('steamChat', id, name),
-  consolePrices: (title, list, year) => inv('consolePrices', title, list, year), openQc: card => inv('openQc', card),
+  consolePrice: (title, store, year, prio) => inv('consolePrice', title, store, year, prio), openQc: card => inv('openQc', card),
   openStore: d => inv('openStore', d),
   accounts: () => inv('accounts'),
   accountsSync: () => inv('accountsSync'),
@@ -70,5 +71,5 @@ contextBridge.exposeInMainWorld('nexo', {
   // tus listas de juegos en la cuenta (lib/pnserver.js) y Ajustes › Almacenamiento (lib/almacen.js)
   pnMarks: o => inv('pnMarks', o), storage: o => inv('storage', o),
   openSite: url => inv('openSite', url), redeemKey: (plat, key) => inv('redeemKey', plat, key), affiliateInfo: () => inv('affiliateInfo'), region: () => inv('region'), setRegion: cc => inv('setRegion', cc),
-  on: (ch, fn) => { if (['running', 'returned', 'browser-closed', 'account', 'ceRunning', 'capInstall', 'updateAvailable', 'updProgress', 'displayReverted', 'steamUpd', 'launchStuck', 'launched', 'launchNote', 'foNote', 'install', 'bt', 'home', 'homeAnim', 'dormant', 'trimmed', 'sleep', 'wake', 'catsReady', 'gamesArt', 'uninst', 'prefsChanged', 'ceOff', 'reboot', 'appCover', 'restWake', 'ceFail', 'closing', 'appsChanged', 'fpsObjOs', 'steamInvite', 'steamChat'].includes(ch)) ipcRenderer.on(ch, (e, d) => fn(d)); },
+  on: (ch, fn) => { if (['running', 'returned', 'browser-closed', 'account', 'ceRunning', 'capInstall', 'updateAvailable', 'updProgress', 'displayReverted', 'steamUpd', 'launchStuck', 'launched', 'launchNote', 'foNote', 'install', 'bt', 'home', 'homeAnim', 'dormant', 'trimmed', 'sleep', 'wake', 'catsReady', 'gamesArt', 'uninst', 'prefsChanged', 'ceOff', 'reboot', 'appCover', 'restWake', 'ceFail', 'closing', 'appsChanged', 'fpsObjOs', 'steamInvite', 'steamChat', 'storePart', 'storeNet'].includes(ch)) ipcRenderer.on(ch, (e, d) => fn(d)); },
 });

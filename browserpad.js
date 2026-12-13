@@ -74,6 +74,8 @@ function blueCursor() {
   } catch {}
 }
 addEventListener('DOMContentLoaded', blueCursor);
+// (la página de lib/browser.js para una web que no contesta: Ⓐ, sin moverse, lo vuelve a intentar)
+addEventListener('DOMContentLoaded', () => { if (location.protocol === 'data:' && window === window.top) cur = document.querySelector('a[href]'); });
 // (12-12-2026, el usuario, con 2 pantallas: «al cerrar Discord se queda el cursor azul») con el mando, el cursor de la página no se ve: el del
 // mando es el suyo (.cur, sale al mover el stick izquierdo). pad.exe aparta el de Windows a un borde de la pantalla y ahí, encima de la página,
 // se veía medio círculo azul. Un ratón de verdad lo vuelve a enseñar; no cuentan los movimientos que manda Playnido con el mando (pad:hover,
@@ -108,10 +110,10 @@ let oskOn = false, oskR = 1, oskC = 0, shift = false, prev = [], held = null, ne
 function build() {
   if (host || !document.documentElement) return;
   host = document.createElement('div');
-  host.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647';
+  host.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;width:auto;height:auto;margin:0;padding:0;border:0;background:none;overflow:visible';
   ui = host.attachShadow({ mode: 'closed' });
   const css = `
-  .ring{position:fixed;border:4px solid #7aa2ff;border-radius:10px;box-shadow:0 0 0 4px rgba(122,162,255,.3),0 0 24px rgba(122,162,255,.6);transition:all .12s;display:none}
+  .ring{position:fixed;box-sizing:border-box;border:4px solid #7aa2ff;border-radius:10px;box-shadow:0 0 0 4px rgba(122,162,255,.3),0 0 24px rgba(122,162,255,.6);transition:all .12s;display:none}
   .cur{position:fixed;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #fff;background:rgba(122,162,255,.55);box-shadow:0 2px 10px rgba(0,0,0,.6);display:none}
   .hint{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:rgba(10,14,22,.92);color:#f3f6fb;font:600 15px "Segoe UI",sans-serif;padding:10px 18px;border-radius:999px;display:flex;gap:18px;white-space:nowrap;box-shadow:0 8px 30px rgba(0,0,0,.5);transition:opacity .4s}
   .hint b{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:12px;margin-right:6px;color:#05070b;font-size:12px;padding:0 6px}
@@ -134,7 +136,24 @@ function build() {
   ring = ui.querySelector('.ring'); cursor = ui.querySelector('.cur'); osk = ui.querySelector('.osk'); hint = ui.querySelector('.hint');
   document.documentElement.appendChild(host);
   setTimeout(() => { hint.style.opacity = '.35'; }, 6000);
+  hint0 = hint.innerHTML;
   drawOsk();
+}
+// Un aviso en las pistas de abajo, un rato; después, las de siempre (antes el aviso se quedaba y ya no se sabía qué hacía cada botón)
+let hint0 = '', hintT = 0;
+function tell(txt, ms) {
+  if (!hint) return;
+  hint.textContent = txt; hint.style.opacity = '1';
+  clearTimeout(hintT); hintT = setTimeout(() => { hint.innerHTML = hint0; hint.style.opacity = '.35'; }, ms);
+}
+// Un <dialog> de la web va en la capa de arriba de la página, por encima de cualquier z-index: el teclado, el marco y el cursor quedaban detrás.
+// Con uno abierto, lo de Playnido se pone también en esa capa
+let topOf = null;
+function onTop() {
+  let d = null; try { d = document.querySelector('dialog:modal'); } catch {}
+  if (d === topOf || !host) return;
+  topOf = d;
+  try { if (host.matches(':popover-open')) host.hidePopover(); if (d) { host.popover = 'manual'; host.showPopover(); } else host.removeAttribute('popover'); } catch {}
 }
 
 // Verificaciones «¿eres humano?» (Cloudflare Turnstile, reCAPTCHA, hCaptcha, «mantén pulsado»): están dentro de marcos o de partes
@@ -159,48 +178,110 @@ function captchas() {
   } catch {}
   return out;
 }
-const pointOf = e => { const r = e.getBoundingClientRect(), f = capPt.get(e); return f ? f(r) : { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+// Lo que hay en un punto y lo que tiene el foco, también dentro de las partes aparte de la página (shadow DOM)
+const at = (x, y) => { let e = document.elementFromPoint(x, y); for (let d; e && e.shadowRoot && (d = e.shadowRoot.elementFromPoint(x, y)) && d !== e;) e = d; return e; };
+const active = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
+// (¿en ese punto está él? Vale lo que lleva dentro, también en una parte aparte, y la etiqueta de su casilla o de su campo puesta encima)
+const inside = (e, t) => { for (let n = t; n; n = n.assignedSlot || n.parentNode || n.host) if (n === e) return true; return false; };
+const hits = (e, p) => { const t = at(p.x, p.y), l = t && t.closest && t.closest('label'); return !!t && (inside(e, t) || (!!l && l.control === e)); };
+// Dónde pulsar: en su centro, si ahí está él. En un enlace partido en dos líneas el centro cae fuera, y una tarjeta puede llevar un adorno encima (el
+// descuento, un icono): entonces, en otro punto suyo. null: tapado del todo (por una ventana de la web, p. ej.)
+function spot(e) {
+  const r = e.getBoundingClientRect(), q = [...e.getClientRects()].filter(b => b.width > 4 && b.height > 4), pt = (b, x, y) => ({ x: Math.round(b.left + b.width * x), y: Math.round(b.top + b.height * y) });
+  const L = (q.length > 1 ? q : [r]).map(b => pt(b, 0.5, 0.5)).concat([[0.12, 0.5], [0.88, 0.5], [0.5, 0.15], [0.5, 0.85]].map(([x, y]) => pt(r, x, y)));
+  if (hits(e, L[0])) return L[0];
+  // (lo tapa algo más grande que él, una ventana o su fondo: no hace falta mirar en más sitios)
+  const t = at(L[0].x, L[0].y), b = q.length < 2 && t && !t.contains(e) && t.getBoundingClientRect();
+  if (b && b.left <= r.left && b.top <= r.top && b.right >= r.right && b.bottom >= r.bottom) return null;
+  return L.slice(1).find(p => hits(e, p)) || null;
+}
+const pointOf = e => { const r = e.getBoundingClientRect(), f = capPt.get(e); return f ? f(r) : spot(e) || { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
 let capSeen = null;
 
 const SEL = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[role=checkbox],[role=radio],[role=switch],[tabindex]:not([tabindex="-1"])';
+// (las partes aparte de la página, shadow DOM: se buscan como mucho cada 2 s, que hay que mirar todos los elementos)
+let roots = [], rootsAt = -1e9;
+function shadows() {
+  if (performance.now() - rootsAt > 2000) {
+    rootsAt = performance.now(); roots = [];
+    const look = r => { for (const e of r.querySelectorAll('*')) if (e.shadowRoot) { roots.push(e.shadowRoot); look(e.shadowRoot); } };
+    look(document);
+  }
+  return roots;
+}
+// (fuera de lo que se ve de una lista que se desplaza: se llega a ella y la lista baja sola)
+function clipped(e) {
+  const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  for (let b = e.parentElement; b && b !== document.body; b = b.parentElement) {
+    const s = getComputedStyle(b), q = /(auto|scroll)/.test(s.overflowY + s.overflowX) && b.getBoundingClientRect();
+    if (q && (y < q.top || y > q.bottom || x < q.left || x > q.right)) return true;
+  }
+  return false;
+}
+// (una ventana de la propia web abierta: lo de detrás no cuenta)
+const modal = () => { try { return [...document.querySelectorAll('dialog:modal,[aria-modal="true"]')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 40 && r.height > 40 && getComputedStyle(e).visibility !== 'hidden'; }).pop(); } catch { return null; } };
 function candidates() {
   const H = innerHeight, W = innerWidth, out = [];
-  for (const e of document.querySelectorAll(SEL)) {
+  let m = modal();
+  for (const e of [document, ...shadows()].flatMap(r => [...r.querySelectorAll(SEL)])) {
     if (e.disabled) continue;
     const r = e.getBoundingClientRect();
     if (r.width < 6 || r.height < 6 || r.bottom < -H || r.top > H * 2 || r.right < 0 || r.left > W) continue;
     const s = getComputedStyle(e);
-    if (s.visibility === 'hidden' || s.opacity === '0' || s.pointerEvents === 'none') continue;
+    // (las casillas hechas a medida son una transparente encima del dibujo)
+    if (s.visibility === 'hidden' || (s.opacity === '0' && !/^(checkbox|radio)$/.test(e.type)) || s.pointerEvents === 'none') continue;
     out.push(e);
   }
-  return captchas().concat(out);
+  // (una que no tapa la página -el aviso de cookies de abajo- no encierra la cruceta: se mira en unos cuantos de fuera si se pueden pulsar)
+  if (m) {
+    const l = out.filter(e => onView(e) && !inside(m, e)), q = l.filter((e, i) => i % Math.ceil(l.length / 8) === 0);
+    if (q.filter(spot).length * 2 > q.length) m = null;
+  }
+  return captchas().concat(m ? out.filter(e => inside(m, e)) : out);
 }
+const onView = e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; };
+// Por orden, el primero que se puede pulsar: uno a la vista pero tapado por otra cosa no vale (Ⓐ pulsaría lo de encima). Se mira solo en los más
+// cercanos: preguntarlo de todos en cada pulsación daba tirones en las webs con muchas cosas
+const firstOk = l => l.slice(0, 60).find(e => !onView(e) || capPt.has(e) || spot(e) || clipped(e));
 const center = r => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
 
 function select(e) {
-  cur = e;
+  cur = e; selAt = performance.now();
   curs.on = false;
   const r = e.getBoundingClientRect();
-  if (r.top < 60 || r.bottom > innerHeight - 80) e.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  rolls = r.top < 60 || r.bottom > innerHeight - 80 ? 'center' : clipped(e) ? 'nearest' : '';
+  if (rolls) e.scrollIntoView({ block: rolls, inline: 'nearest', behavior: 'smooth' });
   sound('move');
 }
+let rolls = '';   // (al elegirlo, la página se está moviendo hasta él)
 
+// (el elegido, si sigue en la página y se ve: un menú que se cierra al pulsar deja su opción sin tamaño, y Ⓐ pulsaba en la esquina de la web)
+const alive = e => !!e && e.isConnected && e.getClientRects().length > 0;
+let lastAt = null, selAt = -1e9;   // (dónde estaba el último elegido y cuándo se eligió: si desaparece, se sigue desde el que quede más cerca)
 function move(dir) {
-  if (!cur || !cur.isConnected) {
+  // (has bajado la página con el stick derecho y el elegido ya no se ve, o lo tapa una ventana de la web: se sigue desde lo que hay a la vista.
+  // Antes volvía arriba, a su lado)
+  const q = alive(cur) && performance.now() - selAt > 900 ? cur.getBoundingClientRect() : null, up = !!q && q.bottom < 0, down = !!q && q.top > innerHeight;
+  const gone = up || down || (!!q && !capPt.has(cur) && !spot(cur) && !clipped(cur));
+  if (gone) lastAt = { x: q.left + q.width / 2, y: up ? 0 : down ? innerHeight : q.top + q.height / 2 };
+  if (gone || !alive(cur)) {
     const c = candidates().filter(e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; });
-    if (c.length) select(c[0]);
+    const far = e => { const q = center(e.getBoundingClientRect()); return Math.hypot(q.x - lastAt.x, q.y - lastAt.y); };
+    const e = firstOk(lastAt && !capPt.has(c[0]) ? c.map(e => [far(e), e]).sort((a, b) => a[0] - b[0]).map(x => x[1]) : c);
+    if (e) select(e);
     return;
   }
   const r0 = cur.getBoundingClientRect(), a = center(r0);
-  let best = null, bd = Infinity;
+  const l = [];
   for (const e of candidates()) {
     if (e === cur || e.contains(cur) || cur.contains(e)) continue;
     const b = center(e.getBoundingClientRect()), dx = b.x - a.x, dy = b.y - a.y;
     if (!{ l: dx < -8, r: dx > 8, u: dy < -8, d: dy > 8 }[dir]) continue;
     const h = dir === 'l' || dir === 'r';
     const d = (h ? Math.abs(dx) : Math.abs(dy)) + (h ? Math.abs(dy) * 3 : Math.abs(dx) * 0.5);
-    if (d < bd) { bd = d; best = e; }
+    l.push([d, e]);
   }
+  const best = firstOk(l.sort((a, b) => a[0] - b[0]).map(x => x[1]));
   if (best) select(best);
   else if (dir === 'u' || dir === 'd') scrollAt(a.x, a.y, dir === 'd' ? innerHeight * 0.85 : -innerHeight * 0.85);
 }
@@ -229,7 +310,11 @@ function inFrame(p) {
 function press() {
   let p;
   if (curs.on) { p = { x: curs.x, y: curs.y }; curs.t = performance.now(); }
-  else if (cur && cur.isConnected) p = pointOf(cur);
+  else if (alive(cur)) {
+    // (Ⓐ con la página aún moviéndose hasta él: se llega ya. El clic sale un momento después y caía en lo que hubiera pasado por ahí)
+    if (rolls && performance.now() - selAt < 1000) cur.scrollIntoView({ block: rolls, inline: 'nearest', behavior: 'instant' });
+    p = pointOf(cur);
+  }
   if (!p) return;
   sound('select');
   pressing = true;
@@ -240,13 +325,28 @@ function release() {
   if (!pressing) return;
   pressing = false;
   ipcRenderer.send('pad:click', { phase: 'up' });
-  setTimeout(() => { if (isText(document.activeElement)) openOsk(true); }, 250);
+  setTimeout(() => { if (isText(active())) openOsk(true); }, 250);
+}
+// Las listas desplegables (el país, la fecha de nacimiento…) abren la suya, que no está en la página: mientras está abierta, la cruceta va por sus
+// opciones, Ⓐ elige y Ⓑ la cierra. Antes la cruceta se iba a otro botón y no se podía elegir nada. (Elige el tabulador y no Intro, que además
+// enviaría el formulario)
+let sel = null, selI = 0;
+const isOpen = e => { try { return e.matches(':open'); } catch { return false; } };
+function selPad(p, ed, ly, t) {
+  const key = code => ipcRenderer.send('pad:key', { code });
+  const v = p(12) || ly < -0.6 ? 'Up' : p(13) || ly > 0.6 ? 'Down' : null;
+  if (v) { if (held !== v || t > next) { key(v); sound('move'); next = t + (held === v ? 90 : 330); held = v; } } else held = null;
+  if (ed(0) || ed(9)) { key('Tab'); sound('select'); sel = null; } else if (ed(1)) {
+    // (Chromium, en Windows, al cerrarla con Escape deja puesta la marcada: Ⓑ es «no cambiar nada»)
+    const e = sel, i = selI; key('Escape'); sound('back'); sel = null;
+    setTimeout(() => { if (e.selectedIndex !== i) { e.selectedIndex = i; for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, { bubbles: true })); } }, 120);
+  }
 }
 const isText = e => e && (e.tagName === 'TEXTAREA' || e.isContentEditable ||
   (e.tagName === 'INPUT' && !/^(button|submit|checkbox|radio|range|color|file|image|reset)$/i.test(e.type)));
 
 function preview() {
-  const e = document.activeElement;
+  const e = active();
   if (!isText(e)) return '';
   const v = e.isContentEditable ? e.innerText : e.value || '';
   return e.type === 'password' ? '•'.repeat(v.length) : v;
@@ -270,7 +370,7 @@ function setLift(px) {
 }
 function fitField() {
   if (!oskOn) { setLift(0); return; }
-  const e = document.activeElement;
+  const e = active();
   if (!isText(e)) return;
   const h = osk.getBoundingClientRect().height, gap = 24;
   const r0 = e.getBoundingClientRect(), r = { top: r0.top + lift, bottom: r0.bottom + lift };   // (posición sin el desplazamiento actual)
@@ -301,7 +401,7 @@ function oskPress() {
   if (k === '⌫') return ipcRenderer.send('pad:key', { code: 'Backspace' });
   if (k === '⏎') { openOsk(false); return ipcRenderer.send('pad:key', { code: 'Enter' }); }
   // Siguiente: pasa al campo de después (del correo a la contraseña) con el teclado abierto
-  if (k === 'SIGUIENTE') { ipcRenderer.send('pad:key', { code: 'Tab' }); setTimeout(() => { const a = document.activeElement; if (isText(a)) { cur = a; openOsk(true); } else openOsk(false); }, 150); return; }
+  if (k === 'SIGUIENTE') { ipcRenderer.send('pad:key', { code: 'Tab' }); setTimeout(() => { const a = active(); if (isText(a)) { cur = a; openOsk(true); } else openOsk(false); }, 150); return; }
   ipcRenderer.send('pad:key', { text: k === 'ESPACIO' ? ' ' : shift ? k.toUpperCase() : k });
 }
 
@@ -450,6 +550,8 @@ function loop(t) {
     // (se usa el mando: sin el cursor de la página. Los ejes, solo los sticks de un mando con la distribución estándar: en otros, alguno
     // reposa lejos del centro y no dejaría ver nunca el del ratón)
     if (gp.buttons.some(b => b.pressed) || (gp.mapping === 'standard' && [0, 1, 2, 3].some(i => Math.abs(gp.axes[i] || 0) > 0.3))) noCur(true);
+    { const a = active(), o = a && a.tagName === 'SELECT' && isOpen(a) ? a : null; if (o && o !== sel) selI = o.selectedIndex; sel = o; }
+    if (sel) { if (!p(0) && pressing) release(); selPad(p, ed, gp.axes[1] || 0, t); prev = gp.buttons.map(b => b.pressed); requestAnimationFrame(loop); return; }
     if (ed(0)) oskOn ? oskPress() : press();
     if (!p(0) && pressing) release();
     if (ed(1)) { if (oskOn) { openOsk(false); sound('back'); } else { sound('back'); ipcRenderer.send('pad:back'); } }
@@ -477,7 +579,7 @@ function loop(t) {
     // stick izquierdo: cursor libre
     const lx = gp.axes[0] || 0, ly = gp.axes[1] || 0;
     if (!oskOn && Math.hypot(lx, ly) > 0.2) {
-      if (!curs.on) { const c = cur && cur.isConnected ? center(cur.getBoundingClientRect()) : { x: innerWidth / 2, y: innerHeight / 2 }; curs.x = c.x; curs.y = c.y; curs.on = true; }
+      if (!curs.on) { const c = alive(cur) ? center(cur.getBoundingClientRect()) : { x: innerWidth / 2, y: innerHeight / 2 }; curs.x = c.x; curs.y = c.y; curs.on = true; }
       const sp = 14 * Math.pow(Math.hypot(lx, ly), 2) / Math.hypot(lx, ly);
       curs.x = Math.max(0, Math.min(innerWidth, curs.x + lx * sp * 1.4));
       curs.y = Math.max(0, Math.min(innerHeight, curs.y + ly * sp * 1.4));
@@ -488,7 +590,7 @@ function loop(t) {
     if (oskOn && Math.hypot(lx, ly) > 0.6 && t > next) { oskMove(Math.abs(lx) > Math.abs(ly) ? (lx > 0 ? 'r' : 'l') : (ly > 0 ? 'd' : 'u')); next = t + 180; }
     // stick derecho: desplazar
     const ry = gp.axes[3] || 0;
-    if (Math.abs(ry) > 0.2) { const pt = curs.on ? curs : cur && cur.isConnected ? center(cur.getBoundingClientRect()) : { x: innerWidth / 2, y: innerHeight / 2 }; scrollAt(pt.x, pt.y, Math.sign(ry) * Math.pow(Math.abs(ry), 1.6) * 95, true); }
+    if (Math.abs(ry) > 0.2) { const pt = curs.on ? curs : alive(cur) ? center(cur.getBoundingClientRect()) : { x: innerWidth / 2, y: innerHeight / 2 }; scrollAt(pt.x, pt.y, Math.sign(ry) * Math.pow(Math.abs(ry), 1.6) * 95, true); }
     prev = gp.buttons.map(b => b.pressed);
   } else if (gp) { prev = gp.buttons.map(b => b.pressed); if (pressing && !gp.buttons[0].pressed) release(); }
   // Si sale una verificación «¿eres humano?», se va a ella sola (una vez) y se avisa
@@ -504,18 +606,20 @@ function loop(t) {
       curs.x = r && r.width > 0 ? r.left + Math.min(32, r.width / 2) : innerWidth / 2; curs.y = r && r.height > 0 ? r.top + Math.min(r.height / 2, 40) : innerHeight / 2; curs.on = true; curs.t = t + 10000;
       synthUntil = performance.now() + 300;
       ipcRenderer.send('pad:hover', { x: Math.round(curs.x), y: Math.round(curs.y) });
-      if (hint) { hint.textContent = tt('Verificación: mueve el cursor a la casilla con el stick izquierdo y pulsa Ⓐ'); hint.style.opacity = '1'; setTimeout(() => { hint.style.opacity = '.35'; }, 9000); }
+      tell(tt('Verificación: mueve el cursor a la casilla con el stick izquierdo y pulsa Ⓐ'), 9000);
     }
     if (c && c !== capSeen && !oskOn) {
       capSeen = c;
       if (!curs.on) select(c);
-      if (hint) { hint.textContent = tt('Verificación: pulsa Ⓐ en la casilla (si pide imágenes, mueve el cursor con el stick izquierdo)'); hint.style.opacity = '1'; setTimeout(() => { hint.style.opacity = '.35'; }, 8000); }
+      tell(tt('Verificación: pulsa Ⓐ en la casilla (si pide imágenes, mueve el cursor con el stick izquierdo)'), 8000);
     }
   }
+  if (t > (loop.top || 0)) { onTop(); loop.top = t + 250; }
   if (oskOn && t > (loop.fit || 0)) { fitField(); loop.fit = t + 250; }
   if (ring) {
-    if (!curs.on && cur && cur.isConnected) {
-      const r = cur.getBoundingClientRect();
+    if (cur && !alive(cur)) cur = null;
+    if (!curs.on && cur) {
+      const r = cur.getBoundingClientRect(); lastAt = center(r);
       Object.assign(ring.style, { display: 'block', left: r.left - 6 + 'px', top: r.top - 6 + 'px', width: r.width + 12 + 'px', height: r.height + 12 + 'px' });
     } else ring.style.display = 'none';
     // (el usuario: "si no se está utilizando el ratón quita el cursor") a los 3 s sin mover el stick, el cursor se esconde; sigue en su

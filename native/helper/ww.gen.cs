@@ -95,20 +95,28 @@ public static class NxW {
     for (int i = 0; i < mons.Count; i++) if (mons[i].Key == cur) return i.ToString();
     return "";
   }
-  public static void Hide(long h) { ShowWindow(new IntPtr(h), 0); }
+  // (12-12-2026) una ventana colgada (un juego que «No responde», uno en pausa) no contesta: ShowWindow y BringWindowToTop se quedaban esperándola
+  // y, con ellas, este ayudante entero: cada orden siguiente (qué hay delante, la lista de ventanas) acababa a los 8 s sin respuesta, una tras otra.
+  // Sin contestar en 150 ms, se le pide sin esperar
+  [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int c);
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);
+  static bool Hung(IntPtr h) { IntPtr r; return SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 0x0002, 150, out r) == IntPtr.Zero; }   // (WM_NULL, SMTO_ABORTIFHUNG)
+  static void Show(IntPtr h, int c) { if (Hung(h)) ShowWindowAsync(h, c); else ShowWindow(h, c); }
+  public static void Hide(long h) { Show(new IntPtr(h), 0); }
   static bool GetWindowTextLengthOk(IntPtr h) { var sb = new StringBuilder(2); return GetWindowText(h, sb, 2) > 0; }
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   // (12-12-2026, el usuario: «al abrir juegos sigue apareciéndome la ventana de Fan Control delante») ShowWindow no puede con las que van como
   // administrador (acceso denegado), pero el mensaje de su botón de minimizar sí les llega: es como las minimiza la barra de tareas, que tampoco
   // es administrador (comprobado con el Administrador de tareas elevado). Solo minimizarla: el programa sigue en marcha, con lo suyo
-  public static void Min(long h) { IntPtr w = new IntPtr(h); ShowWindow(w, 6); if (!IsIconic(w)) PostMessage(w, 0x0112, (IntPtr)0xF020, IntPtr.Zero); }
-  public static void Max(long h) { ShowWindow(new IntPtr(h), 3); }
+  public static void Min(long h) { IntPtr w = new IntPtr(h); Show(w, 6); if (!IsIconic(w)) PostMessage(w, 0x0112, (IntPtr)0xF020, IntPtr.Zero); }
+  public static void Max(long h) { Show(new IntPtr(h), 3); }
   public static void Close(long h) { PostMessage(new IntPtr(h), 0x10, IntPtr.Zero, IntPtr.Zero); }
   public static void Front(long v) {
-    IntPtr h = new IntPtr(v);
-    if (IsIconic(h)) ShowWindow(h, 9);
+    IntPtr h = new IntPtr(v); bool hung = Hung(h);
+    if (IsIconic(h)) { if (hung) ShowWindowAsync(h, 9); else ShowWindow(h, 9); }
     keybd_event(0x12, 0, 0, (UIntPtr)0x504E4431u); keybd_event(0xE8, 0, 0, (UIntPtr)0x504E4431u); keybd_event(0xE8, 0, 2, (UIntPtr)0x504E4431u); keybd_event(0x12, 0, 2, (UIntPtr)0x504E4431u);   // (Alt: Windows deja cambiar la ventana de delante)
-    BringWindowToTop(h); SetForegroundWindow(h);
+    if (!hung) BringWindowToTop(h);
+    SetForegroundWindow(h);
   }
   public static void Key(int vk, bool shift) {
     if (shift) keybd_event(0x10, 0, 0, (UIntPtr)0x504E4431u);

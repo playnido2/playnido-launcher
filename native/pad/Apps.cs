@@ -171,7 +171,7 @@ static class AppMode {
     if (string.IsNullOrEmpty(arg)) return;
     long h; bool add = arg[0] != '-';
     if (!long.TryParse(arg.TrimStart('+', '-'), out h)) return;
-    lock (sync) { if (add) hwnds.Add(h); else { hwnds.Remove(h); tvs.Remove(h); owns.Remove(h); dlgs.Remove(h); chats.Remove(h); } }
+    lock (sync) { if (add) hwnds.Add(h); else { hwnds.Remove(h); tvs.Remove(h); owns.Remove(h); dlgs.Remove(h); chats.Remove(h); webs.Remove(h); } }
   }
   public static void Dlg(string arg) {
     Hwnd(arg);
@@ -184,6 +184,14 @@ static class AppMode {
   public static void Chat(string arg) {
     Hwnd(arg);
     long h; if (!string.IsNullOrEmpty(arg) && arg[0] != '-' && long.TryParse(arg.TrimStart('+'), out h)) lock (sync) chats.Add(h);
+  }
+  // (12-12-2026, el usuario: «si doy al B en key4games déjame salir de la web») «appweb +<hwnd>»: la ventana de Chrome / Edge de una tienda abierta
+  // desde Playnido (Key4Games, AllYouPlay: lib/apps.js openWeb). Esc ahí no hace nada: B la cierra, como el chat de Steam, y se vuelve a
+  // Playnido («webb <hwnd>», main.js). Solo en modo consola (en escritorio la ventana es tuya: B sigue siendo Esc)
+  static readonly HashSet<long> webs = new HashSet<long>();
+  public static void Web(string arg) {
+    Hwnd(arg);
+    long h; if (!string.IsNullOrEmpty(arg) && arg[0] != '-' && long.TryParse(arg.TrimStart('+'), out h)) lock (sync) webs.Add(h);
   }
   delegate bool EnumTop(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumTop f, IntPtr l);
@@ -204,11 +212,13 @@ static class AppMode {
     return found;
   }
   static bool ChatClose() {
-    IntPtr fg = GetForegroundWindow(); long v = fg.ToInt64();
-    lock (sync) if (!chats.Contains(v)) return false;
+    IntPtr fg = GetForegroundWindow(); long v = fg.ToInt64(); bool web;
+    lock (sync) { web = !chats.Contains(v) && webs.Contains(v); if (!chats.Contains(v) && !(web && ConsoleUi)) return false; }
     if (MenuOver(fg)) return false;
     PostMessage(fg, 0x0010, IntPtr.Zero, IntPtr.Zero);   // WM_CLOSE
-    Log("B: cerrado el chat de Steam"); Console.WriteLine("chatb " + v); Console.Out.Flush();
+    if (web) { Log("B: cerrada la ventana de la tienda"); Console.WriteLine("webb " + v); }
+    else { Log("B: cerrado el chat de Steam"); Console.WriteLine("chatb " + v); }
+    Console.Out.Flush();
     // (si no hace caso, minimizado: que no se quede delante)
     ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(1500); if (IsWindow(fg) && IsWindowVisible(fg)) ShowWindowAsync(fg, 6); });
     return true;
@@ -826,6 +836,28 @@ static class Audio {
     [PreserveSig] int GetMute(out bool m);
   }
   static readonly HashSet<uint> muted = new HashSet<uint>();   // (los que se han silenciado aquí: solo esos se devuelven)
+  // (12-12-2026) y el nombre de su programa, apuntado en silenciados.txt: Windows recuerda el silencio de cada programa aunque se cierre. Si
+  // pad.exe se cerraba de golpe, se apagaba el PC o el juego se cerraba silenciado, ese juego se quedaba mudo también las demás veces, hasta
+  // quitárselo a mano en el mezclador de Windows. Ahora, en cuanto vuelve a tener sonido, se le devuelve (se mira cada 10 s, solo si queda alguno)
+  public static string File; public static Action<string> Log;
+  static readonly HashSet<string> deuda = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+  static readonly object turno = new object();
+  public static int Gen;   // (cuántas veces se ha devuelto el sonido: un «mute» que se quede atrás de su «unmute» ya no silencia nada)
+  static void Save() { try { if (File == null) return; if (deuda.Count == 0) System.IO.File.Delete(File); else System.IO.File.WriteAllText(File, string.Join("|", new List<string>(deuda).ToArray())); } catch { } }
+  public static void Recover() {
+    try { if (File != null && System.IO.File.Exists(File)) foreach (string n in System.IO.File.ReadAllText(File).Split('|')) if (n.Trim().Length > 0) lock (muted) deuda.Add(n.Trim()); } catch { }
+    new Thread(() => { while (true) { try { Devuelve(); } catch { } Thread.Sleep(10000); } }) { IsBackground = true, Priority = ThreadPriority.BelowNormal }.Start();
+  }
+  static void Devuelve() {
+    lock (turno) {
+      lock (muted) if (deuda.Count == 0 || muted.Count > 0) return;   // (con algo silenciado ahora mismo, no: se devuelve al quitarle el silencio)
+      Guid g = Guid.Empty; var hechos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+      Sessions((pid, sv) => { string n = NameOfPid(pid); lock (muted) if (n.Length == 0 || !deuda.Contains(n)) return; bool m; if (sv.GetMute(out m) == 0 && m) sv.SetMute(false, ref g); hechos.Add(n); });
+      if (hechos.Count == 0) return;
+      lock (muted) { deuda.ExceptWith(hechos); Save(); }
+      if (Log != null) Log("sonido devuelto a " + string.Join(", ", new List<string>(hechos).ToArray()) + " (se quedó silenciado la otra vez)");
+    }
+  }
   static void Sessions(Action<uint, ISimpleAudioVolume> fn) {
     var th = new Thread(() => {
       try {
@@ -854,24 +886,28 @@ static class Audio {
   }
   static string NameOfPid(uint pid) { try { return System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { return ""; } }
   // «mute <pids> | <nombres>»: silencia esas sesiones (por pid o por el nombre del programa, p. ej. ConsoleEnhancerEngine)
-  public static void Mute(string arg) {
+  public static void Mute(string arg, int gen) {
     var pids = new HashSet<uint>(); var names = new List<string>();
     string[] parts = (arg ?? "").Split('|');
     foreach (string t in parts[0].Split(',')) { uint n; if (uint.TryParse(t.Trim(), out n)) pids.Add(n); }
     if (parts.Length > 1) foreach (string t in parts[1].Split(',')) if (t.Trim().Length > 0) names.Add(t.Trim());
     Guid g = Guid.Empty;
-    Sessions((pid, sv) => {
+    lock (turno) Sessions((pid, sv) => {
+      if (gen != Volatile.Read(ref Gen)) return;
       bool hit = pids.Contains(pid);
       if (!hit && names.Count > 0) { string n = NameOfPid(pid); foreach (string x in names) if (n.Equals(x, StringComparison.OrdinalIgnoreCase)) hit = true; }
       if (!hit) return;
       bool m; if (sv.GetMute(out m) == 0 && m && !muted.Contains(pid)) return;   // (ya estaba silenciado por el usuario: no es nuestro)
-      sv.SetMute(true, ref g); lock (muted) muted.Add(pid);
+      sv.SetMute(true, ref g); string nm = NameOfPid(pid); lock (muted) { muted.Add(pid); if (nm.Length > 0 && deuda.Add(nm)) Save(); }
     });
   }
   public static void Unmute() {
-    Guid g = Guid.Empty;
-    Sessions((pid, sv) => { bool ours; lock (muted) ours = muted.Contains(pid); if (ours) sv.SetMute(false, ref g); });
-    lock (muted) muted.Clear();
+    Guid g = Guid.Empty; var hechos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    Interlocked.Increment(ref Gen);
+    lock (turno) {
+      Sessions((pid, sv) => { bool ours; lock (muted) ours = muted.Contains(pid); if (ours && sv.SetMute(false, ref g) == 0) hechos.Add(NameOfPid(pid)); });
+      lock (muted) { muted.Clear(); deuda.ExceptWith(hechos); Save(); }
+    }
   }
 
   // ---------- el mezclador de volumen (menú rápido › Sonido), como el de Windows: el volumen de cada programa ----------
@@ -881,28 +917,57 @@ static class Audio {
     try { var p = System.Diagnostics.Process.GetProcessById((int)pid); string d = p.MainModule.FileVersionInfo.FileDescription; if (!string.IsNullOrEmpty(d)) return d.Trim(); } catch { }
     return n;
   }
+  // (12-12-2026, el usuario: «me ponía que kcd2 estaba en silencio y realmente estaba sonando») se enseñaba la primera sesión del programa tal cual:
+  // con el menú rápido delante el juego lo silencia Playnido (lockGame) y salía «En silencio»; y con varias sesiones (otra salida, una vieja ya
+  // parada) podía salir la que no suena. Ahora: lo que se oirá al volver (lo silenciado por Playnido cuenta como con sonido), mirando las sesiones
+  // que suenan si hay alguna; y el botón pone todas sus sesiones igual (antes cada una se cambiaba al revés de como estaba, y podían quedar cruzadas)
+  class Mix { public string Title; public List<uint> Pids = new List<uint>(); public bool On, Mute = true, Held; public float Vol = -1, VolAll = 0; }
+  static Dictionary<string, Mix> MixRows(List<string> order) {
+    var rows = new Dictionary<string, Mix>(StringComparer.OrdinalIgnoreCase);
+    var ses = new List<object[]>();
+    Sessions((pid, sv) => {
+      string n = NameOfPid(pid); if (n.Length == 0) return;
+      float v; sv.GetMasterVolume(out v); bool m; sv.GetMute(out m);
+      var c2 = sv as IAudioSessionControl2; int st = 0; if (c2 != null) c2.GetState(out st);
+      bool ours; lock (muted) ours = muted.Contains(pid);
+      Mix r; if (!rows.TryGetValue(n, out r)) { r = new Mix { Title = Title(pid, n).Replace("/", " ").Replace("|", " ") }; rows[n] = r; if (order != null) order.Add(n); }
+      if (!r.Pids.Contains(pid)) r.Pids.Add(pid);
+      if (ours) r.Held = true;
+      if (st == 1) r.On = true;
+      ses.Add(new object[] { n, v, m && !ours, st == 1 });
+    });
+    foreach (object[] x in ses) {   // (las que suenan, si hay alguna; si no, todas)
+      Mix r = rows[(string)x[0]]; if (r.On && !(bool)x[3]) continue;
+      float v = (float)x[1]; bool m = (bool)x[2];
+      r.VolAll = Math.Max(r.VolAll, v); if (!m) { r.Mute = false; r.Vol = Math.Max(r.Vol, v); }
+    }
+    foreach (Mix r in rows.Values) if (r.Vol < 0) r.Vol = r.VolAll;
+    return rows;
+  }
   public static string Mixer(string arg) {
     string[] a = (arg ?? "").Trim().Split(new[] { ' ' }, 3);
     string op = a.Length >= 1 ? a[0] : "", val = a.Length >= 2 ? a[1] : "", target = a.Length >= 3 ? a[2] : "";
-    var rows = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
-    var order = new List<string>();
-    Guid g = Guid.Empty;
-    Sessions((pid, sv) => {
-      string n = NameOfPid(pid); if (n.Length == 0) return;
-      if (op.Length > 0 && n.Equals(target, StringComparison.OrdinalIgnoreCase)) {
-        float v0; sv.GetMasterVolume(out v0); bool m0; sv.GetMute(out m0); int k;
-        if (op == "set" && int.TryParse(val, out k)) { sv.SetMasterVolume(Math.Max(0, Math.Min(100, k)) / 100f, ref g); if (m0 && k > 0) sv.SetMute(false, ref g); }
-        else if (op == "step" && int.TryParse(val, out k)) { sv.SetMasterVolume(Math.Max(0, Math.Min(100, (int)Math.Round(v0 * 100) + k)) / 100f, ref g); if (m0 && k > 0) sv.SetMute(false, ref g); }
-        else if (op == "mute") { bool want = val == "t" ? !m0 : val == "1"; sv.SetMute(want, ref g); lock (muted) muted.Remove(pid); }
-      }
-      float v; sv.GetMasterVolume(out v); bool m; sv.GetMute(out m);
-      var c2 = sv as IAudioSessionControl2; int st = 0; if (c2 != null) c2.GetState(out st);
-      string[] r;
-      if (!rows.TryGetValue(n, out r)) { r = new[] { n, Title(pid, n).Replace("/", " ").Replace("|", " "), ((int)Math.Round(v * 100)).ToString(), m ? "1" : "0", st == 1 ? "1" : "0" }; rows[n] = r; order.Add(n); }
-      else if (st == 1) r[4] = "1";
-    });
+    Guid g = Guid.Empty; Mix t;
+    if (op.Length > 0 && MixRows(null).TryGetValue(target, out t)) {
+      int k = 0; bool num = int.TryParse(val, out k);
+      bool want = op == "mute" ? (val == "t" ? !t.Mute : val == "1") : false;
+      float to = op == "set" && num ? Math.Max(0, Math.Min(100, k)) / 100f : op == "step" && num ? Math.Max(0, Math.Min(100, (int)Math.Round(t.Vol * 100) + k)) / 100f : -1;
+      bool unmute = op == "mute" ? !want : to >= 0 && k > 0;
+      Sessions((pid, sv) => {
+        string n = NameOfPid(pid); if (!n.Equals(target, StringComparison.OrdinalIgnoreCase)) return;
+        if (to >= 0) sv.SetMasterVolume(to, ref g);
+        bool m; sv.GetMute(out m); bool ours; lock (muted) ours = muted.Contains(pid);
+        if (op == "mute" && want) { sv.SetMute(true, ref g); lock (muted) { muted.Remove(pid); if (deuda.Remove(n)) Save(); } }   // (lo quiere así: se queda al volver)
+        else if (unmute && m && !ours) {
+          // (con el menú delante y el juego en pausa, el sonido le vuelve al volver al juego, como el resto de sus sesiones)
+          if (t.Held) lock (muted) { muted.Add(pid); if (deuda.Add(n)) Save(); }
+          else { sv.SetMute(false, ref g); lock (muted) if (deuda.Remove(n)) Save(); }
+        }
+      });
+    }
+    var order = new List<string>(); var rows = MixRows(order);
     var sb = new StringBuilder("mixer ");
-    for (int i = 0; i < order.Count; i++) { if (i > 0) sb.Append('|'); sb.Append(string.Join("/", rows[order[i]])); }
+    for (int i = 0; i < order.Count; i++) { Mix r = rows[order[i]]; if (i > 0) sb.Append('|'); sb.Append(order[i] + "/" + r.Title + "/" + (int)Math.Round(r.Vol * 100) + "/" + (r.Mute ? "1" : "0") + "/" + (r.On ? "1" : "0")); }
     return sb.ToString();
   }
 

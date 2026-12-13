@@ -963,3 +963,56 @@
                 case "vol": return Tx.T("El volumen del sonido de la consola que sale por el PC (0 % = silencio, 100 % = tal cual llega, hasta 150 %). Se aplica al momento y es el mismo para todos los juegos.",
                                         "The volume of the console sound played by the PC (0% = mute, 100% = as it arrives, up to 150%). Applied right away and the same for all games.");
 >>>>>>> despues
+
+@@@ src\Lanzador\Consolas.cs | con Remote Play, 1080p es el tope de la captura (menú, perfiles y avisos)
+<<<<<<< antes
+        public bool CapturaUtil(string size)
+        {
+            if (Capturas == null) return true;
+=======
+        // (Playnido, 13-12-2026, el usuario: «En remote si dices que 1080p la version tope porque no pones que sea 1080 el tope de captura?»)
+        // con Remote Play la imagen es el stream (1080p como mucho, RemotePlay.TamStream): 1440p y 4K ni salen en el menu ni valen en un perfil
+        public const int RemoteTope = 1080;
+        public bool CapturaUtil(string size)
+        {
+            if (RemotePlay.On && Alto(size) > RemoteTope) return false;
+            if (Capturas == null) return true;
+>>>>>>> despues
+
+@@@ src\Lanzador\Consolas.cs | con Remote Play, la captura más cercana no pasa de 1080p
+<<<<<<< antes
+            if (CapturaUtil(size) || Capturas == null || Capturas.Length == 0) return size;
+            int want = Alto(size);
+=======
+            // (Playnido: con Remote Play, hasta 1080p -RemoteTope-; un perfil de 1440p o 4K de la capturadora va a 1080p)
+            if (CapturaUtil(size) || Capturas == null || Capturas.Length == 0) return RemotePlay.On && Alto(size) > RemoteTope ? RemotePlay.TamStream : size;
+            int want = RemotePlay.On ? Math.Min(Alto(size), RemoteTope) : Alto(size);
+>>>>>>> despues
+
+@@@ src\Lanzador\Consolas.cs | el aviso de una captura de más con Remote Play: lo da el stream, no la consola
+<<<<<<< antes
+            if (CapturaUtil(size)) return null;
+            return "Captura " + sizeName + " · la consola da como mucho " + (SalidaMaxAlto >= 2160 ? "4K" : SalidaMaxAlto + "p");
+=======
+            if (CapturaUtil(size)) return null;
+            if (RemotePlay.On) return "Captura " + sizeName + " · Remote Play da como mucho 1080p";   // (Playnido: el tope del stream)
+            return "Captura " + sizeName + " · la consola da como mucho " + (SalidaMaxAlto >= 2160 ? "4K" : SalidaMaxAlto + "p");
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | las órdenes del menú rápido de Playnido (OrdenesPlaynido.cs)
+<<<<<<< antes
+            ui = new Control();
+            ui.CreateControl();
+=======
+            ui = new Control();
+            ui.CreateControl();
+            PlaynidoOrdenes();   // (Playnido, 13-12-2026: el menu rapido de Playnido ve y cambia los ajustes de esta app; OrdenesPlaynido.cs)
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | la autoprueba de las órdenes del menú rápido de Playnido (--test-playnido=, OrdenesPlaynido.cs)
+<<<<<<< antes
+                if (arg.StartsWith("--test-porjuego=")) return TrayApp.PruebaPorJuego(arg.Substring(16));   // (Playnido: AjustesPorJuego.cs; con --datos=)
+=======
+                if (arg.StartsWith("--test-porjuego=")) return TrayApp.PruebaPorJuego(arg.Substring(16));   // (Playnido: AjustesPorJuego.cs; con --datos=)
+                if (arg.StartsWith("--test-playnido=")) return TrayApp.PruebaPlaynido(arg.Substring(16));   // (Playnido: OrdenesPlaynido.cs; con --datos=)
+>>>>>>> despues

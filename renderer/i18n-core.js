@@ -26,7 +26,7 @@
         const m = p.match(/^\{(\d+)\}$/);
         if (m) { order.push(+m[1]); rx += '(.+?)'; } else rx += esc(p);
       }
-      const pat = { re: new RegExp(rx + '$'), order, v };
+      const pat = { re: new RegExp(rx + '$'), order, v, n: k.replace(PH, '').length };
       const head = parts[0] && !/^\{\d+\}$/.test(parts[0]) ? parts[0] : '';
       if (head.length >= 3) { const h = head.slice(0, 3); if (!byHead.has(h)) byHead.set(h, []); byHead.get(h).push(pat); } else loose.push(pat);
     }
@@ -56,6 +56,8 @@
       };
       vari(k, v, 0);
     }
+    // (cuando encajan varias, la que más texto fijo tiene: «7 jugando · 12 conectados · 17 en total» se quedaba con «{0} en total» y salía a medias)
+    for (const l of [loose, ...byHead.values()]) l.sort((a, b) => b.n - a.n);
 
     function fill(pat, m) {
       return pat.v.replace(PH, (all, n) => {

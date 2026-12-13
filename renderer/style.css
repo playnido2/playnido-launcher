@@ -90,7 +90,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05070b;color:var(--in
 .tile .icon .ico{width:clamp(34px,3vw,58px);height:clamp(34px,3vw,58px);stroke-width:1.6}
 .tile .icon .brand{width:clamp(40px,3.6vw,68px);height:clamp(40px,3.6vw,68px)}
 .tile .icon .word{font-weight:900;letter-spacing:.18em;font-size:clamp(22px,2vw,38px)}
-.tile .icon .word.nin{letter-spacing:0;font-weight:800;border:3px solid #fff;border-radius:999px;padding:.15em .6em;font-size:clamp(16px,1.4vw,28px)}
+.tile .icon .word.nin{margin-top:2.6vh;letter-spacing:0;font-weight:800;border:3px solid #fff;border-radius:999px;padding:.15em .6em;font-size:clamp(16px,1.4vw,28px)}
 .tile.wide .icon{place-items:center;padding-bottom:3.5vh}
 .tile .lab span{display:block;font-weight:600;font-size:.8em;color:rgba(255,255,255,.75);margin-top:2px}
 .tile.dim{filter:saturate(.4)}
@@ -430,7 +430,7 @@ body.desk .btn:hover,body.desk .chip:hover{filter:brightness(1.15)}
 .dNavB.f:focus-visible{box-shadow:inset 0 0 0 2px var(--acc)}
 .dLib{position:absolute;left:210px;right:0;top:0;bottom:0;display:flex;flex-direction:column;min-width:0}
 .dBar{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-.dSearch{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:8px;padding:0 10px;width:min(340px,100%)}
+.dSearch{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:8px;padding:0 10px;flex:1 1 200px;max-width:340px}
 .dSearch .ico{width:16px;height:16px;color:var(--mute)}
 .dSearch input{flex:1;background:none;border:0;outline:none;color:var(--ink);font-family:inherit;font-weight:500;font-size:14px;padding:9px 0;user-select:text}
 .dSearch:focus-within{border-color:var(--acc)}
@@ -455,7 +455,7 @@ body.desk .btn:hover,body.desk .chip:hover{filter:brightness(1.15)}
 .dGrid.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--dcw,140px),1fr));gap:14px}
 .dGrid.list{display:flex;flex-direction:column;gap:2px}
 .dMsg{color:var(--mute);padding:30px;font-size:14px;display:flex;gap:8px;align-items:center;grid-column:1/-1}
-.dCard{position:relative;width:100%;height:0;padding:0 0 150%;align-self:start;border:0;border-radius:8px;background-size:cover;background-position:center;cursor:pointer;color:#fff;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.4);transition:transform .12s,box-shadow .12s}
+.dCard{font-family:inherit;position:relative;width:100%;height:0;padding:0 0 150%;align-self:start;border:0;border-radius:8px;background-size:cover;background-position:center;cursor:pointer;color:#fff;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.4);transition:transform .12s,box-shadow .12s}
 .dCard .lab{position:absolute;left:0;right:0;bottom:0;padding:22px 8px 7px;background:linear-gradient(0deg,rgba(0,0,0,.88),rgba(0,0,0,0));font-family:inherit;font-weight:700;font-size:12px;text-align:left;line-height:1.2;opacity:0;transition:opacity .12s}
 .dCard:not([style*="url("]) .lab,.dCard:hover .lab,.dCard.on .lab,.dCard:focus .lab{opacity:1}
 .dCard:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(0,0,0,.55)}
@@ -673,6 +673,16 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipGrp.end{margin-right:.2vw
 .igbody{flex:1;display:flex;flex-direction:column;justify-content:center;gap:1vh;padding:.4vh .4vw .2vh}
 .igprice{font-size:2.6em;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .igprice.na{font-size:1.1em;font-weight:600;line-height:1.3;opacity:.85}
+/* (12-12-2026) lo que aún se está buscando ocupa ya su sitio -el del precio, en las tarjetas; su fila, en las tiendas oficiales-: al llegar no se mueve nada */
+.igprice.wait{display:flex;align-items:center;gap:.5em;min-height:2.6em;font-size:1em;font-weight:500;letter-spacing:0;line-height:1.3;opacity:.7}
+.igprice.wait svg{width:1em;height:1em}
+.actions.buy .bgrid:not(.giftg) .igbody{justify-content:flex-start}   /* (que no baje el precio de una porque crezca la de al lado) */
+.igtag.no{visibility:hidden}
+.actions.buy .btn.igbig.igwait,.actions.buy .btn.offer.igwait{cursor:default;pointer-events:none}
+.actions.buy .btn.igbig.igwait{opacity:.4}
+.actions.buy .btn.offer.igwait{opacity:.55;background:rgba(255,255,255,.035)}
+.btn.offer .op.na .spin svg{width:1em;height:1em}
+.hero h1:empty::before{content:'…';opacity:.5}
 .igmeta{display:flex;align-items:center;flex-wrap:wrap;gap:.6em;min-height:1.4em;font-size:.82em}
 .igmeta .od{background:rgba(61,220,132,.2);color:rgb(61,220,132);border-radius:99px;padding:.1em .6em;font-weight:800}
 .igmeta .ow{opacity:.6;font-weight:600}
@@ -934,6 +944,8 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipSep{align-self:center;hei
 .dMe .meAv{width:30px;height:30px}
 .dMe{gap:10px}
 .dAdd{color:var(--txt,#fff);margin-bottom:6px;border:1px dashed var(--line)!important;border-radius:8px}.dAdd span{display:flex;align-items:center;gap:8px}.dAdd svg{width:15px;height:15px}
+/* (en la columna de filtros se salía por la derecha y sacaba una barra de desplazamiento horizontal) */
+.dFi.dAdd{margin-left:0;font-size:13px;white-space:normal}.dBar .dAdd{margin-bottom:0}
 .sub.t1 .chipGrp.pl .chip:not(.on) .cl,.sub.t2 .chip:not(.on) .cl{display:none}.sub:is(.t1,.t2) .chip{padding-left:.8vw;padding-right:.8vw}
 /* Noticias: una fila por tema (su nombre a la izquierda, sus noticias a la derecha); las filas se desplazan hacia abajo */
 body[data-tab=noticias] #rail{display:block;overflow-x:hidden;overflow-y:auto;max-height:44vh;padding:1vh 4vw 2vh;scroll-behavior:auto}
@@ -947,8 +959,10 @@ body[data-tab=noticias] #rail{display:block;overflow-x:hidden;overflow-y:auto;ma
 .tabMore{display:none;cursor:pointer;align-items:center;gap:.25vw;flex:none;white-space:nowrap;padding:.55vh .6vw;border-radius:99px;background:rgba(122,162,255,.2);color:#fff;font-weight:800;font-size:clamp(12px,.95vw,18px);line-height:1}
 .tabMore.on{display:inline-flex;animation:tmPulse 1.4s ease-in-out 2}
 .tabMore svg{width:1.15em;height:1.15em}
-.tabMore.R svg{animation:tmNudge 1.6s ease-in-out infinite}
-.tabMore.L svg{animation:tmNudgeL 1.6s ease-in-out infinite}
+/* (12-12-2026, «mejora la fluidez») seis veces (10 s) cada vez que se pintan las pestañas, y no sin parar: esa flecha sola tenía a la gráfica pintando la pantalla
+   entera con Playnido quieto -un 15-28 % de un núcleo- */
+.tabMore.R svg{animation:tmNudge 1.6s ease-in-out 6}
+.tabMore.L svg{animation:tmNudgeL 1.6s ease-in-out 6}
 @keyframes tmPulse{50%{background:rgba(122,162,255,.55)}}
 @keyframes tmNudge{50%{transform:translateX(.25vw)}}
 @keyframes tmNudgeL{50%{transform:translateX(-.25vw)}}
