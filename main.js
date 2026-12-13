@@ -1350,6 +1350,9 @@ storeapi.setPart((id, d) => send('storePart', { id, d }));
 require('./lib/srv').onChange(up => { if (up) storeapi.netBack(); send('storeNet', up); });
 // (11-12-2026) las webs de claves de los juegos de una fila (las tarjetas: «desde 12,99 € en Fanatical») y las de un juego que no es de
 // Steam (las secciones Epic y GOG), por su nombre: ver keyBatch y titleOffers en lib/storeapi.js
+// (13-12-2026) la nota de Metacritic que da Steam (lib/storeapi.js mcScores): lo sabido, y lo que falta se pide despacio y llega con «mcReady»
+ipcMain.handle('metacritic', (e, ids, ask) => { try { return storeapi.mcScores(Array.isArray(ids) ? ids : [], !!ask); } catch { return {}; } });
+storeapi.mcOnNew(got => send('mcReady', got));
 ipcMain.handle('storeKeyPrices', async (e, items) => { try { return await capped(storeapi.keyBatch(Array.isArray(items) ? items.slice(0, 200) : []), 25000, null); } catch { return null; } });
 ipcMain.handle('storeTitleOffers', (e, title, prio) => capped(storeapi.titleOffers(String(title || '').slice(0, 120), !!prio).catch(() => null), 20000, null));
 // (12-12-2026) el precio de Instant Gaming de un juego en una consola (la tarjeta de Instant Gaming de la ficha; lib/keyprices.js
@@ -1485,10 +1488,24 @@ const netReach = (host, ms, tls) => new Promise(r => {
   let end = false; const s = tls ? require('tls').connect({ host, port: 443, ...(require('net').isIP(host) ? {} : { servername: host }), autoSelectFamily: true, ALPNProtocols: ['http/1.1'], rejectUnauthorized: false }) : require('net').connect({ host, port: 443, autoSelectFamily: true }), f = ok => { if (end) return; end = true; clearTimeout(t); s.destroy(); r(ok); };
   const t = setTimeout(() => f(false), ms); s.on(tls ? 'secureConnect' : 'connect', () => f(true)); s.on('error', () => f(false));
 });
+// (13-12-2026, el usuario: «he abierto Remnant 2 en la tienda de Key4Games y no abre, y luego otros enlaces de Key4Games: se ha bloqueado») su
+// registro: «key4games.com: no contesta desde esta conexión» cuatro veces (la operadora bloqueando direcciones de Cloudflare, como los días de
+// partido). Cada intento esperaba hasta 10 s sin decir nada y los siguientes, otra vez. Ahora lo sabido de cada web se recuerda un rato (no
+// contesta: 90 s; contesta: 30 s), dos intentos a la vez esperan al mismo, y la pantalla dice «Comprobando…» mientras tanto (renderer: shopDown
+// deja abrirla igualmente: force)
+const downMemo = new Map(), downPend = new Map();
 async function siteDown(url) {
   let h = ''; try { const q = new URL(url); h = q.hostname; for (const k of ['ued', 'ulp', 'murl']) { const v = q.searchParams.get(k); if (v && /^https?:/i.test(v)) { h = new URL(v).hostname; break; } } } catch { return null; }
-  if (!h || await netReach(h, 6000, true)) return null;
-  return (await Promise.all(['www.awin1.com', 'store.steampowered.com', 'www.microsoft.com'].map(x => netReach(x, 4000)))).some(Boolean) ? h.replace(/^www\./, '') : null;
+  if (!h) return null;
+  const m = downMemo.get(h);
+  if (m && Date.now() - m.at < (m.down ? 90e3 : 30e3)) return m.down;
+  if (downPend.has(h)) return downPend.get(h);
+  const p = (async () => {
+    if (await netReach(h, 6000, true)) return null;
+    return (await Promise.all(['www.awin1.com', 'store.steampowered.com', 'www.microsoft.com'].map(x => netReach(x, 4000)))).some(Boolean) ? h.replace(/^www\./, '') : null;
+  })().then(down => { downMemo.set(h, { at: Date.now(), down }); return down; }, () => null).finally(() => downPend.delete(h));
+  downPend.set(h, p);
+  return p;
 }
 ipcMain.handle('openStore', async (e, d) => {
   d = d || {};
@@ -1506,7 +1523,7 @@ ipcMain.handle('openStore', async (e, d) => {
   else if (src === 'fan' || src === 'feed') u = affiliate.isOn() ? await storeUrl(d) : /^https:\/\//i.test(String(d.url0 || '')) ? String(d.url0) : await storeUrl({ ...d, url: null });
   else u = affiliate.apply(await storeUrl(d));
   // (la página de la tienda: la de dentro del enlace de afiliado o, si no la lleva, url0)
-  const down = await siteDown(/^https:\/\//i.test(String(d.url0 || '')) ? String(d.url0) : u);
+  const down = d.force ? null : await siteDown(/^https:\/\//i.test(String(d.url0 || '')) ? String(d.url0) : u);
   if (down) { logErr(`[web] ${down}: no contesta desde esta conexión (el resto de internet, sí)`); return { down }; }
   if (EXT_SHOPS[String(d.storeID)]) { apps.openWeb(u, EXT_SHOPS[String(d.storeID)]).catch(logErr); return true; }
   browser.open(win, u, { raw: src === 'itad' }); return true;
@@ -3392,6 +3409,9 @@ ipcMain.handle('qc', async (e, cmd, a) => {
     case 'home': qcClose(false, true); padSend('home'); return true;
     // (13-12-2026, el usuario: «añade en el menú rápido una sección con los botones de apagado») lo de la pestaña Apagar, ya confirmado en el
     // menú con el mando: suspender, reiniciar, apagar y cerrar Playnido (en modo consola, con el escritorio de Windows: quitToDesktop)
+    // (13-12-2026, el usuario: «se te ha olvidado añadir el modo reposo que tenemos en las opciones de apagado en el menú rápido») Reposo: Playnido
+    // delante y su reposo (pantalla apagada; cualquier botón la vuelve), como el de su pestaña Apagar
+    case 'reposo': qcClose(false, true); bringBack(); padSend('front'); logErr('[menú rápido] reposo'); setTimeout(() => send('ceOff', 'reposo'), 400); return true;
     case 'power': { if (!['suspender', 'reiniciar', 'apagar'].includes(a)) return false; qcClose(true); logErr(`[menú rápido] ${a}`); return powerRun(a); }
     case 'quit': qcClose(false, true); logErr('[menú rápido] cerrar Playnido'); quitToDesktop(); return true;
     case 'resume': {

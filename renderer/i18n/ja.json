@@ -2668,5 +2668,15 @@
   "Tu lista de seguimiento": "あなたのウォッチリスト",
   "Los juegos que quieres tener a la vista, con sus precios de todas las tiendas. Para añadir uno, en su ficha de la Tienda pulsa «Añadir a Seguimiento».": "チェックしておきたいゲームを、すべてのストアの価格つきで表示します。追加するには、ストアのゲームページで「ウォッチリストに追加」を押してください。",
   "Web de claves · con la comisión de pago": "キーサイト · 決済手数料込み",
-  "A aceptar · B cancelar · Cruceta: elegir botón": "A 決定  ·  B キャンセル  ·  十字キー: ボタンを選ぶ"
+  "A aceptar · B cancelar · Cruceta: elegir botón": "A 決定  ·  B キャンセル  ·  十字キー: ボタンを選ぶ",
+  "¿Poner el reposo?": "レストモードにしますか？",
+  "La pantalla se apaga; cualquier botón la vuelve a encender.": "画面が消えます。いずれかのボタンで再び点きます。",
+  "Reposo, suspender, reiniciar o apagar el PC.": "レストモード、スリープ、PCの再起動またはシャットダウン。",
+  "Chollos en claves": "キーのお買い得品",
+  "Buscando chollos…": "お買い得品を検索中…",
+  "Ahora no hay chollos": "現在お買い得品はありません",
+  "Juegos de PC con una clave al menos un {0} % más barata que en las tiendas oficiales": "公式ストアより{0} %以上安いキーがあるPCゲーム",
+  "Nota de Metacritic": "Metacriticスコア",
+  "Nota en Metacritic": "Metacriticのスコア",
+  "Orden de la tienda": "ストアの並び順"
 }

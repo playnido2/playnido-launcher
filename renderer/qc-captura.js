@@ -31,6 +31,22 @@
     toma(r); if (r && !r.e && !r.error) st = false;
     redraw();
   }
+  // (13-12-2026, el usuario: «estando en el GTA 6 he abierto el menú y al volver al menú de la PS5 seguía sin cambiarse al modo menú home hasta
+  // que he cerrado y abierto el menú rápido») con la tarjeta a la vista, lo que dice la consola se vuelve a mirar cada poco: juego o menú de la
+  // consola, sus filas y botones. Sin cambios a medio elegir (eso no se pisa)
+  let vivoBusy = false;
+  async function vivo() {
+    if (busy || vivoBusy || cambios.length || !st) return;
+    vivoBusy = true; const g = gen;
+    try {
+      const r = await pide({ op: 'estado' });
+      if (g !== gen || busy || cambios.length || !r || r.error || !r.e) return;
+      const a = JSON.stringify([st.enMenu, st.juego, st.fuente, (st.filas || []).map(f => [f.id, f.sel, f.activa]), st.botones, st.puede, st.porque]),
+        b = JSON.stringify([r.e.enMenu, r.e.juego, r.e.fuente, (r.e.filas || []).map(f => [f.id, f.sel, f.activa]), r.e.botones, r.e.puede, r.e.porque]);
+      if (r.globales) glob = r.globales;
+      if (a !== b) { st = r.e; redraw(); }
+    } catch {} finally { vivoBusy = false; }
+  }
   // Un paso a la izquierda o a la derecha en una fila (salta lo que la consola no deja elegir)
   async function paso(id, d) {
     if (busy || !st) return;
@@ -73,6 +89,8 @@
     const g = gen, r = await pide({ op: 'boton', id });
     if (g !== gen) return;
     busy = false; toma(r);
+    // (el botón PS cambia de juego a menú: se mira otra vez en cuanto la consola lo note)
+    setTimeout(vivo, 1200); setTimeout(vivo, 3500);
     const res = st && st.res || '';
     if (!/^ok/.test(res)) msg = res.startsWith('no') ? ['No se ha podido:', res.replace(/^no:\s*/, '')] : r && r.error ? msg : ['La consola no ha contestado'];
     redraw();
@@ -82,16 +100,19 @@
     const cambiada = f.sel !== f.orig && f.orig !== undefined;
     const bq = f.bloq && f.bloq[f.sel];
     const sub = [f.nota, f.linea, bq].filter(Boolean).map(esc).join(' · ');
-    return `<div class="wrow"><span class="t"><span class="n">${esc(f.nombre)}</span>${sub ? `<span class="s">${sub}</span>` : ''}</span><span class="wb">` +
-      (f.activa === false ? `<span class="pfv"><b>${esc(v)}</b></span>` :
-        btn('', act + '|' + f.id + '|-1', 'round', 'chevron-left') + `<span class="pfv"><b>${esc(v)}</b>${cambiada ? ' •' : ''}</span>` + btn('', act + '|' + f.id + '|1', 'round', 'chevron-right')) + '</span></div>';
+    // (13-12-2026, el usuario: «mejora la manera de desplazarse en los ajustes de consola del menú rápido») cada ajuste es UNA fila: ▲ ▼ de
+    // una a otra, ◀ ▶ cambian su valor (renderer/qc.js move, data-stp), Ⓐ el siguiente. Antes cada fila tenía dos botones y se iba de botón en botón
+    const t = `<span class="t"><span class="n">${esc(f.nombre)}</span>${sub ? `<span class="s">${sub}</span>` : ''}</span>`;
+    if (f.activa === false) return `<div class="wrow">${t}<span class="wb"><span class="pfv"><b>${esc(v)}</b></span></span></div>`;
+    return `<button class="wrow f stp${cambiada ? ' chg' : ''}" data-a="${esc(act + '|' + f.id + '|1')}" data-stp="${esc(act + '|' + f.id)}">${t}<span class="wb">` +
+      `<span class="chev" data-d="-1">${I('chevron-left')}</span><span class="pfv"><b>${esc(v)}</b>${cambiada ? ' •' : ''}</span><span class="chev" data-d="1">${I('chevron-right')}</span></span></button>`;
   }
   function body() {
     if (st === null) return '<p class="muted">Mirando los ajustes de la consola…</p>';
     if (st === false) return '<p class="muted">Esta versión de la consola no deja cambiar sus ajustes desde aquí: hazlo en su menú (un toque al botón central con la imagen delante).</p>';
     const head = `<div class="sub"><span>${esc(FUENTE[st.fuente] || 'Consola')}</span> · ${st.enMenu ? '<span>En el menú de la consola</span>' : st.juego ? '<span>Juego:</span> <b>' + esc(juego(st.juego)) + '</b>' : '<span>Juego sin reconocer</span>'}</div>`;
     let h = '', last = null;
-    for (const f of st.filas || []) {
+    for (const f of (st.filas || []).filter(x => x.id !== 'de_vignette')) {   // (13-12-2026: De-Vignette quitado; una consola de antes aún la da)
       if (f.seccion !== last) { last = f.seccion; h += `<div class="sub" style="margin:1.2vh 0 .4vh">${esc(sec(f.seccion))}</div>`; }
       h += fila(f, 'capF');
     }
@@ -114,5 +135,5 @@
     if (k === 'capB') { boton(v); return true; }
     return false;
   }
-  window.QCAP = { load, body, act };
+  window.QCAP = { load, body, act, vivo };
 })();

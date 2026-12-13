@@ -266,6 +266,7 @@ namespace ConsoleEnhancer
     {
         void PonSolo(string id, string valor)
         {
+            if (id == "de_vignette") return;   // (13-12-2026: De-Vignette quitado; lo guardado en un juego ya no se pone)
             // como el menu: la fila de ahora, cambiada, y «Aplicar» (AjustesAplicar / AjPonerEstado)
             Dictionary<string, string> e = new Dictionary<string, string>();
             HashSet<string> cam = new HashSet<string> { id };

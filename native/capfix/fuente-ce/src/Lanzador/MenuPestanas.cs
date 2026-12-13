@@ -22,8 +22,8 @@ namespace ConsoleEnhancer
     {
         static KvArchivo kv { get { return MenuGuardado.MandoPs5; } }
         // (Playnido) de cada juego (AjustesPorJuego.cs); lo de mando_ps5.txt, para todos, solo se lee una vez (GameProfiles.MigraExtras)
-        public static bool On { get { return ExtraJuego.Valor("devig") == "1"; } }
-        public static void Pon(bool on) { ExtraJuego.Cambia("devig", on ? "1" : "0"); }
+        public static bool On { get { return false; } }   // (Playnido, 13-12-2026: De-Vignette quitado)
+        public static void Pon(bool on) { }
         // Lo que va al motor (EngineLive / base.ini)
         public static string LiveArgs() { return " de_vignette=" + (On ? "1" : "0"); }
     }
@@ -123,7 +123,7 @@ namespace ConsoleEnhancer
             FilaAjuste dv = new FilaAjuste { Id = "de_vignette", Nombre = "De-Vignette", Pagina = 0 };
             string d1 = !ps5PruebaOn && DeVignette.On ? "1" : "0";
             dv.Poner(SiNo(), SiNoTxt(), d1, d1);
-            return Ps5ConBotones(dv, VolFila(), SalirFila());
+            return Ps5ConBotones(VolFila(), SalirFila());   // (Playnido, 13-12-2026: sin De-Vignette)
         }
 
         // (10-12-2026, Playnido, el usuario: «el boton del centro sigue sin ir bien para la consola») con el Remote Play integrado de la PS5,

@@ -267,24 +267,28 @@ function showPanel(keepFocus) {
   } else if (c.kind === 'power') {
     // (13-12-2026, el usuario: «añade en el menú rápido una sección con los botones de apagado») lo de la pestaña Apagar de Playnido; cada uno
     // se confirma antes (Ⓐ otra vez; Ⓑ no)
-    const PQ = { suspender: ['¿Suspender el PC?', 'Suspender', 'moon'], reiniciar: ['¿Reiniciar el PC?', 'Reiniciar', 'refresh-cw'], apagar: ['¿Apagar el PC?', 'Apagar el PC', 'power-off'],
+    const PQ = { reposo: ['¿Poner el reposo?', 'Reposo', 'monitor'], suspender: ['¿Suspender el PC?', 'Suspender', 'moon'], reiniciar: ['¿Reiniciar el PC?', 'Reiniciar', 'refresh-cw'], apagar: ['¿Apagar el PC?', 'Apagar el PC', 'power-off'],
       quit: ctx.desk ? ['¿Cerrar Playnido?', 'Cerrar Playnido', 'log-out'] : ['¿Volver a Windows?', 'Volver a Windows', 'log-out'] };
     const busy = (ctx.games || []).length > 0 || !!ctx.ce;
-    if (pwAsk && PQ[pwAsk]) h = `<h2>${I(PQ[pwAsk][2])} ${PQ[pwAsk][0]}</h2><div class="sub">${busy && pwAsk !== 'suspender' ? 'Tienes algo abierto: guarda antes tu partida.' : pwAsk === 'quit' ? 'Tus horas quedan guardadas.' : 'Pulsa Ⓐ otra vez para confirmarlo.'}</div>` +
+    if (pwAsk && PQ[pwAsk]) h = `<h2>${I(PQ[pwAsk][2])} ${PQ[pwAsk][0]}</h2><div class="sub">${busy && pwAsk !== 'suspender' && pwAsk !== 'reposo' ? 'Tienes algo abierto: guarda antes tu partida.' : pwAsk === 'quit' ? 'Tus horas quedan guardadas.' : pwAsk === 'reposo' ? 'La pantalla se apaga; cualquier botón la vuelve a encender.' : 'Pulsa Ⓐ otra vez para confirmarlo.'}</div>` +
       `<div class="row">${btn(PQ[pwAsk][1], 'pwGo|' + pwAsk, 'bad', PQ[pwAsk][2])}${btn('Cancelar', 'pwNo', '', 'x')}</div>`;
-    else h = `<h2>${I('power')} Apagar</h2><div class="sub">${busy ? 'Guarda antes: los juegos abiertos se cerrarán.' : 'Suspender, reiniciar o apagar el PC.'}</div><div class="row">` +
-      ['suspender', 'reiniciar', 'apagar', 'quit'].map(k => btn(PQ[k][1], 'pwAsk|' + k, '', PQ[k][2])).join('') + '</div>';
+    else h = `<h2>${I('power')} Apagar</h2><div class="sub">${busy ? 'Guarda antes: los juegos abiertos se cerrarán.' : 'Reposo, suspender, reiniciar o apagar el PC.'}</div><div class="row">` +
+      ['reposo', 'suspender', 'reiniciar', 'apagar', 'quit'].map(k => btn(PQ[k][1], 'pwAsk|' + k, '', PQ[k][2])).join('') + '</div>';
   } else if (c.kind === 'home') {
     h = `<h2>Playnido</h2><div class="sub">Tu biblioteca, la tienda, los ajustes… (también manteniendo pulsado el botón central)</div><div class="row">${btn('Ir a Playnido', 'home', 'p', 'house')}</div>`;
   }
+  // (13-12-2026, «mejora cómo se mueve el menú rápido») al redibujar la tarjeta -un valor cambiado, lo que llega solo-, la lista se queda donde
+  // estaba: antes volvía arriba de golpe y el foco la hacía saltar
+  const sc0 = keepFocus ? $('panel').querySelector('.scroll') : null, top0 = sc0 ? sc0.scrollTop : 0;
   $('panel').innerHTML = h;
+  if (sc0) { const s1 = $('panel').querySelector('.scroll'); if (s1) s1.scrollTop = top0; }
   if (!keepFocus) { const pn = $('panel'); pn.classList.remove('swap'); void pn.offsetWidth; pn.classList.add('swap'); }
-  for (const b of $('panel').querySelectorAll('.f')) b.onclick = () => act(b.dataset.a, b);
+  for (const b of $('panel').querySelectorAll('.f')) b.onclick = ev => fClick(b, ev);
   if (c.kind === 'sound') mxMouse();
   if (inPanel) {
     const f = [...$('panel').querySelectorAll('.f')];
     const again = prevA && f.find(x => x.dataset.a === prevA);
-    if (again) again.focus(); else if (f.length) f[0].focus(); else focusDock();
+    if (again) { again.focus({ preventScroll: true }); reveal(again, true); } else if (f.length) { f[0].focus({ preventScroll: true }); reveal(f[0], true); } else focusDock();
   }
   needFor(c);
 }
@@ -392,7 +396,9 @@ function needFor(c) {
   if (c.kind === 'sound') once('vol', async () => { const r = await call('vol'); if (r) { vol = r; redraw('sound'); } });
   if (c.kind === 'sound') once('mix', async () => { mix = await call('mixer') || []; redraw('sound'); });
   if (c.kind === 'wifi') once('wifi', loadWifi);
-  if (c.kind === 'ce' && ctx.ceMode !== 'web' && window.QCAP) once('cap', QCAP.load);   // (los ajustes de la consola: renderer/qc-captura.js)
+  if (c.kind === 'ce' && ctx.ceMode !== 'web' && window.QCAP) once('cap', QCAP.load);
+  // (13-12-2026: lo que hay en la consola -juego o su menú de inicio-, al momento mientras se mira la tarjeta: QCAP.vivo)
+  if (c.kind === 'ce' && ctx.ceMode !== 'web' && window.QCAP && QCAP.vivo) pfT = setInterval(() => { if (open && cards[cur] === c && !osk) QCAP.vivo(); }, 2000);   // (los ajustes de la consola: renderer/qc-captura.js)
 }
 function redraw(kind) {
   if (!open) return;
@@ -433,7 +439,7 @@ window.qc.on('qc:bt', st => {
 });
 function confirmPin(pin) {
   $('panel').innerHTML = `<h2>Bluetooth</h2><div class="sub">¿Sale <b>${esc(pin.codigo)}</b> en ${esc(pin.disp)}?</div><div class="row">${btn('Sí, emparejar', 'bt|pin 1', 'p', 'check')}${btn('No', 'bt|pin 0', '', 'x')}</div>`;
-  for (const b of $('panel').querySelectorAll('.f')) b.onclick = () => act(b.dataset.a, b);
+  for (const b of $('panel').querySelectorAll('.f')) b.onclick = ev => fClick(b, ev);
   inPanel = true; $('panel').querySelector('.f').focus();
 }
 
@@ -511,7 +517,7 @@ async function act(a, el) {
   else if (k === 'mx') mxMute(a.slice(3));   // (Ⓐ en una fila del sonido: silenciarla o devolverle el sonido)
   else if (k === 'pwAsk') { pwAsk = v; showPanel(true); const b = $('panel').querySelector('.b.bad'); if (b) b.focus(); }
   else if (k === 'pwNo') { pwAsk = null; showPanel(true); }
-  else if (k === 'pwGo') { pwAsk = null; if (v === 'quit') call('quit'); else if (!(await call('power', v))) sfx('error'); }
+  else if (k === 'pwGo') { pwAsk = null; if (v === 'quit') call('quit'); else if (v === 'reposo') call('reposo'); else if (!(await call('power', v))) sfx('error'); }
   else if (k === 'dcBg') { const r = await call('discordBg', !ctx.discordBg); if (r != null) ctx.discordBg = r; quick = await call('quick'); redraw(); }
   // accesos directos (tarjeta Apps)
   else if (k === 'scNew') { scFlow = { step: 'pick', cur: await call('scCurrent') }; showPanel(); enterFirst(); }
@@ -585,6 +591,23 @@ function spatial(list, from, dir) {
   }
   return best;
 }
+// (13-12-2026, el usuario: «es poco satisfactorio que se vayan viendo de dos en dos los ajustes… mejora cómo se mueve el menú rápido») la lista
+// se desliza sola, suave, hasta dejar lo elegido en el centro (antes: scrollIntoView «nearest», que lo dejaba pegado al borde y con la lista
+// corta se veían dos filas cada vez). instant: al redibujar, solo si se ha quedado fuera de la vista
+let revA = null;
+function reveal(el, instant) {
+  const sc = el && el.closest && el.closest('.scroll'); if (!sc) return;
+  const r = el.getBoundingClientRect(), sr = sc.getBoundingClientRect();
+  const max = sc.scrollHeight - sc.clientHeight; if (max <= 0) return;
+  if (instant) { if (r.top < sr.top) sc.scrollTop += r.top - sr.top - 8; else if (r.bottom > sr.bottom) sc.scrollTop += r.bottom - sr.bottom + 8; return; }
+  const to = Math.max(0, Math.min(max, sc.scrollTop + (r.top + r.height / 2) - (sr.top + sr.height / 2)));
+  if (Math.abs(to - sc.scrollTop) < 2) return;
+  const from = sc.scrollTop, t0 = performance.now(), dur = 190, me = revA = {};
+  const step = t => { if (revA !== me) return; const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); sc.scrollTop = from + (to - from) * e; if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+// (las filas con ◀ ▶ -data-stp-: con el ratón, la flecha pulsada)
+function fClick(b, ev) { const d = b.dataset.stp && ev && ev.target && ev.target.closest && ev.target.closest('[data-d]'); act(d ? b.dataset.stp + '|' + d.dataset.d : b.dataset.a, b); }
 function move(dir) {
   if (osk) { const n = spatial([...$('oskK').children], document.activeElement, dir); if (n) { n.focus(); sfx('move'); } return; }
   if (!inPanel) {
@@ -596,8 +619,10 @@ function move(dir) {
   const f = [...$('panel').querySelectorAll('.f')], a = document.activeElement;
   // (en una fila del sonido, ◀ ▶ cambian su volumen; ▲ ▼, a la de arriba o la de abajo)
   if (a && a.classList.contains('mx') && (dir === 'l' || dir === 'r')) { if (mxStep(a.dataset.a.slice(3), dir === 'r' ? 10 : -10)) sfx('move'); return; }
+  // (13-12-2026: en las filas de un ajuste -los de la consola-, ◀ ▶ cambian su valor; ▲ ▼, de fila en fila)
+  if (a && a.dataset && a.dataset.stp && (dir === 'l' || dir === 'r')) { act(a.dataset.stp + '|' + (dir === 'r' ? 1 : -1), a); return; }
   const n = spatial(f, a, dir);
-  if (n) { n.focus(); n.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); sfx('move'); }
+  if (n) { n.focus({ preventScroll: true }); reveal(n); sfx('move'); }
   else if (dir === 'd') { focusDock(); sfx('move'); }
 }
 function back() {
@@ -650,7 +675,7 @@ function loop(t) {
     if (d) { if (held !== d || t > next) { move(d); next = t + (held === d ? 120 : 360); held = d; } } else held = null;
     // stick derecho: desplazar la lista
     const ry = gp.axes[3] || 0;
-    if (Math.abs(ry) > 0.25) { const s = $('panel').querySelector('.scroll'); if (s) s.scrollTop += ry * 22; }
+    if (Math.abs(ry) > 0.25) { const s = $('panel').querySelector('.scroll'); if (s) { revA = null; s.scrollTop += Math.sign(ry) * ry * ry * 30; } }
     prev = gp.buttons.map(b => b.pressed);
   } else if (gp) prev = gp.buttons.map(b => b.pressed);
   requestAnimationFrame(loop);

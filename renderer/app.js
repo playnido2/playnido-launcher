@@ -13,7 +13,7 @@ const PLAT = {
 // (el usuario: «la sección tienda ponla después de consola y noticias después de apps»)
 const TABS = [['juegos', 'Juegos'], ['consola', 'Consola'], ['tienda', 'Tienda'], ['amigos', 'Amigos'], ['horas', 'Progreso'], ['apps', 'Apps'], ['noticias', 'Noticias'], ['cuentas', 'Cuentas'], ['ajustes', 'Ajustes'], ['energia', 'Apagar']];
 const SECS = [['populares', 'Populares'], ['ofertas', 'Ofertas'], ['novedades', 'Novedades'], ['nintendo', 'Nintendo'], ['playstation', 'PlayStation'], ['xbox', 'Xbox'], ['epic', 'Epic Games'], ['gog', 'GOG'], ['accion', 'Acción'], ['aventura', 'Aventura'], ['rpg', 'Rol'],
-  ['shooter', 'Disparos'], ['deportes', 'Deportes'], ['carreras', 'Carreras'], ['estrategia', 'Estrategia'], ['simulacion', 'Simulación'], ['terror', 'Terror'], ['indie', 'Indie'], ['claves', 'Claves'], ['saldo', 'Saldo'], ['buscar', 'Buscar'], ['seguimiento', 'Seguimiento']];
+  ['shooter', 'Disparos'], ['deportes', 'Deportes'], ['carreras', 'Carreras'], ['estrategia', 'Estrategia'], ['simulacion', 'Simulación'], ['terror', 'Terror'], ['indie', 'Indie'], ['claves', 'Claves'], ['saldo', 'Saldo'], ['buscar', 'Buscar'], ['seguimiento', 'Seguimiento'], ['chollos', 'Chollos en claves']];
 // (12-12-2026, el usuario: «en Cuentas faltan EA y otras que sí salen en Canjear claves») una sola lista de plataformas para Tienda › Claves
 // y para Cuentas, en el mismo orden: id (el de canjear: main.js REDEEM), n, br (su icono), acc (sus cuentas de ACC_INFO, las que se conectan
 // de verdad) o, las que no tienen forma oficial de conectarse, web (la de su cuenta, dentro de Playnido), store (sus juegos instalados: la
@@ -991,11 +991,14 @@ function keyCard(list, best) {
     (rest.length ? `<div class="offers">${offerRows(rest)}</div>` : '') + `</div></div>`;
 }
 // (12-12-2026, «no se abre bien») su web no contesta desde esta conexión, aunque el resto de internet sí (main.js, siteDown): se dice, en vez de una página en blanco
-function shopDown(n) {
+// (13-12-2026) a: lo que se iba a abrir (api.openStore): «Abrir igualmente» lo abre sin comprobarlo (force), por si el navegador sí llega
+let shopForceA = null;
+function shopDown(n, a) {
   sound('error');
+  shopForceA = a || null;
   overlay(`<div class="kicker" data-noi18n>${esc(n)}</div><h2>Esta web no responde desde tu conexión</h2>
     <p>El resto de internet sí funciona, así que no es tu PC. A veces las operadoras bloquean algunas webs durante un rato, por ejemplo los días de partido. Prueba más tarde.</p>
-    <div class="actions">${btn('Entendido', 'close', 1, 'check')}</div>`);
+    <div class="actions">${btn('Entendido', 'close', 1, 'check')}${a ? btn('Abrir igualmente', 'shopForce', 0, 'globe') : ''}</div>`);
 }
 const offerCard = (list, cls, icon, title, sub) => !list.length ? '' :
   `<div class="bgrp ${cls}" data-m="${cls}"><div class="bh"><span class="bhi">${I(icon)}</span><div><b>${title}</b><small>${sub}</small></div></div><div class="offers">${offerRows(list)}</div></div>`;
@@ -1128,6 +1131,7 @@ function tile(key, act, o = {}) {
     (o.badge ? `<small>${o.bico || ''}${esc(o.badge)}</small>` : '') +   // (bico: el icono de la tienda del precio, si no es la del juego: tilePrices)
     (o.badge2 != null ? `<small class="k2${o.badge2 ? '' : ' off'}">${esc(o.badge2).replace('\n', '<br>')}</small>` : '') +   // (la web de claves más barata: ver tilePrices)
     (o.plats && o.plats.length ? `<span class="pl">${o.plats.map(platIco).join('')}</span>` : '') +
+    (o.mc != null ? `<span class="mcs ${o.mc >= 75 ? 'hi' : o.mc >= 50 ? 'mid' : 'lo'}" title="Metacritic">${o.mc}</span>` : '') +   // (13-12-2026: la nota de Metacritic, mcOf)
     (running.has(key) ? '<span class="run">Jugando</span>' : '') +
     (unJob && unJob.key === key && !unEnd(unJob) ? '<span class="unb">Desinstalando…</span>' : '') +   // (12-12-2026: unBadge)
     `<div class="lab">${esc(o.title)}${o.sub ? `<span>${esc(o.sub)}</span>` : ''}</div></button>`;
@@ -2021,7 +2025,7 @@ const trophyRow = e => `<div class="tro">${Object.entries(TROPHY).map(([k, [n, c
 
 // ---------- secciones ----------
 // Orden y filtro de la pestaña Juegos (se guardan en los ajustes)
-const G_SORTS = [['recent', 'Recientes'], ['az', 'A-Z'], ['za', 'Z-A']];
+const G_SORTS = [['recent', 'Recientes'], ['az', 'A-Z'], ['za', 'Z-A'], ['mc', 'Nota de Metacritic']];
 const G_FILTERS = [['all', 'Todos'], ['m:playing', 'Jugando'], ['m:done', 'Pasados'], ['inst', 'Instalados'], ['st:steam', 'Steam'], ['st:epic', 'Epic'], ['st:gog', 'GOG'], ['st:xbox', 'Xbox (PC)'], ['st:riot', 'Riot'], ['st:rockstar', 'Rockstar'], ['st:ea', 'EA'], ['st:ubisoft', 'Ubisoft'], ['st:battlenet', 'Battle.net'],
   ['c:ps', 'PlayStation'], ['c:xbox', 'Xbox'], ['c:switch', 'Nintendo Switch'], ['cat:coop', 'Cooperativo'], ['cat:online', 'Multijugador online'], ['demo', 'Demos']];
 // Categorías de cada juego (cooperativo / multijugador online): de su ficha de Steam o, si no está en Steam, de Wikidata.
@@ -2134,7 +2138,7 @@ function dedupe(items) {
   return out;
 }
 // En «Multijugador online» y «Cooperativo», primero los que son eso de verdad (2 = de la lista, 1 = su ficha de Steam); luego, el orden elegido
-const gSort = f => { const by = G_BY[prefs.gSort] || G_BY.recent, c = f === 'cat:online' ? 'coreOnline' : f === 'cat:coop' ? 'coreCoop' : null;
+const gSort = f => { if (prefs.gSort === 'mc') mcAsk(gameItems() || []); const by = G_BY[prefs.gSort] || G_BY.recent, c = f === 'cat:online' ? 'coreOnline' : f === 'cat:coop' ? 'coreCoop' : null;
   return c ? (a, b) => b[c] - a[c] || by(a, b) : by; };
 // Todos los juegos (PC y consola juntos) con sus etiquetas para los filtros. null mientras se buscan.
 // Lo usan la fila del modo consola y la biblioteca del modo escritorio.
@@ -2196,7 +2200,31 @@ const G_BY = {
   az: (a, b) => a.title.localeCompare(b.title, 'es', { sensitivity: 'base', numeric: true }),
   za: (a, b) => b.title.localeCompare(a.title, 'es', { sensitivity: 'base', numeric: true }),
   time: (a, b) => b.min - a.min || b.last - a.last,
+  // (13-12-2026) por la nota de Metacritic (la que da Steam: mcOf); sin nota, al final, por nombre
+  mc: (a, b) => (mcOf(b) ?? -1) - (mcOf(a) ?? -1) || a.title.localeCompare(b.title, 'es', { sensitivity: 'base', numeric: true }),
 };
+// ---------- la nota de Metacritic (13-12-2026) ----------
+// La que enseña la ficha de Steam de cada juego (lib/storeapi.js mcScores: no se lee nada de metacritic.com), guardada en este PC. Solo juegos de Steam.
+// Se pide la de los juegos que se ordenan por ella (biblioteca o Tienda) y la de los de la Tienda a la vista; llega poco a poco (mcReady)
+const MC = {}, mcAsked = new Set();
+const mcId = x => { const k = String((x && x.key) || ''), m = /^(?:own:)?steam:(\d+)$/.exec(k); return m ? m[1] : x && !x.key && !x.store && /^\d{1,10}$/.test(String(x.id || '')) ? String(x.id) : null; };
+const mcOf = x => { const id = mcId(x); return id && MC[id] != null ? MC[id] : null; };
+function mcAsk(list) {
+  const ids = (list || []).map(mcId).filter(id => id && !mcAsked.has(id));
+  if (!ids.length) return;
+  ids.forEach(id => mcAsked.add(id));
+  api.metacritic(ids, true).then(r => { if (r && Object.keys(r).length) { Object.assign(MC, r); mcRe(); } }).catch(() => {});
+}
+let mcReT = null;
+function mcRe() {
+  clearTimeout(mcReT);
+  mcReT = setTimeout(() => {
+    if (tab === 'juegos' && prefs.gSort === 'mc') { lastKey.juegos = null; render(); }
+    else if (tab === 'tienda') { if (prefs.sSort === 'mc') render(); else cardPaint(); }
+  }, 600);
+}
+api.on('mcReady', got => { Object.assign(MC, got || {}); mcRe(); });
+const mcPill = x => { const v = mcOf(x); return v == null ? '' : `<span class="mcs ${v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo'}" title="Metacritic">${v}</span>`; };
 const R = {
   juegos: {
     rail() {
@@ -2336,6 +2364,13 @@ const R = {
         return tile('_search', 'search', { wide: 1, title: searchTerm ? `Buscar otra vez` : 'Buscar un juego', sub: searchTerm ? `«${searchTerm}»` : 'Con el teclado en pantalla', icon: I('search'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' }) +
           (s ? s.map(shopTile).join('') : '');   // (con su precio, como las demás secciones)
       }
+      // (13-12-2026, el usuario: «crea una sección en Tienda sobre juegos que tienen muchísima rebaja de precio con alguna de las llaves respecto a lo
+      // más barato en tiendas») Chollos en claves: cholloList
+      if (sec === 'chollos') {
+        const L = shop.chollos = Object.assign(cholloList(), { when: Date.now() });
+        cholloFeed();
+        return L.length ? sSorted(L).map(shopTile).join('') : tile('_chollo0', 'sec|ofertas', { wide: 1, title: cholloBusy ? 'Buscando chollos…' : 'Ahora no hay chollos', sub: `Juegos de PC con una clave al menos un ${CH_PCT} % más barata que en las tiendas oficiales`, icon: I('trending-up'), grad: 'linear-gradient(135deg,#0f2a1a,#2fa84f)' });
+      }
       if (sec === 'seguimiento') {
         const L = shop.seguimiento = Object.assign(watchList(), { when: Date.now() });
         if (L.some(x => x.pst === 'wait')) setTimeout(() => shopFill('seguimiento'), 0); else setTimeout(() => keyFill('seguimiento'), 0);
@@ -2345,7 +2380,7 @@ const R = {
       const items = shop[sec];
       if (!items) { loadSec(sec); return loadingTile('Cargando juegos…'); }
       secFresh(sec);
-      return items.map(shopTile).join('');
+      return conMix(sec) + sSorted(items).map(shopTile).join('');
     },
     hero(k) {
       if (k === '_load') { setBg(null, 'tienda'); return `<div class="kicker">Tienda</div><h1>Cargando juegos…</h1>`; }
@@ -2438,6 +2473,7 @@ const R = {
       // (11-12-2026: Instant Gaming, siempre a mano, también mientras se buscaban los precios: un botón «Ver precio en Instant Gaming». 12-12-2026,
       // el usuario: «¿por qué das la opción de ver precio si no hay stock?»: ya no; su precio sale en su tarjeta en cuanto llega, si lo tiene)
       return `<div class="kicker">${x.platform ? esc(x.platform) + (d.genres && d.genres.length ? ' · ' : '') : ''}${d.genres && d.genres.length ? esc(d.genres.slice(0, 3).join(' · ')) : x.platform ? '' : 'Tienda'}${owned.length ? ` · <span class="ok">${I('circle-check')}Ya lo tienes en ${esc(owned.join(', '))}</span>` : ''}</div><h1>${esc(d.title || x.title)}</h1>
+        ${(() => { const v = d.mc != null ? d.mc : mcOf(x); if (d.mc != null && !x.store) MC[String(x.id)] = d.mc; return v != null ? `<p class="info mcline"><span class="mcs ${v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo'}">${v}</span><span>Nota en Metacritic</span></p>` : ''; })()}
         ${buy.many ? '' : `<p class="info clamp">${p ? `<span class="big">${eur(p.final)}</span>${p.discount ? ` <span class="strike">${eur(p.initial)}</span> (−${p.discount} %)` : ''}<br>` : ''}${esc(d.desc || '')}</p>`}
         <div class="actions buy">${buy.join('')}</div>`;
     },
@@ -2932,6 +2968,63 @@ function railSync(k) {
 // (11-12-2026) las webs de claves de los juegos de PC de la fila (tilePrices), de una vez (lib/storeapi.js: keyBatch; 3 horas). Sin
 // respuesta, a la próxima
 const keyP = {}, keyBusy = {};
+// ---------- los juegos de tus consolas en Populares y Ofertas (13-12-2026) ----------
+// (el usuario: «en la Tienda tienes que poner también los juegos de consolas si tenemos puesto que tenemos esas consolas») delante de los de PC, los
+// de las tiendas de tus consolas (Ajustes › Mis consolas: myGroups): en Populares, los primeros de cada una; en Ofertas, los rebajados, de más a
+// menos rebaja. Mezclados, uno de cada consola por turno. Sus listas se cargan solas la primera vez
+const CON_SEC = { ps: 'playstation', xbox: 'xbox', switch: 'nintendo' };
+let conMixBusy = false;
+function conMix(k) {
+  if (k !== 'populares' && k !== 'ofertas') return '';
+  const ks = myGroups().map(g => CON_SEC[g]).filter(Boolean);
+  const miss = ks.filter(c => !shop[c]);
+  if (miss.length && !conMixBusy) {
+    conMixBusy = true;
+    (async () => { try { for (const c of miss) await loadSec(c, true).catch(() => {}); } finally { conMixBusy = false; if (inSec(k) && ks.some(c => shop[c])) render(); } })();
+  }
+  const per = ks.map(c => {
+    const L = (shop[c] || []).filter(x => x && x.title);
+    return k === 'ofertas' ? L.filter(x => x.price && x.price.discount > 0).sort((a, b) => b.price.discount - a.price.discount).slice(0, 8) : L.slice(0, 6);
+  });
+  const out = [];
+  for (let i = 0; per.some(l => l[i]); i++) for (const l of per) if (l[i]) out.push(l[i]);
+  return out.map(shopTile).join('');
+}
+// ---------- Chollos en claves (13-12-2026) ----------
+// Los juegos de PC de las filas de la Tienda ya cargadas (Populares, Ofertas, Novedades, los géneros, Seguimiento, lo buscado) cuya clave más barata
+// (Instant Gaming, Key4Games: priceSum, lo mismo que la tarjeta) es al menos CH_PCT % y CH_EUR € más barata que la tienda oficial más barata. De más
+// a menos rebaja. Solo claves que se sabe que son de ese juego (lib/storeapi.js k4Strict). Al abrirla se cargan Populares y Ofertas si no lo estaban
+const CH_PCT = 40, CH_EUR = 5;
+let cholloBusy = false, cholloT = null, cholloSig = '';
+function cholloList() {
+  const seen = new Set(), out = [];
+  for (const [k, L] of Object.entries(shop)) {
+    if (k === 'chollos' || !Array.isArray(L) || conSec(k)) continue;
+    for (const x of L) {
+      if (!x || seen.has(x.id) || !keyPC(x)) continue;
+      seen.add(x.id);
+      const sm = priceSum(x);
+      if (!sm.key || !sm.off || !(sm.off.eur > 0) || sm.key.eur == null || sm.key.cur || sm.off.cur) continue;
+      const pct = Math.round((1 - sm.key.eur / sm.off.eur) * 100);
+      if (pct >= CH_PCT && sm.off.eur - sm.key.eur >= CH_EUR) out.push({ x, pct });
+    }
+  }
+  return out.sort((a, b) => b.pct - a.pct).slice(0, 80).map(z => z.x);
+}
+// (lo que hace falta para tenerla: las filas y sus claves; mientras se está en ella, se rehace sola si cambia)
+function cholloFeed() {
+  if (!cholloBusy) {
+    cholloBusy = true;
+    (async () => { try { for (const k of ['ofertas', 'populares', 'novedades']) { if (!shop[k]) await loadSec(k, true).catch(() => {}); if (shop[k]) await keyFill(k); } } finally { cholloBusy = false; cholloRe(); } })();
+  }
+  clearInterval(cholloT);
+  cholloT = setInterval(cholloRe, 3000);
+}
+function cholloRe() {
+  if (!inSec('chollos')) { clearInterval(cholloT); cholloT = null; return; }
+  const sig = cholloList().map(x => x.id).join(',') + '|' + cholloBusy;
+  if (sig !== cholloSig) { cholloSig = sig; render(); }
+}
 async function keyFill(k) {
   const L = shop[k];
   if (!L || keyBusy[k]) return;
@@ -3075,7 +3168,7 @@ function fetchDetails(id, prio, again) {
 api.on('storePart', ({ id, d }) => {
   if (!detLoading[id]) return;   // (ya está entera)
   const o = details[id] || rowD(shopItem(id) || { id });
-  details[id] = { title: o.title, desc: o.desc, genres: o.genres, date: o.date, free: o.free, soon: o.soon, price: o.price, tries: o.tries, ...d, at: Date.now() };
+  details[id] = { title: o.title, desc: o.desc, genres: o.genres, date: o.date, mc: o.mc, free: o.free, soon: o.soon, price: o.price, tries: o.tries, ...d, at: Date.now() };
   cardPaint(id);
 });
 // (precios antes) lo que falta de una ficha se pide a los 120 ms de pararse en ella -al pasar de largo por la fila, nada- y cada cosa por su lado, sin que
@@ -3534,7 +3627,7 @@ const desk = () => ui.mode === 'escritorio';
 const deskLib = () => desk() && tab === 'juegos';
 let dSel = null, dQuery = '', dMouse = false;
 const D_NAV = { juegos: ['library', 'Biblioteca'], consola: ['tv', 'Consola'], amigos: ['users', 'Amigos'], horas: ['trophy', 'Progreso'], tienda: ['store', 'Tienda'], noticias: ['list', 'Noticias'], cuentas: ['log-in', 'Cuentas'], ajustes: ['settings', 'Ajustes'], apps: ['play', 'Apps'] };   // (apps: sin ella el menú lateral ponía «apps» en minúscula)
-const D_SORTS = [['recent', 'Recientes'], ['az', 'A-Z'], ['za', 'Z-A'], ['time', 'Tiempo jugado']];
+const D_SORTS = [['recent', 'Recientes'], ['az', 'A-Z'], ['za', 'Z-A'], ['time', 'Tiempo jugado'], ['mc', 'Nota de Metacritic']];
 const D_GROUPS = [['Biblioteca', k => k === 'all' || k === 'inst' || k.startsWith('m:') || k === 'demo'], ['Categorías', k => k.startsWith('cat:')], ['Tiendas', k => k.startsWith('st:')], ['Consolas', k => k.startsWith('c:')]];
 const dLazy = new IntersectionObserver(es => {
   for (const e of es) if (e.isIntersecting) { const t = e.target, u = t.dataset.img; if (u) { delete t.dataset.img; tileArt(t, u); } dLazy.unobserve(t); }
@@ -4377,8 +4470,9 @@ async function act(a) {
     // (12-12-2026) la misma oferta que se ve (gameOffers), con su enlace, venga de la ficha, de su fila o de lo guardado
     const o = gameOffers(w, x, d).find(z => z.id === v && z.eur != null) || ((heroIt && heroIt.id === w && heroIt.ord) || []).find(z => z.id === v);
     // (src: de dónde viene la oferta -las de IsThereAnyDeal se abren con su enlace tal cual-; url0: la de Fanatical sin código de afiliado)
-    const r = await api.openStore({ storeID: v, title: d.title || x.title, steamAppID: w, url: o && o.url ? o.url : null, src: (o && o.src) || null, url0: (o && o.url0) || null });
-    if (r && r.down) shopDown(shopName(v));
+    const oa = { storeID: v, title: d.title || x.title, steamAppID: w, url: o && o.url ? o.url : null, src: (o && o.src) || null, url0: (o && o.url0) || null };
+    const r = await api.openStore(oa);
+    if (r && r.down) shopDown(shopName(v), oa);
   }
   // (12-12-2026) Instant Gaming en una plataforma (los botones de su tarjeta -igCard-; v: pc | ps | xbox | nintendo, w: el juego): su
   // búsqueda de ese juego solo en esa plataforma (storeUrl en main.js → igUrl). En PC, su ficha si su servicio la ha dado con el precio (ese
@@ -4389,9 +4483,12 @@ async function act(a) {
     toast(`Abriendo ${shopName('ig')}…`);
     // (12-12-2026: en una consola, su ficha de esa consola si su servicio la ha dado con el precio -igPP-)
     const g = v === 'pc' ? igPcOf(w, d).o : (((igPP[w] || {})[v] || {}).o || null);
-    const r = await api.openStore({ storeID: 'ig', title: d.title || x.title || '', url: g && g.url ? g.url : null, src: g ? g.src : null, plat: v });
-    if (r && r.down) shopDown(shopName('ig'));
+    const oa = { storeID: 'ig', title: d.title || x.title || '', url: g && g.url ? g.url : null, src: g ? g.src : null, plat: v };
+    const r = await api.openStore(oa);
+    if (r && r.down) shopDown(shopName('ig'), oa);
   }
+  else if (k === 'sSort') { prefs = await api.prefs({ sSort: prefs.sSort === 'mc' ? 'store' : 'mc' }); sound('toggle'); render(); }
+  else if (k === 'shopForce') { closeOv(); const a = shopForceA; shopForceA = null; if (a) { toast(`Abriendo ${shopName(a.storeID)}…`); await api.openStore({ ...a, force: true }); } }
   else if (k === 'cePlay') {
     // v = cap | ps5 | xbox (sin nada: la primera que tengas)
     const m = SRC[v] ? v : srcList()[0];
@@ -6243,7 +6340,7 @@ const inDetail = () => document.body.classList.contains('gdetail') && !$('ov').c
 function cycle(n) { if (launchingNow || inDetail() || ($('ov').classList.contains('show') && $('panel').querySelector('[data-setup]'))) return; closeOv(); const T = tabList(), i = T.findIndex(t => t[0] === tab); tab = T[(i + n + T.length) % T.length][0]; sound(n > 0 ? 'tabR' : 'tabL'); render(); if (tab === 'juegos') loadCe(); if (tab === 'consola') { loadCe(); api.ceWarm(); if (rpAny()) loadRp(); } if (tab === 'ajustes') loadRp(); }
 // (el usuario: "la barra de arriba de los filtros es horrible") la barra de la Tienda en una línea, por grupos: lo de descubrir, las tiendas
 // (con su logo), los géneros en un solo botón que abre la lista, y Buscar a la derecha. LB / RB siguen pasando por todas
-const SEC_MAIN = [['populares', 'star'], ['ofertas', 'zap'], ['novedades', 'sparkles'], ['seguimiento', 'eye'], ['claves', 'key'], ['saldo', 'wallet']];
+const SEC_MAIN = [['populares', 'star'], ['ofertas', 'zap'], ['chollos', 'trending-up'], ['novedades', 'sparkles'], ['seguimiento', 'eye'], ['claves', 'key'], ['saldo', 'wallet']];
 const SEC_PLAT = [['nintendo', 'switch'], ['playstation', 'playstation'], ['xbox', 'xbox'], ['epic', 'epic'], ['gog', 'gog']];
 const SEC_GEN = ['accion', 'aventura', 'rpg', 'shooter', 'deportes', 'carreras', 'estrategia', 'simulacion', 'terror', 'indie'];
 const secName = k => (SECS.find(x => x[0] === k) || [])[1] || k;
@@ -6343,12 +6440,14 @@ function tilePrices(x) {
 const artW = (u, w) => u && /^https:\/\/store-images\.s-microsoft\.com\/[^?]+$/.test(u) ? `${u}?q=90&w=${w}` : u;
 const tileImg = x => Math.min(210, Math.max(120, innerWidth / 10)) * devicePixelRatio > 330 ? x.tile2 || artW(x.tile, 640) : artW(x.tile, 400);
 const bgImg = x => innerWidth * devicePixelRatio > 2000 ? x.hero : artW(x.hero, 1920);
-const shopTile = x => { const t = tilePrices(x); return tile('s:' + x.id, 'focusHero', { img: tileImg(x), wideArt: x.wideArt, title: x.title, badge: t.badge, bico: t.ico, badge2: t.k2, cls: 'pr' + (t.dc ? ' dc' : '') }); };
+const shopTile = x => { const t = tilePrices(x); mcAsk([x]); return tile('s:' + x.id, 'focusHero', { img: tileImg(x), wideArt: x.wideArt, title: x.title, badge: t.badge, bico: t.ico, badge2: t.k2, mc: mcOf(x), cls: 'pr' + (t.dc ? ' dc' : '') }); };
+// (13-12-2026) la Tienda ordenada por la nota de Metacritic (prefs.sSort = 'mc'), en las secciones de juegos de Steam
+const sSorted = L => prefs.sSort === 'mc' ? L.slice().sort((a, b) => (mcOf(b) ?? -1) - (mcOf(a) ?? -1)) : L;
 // (el usuario: "mejora también la barra de filtros de los juegos, como en la tienda") una línea por grupos: lo tuyo (Todos, Jugando, Pasados,
 // Instalados) y las consolas a la vista, con icono; las tiendas y las categorías en un botón cada una que abre su lista; el orden a la derecha
 const G_ICO = { all: I('layout-grid'), 'm:playing': I('play'), 'm:done': I('circle-check'), inst: I('hard-drive'), 'c:ps': B('playstation'), 'c:xbox': B('xbox'), 'c:switch': B('switch'),
   'cat:coop': I('users'), 'cat:online': I('globe'), demo: I('ticket') };
-const G_SORT_ICO = { recent: I('clock'), az: I('list'), za: I('list') };
+const G_SORT_ICO = { recent: I('clock'), az: I('list'), za: I('list'), mc: I('star') };
 const gStoreIco = k => B(k.slice(3)) || I('store');
 function gamesBar() {
   const cur = gFiltNow(), have = new Set(gFilters.map(f => f[0]));
@@ -6379,7 +6478,7 @@ function storeBar() {
   return `<span class="chipGrp">${SEC_MAIN.map(([k, i]) => chip(k, I(i))).join('')}</span><span class="chipSep"></span>` +
     `<span class="chipGrp pl">${SEC_PLAT.map(([k, b]) => chip(k, B(b))).join('')}</span><span class="chipSep"></span>` +
     `<span class="chipGrp"><button class="chip f ${g ? 'on' : ''}" data-act="genres">${I('layers')}${g ? secName(sec) : 'Géneros'}<span class="caret">▾</span></button></span>` +
-    `<span class="chipGrp end">${chip('buscar', I('search'))}</span>`;
+    `<span class="chipGrp end"><button class="chip f ${prefs.sSort === 'mc' ? 'on' : ''}" data-act="sSort" title="Ordenar">${I('star')}<span class="cl">${prefs.sSort === 'mc' ? 'Nota de Metacritic' : 'Orden de la tienda'}</span></button>${chip('buscar', I('search'))}</span>`;
 }
 // (el usuario: «en las pestañas de Tienda y Juegos -Populares, Ofertas; Todos, Jugando…- pon como arriba lo de RB, pero con LT y RT»)
 // LT / RT pasan por las secciones de la Tienda y por los filtros de Juegos, y se dice a los lados de su barra

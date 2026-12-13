@@ -18,7 +18,7 @@ contextBridge.exposeInMainWorld('nexo', {
   storeDetails: (id, hint, prio) => inv('storeDetails', id, hint, prio),
   storeSaved: k => inv('storeSaved', k), storeKnown: items => inv('storeKnown', items),   // (12-12-2026: lo guardado, sin pedir nada)
   storePrices: ids => inv('storePrices', ids),
-  storeKeyPrices: items => inv('storeKeyPrices', items),
+  storeKeyPrices: items => inv('storeKeyPrices', items), metacritic: (ids, ask) => inv('metacritic', ids, ask),
   storeTitleOffers: (title, prio) => inv('storeTitleOffers', title, prio),
   igPlatPrice: (title, plat, app) => inv('igPlatPrice', title, plat, app), igGift: (gift, amt) => inv('igGift', gift, amt), igGifts: gift => inv('igGifts', gift),
   storeNames: () => inv('storeNames'),
@@ -71,5 +71,5 @@ contextBridge.exposeInMainWorld('nexo', {
   // tus listas de juegos en la cuenta (lib/pnserver.js) y Ajustes › Almacenamiento (lib/almacen.js)
   pnMarks: o => inv('pnMarks', o), storage: o => inv('storage', o),
   openSite: url => inv('openSite', url), redeemKey: (plat, key) => inv('redeemKey', plat, key), affiliateInfo: () => inv('affiliateInfo'), region: () => inv('region'), setRegion: cc => inv('setRegion', cc),
-  on: (ch, fn) => { if (['running', 'returned', 'browser-closed', 'account', 'ceRunning', 'capInstall', 'updateAvailable', 'updProgress', 'displayReverted', 'steamUpd', 'launchStuck', 'launched', 'launchNote', 'foNote', 'install', 'bt', 'home', 'homeAnim', 'dormant', 'trimmed', 'sleep', 'wake', 'catsReady', 'gamesArt', 'uninst', 'prefsChanged', 'ceOff', 'reboot', 'appCover', 'restWake', 'ceFail', 'closing', 'appsChanged', 'fpsObjOs', 'steamInvite', 'steamChat', 'storePart', 'storeNet'].includes(ch)) ipcRenderer.on(ch, (e, d) => fn(d)); },
+  on: (ch, fn) => { if (['mcReady', 'running', 'returned', 'browser-closed', 'account', 'ceRunning', 'capInstall', 'updateAvailable', 'updProgress', 'displayReverted', 'steamUpd', 'launchStuck', 'launched', 'launchNote', 'foNote', 'install', 'bt', 'home', 'homeAnim', 'dormant', 'trimmed', 'sleep', 'wake', 'catsReady', 'gamesArt', 'uninst', 'prefsChanged', 'ceOff', 'reboot', 'appCover', 'restWake', 'ceFail', 'closing', 'appsChanged', 'fpsObjOs', 'steamInvite', 'steamChat', 'storePart', 'storeNet'].includes(ch)) ipcRenderer.on(ch, (e, d) => fn(d)); },
 });

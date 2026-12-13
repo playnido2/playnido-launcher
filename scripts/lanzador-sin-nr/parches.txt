@@ -1028,3 +1028,19 @@
             if (ajustesAbierto || userExit) return;
             if (PnMenuDePlaynido(desde)) return;   // (Playnido, 13-12-2026: sus ajustes van en el menu rapido de Playnido; OrdenesPlaynido.cs)
 >>>>>>> despues
+
+@@@ src\Lanzador\MenuPestanas.cs | (Playnido, 13-12-2026, el usuario: «quita lo de De-Vignette») apagado siempre, sea lo que sea lo guardado
+<<<<<<< antes
+        public static bool On { get { return ExtraJuego.Valor("devig") == "1"; } }
+        public static void Pon(bool on) { ExtraJuego.Cambia("devig", on ? "1" : "0"); }
+=======
+        public static bool On { get { return false; } }   // (Playnido, 13-12-2026: De-Vignette quitado)
+        public static void Pon(bool on) { }
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuPestanas.cs | (Playnido, 13-12-2026) y sin su fila en el menu (ni en el menu rapido de Playnido, que lee estas filas)
+<<<<<<< antes
+            return Ps5ConBotones(dv, VolFila(), SalirFila());
+=======
+            return Ps5ConBotones(VolFila(), SalirFila());   // (Playnido, 13-12-2026: sin De-Vignette)
+>>>>>>> despues

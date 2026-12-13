@@ -23,7 +23,7 @@ body.show #top{opacity:1}
 #wrap{position:fixed;left:0;right:0;bottom:0;padding:0 4vw 3.4vh;transform:translateY(5vh);opacity:0;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .16s}
 body.show #wrap{transform:none;opacity:1}
 /* tarjeta de lo elegido */
-#panel{min-height:30vh;max-height:52vh;margin-bottom:2.4vh;border-radius:22px;background:rgba(20,26,40,.86);border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.55);padding:2.6vh 2.2vw;overflow:hidden;display:flex;flex-direction:column}
+#panel{min-height:30vh;max-height:62vh;transition:max-height .2s;margin-bottom:2.4vh;border-radius:22px;background:rgba(20,26,40,.86);border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.55);padding:2.6vh 2.2vw;overflow:hidden;display:flex;flex-direction:column}
 #panel h2{margin:0 0 .4vh;font-size:clamp(20px,1.9vw,36px);font-weight:700;letter-spacing:-.01em}
 #panel .sub{color:var(--mute);font-size:clamp(13px,1.05vw,19px);margin-bottom:1.6vh}
 #panel .vbar{height:.9vh;min-height:6px;border-radius:99px;background:rgba(255,255,255,.12);margin:0 0 2vh;overflow:hidden;max-width:34vw}
@@ -65,7 +65,17 @@ body.show #wrap{transform:none;opacity:1}
 .eq.on i{animation:qcEq .9s ease-in-out infinite}.eq.on i:nth-child(2){animation-delay:-.3s}.eq.on i:nth-child(3){animation-delay:-.6s}
 @keyframes qcEq{0%,100%{height:25%}50%{height:100%}}
 #panel .body{flex:1;overflow:hidden;position:relative}
-#panel .scroll{max-height:100%;overflow-y:auto;scrollbar-width:none;padding:6px}
+#panel .scroll{max-height:100%;overflow-y:auto;scrollbar-width:none;padding:6px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 14px,#000 calc(100% - 22px),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 14px,#000 calc(100% - 22px),transparent 100%)}
+/* (13-12-2026) las filas de un ajuste (los de la consola): una fila entera que se elige, ◀ ▶ cambian el valor */
+button.wrow{border:0;color:var(--ink);font-family:inherit;text-align:left;outline:none;cursor:pointer;width:100%;transition:background .14s,box-shadow .14s,transform .14s}
+button.wrow:focus{box-shadow:0 0 0 3px var(--acc);background:rgba(255,255,255,.13);transform:scale(1.01)}
+button.wrow .chev{display:grid;place-items:center;width:clamp(26px,1.9vw,38px);height:clamp(26px,1.9vw,38px);border-radius:50%;background:rgba(255,255,255,.08);opacity:.55;transition:opacity .14s,background .14s}
+button.wrow .chev .ico{width:60%;height:60%}
+button.wrow:focus .chev{opacity:1;background:rgba(122,162,255,.25)}
+button.wrow .pfv{min-width:9vw;text-align:center;align-self:center}
+button.wrow.chg .pfv b{color:var(--acc)}
+button.wrow.pressed .pfv b{animation:qcVal .22s ease-out}
+@keyframes qcVal{0%{opacity:.3;transform:translateY(3px)}100%{opacity:1;transform:none}}
 #panel .scroll::-webkit-scrollbar{display:none}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .b{border:0;border-radius:999px;font-family:inherit;font-weight:700;font-size:clamp(14px,1.1vw,20px);padding:1.2vh 1.6vw;background:rgba(255,255,255,.13);color:var(--ink);display:inline-flex;gap:.6em;align-items:center;cursor:pointer;transition:transform .12s,box-shadow .12s,background .12s;outline:none}

@@ -2668,5 +2668,15 @@
   "Tu lista de seguimiento": "내 관심 목록",
   "Los juegos que quieres tener a la vista, con sus precios de todas las tiendas. Para añadir uno, en su ficha de la Tienda pulsa «Añadir a Seguimiento».": "지켜보고 싶은 게임을 모든 스토어의 가격과 함께 보여 줍니다. 추가하려면 스토어의 게임 페이지에서 «관심 목록에 추가»를 누르세요.",
   "Web de claves · con la comisión de pago": "키 사이트 · 결제 수수료 포함",
-  "A aceptar · B cancelar · Cruceta: elegir botón": "A 확인  ·  B 취소  ·  방향키: 버튼 선택"
+  "A aceptar · B cancelar · Cruceta: elegir botón": "A 확인  ·  B 취소  ·  방향키: 버튼 선택",
+  "¿Poner el reposo?": "휴식 모드로 전환할까요?",
+  "La pantalla se apaga; cualquier botón la vuelve a encender.": "화면이 꺼집니다. 아무 버튼이나 누르면 다시 켜집니다.",
+  "Reposo, suspender, reiniciar o apagar el PC.": "휴식 모드, 절전, PC 다시 시작 또는 종료.",
+  "Chollos en claves": "키 특가",
+  "Buscando chollos…": "특가를 찾는 중…",
+  "Ahora no hay chollos": "지금은 특가가 없습니다",
+  "Juegos de PC con una clave al menos un {0} % más barata que en las tiendas oficiales": "공식 스토어보다 최소 {0} % 저렴한 키가 있는 PC 게임",
+  "Nota de Metacritic": "Metacritic 점수",
+  "Nota en Metacritic": "Metacritic 점수",
+  "Orden de la tienda": "스토어 순서"
 }
