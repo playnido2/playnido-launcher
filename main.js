@@ -1105,8 +1105,11 @@ ipcMain.handle('scan', async () => {
   tracker.setTargets(games.map(g => ({ key: g.key, dir: g.dir, noCount: g.noCount })));
   writeJ('games-cache.json', games);
   artLater();
+  // (13-12-2026) dónde guarda sus ajustes cada juego, según PCGamingWiki (lib/pcgw.js): poco a poco y por detrás, a los 2 minutos de arrancar
+  if (!pcgwWarmed) { pcgwWarmed = true; setTimeout(() => { try { require('./lib/pcgw').warm(games.filter(g => g.store !== 'custom').map(g => ({ app: g.store === 'steam' ? g.id : '', title: g.title }))); } catch {} }, 120e3); }
   return games;
 });
+let pcgwWarmed = false;
 // (12-12-2026, el usuario: «No sé por qué Fortnite no tiene icono») lo que aún les falta, por detrás (lib/gameart.js); si se encuentra algo,
 // a games-cache.json y a la ventana («gamesArt»: la fila, la ficha y el menú de volver al juego). El menú rápido lo coge de `games`
 let artRun = null;
@@ -1358,8 +1361,11 @@ require('./lib/srv').onChange(up => { if (up) storeapi.netBack(); send('storeNet
 // (11-12-2026) las webs de claves de los juegos de una fila (las tarjetas: «desde 12,99 € en Fanatical») y las de un juego que no es de
 // Steam (las secciones Epic y GOG), por su nombre: ver keyBatch y titleOffers en lib/storeapi.js
 // (13-12-2026) la nota de Metacritic que da Steam (lib/storeapi.js mcScores): lo sabido, y lo que falta se pide despacio y llega con «mcReady»
-ipcMain.handle('metacritic', (e, ids, ask) => { try { return storeapi.mcScores(Array.isArray(ids) ? ids : [], !!ask); } catch { return {}; } });
+ipcMain.handle('metacritic', (e, ids, ask, front) => { try { return storeapi.mcScores(Array.isArray(ids) ? ids : [], !!ask, !!front); } catch { return {}; } });
 storeapi.mcOnNew(got => send('mcReady', got));
+// (13-12-2026) Chollazos de claves: el catálogo con que se comparan (lib/storeapi.js dealPool); 'saved': lo guardado, sin esperar a nada
+ipcMain.handle('storeDealPool', async (e, mode) => { try { return mode === 'saved' ? storeapi.dealPool.saved() : await capped(storeapi.dealPool(), 240000, null); } catch { return null; } });
+ipcMain.handle('storeKeySaved', (e, items) => { try { return storeapi.keySaved(Array.isArray(items) ? items.slice(0, 200) : []); } catch { return null; } });
 ipcMain.handle('storeKeyPrices', async (e, items) => { try { return await capped(storeapi.keyBatch(Array.isArray(items) ? items.slice(0, 200) : []), 25000, null); } catch { return null; } });
 ipcMain.handle('storeTitleOffers', (e, title, prio) => capped(storeapi.titleOffers(String(title || '').slice(0, 120), !!prio).catch(() => null), 20000, null));
 // (12-12-2026) el precio de Instant Gaming de un juego en una consola (la tarjeta de Instant Gaming de la ficha; lib/keyprices.js

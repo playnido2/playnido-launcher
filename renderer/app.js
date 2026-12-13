@@ -827,7 +827,7 @@ const CONSOLE_SHOPS = ['ps', 'xbox', 'nintendo'];
 const shopCount = () => { const L = SHOPS; return `${L.filter(s => shopOn(s[0])).length} de ${L.length} tiendas`; };
 const OPT_SHOPS = [];   // (las que hay que elegir: apagadas mientras no las enciendas. Instant Gaming ya no: 12-12-2026, se quita o se pone como las demás)
 // ---------- comparador: los paneles de «Comparar tiendas» y «Claves» ----------
-const SHOP_BRAND = { 11: 'humble', 1: 'steam', 25: 'epic', 7: 'gog', 13: 'ubisoft', 8: 'ea', ps: 'playstation', xbox: 'xbox', nintendo: 'switch' };
+const SHOP_BRAND = { 11: 'humble', 1: 'steam', 25: 'epic', 7: 'gog', 13: 'ubisoft', 8: 'ea', ps: 'playstation', xbox: 'xbox', nintendo: 'switch', battlenet: 'battlenet' };
 // (cur: una oferta de otra tienda de PC en otra moneda sale tal cual, en la suya -las condiciones de IsThereAnyDeal no dejan cambiar sus
 // precios-; para ordenar se usa lo que vale en la tuya)
 // (10-12-2026, el usuario: «haz que haya los precios de todo») sin precio, por qué (note: «Ver precio», «Próximamente», «Sin precio aún»), no un hueco
@@ -1034,7 +1034,9 @@ const giftRail = () => Object.keys(GIFT).map(k => tile('g:' + k, 'focusHero', { 
 // igG[país|consola] = { amts, cur, v: { importe: { o, out, at, retry } }, busy }
 const igG = {};
 const giftKey = gk => (regionInfo.cur || 'ES') + '|' + gk;
-const giftStop = G => { const L = G.amts.slice(0, 2).map(a => G.v[a]); return L.length === 2 && L.every(s => s && s.at && !s.o && !s.out); };
+// (13-12-2026: ya no se para a las dos primeras sin precio: su buscador da a veces la de otro importe -a «20 €» de Xbox, la de 25 €-, que se guarda
+// para ese importe; las que falten se preguntan y salen al momento de lo guardado)
+const giftStop = () => false;
 async function giftAsk(gk) {
   const G = igG[giftKey(gk)] = igG[giftKey(gk)] || { amts: null, cur: null, v: {}, busy: false };
   if (G.busy) return;
@@ -1134,7 +1136,7 @@ function tile(key, act, o = {}) {
     (o.badge ? `<small>${o.bico || ''}${esc(o.badge)}</small>` : '') +   // (bico: el icono de la tienda del precio, si no es la del juego: tilePrices)
     (o.badge2 != null ? `<small class="k2${o.badge2 ? '' : ' off'}">${esc(o.badge2).replace('\n', '<br>')}</small>` : '') +   // (la web de claves más barata: ver tilePrices)
     (o.plats && o.plats.length ? `<span class="pl">${o.plats.map(platIco).join('')}</span>` : '') +
-    (o.mc != null ? `<span class="mcs ${o.mc >= 75 ? 'hi' : o.mc >= 50 ? 'mid' : 'lo'}" title="Metacritic">${o.mc}</span>` : '') +   // (13-12-2026: la nota de Metacritic, mcOf)
+    (o.mc != null ? `<span class="mcs ${o.mc >= 75 ? 'hi' : o.mc >= 50 ? 'mid' : 'lo'}" data-noi18n>Metacritic ${o.mc}</span>` : '') +   // (13-12-2026: la nota de Metacritic, mcOf)
     (running.has(key) ? '<span class="run">Jugando</span>' : '') +
     (unJob && unJob.key === key && !unEnd(unJob) ? '<span class="unb">Desinstalando…</span>' : '') +   // (12-12-2026: unBadge)
     `<div class="lab">${esc(o.title)}${o.sub ? `<span>${esc(o.sub)}</span>` : ''}</div></button>`;
@@ -2210,13 +2212,15 @@ const G_BY = {
 // La que enseña la ficha de Steam de cada juego (lib/storeapi.js mcScores: no se lee nada de metacritic.com), guardada en este PC. Solo juegos de Steam.
 // Se pide la de los juegos que se ordenan por ella (biblioteca o Tienda) y la de los de la Tienda a la vista; llega poco a poco (mcReady)
 const MC = {}, mcAsked = new Set();
-const mcId = x => { const k = String((x && x.key) || ''), m = /^(?:own:)?steam:(\d+)$/.exec(k); return m ? m[1] : x && !x.key && !x.store && /^\d{1,10}$/.test(String(x.id || '')) ? String(x.id) : null; };
+// (13-12-2026) los que no son de Steam -Epic, GOG, Xbox, consola-, por su nombre: 't:<nombre>' (lib/storeapi.js: el de Steam que se llama igual)
+const mcId = x => { const k = String((x && x.key) || ''), m = /^(?:own:)?steam:(\d+)$/.exec(k); if (m) return m[1]; if (x && !x.key && !x.store && /^\d{1,10}$/.test(String(x.id || ''))) return String(x.id);
+  const t = x && String(x.title || '').replace(/\s+/g, ' ').trim(); return t && t.length <= 120 ? 't:' + t : null; };
 const mcOf = x => { const id = mcId(x); return id && MC[id] != null ? MC[id] : null; };
-function mcAsk(list) {
+function mcAsk(list, front) {
   const ids = (list || []).map(mcId).filter(id => id && !mcAsked.has(id));
   if (!ids.length) return;
   ids.forEach(id => mcAsked.add(id));
-  api.metacritic(ids, true).then(r => { if (r && Object.keys(r).length) { Object.assign(MC, r); mcRe(); } }).catch(() => {});
+  api.metacritic(ids, true, !!front).then(r => { if (r && Object.keys(r).length) { Object.assign(MC, r); mcRe(); } }).catch(() => {});
 }
 let mcReT = null;
 function mcRe() {
@@ -2227,7 +2231,7 @@ function mcRe() {
   }, 600);
 }
 api.on('mcReady', got => { Object.assign(MC, got || {}); mcRe(); });
-const mcPill = x => { const v = mcOf(x); return v == null ? '' : `<span class="mcs ${v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo'}" title="Metacritic">${v}</span>`; };
+const mcPill = x => { const v = mcOf(x); return v == null ? '' : `<span class="mcs ${v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo'}" data-noi18n>Metacritic ${v}</span>`; };
 const R = {
   juegos: {
     rail() {
@@ -2240,9 +2244,12 @@ const R = {
       if (gSearch) { const q = srchN(gSearch); items = items.filter(x => srchN(x.title).includes(q));
         if (!items.length) return tile('_gsearch', 'gSearch', { title: `Nada con «${gSearch}»`, sub: 'Pulsa A para buscar otra cosa', icon: I('search'), grad: '#151a24' }); }
       if (!items.length) return tile('_nofilt', 'noop', { title: f === 'm:playing' ? 'No estás jugando a nada' : f === 'm:done' ? 'Aún no hay juegos pasados' : 'Ningún juego con este filtro', icon: I('search'), grad: '#151a24' });
-      return items.sort(gSort(f)).map(x => x.g
-        ? tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, dim: !x.g.installed })
-        : tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, grad: '#151a24', dim: !!x.r })).join('');
+      items.sort(gSort(f));
+      // (13-12-2026) la nota de toda la biblioteca, poco a poco y en segundo plano: primero las de los que se ven (los 24 primeros), y en la tarjeta
+      mcAsk(items.slice(0, 24), true); mcAsk(items.slice(24));
+      return items.map(x => x.g
+        ? tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, dim: !x.g.installed, mc: mcOf(x) })
+        : tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, grad: '#151a24', dim: !!x.r, mc: mcOf(x) })).join('');
     },
     hero(k) {
       if (k === '_load') { setBg(null, 'x'); return `<div class="kicker">Playnido</div><h1>Buscando tus juegos…</h1>`; }
@@ -2997,7 +3004,9 @@ function conMix(k) {
 // Los juegos de PC de las filas de la Tienda ya cargadas (Populares, Ofertas, Novedades, los géneros, Seguimiento, lo buscado) cuya clave más barata
 // (Instant Gaming, Key4Games: priceSum, lo mismo que la tarjeta) es al menos CH_PCT % y CH_EUR € más barata que la tienda oficial más barata. De más
 // a menos rebaja. Solo claves que se sabe que son de ese juego (lib/storeapi.js k4Strict). Al abrirla se cargan Populares y Ofertas si no lo estaban
-const CH_PCT = 40, CH_EUR = 5;
+// (13-12-2026, el usuario: «solo salen 4 juegos, muy pocos») además de las filas, el catálogo de chollos (_kd: los 1.500 más vendidos de Steam con
+// su precio, lib/storeapi.js dealPool, guardado en disco: sale al momento y sin conexión) y el umbral, del 40 % y 5 € al 30 % y 3 €
+const CH_PCT = 30, CH_EUR = 3;
 let cholloBusy = false, cholloT = null, cholloSig = '';
 function cholloList() {
   const seen = new Set(), out = [];
@@ -3012,13 +3021,21 @@ function cholloList() {
       if (pct >= CH_PCT && sm.off.eur - sm.key.eur >= CH_EUR) out.push({ x, pct });
     }
   }
-  return out.sort((a, b) => b.pct - a.pct).slice(0, 80).map(z => z.x);
+  return out.sort((a, b) => b.pct - a.pct).slice(0, 150).map(z => z.x);
 }
 // (lo que hace falta para tenerla: las filas y sus claves; mientras se está en ella, se rehace sola si cambia)
 function cholloFeed() {
   if (!cholloBusy) {
     cholloBusy = true;
-    (async () => { try { for (const k of ['ofertas', 'populares', 'novedades']) { if (!shop[k]) await loadSec(k, true).catch(() => {}); if (shop[k]) await keyFill(k); } } finally { cholloBusy = false; cholloRe(); } })();
+    (async () => {
+      try {
+        // (lo guardado del catálogo, ya; luego, si es viejo, el de ahora)
+        if (!shop._kd) { const L = await api.storeDealPool('saved').catch(() => null); if (Array.isArray(L) && L.length) { shop._kd = L; keyFill('_kd'); } }
+        for (const k of ['ofertas', 'populares', 'novedades']) { if (!shop[k]) await loadSec(k, true).catch(() => {}); if (shop[k]) await keyFill(k); }
+        const L = await api.storeDealPool('fresh').catch(() => null);
+        if (Array.isArray(L) && L.length) { shop._kd = L; await keyFill('_kd'); }
+      } finally { cholloBusy = false; cholloRe(); }
+    })();
   }
   clearInterval(cholloT);
   cholloT = setInterval(cholloRe, 3000);
@@ -3037,6 +3054,8 @@ async function keyFill(k) {
   if (!want.length) return;
   keyBusy[k] = true;
   let r = null; const gen = shopGen;
+  // (13-12-2026) lo guardado en este PC, al momento -aunque sea de hace horas o no haya conexión-; lo de ahora, cuando llegue (abajo)
+  try { const c = await api.storeKeySaved(want.map(x => ({ id: x.id, title: x.title, app: x.store ? '' : x.id, year: x.year }))); if (c && gen === shopGen) { let n = 0; for (const x of want) if (c[x.id] && !keyP[x.id]) { keyP[x.id] = { at: 0, v: c[x.id] }; n++; } if (n) cardPaint(); } } catch {}
   try { r = await api.storeKeyPrices(want.map(x => ({ id: x.id, title: x.title, app: x.store ? '' : x.id, year: x.year }))); } catch {} finally { keyBusy[k] = false; }
   if (gen !== shopGen) { keyFill(k); return; }   // (otra región: las de ahora)
   if (!r) return;
@@ -3044,6 +3063,7 @@ async function keyFill(k) {
   const at = Object.keys(r).length ? Date.now() : Date.now() - 3 * 3600e3 + 10 * 60e3;
   for (const x of want) keyP[x.id] = { at, v: r[x.id] || [] };
   cardPaint();
+  if (k === 'populares') igWarm(L);
   if (shop[k] && shop[k].some(x => keyPC(x) && !keyP[x.id])) setTimeout(() => keyFill(k), 0);   // (los de una página -o la lista de ahora- que llegó mientras tanto)
 }
 // Scroll infinito en las secciones de Steam (Populares, Ofertas, Novedades y los géneros): al acercarse al final de la fila se
@@ -3250,8 +3270,18 @@ async function prefetchNext(id) {
   const x = of(t && t.nextElementSibling), p = of(t && t.previousElementSibling);
   for (const y of [x, p]) if (y && y.hero) { const im = new Image(); im.decoding = 'async'; im.src = bgImg(y); }
   if (!x) return;
+  // (13-12-2026, «los precios de Instant Gaming tienen que cargar mucho antes») el de Instant Gaming de la de al lado, ya: al llegar a ella sale al momento
+  if (shopOn('ig') && keyPC(x) && !igPC[x.id]) loadIgPc(x.id, x.title, x.store ? '' : x.id);
   if (!x.store && !details[x.id] && !(shopKnown[x.id] || {}).d) await fetchDetails(x.id);
   consAsk(x.id, x, 0);
+}
+// (13-12-2026) al abrir la Tienda, el de Instant Gaming de los primeros de Populares, uno detrás de otro y en segundo plano (cuentan para su tope
+// por hora, lib/keyprices.js IG_HOUR: solo IG_WARM)
+const IG_WARM = 8; let igWarmed = false;
+async function igWarm(L) {
+  if (igWarmed || !shopOn('ig') || !Array.isArray(L)) return;
+  igWarmed = true;
+  for (const x of L.filter(keyPC).slice(0, IG_WARM)) if (!igPC[x.id]) await loadIgPc(x.id, x.title, x.store ? '' : x.id);
 }
 // (los precios que llegan tarde: la ficha se repinta aunque estés dentro de ella, en el mismo botón y a la misma altura. Antes, con el
 // foco dentro, no se repintaba y las claves no salían)
@@ -6434,8 +6464,11 @@ function tilePrices(x) {
   const s = priceSum(x), k = s.key && (!s.off || s.key.eur < s.off.eur) ? s.key : null, o = k || s.off;
   return {
     badge: o ? `${o.disc > 0 ? `−${o.disc} % · ` : ''}${sumPrice(o)}` : x.pst === 'soon' ? 'Próximamente' : x.pst === 'wait' || x.pst === 'retry' ? 'Buscando precio…' : 'Sin precio aún',
-    ico: k ? I('key') + '&nbsp;' : o && o.id !== (x.store || '1') ? B(SHOP_BRAND[o.id]) || '' : '',
-    k2: k ? shopName(k.id) : '',
+    // (13-12-2026, el usuario: «el juego cuyo mejor precio está en Steam, GOG… debe llevar el icono de esa tienda, igual que el de Epic») siempre el
+    // de la tienda del mejor precio, también si es la del juego: su logo tal cual (Simple Icons, CC0, en renderer/icons.js: sin conexión) si lo hay
+    // y, si no -Instant Gaming, Key4Games, Microsoft Store…-, un icono genérico (llave o tienda) con su nombre debajo
+    ico: o ? (B(SHOP_BRAND[o.id]) || I(k ? 'key' : 'store')) + '&nbsp;' : '',
+    k2: k ? shopName(k.id) : o && !B(SHOP_BRAND[o.id]) ? shopName(o.id) : '',
     dc: !!(o && o.disc > 0),
   };
 }
