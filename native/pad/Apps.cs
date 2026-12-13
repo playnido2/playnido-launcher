@@ -68,6 +68,20 @@ static class NoJoy {
   [StructLayout(LayoutKind.Sequential)] struct MS { public int x, y; public uint data, flags, time; public UIntPtr extra; }
   static HookProc kp, mp; static IntPtr kh, mh;
   public static Action<string> Log = s => { };
+  public static Action<string> Say = s => { };
+  // (13-12-2026, el usuario: «que se pueda dar a subir volumen con el teclado como siempre») con Playnido como interfaz de Windows no hay
+  // explorador, que es quien hace caso de las teclas de volumen: las hace pad.exe (Core Audio) y Playnido enseña el volumen (volkey)
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
+  static DateTime shellAt = DateTime.MinValue; static bool shellUp = true;
+  static bool ShellUp() { if ((DateTime.UtcNow - shellAt).TotalSeconds > 5) { shellAt = DateTime.UtcNow; shellUp = FindWindow("Shell_TrayWnd", null) != IntPtr.Zero; } return shellUp; }
+  static bool VolKey(KB k, int msg) {
+    if (k.vk < 0xAD || k.vk > 0xAF || k.extra == Inj.Mark || ShellUp()) return false;
+    if (msg == 0x100 || msg == 0x104) {
+      string a = k.vk == 0xAD ? "mute t" : k.vk == 0xAF ? "step 2" : "step -2";
+      new Thread(() => { try { Say("volkey " + Audio.Volume(a)); } catch { } }) { IsBackground = true }.Start();
+    }
+    return true;
+  }
   static int swallowed; static DateTime lastLog = DateTime.MinValue;
   public static void Start() {
     var th = new Thread(() => {
@@ -108,10 +122,14 @@ static class NoJoy {
   static IntPtr Kb(int code, IntPtr w, IntPtr l) {
     // (11-12-2026) Alt+F4 con el escritorio delante no llega -saldría «Apagar Windows»- y, tras cerrar una app, Playnido delante (Consola.cs)
     if (code >= 0 && AltF4.On) { var k0 = (KB)Marshal.PtrToStructure(l, typeof(KB)); try { if (AltF4.OnKey(k0.vk, k0.flags, w.ToInt32(), k0.extra == Inj.Mark)) return new IntPtr(1); } catch { } }
+    if (code >= 0) { try { if (VolKey((KB)Marshal.PtrToStructure(l, typeof(KB)), w.ToInt32())) return new IntPtr(1); } catch { } }
     if (code >= 0 && NoShrink && Shrink((KB)Marshal.PtrToStructure(l, typeof(KB)), w.ToInt32())) return new IntPtr(1);
     if (code >= 0 && On) {
       var k = (KB)Marshal.PtrToStructure(l, typeof(KB));
-      if ((k.flags & 0x10) != 0 && k.extra != Inj.Mark) { Count(); return new IntPtr(1); }   // LLKHF_INJECTED y sin la marca
+      // (13-12-2026, el usuario: «que se pueda subir el volumen con el teclado como siempre») las teclas de volumen y multimedia de muchos teclados
+      // y portátiles las manda su programa (Logitech, Razer, las teclas Fn), así que llegan como «inyectadas»: esas pasan siempre
+      bool media = k.vk >= 0xAD && k.vk <= 0xB3;
+      if (!media && (k.flags & 0x10) != 0 && k.extra != Inj.Mark) { Count(); return new IntPtr(1); }   // LLKHF_INJECTED y sin la marca
     }
     return CallNextHookEx(kh, code, w, l);
   }

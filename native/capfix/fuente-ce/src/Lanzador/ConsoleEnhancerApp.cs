@@ -181,7 +181,7 @@ namespace ConsoleEnhancer
                 if (PrismaUi.SinMarca) { Log.Write("Hardware distinto con Playnido: se sigue con los ajustes de antes, sin preguntar"); GuardarHuella(rapido, null); return -1; }
                 DialogResult r = MessageBox.Show(Tx.T("Ha cambiado el hardware (gráfica, pantalla o capturadora).\n¿Abrir el asistente para adaptar ConsoleEnhancer?",
                                                       "Your hardware changed (GPU, display or capture device).\nOpen the setup wizard to adapt ConsoleEnhancer?"),
-                                                 "ConsoleEnhancer", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                                                 PrismaUi.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (r != DialogResult.Yes) { GuardarHuella(rapido, null); return -1; }
                 return Asistente.Ejecutar(rapido, false) ? -1 : 0;
             }
@@ -666,7 +666,8 @@ namespace ConsoleEnhancer
             try { if (File.Exists(Paths.IniFile)) Ce.IniPoner("idioma", ingles ? "en" : "es"); } catch { }
         }
 
-        public static string T(string s)
+        public static string T(string s) { return ConsoleEnhancer.Deteccion.Tx.Marca(T0(s)); }   // (Playnido, 13-12-2026: Consolenido)
+        static string T0(string s)
         {
             // (20-11) "boton de captura" -> el boton de la generacion de este mando (src\BotonesCe.cs)
             if (!ingles || string.IsNullOrEmpty(s)) return BotonesCe.EnTexto(s, false);

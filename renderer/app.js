@@ -370,6 +370,7 @@ function foDidTxt(d) {
     : d.what === 'rt' ? '<span>Trazado de rayos apagado en los ajustes del juego, para llegar al objetivo</span>'
     : d.what === 'tex' ? '<span>Texturas en Alto en los ajustes del juego: las de más calidad no caben en la memoria de tu gráfica</span>'
     // (12-12-2026: la generación del propio juego, puesta o apagada por Playnido en sus ajustes -por su nombre o aprendida de su menú-)
+    : d.what === 'qPlus' ? '<span>Gráficos del juego un poco más altos: la gráfica iba sobrada</span>'
     : d.what === 'fg' ? '<span>Generación de fotogramas del juego, activada en sus ajustes</span>'
     : d.what === 'fgOff' ? '<span>Generación de fotogramas del juego apagada en sus ajustes: la pone Playnido</span>' : '';
   if (d.k === 'dlss') return foB('DLSS') + (FO_MODE[d.mode] ? ` <span>${FO_MODE[d.mode]}</span>` : '') + drv;
@@ -377,6 +378,7 @@ function foDidTxt(d) {
   if (d.k === 'sm') return foB('Smooth Motion') + drv;
   // (12-12-2026: AFMF, la generación de fotogramas del driver de AMD, encendida por Playnido)
   if (d.k === 'afmf') return foB('AFMF') + ' <span>(driver de AMD)</span>';
+  if (d.k === 'afmfDown') return '<span>AFMF de AMD Software, apagada en esta partida</span>';
   if (d.k === 'ull') return '<span>Baja latencia</span>' + drv;
   if (d.k === 'cap') return `<span>Límite de FPS:</span> ${foB(d.n)}`;
   if (d.k === 'hdr') return d.kind === 'auto' ? '<span>HDR automático de Windows</span>' : foB('RTX HDR');
@@ -412,7 +414,7 @@ function foTodoTxt(x, p, os) {
 }
 const FO_ERR = { noexe: 'No se ha encontrado el .exe del juego: ábrelo una vez y se aprenderá.', noadmin: 'El driver de NVIDIA no ha dejado guardar el perfil del juego.', drs: 'No se ha podido poner el perfil del driver.', nothing: 'Con esta gráfica no hay nada que poner en este juego.', os: 'No se ha podido preparar OptiScaler.' };
 // (12-12-2026: lo que se ha hecho con la calidad -q, qTry, cpu, cpuDip- lo dice siempre foSay, arriba en la ficha)
-const FO_NOTE = { qUp: 'Sobraba gráfica: la próxima vez se le devuelve un nivel de calidad gráfica al juego.', cap30: 'El juego parece tener su propio tope de 30 FPS.', cap60: 'El juego parece tener su propio tope de 60 FPS.', max: 'Ya va con lo más rápido que se puede poner.',
+const FO_NOTE = { qUp: 'Sobraba gráfica: la próxima vez se le devuelve un nivel de calidad gráfica al juego.', qPlus: 'La gráfica iba sobrada casi todo el rato: la próxima vez, los gráficos del juego un poco más altos.', cap30: 'El juego parece tener su propio tope de 30 FPS.', cap60: 'El juego parece tener su propio tope de 60 FPS.', max: 'Ya va con lo más rápido que se puede poner.',
   over: 'En la última partida el juego pasaba del objetivo: el límite se ha corregido para que no lo pase.',
   // (12-12-2026: lib/fpsobjetivo.js learn -MIN_SAMPLES-: aún sin nada medido en este juego)
   short: 'La última partida fue demasiado corta para medirla: juega algo más de 2 minutos y se ajustará con lo medido.' };
@@ -746,7 +748,7 @@ function newsAgo(t) {
   return m < 1 ? 'Ahora' : m < 60 ? `Hace ${m} min` : m < 24 * 60 ? `Hace ${Math.round(m / 60)} h` : fmtDate(t / 1000);
 }
 let appsList = null, redeemCode = null, affOn = false, appsView = 'main', scPending = null;
-// Los idiomas de toda la app (Ajustes › Idioma): la interfaz, los tráilers y la consola (ConsoleEnhancer). Los nombres, cada uno en el suyo
+// Los idiomas de toda la app (Ajustes › Idioma): la interfaz, los tráilers y la consola (Consolenido). Los nombres, cada uno en el suyo
 const LANGS = [['es', 'Español', 'Toda la app en español'], ['en', 'English', 'The whole app in English'], ['fr', 'Français', "Toute l'appli en français"], ['de', 'Deutsch', 'Die ganze App auf Deutsch'],
   ['it', 'Italiano', "Tutta l'app in italiano"], ['pt', 'Português', 'Todo o app em português'],
   ['zh', '中文', '整个应用使用中文'], ['ja', '日本語', 'アプリ全体を日本語で'], ['ko', '한국어', '앱 전체를 한국어로'], ['tr', 'Türkçe', 'Uygulamanın tamamı Türkçe'], ['ru', 'Русский', 'Всё приложение на русском']];
@@ -1659,7 +1661,7 @@ function accSetupRefresh() {
   ovStack.pop(); accSetup();
   const b = [...$('panel').querySelectorAll('.f')].find(e => e.dataset.act === was); b && b.focus();
 }
-// Formato de vídeo y audio de la capturadora (lo demás, como la generación de fotogramas, se ajusta en ConsoleEnhancer)
+// Formato de vídeo y audio de la capturadora (lo demás, como la generación de fotogramas, se ajusta en Consolenido)
 const SIZE_N = { '3840x2160': '4K', '2560x1440': '1440p', '1920x1080': '1080p', '1280x720': '720p' };
 function capCfgHtml() {
   const c = ceInfo && ceInfo.cap; if (!c) return '';
@@ -1716,8 +1718,8 @@ let capInst = null;
 const capTamTxt = () => ceInfo && ceInfo.tam ? `Se instala solo, una vez: descarga unos ${ceInfo.tam.baja} MB y ocupa unos ${ceInfo.tam.ocupa} MB.` : 'Se instala solo, una vez.';
 // (el usuario: «el fallo de la app de la capturadora era por el antivirus, cerrarlo lo ha solucionado») cómo permitir solo este programa en el
 // antivirus que esté puesto (av: { n, def }, de main.js capAviso). Nunca se dice que se cierre ni se desactive
-const capAvHtml = av => `<p class="info">Pasa con programas nuevos que aún no conoce. ${av.def ? 'Abre el historial de protección de Windows, busca ConsoleEnhancer y elige Permitir o Restaurar.'
-  : `Abre ${av.n ? `<b data-noi18n>${esc(av.n)}</b>` : 'tu antivirus'}, busca ConsoleEnhancer en su cuarentena o en su historial, restáuralo y permite solo ese archivo.`}</p>
+const capAvHtml = av => `<p class="info">Pasa con programas nuevos que aún no conoce. ${av.def ? 'Abre el historial de protección de Windows, busca Consolenido (ConsoleEnhancer.exe) y elige Permitir o Restaurar.'
+  : `Abre ${av.n ? `<b data-noi18n>${esc(av.n)}</b>` : 'tu antivirus'}, busca Consolenido (ConsoleEnhancer.exe) en su cuarentena o en su historial, restáuralo y permite solo ese archivo.`}</p>
   <p class="info">Después, pulsa Reintentar. No hace falta cerrar ni desactivar el antivirus, y Playnido no cambia nada en él.</p>`;
 const capInstTxt = () => !capInst ? '' : capInst.av ? esc(capInst.error) : capInst.error ? `No se ha podido instalar: ${esc(capInst.error)}${capInst.auto ? ' · se vuelve a probar sola' : ''}`
   : capInst.stage === 'install' ? 'Instalando…' : `${capInst.comps ? 'Terminando de instalarse (XeSS y FSR)… ' : capInst.auto ? 'Se está instalando sola (viene con Playnido)… ' : 'Descargando… '}${capInst.pct || 0} %${capInst.mb ? ` de ${capInst.mb} MB` : ''}`;
@@ -4932,7 +4934,8 @@ async function loadFriends() {
       if (tab === 'amigos' && !$('ov').classList.contains('show')) { const a = document.activeElement, inRail = a && a.closest('#rail'); if (inRail || !a || a === document.body) render(); else { const h = R.amigos.rail(); $('rail').innerHTML = h; railLast = { html: h, tab, n: $('rail').childElementCount }; for (const t of $('rail').querySelectorAll('[data-img]')) lazy.observe(t); } }
     } catch {}
   }
-  frTimer = setTimeout(loadFriends, 60000);
+  // (13-12-2026, «tarda mucho en detectar a qué está jugando alguien») cada 30 s; mirando Amigos, cada 20 s (PlayStation: de una vez, lib/consoles.js)
+  frTimer = setTimeout(loadFriends, tab === 'amigos' && !document.body.classList.contains('dormant') ? 20000 : 30000);
 }
 function frNotify(f) {
   const where = f.plat === 'psn' ? (f.device || 'PlayStation') : f.plat === 'xbox' ? (f.device || 'Xbox') : f.plat === 'switch' ? (f.device || 'Switch') : 'Steam';
@@ -6589,7 +6592,10 @@ function poll(t) {
     // (12-12-2026, «mejora la fluidez») solo la primera vez: se volvía a escribir en cada fotograma, y con el mando puesto la pantalla no paraba de pintarse
     if (!poll.con) { poll.con = true; $('pad').innerHTML = `${I('gamepad-2')} Conectado`; }
     const p = i => gp.buttons[i] && gp.buttons[i].pressed, ed = i => p(i) && !prev[i];
-    if (gp.buttons.some((b, i) => b.pressed && !prev[i]) || gp.axes.some(a => Math.abs(a) > 0.5)) curHide();   // (con el mando, sin cursor)
+    if (gp.buttons.some((b, i) => b.pressed && !prev[i]) || gp.axes.some(a => Math.abs(a) > 0.5)) { curHide(); lastInputAt = Date.now(); }   // (con el mando, sin cursor)
+    // (rescate: Vista + Menú a la vez, o Ⓑ mantenido 3 s -ver uiRescue-)
+    if ((p(8) && p(9) && (ed(8) || ed(9)))) { uiRescue('manual'); prev = gp.buttons.map(b => b.pressed); requestAnimationFrame(poll); return; }
+    if (p(1)) { poll.bAt = poll.bAt || t; if (t - poll.bAt > 3000 && !poll.bDone) { poll.bDone = true; uiRescue('manual'); } } else { poll.bAt = 0; poll.bDone = false; }
     // (el tráiler a pantalla completa: cualquier botón o palanca lo quita, y no hace nada más)
     if (trView) { if (gp.buttons.some((b, i) => b.pressed && !prev[i] && i !== 16) || gp.axes.some(a => Math.abs(a) > 0.6)) { trViewOff(); sound('back'); } prev = gp.buttons.map(b => b.pressed); requestAnimationFrame(poll); return; }
     // Teclado en pantalla abierto: sus atajos (y nada más de los botones X, Y, LT, RT, Vista y Start)
@@ -6785,10 +6791,15 @@ function homeAnimGo() {
   homeWaiting = true;
   const t0 = performance.now(); let last = t0, good = 0;
   const tick = now => {
+    if (!homeWaiting) return;   // (ya entró por el plan de los 3 s)
     good = now - last < 34 ? good + 1 : 0; last = now;
     if (good >= 6 || now - t0 > 2500) { homeWaiting = false; homeStartAt = Date.now(); go(); } else requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+  // (13-12-2026, el usuario: «cerré Crimson y al pulsar FPS objetivo se oían los ajustes pero no se veía nada») si la ventana aún no
+  // pinta fotogramas (tapada o volviendo de un juego exclusivo, sobre todo con AMD), requestAnimationFrame no llega nunca y se quedaba
+  // en negro para siempre: a los 3 s entra igualmente
+  setTimeout(() => { if (homeWaiting && b.classList.contains('homing')) { homeWaiting = false; homeStartAt = Date.now(); go(); } }, 3000);
   // (se fuerza que el navegador fije el estado de partida y se cambia al de llegada)
   const go = () => { void b.offsetWidth; (f => f())(() => {
     b.classList.add('homeGo'); b.classList.remove('homing');
@@ -6796,6 +6807,57 @@ function homeAnimGo() {
     homeMenu.t = setTimeout(() => { b.classList.remove('homeGo'); document.querySelectorAll('#rail .tile.hin').forEach(t => { t.classList.remove('hin'); t.style.transitionDelay = ''; }); }, 2000);
   }); };
 }
+// ---------- rescate: Playnido nunca se queda en gris ni en negro sin dejar hacer nada ----------
+// (13-12-2026, el usuario: «he actualizado desde la app y se ha quedado todo en gris y no podía hacer nada… evita que se pueda quedar en
+// gris el fondo, añade un botón de rescate») las capas que tapan la interfaz (encendido, vuelta de un juego, tráiler a pantalla completa,
+// «Abriendo…», una ventana vacía, la copia que se desvanece) tienen un tiempo máximo. Si se pasan, o si se pulsa algo mientras la interfaz
+// no se ve, se quitan solas. Y a mano, siempre: mantener Ⓑ 3 s, Vista + Menú a la vez, o Ctrl + Alt + R (también en el menú rápido)
+const stuckSince = {};
+let lastInputAt = 0;
+function uiHidden() {
+  const b = document.body;
+  return b.classList.contains('booting') || b.classList.contains('homing') || (b.classList.contains('trview') && !trView);
+}
+function uiRescue(why, quiet) {
+  const b = document.body;
+  try { homeWaiting = false; b.classList.remove('booting', 'bootGo', 'homing', 'homeGo'); } catch {}
+  try { trViewOff(); b.classList.remove('trview'); } catch {}
+  document.querySelectorAll('#ov.ghost, .ghost').forEach(g => g.remove());
+  if (launchingNow && why === 'manual') try { if (launchingNow !== '_ce' && launchingNow !== '_cl') api.cancelLaunch(); launchDone(); } catch {}
+  const ov = $('ov');
+  if (ov.classList.contains('show') && (why === 'manual' || !$('panel').textContent.trim())) { try { closeOv(); } catch { ov.classList.remove('show'); } }
+  if (upd.prog && upd.prog.stage === 'restart' && why === 'manual') upd.prog = null;
+  for (const k in stuckSince) delete stuckSince[k];
+  try { api.uiRescue && api.uiRescue(why); } catch {}
+  try { render(); } catch {}
+  try { if (!document.activeElement || document.activeElement === document.body || !document.activeElement.offsetParent) backToRail(); } catch {}
+  if (!quiet) { sound('back'); toast('Playnido desbloqueado'); }
+}
+// (el vigilante: cada segundo)
+setInterval(() => {
+  const b = document.body, now = Date.now();
+  if (b.classList.contains('dormant') || document.visibilityState !== 'visible') { for (const k in stuckSince) delete stuckSince[k]; return; }
+  const chk = (k, on, max) => { if (!on) { delete stuckSince[k]; return false; } stuckSince[k] = stuckSince[k] || now; return now - stuckSince[k] > max; };
+  // (la interfaz tapada más de 10 s con Playnido delante, o 2,5 s si se está pulsando algo: el caso de «se oía pero no se veía»)
+  const hid = uiHidden();
+  if (chk('hid', hid, 10000) || (hid && stuckSince.hid && now - stuckSince.hid > 2500 && now - lastInputAt < 1500)) return uiRescue('auto', true);
+  // (una ventana sin nada dentro: solo el fondo gris)
+  const ov = $('ov');
+  if (chk('ovEmpty', ov.classList.contains('show') && !$('panel').textContent.trim() && !$('panel').querySelector('img,canvas,video,iframe,webview'), 2500)) return uiRescue('auto', true);
+  // (las copias que se desvanecen duran 0,16 s)
+  if (chk('ghost', !!document.querySelector('#ov.ghost'), 1500)) document.querySelectorAll('#ov.ghost').forEach(g => g.remove());
+  // («Listo: Playnido se reinicia…» y Playnido sigue aquí: algo falló al reiniciar; se puede seguir usando)
+  if (chk('updRestart', !!(upd.prog && upd.prog.stage === 'restart'), 45000)) { upd.prog = null; upd.err = 'Playnido no se ha podido reiniciar solo. Ciérralo y vuelve a abrirlo'; updRefresh(); closeOv(); toast(upd.err); }
+  // («Abriendo…» sin juego más de 4 min: lo quita main con launchStuck; esto es solo por si no llega)
+  if (chk('launch', !!launchingNow && launchingNow !== '_ce', 240000)) { try { launchDone(); } catch {} }
+}, 1000);
+// (los atajos de rescate: teclado)
+document.addEventListener('keydown', e => {
+  lastInputAt = Date.now();
+  if (e.ctrlKey && e.altKey && (e.key === 'r' || e.key === 'R')) { e.preventDefault(); e.stopImmediatePropagation(); uiRescue('manual'); return; }
+  if (e.key === 'Escape') { if (!e.repeat) uiRescue.escAt = Date.now(); else if (uiRescue.escAt && Date.now() - uiRescue.escAt > 3000) { uiRescue.escAt = 0; uiRescue('manual'); } }
+}, true);
+api.on('uiRescue', () => uiRescue('manual'));
 // El menú rápido del botón central (como el centro de control de una consola): lo que sigue abierto, con su imagen y el tiempo de
 // esta sesión, y volver o cerrarlo. Otro toque del botón central con el menú delante vuelve al juego (como en PS5).
 const runStart = {};   // (cuándo empezó cada juego abierto: el tiempo de esta sesión)
@@ -6900,6 +6962,7 @@ api.on('updateAvailable', i => {
   const show = () => { if (document.body.classList.contains('dormant') || $('ov').classList.contains('show')) return setTimeout(show, 20000); updOv(); };
   show();
 });
+api.on('updDone', () => { uiRescue('auto', true); toast('Playnido se ha actualizado'); });
 api.on('updProgress', p => { upd.prog = p; updRefresh(); const o = $('updOvTxt'); if (o) o.textContent = updTxt(); });
 
 function clock() { $('time').textContent = new Date().toLocaleTimeString(i18n.loc(), { hour: '2-digit', minute: '2-digit' }); }

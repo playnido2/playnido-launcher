@@ -830,8 +830,8 @@
         public static void Pon(bool on) { kv.Set("de_vignette", on ? "1" : "0"); }
 =======
         // (Playnido) de cada juego (AjustesPorJuego.cs); lo de mando_ps5.txt, para todos, solo se lee una vez (GameProfiles.MigraExtras)
-        public static bool On { get { return ExtraJuego.Valor("devig") == "1"; } }
-        public static void Pon(bool on) { ExtraJuego.Cambia("devig", on ? "1" : "0"); }
+        public static bool On { get { return false; } }   // (Playnido, 13-12-2026: De-Vignette quitado)
+        public static void Pon(bool on) { }
 >>>>>>> despues
 
 @@@ src\Lanzador\MenuPestanas.cs | y se guarda en el juego aunque solo cambie con el volumen
@@ -1043,4 +1043,34 @@
             return Ps5ConBotones(dv, VolFila(), SalirFila());
 =======
             return Ps5ConBotones(VolFila(), SalirFila());   // (Playnido, 13-12-2026: sin De-Vignette)
+>>>>>>> despues
+
+@@@ src\Deteccion\Texto.cs | (Playnido, 13-12-2026, el usuario: «en todos lados donde ponga Console Enhancer cambia el nombre por Consolenido») los textos que se ven
+<<<<<<< antes
+        public static string T(string es, string en) { return Ingles ? en : es; }
+=======
+        public static string T(string es, string en) { return Marca(Ingles ? en : es); }   // (Playnido, 13-12-2026: Consolenido)
+        // (Playnido) el nombre que se ve: Consolenido. Los nombres de archivo y carpeta -ConsoleEnhancer.exe, ConsoleEnhancerEngine, %LOCALAPPDATA%\ConsoleEnhancer\-
+        // se quedan: las instalaciones que ya hay siguen igual
+        static readonly System.Text.RegularExpressions.Regex marcaRx = new System.Text.RegularExpressions.Regex(@"Console ?Enhancer(?!Engine|\.exe|\.log|\.ini|\.config|\\|\*|_|-[a-z])", System.Text.RegularExpressions.RegexOptions.Compiled);
+        public static string Marca(string s) { return string.IsNullOrEmpty(s) || s.IndexOf("Enhancer", StringComparison.Ordinal) < 0 ? s : marcaRx.Replace(s, "Consolenido"); }
+>>>>>>> despues
+
+@@@ src\Lanzador\ConsoleEnhancerApp.cs | (Playnido, 13-12-2026) lo mismo con los textos traducidos por la tabla (languages\en.txt)
+<<<<<<< antes
+        public static string T(string s)
+        {
+            // (20-11) "boton de captura" -> el boton de la generacion de este mando (src\BotonesCe.cs)
+=======
+        public static string T(string s) { return ConsoleEnhancer.Deteccion.Tx.Marca(T0(s)); }   // (Playnido, 13-12-2026: Consolenido)
+        static string T0(string s)
+        {
+            // (20-11) "boton de captura" -> el boton de la generacion de este mando (src\BotonesCe.cs)
+>>>>>>> despues
+
+@@@ src\Lanzador\PrismaUi.cs | (Playnido, 13-12-2026) el nombre de las ventanas y avisos
+<<<<<<< antes
+        public const string AppName = "ConsoleEnhancer";
+=======
+        public const string AppName = "Consolenido";   // (Playnido, 13-12-2026: Consolenido; solo se ve, no es ningún archivo)
 >>>>>>> despues

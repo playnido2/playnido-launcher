@@ -2,6 +2,6 @@
 // copyright (comunes a los tres exe): src\Version.cs; el manifiesto: resources\app.manifest (build.bat)
 using System.Reflection;
 
-[assembly: AssemblyTitle("ConsoleEnhancer")]
-[assembly: AssemblyProduct("ConsoleEnhancer")]
+[assembly: AssemblyTitle("Consolenido")]
+[assembly: AssemblyProduct("Consolenido")]
 [assembly: AssemblyDescription("ConsoleEnhancer: your console through a capture card, enhanced on your PC (any console, capture card and GPU)")]

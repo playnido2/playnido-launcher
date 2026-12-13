@@ -671,7 +671,7 @@ static class PadMain {
     if (!string.IsNullOrEmpty(dir)) { Freeze.File = System.IO.Path.Combine(dir, "frozen.txt"); Freeze.Recover(); }
     if (!string.IsNullOrEmpty(dir)) { Audio.File = System.IO.Path.Combine(dir, "silenciados.txt"); Audio.Log = Log; Audio.Recover(); }
     Freeze.Log = Log;
-    AutoPlay.Say = Say; AutoPlay.Log = Log; AppMode.Log = Log; WebTop.Log = Log; NoJoy.Log = Log; Nav.Log = Log; NoJoy.Start();
+    AutoPlay.Say = Say; AutoPlay.Log = Log; AppMode.Log = Log; WebTop.Log = Log; NoJoy.Log = Log; NoJoy.Say = Say; Nav.Log = Log; NoJoy.Start();
     SteamHookStart();
     PadHub hub = PadHub.Shared;
     hub.Start();

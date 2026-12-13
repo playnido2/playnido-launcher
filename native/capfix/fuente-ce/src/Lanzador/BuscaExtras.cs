@@ -230,7 +230,7 @@ namespace ConsoleEnhancer
             bool cancel = false;
             using (Form f = new Form())
             {
-                f.Text = "ConsoleEnhancer"; f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = f.MinimizeBox = false;
+                f.Text = PrismaUi.AppName; f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = f.MinimizeBox = false;
                 f.StartPosition = FormStartPosition.CenterScreen; f.ClientSize = new Size(460, 110); f.ShowInTaskbar = false; f.TopMost = true;
                 Label t = new Label { Text = Tx.T("Buscando en este PC los archivos que ya tengas (solo en tu PC, unos segundos)…",
                                                   "Looking on this PC for the files you already have (only on your PC, a few seconds)…"),
@@ -338,7 +338,7 @@ namespace ConsoleEnhancer
                                                       "¿Quieres ver cuáles son y elegir uno para Neural Rendering? (No se descarga nada.)",
                                                       "This PC already has " + d5.Count + " " + Integrado.Dlss5Dll + " file(s) (e.g. in " + Path.GetDirectoryName(d5[0].Ruta) + ").\r\n\r\n" +
                                                       "See them and pick one for Neural Rendering? (Nothing is downloaded.)"),
-                                                 "ConsoleEnhancer", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                                                 PrismaUi.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (q == DialogResult.Yes) Extras.Anadir(null);
             }
             catch (Exception ex) { Log.Error("Neural Rendering / VFG: busqueda al arrancar", ex); }

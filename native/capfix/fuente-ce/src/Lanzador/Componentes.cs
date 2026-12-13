@@ -446,7 +446,7 @@ namespace ConsoleEnhancer
         {
             this.faltan = faltan;
             this.dir = dir;
-            Text = "ConsoleEnhancer";
+            Text = PrismaUi.AppName;
             try { Icon own = PrismaUi.AppIcon(32); Icon = own != null ? own : Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             BackColor = Fondo; ForeColor = TextoCol;
             Font = PrismaUi.BodyFontPt(10f);

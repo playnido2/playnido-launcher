@@ -14,7 +14,7 @@ namespace ConsoleEnhancer
 {
     static class PrismaUi
     {
-        public const string AppName = "ConsoleEnhancer";
+        public const string AppName = "Consolenido";   // (Playnido, 13-12-2026: Consolenido; solo se ve, no es ningún archivo)
         // 19-11 (Prisma): dentro de la app no se ve el nombre, solo el logotipo. ConsoleEnhancer si lo enseña (titulos de los mensajes, menu)
         // (NexoPlay) CE_SIN_MARCA=1: abierta desde el launcher NexoPlay, la app no enseña su nombre ni su logotipo (forma parte del launcher)
         public static readonly bool SinMarca = Environment.GetEnvironmentVariable("CE_SIN_MARCA") == "1";

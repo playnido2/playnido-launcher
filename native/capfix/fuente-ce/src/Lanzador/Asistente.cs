@@ -60,7 +60,7 @@ namespace ConsoleEnhancer
         {
             this.hw = hw;
             this.primera = primera;
-            Text = "ConsoleEnhancer";
+            Text = PrismaUi.AppName;
             try { Icon own = PrismaUi.AppIcon(32); if (own != null) Icon = own; } catch { }
             BackColor = Fondo; ForeColor = Texto;
             Font = new Font("Segoe UI", 11f);
@@ -195,7 +195,7 @@ namespace ConsoleEnhancer
             sb.AppendLine();
             foreach (string a in p.Avisos) sb.AppendLine("! " + a);
             Caja(sb.ToString(), 16, 380);
-            BotonCuerpo(Tx.T("Ver todo el detalle", "Show full details"), 16, 410, delegate { MessageBox.Show(this, hw.Informe(), "ConsoleEnhancer"); });
+            BotonCuerpo(Tx.T("Ver todo el detalle", "Show full details"), 16, 410, delegate { MessageBox.Show(this, hw.Informe(), PrismaUi.AppName); });
         }
 
         void PasoCaptura()
@@ -337,7 +337,7 @@ namespace ConsoleEnhancer
             cuerpo.Controls.Add(cm);
             Button cq = new Button(); cq.Text = Tx.T("¿Cómo funciona y cuánto gasta?", "How it works / power use"); cq.SetBounds(S(640), S(352), S(260), S(34));
             cq.FlatStyle = FlatStyle.Flat; cq.FlatAppearance.BorderColor = Acento; cq.BackColor = Fondo; cq.ForeColor = Texto; cq.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
-            cq.Click += delegate { MessageBox.Show(this, CeEspera.Explicacion(), "ConsoleEnhancer", MessageBoxButtons.OK, MessageBoxIcon.Information); };
+            cq.Click += delegate { MessageBox.Show(this, CeEspera.Explicacion(), PrismaUi.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information); };
             cuerpo.Controls.Add(cq);
             // (20-11, PUBLICAR) DLSS 5 con el archivo del usuario (solo GeForce RTX; Extras.cs) y, una vez y sin insistir, el enlace de apoyo
             GpuInfo g = p.Gpu;
@@ -445,7 +445,7 @@ namespace ConsoleEnhancer
                     {
                         bool ok = CeInicio.Poner(inicioWin, out det);
                         Log.Write("Asistente: iniciar con Windows " + (inicioWin ? "si" : "no") + ": " + det);
-                        if (!ok) MessageBox.Show(this, Tx.T("No se pudo cambiar el inicio con Windows: ", "Could not change the start with Windows: ") + det, "ConsoleEnhancer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        if (!ok) MessageBox.Show(this, Tx.T("No se pudo cambiar el inicio con Windows: ", "Could not change the start with Windows: ") + det, PrismaUi.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     }
                     Log.Write("Asistente: al apagar la consola, " + (apagarPc ? "apagar_pc=1, apagar_pc_modo=" + modoApagado : "nada (apagar_pc=0)"));
                 }
@@ -453,7 +453,7 @@ namespace ConsoleEnhancer
                 guardado = true;
                 Close();
             }
-            catch (Exception ex) { MessageBox.Show(this, ex.Message, "ConsoleEnhancer", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, PrismaUi.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error); }
         }
 
         // ------------------------------------------------------------------ pruebas (8 s) con el motor

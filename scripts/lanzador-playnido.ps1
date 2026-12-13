@@ -87,6 +87,23 @@ foreach ($t in Get-ChildItem (Join-Path $F 'languages') -File -Filter *.txt) {
   if ($quedan.Count -ne $lin.Count) { $q += $lin.Count - $quedan.Count; [IO.File]::WriteAllText($t.FullName, ($quedan -join $eol), $utf8) }
 }
 "3. languages: $q líneas de Neural Rendering / DLSS 5 fuera"
+# 3b. (13-12-2026, el usuario: «en todos lados donde ponga Console Enhancer cambia el nombre por Consolenido») el nombre que se ve en las
+# ventanas, los avisos y el dibujo de Steam: PrismaUi.AppName (parches.txt lo deja en «Consolenido»; los textos traducidos, Tx.Marca).
+# Los nombres de archivo, carpeta, registro y la descarga (UserAgent) no se tocan: las instalaciones que ya hay siguen funcionando
+$mk = 0
+foreach ($cf in Get-ChildItem (Join-Path $F 'src\Lanzador') -File -Filter *.cs) {
+  $by = [IO.File]::ReadAllBytes($cf.FullName); $bom = $by.Length -ge 3 -and $by[0] -eq 0xEF -and $by[1] -eq 0xBB -and $by[2] -eq 0xBF
+  $t = $utf8.GetString($by, $(if ($bom) { 3 } else { 0 }), $by.Length - $(if ($bom) { 3 } else { 0 })); $o = $t
+  $t = $t -replace '"ConsoleEnhancer"(\s*,\s*MessageBoxButtons)', 'PrismaUi.AppName$1'
+  $t = $t -replace '(MessageBox\.Show\([^;\r\n]*?),\s*"ConsoleEnhancer"\)', '$1, PrismaUi.AppName)'
+  $t = $t -replace '\bText = "ConsoleEnhancer"', 'Text = PrismaUi.AppName'
+  $t = $t -replace '"ConsoleEnhancer · Aviso"', 'PrismaUi.AppName + " · Aviso"'
+  $t = $t -replace '(Lema\(g, |MeasureString\()"ConsoleEnhancer"', '$1PrismaUi.AppName'
+  $t = $t -replace 'Assembly(Title|Product)\("ConsoleEnhancer"\)', 'Assembly$1("Consolenido")'
+  if ($t -cne $o) { $nb = $utf8.GetBytes($t); if ($bom) { $nb = [byte[]](@(0xEF, 0xBB, 0xBF) + $nb) }; [IO.File]::WriteAllBytes($cf.FullName, $nb); $mk++ }
+}
+"3b. Consolenido: el nombre que se ve, en $mk archivos"
+
 
 # 4. Compilar: la orden de build.bat, desde la raíz de fuente-ce y con la salida en una carpeta temporal
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('lanzador-playnido-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))

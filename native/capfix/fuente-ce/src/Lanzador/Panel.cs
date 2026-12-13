@@ -195,7 +195,7 @@ namespace ConsoleEnhancer
             Controls.Add(cuerpo);
 
             // ---- cabecera
-            Label tit = new Label { Text = "ConsoleEnhancer", Font = PrismaUi.TitleFontPt(18f), AutoSize = true, ForeColor = Texto, Margin = new Padding(S(0), S(0), S(0), S(2)) };
+            Label tit = new Label { Text = PrismaUi.AppName, Font = PrismaUi.TitleFontPt(18f), AutoSize = true, ForeColor = Texto, Margin = new Padding(S(0), S(0), S(0), S(2)) };
             cuerpo.Controls.Add(tit);
             estadoApp = Nota("");
             cuerpo.Controls.Add(estadoApp);

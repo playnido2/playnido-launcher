@@ -445,11 +445,11 @@ namespace ConsoleEnhancer
                                "\n\nYes = this copy opens when Windows starts (a shortcut in the Startup folder, like normal programs).\nNo = it does not open with Windows. You can change it any time: tray > \"Start with Windows\".") + aviso;
             if (simulado) { Log.Write("PRUEBA (no se pregunta ni se cambia nada): la pregunta seria:\r\n" + txt); return; }
             try { Application.EnableVisualStyles(); } catch { }   // (aun no hay ventanas: Main lo vuelve a llamar despues, sin efecto)
-            if (MessageBox.Show(txt, "ConsoleEnhancer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            if (MessageBox.Show(txt, PrismaUi.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             {
                 bool ok = Poner(true, out det);
                 Log.Write("Iniciar con Windows: el usuario dice que si (esta copia): " + det);
-                if (!ok) MessageBox.Show(Idioma.T("No se pudo cambiar el inicio con Windows:") + "\n" + det, "ConsoleEnhancer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (!ok) MessageBox.Show(Idioma.T("No se pudo cambiar el inicio con Windows:") + "\n" + det, PrismaUi.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             Ce.IniPoner("iniciar_con_windows", "0");
@@ -623,7 +623,7 @@ namespace ConsoleEnhancer
                 BackColor = Color.Black;
                 TopMost = !prueba;
                 ShowInTaskbar = false;
-                Text = "ConsoleEnhancer";
+                Text = PrismaUi.AppName;
             }
             protected override void OnShown(EventArgs e)
             {

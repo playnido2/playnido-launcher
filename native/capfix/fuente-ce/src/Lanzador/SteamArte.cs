@@ -223,7 +223,7 @@ namespace ConsoleEnhancer
         {
             using (Font f = Titulo(px))
             using (StringFormat sf = (StringFormat)StringFormat.GenericTypographic.Clone())
-                return g.MeasureString("ConsoleEnhancer", f, 10000, sf).Width;
+                return g.MeasureString(PrismaUi.AppName, f, 10000, sf).Width;
         }
 
         static void Lema(Graphics g, string t, float cx, float y, float px, bool izquierda)
@@ -422,7 +422,7 @@ namespace ConsoleEnhancer
                 float px = 80;
                 while (AnchoR(g, ReposoTexto, px) > 520 && px > 30) px -= 2;
                 TituloR(g, ReposoTexto, 300, 620, px, false);
-                Lema(g, "ConsoleEnhancer", 300, 620 + px * 1.25f, 28, false);
+                Lema(g, PrismaUi.AppName, 300, 620 + px * 1.25f, 28, false);
                 using (Pen p = new Pen(Color.FromArgb(60, Cian), 3)) g.DrawLine(p, 230, 605, 370, 605);
             }
             return b;
@@ -438,7 +438,7 @@ namespace ConsoleEnhancer
                 float px = 76;
                 while (AnchoR(g, ReposoTexto, px) > 470 && px > 30) px -= 2;
                 TituloR(g, ReposoTexto, 410, 160, px, true);
-                Lema(g, "ConsoleEnhancer", 412, 160 + px * 1.2f, 26, true);
+                Lema(g, PrismaUi.AppName, 412, 160 + px * 1.2f, 26, true);
             }
             return b;
         }

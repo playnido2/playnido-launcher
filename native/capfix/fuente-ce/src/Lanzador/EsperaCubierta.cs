@@ -301,7 +301,7 @@ namespace ConsoleEnhancer
                 ShowInTaskbar = false;
                 BackColor = Color.Black;
                 TopMost = true;
-                Text = "ConsoleEnhancer";
+                Text = PrismaUi.AppName;
                 Bounds = Screen.PrimaryScreen.Bounds;
             }
             protected override bool ShowWithoutActivation { get { return true; } }

@@ -1019,6 +1019,13 @@ app.whenReady().then(() => {
   win.webContents.once('did-finish-load', () => setTimeout(() => {
     tracker.start();
     padStart();   // (botón central del mando: un toque vuelve a Playnido)
+    // (13-12-2026, el usuario: «he actualizado desde la app y se ha quedado todo en gris y no podía hacer nada») la copia nueva la abre el
+    // script de la actualización, un proceso de fondo: Windows no le deja ponerse delante y se quedaba detrás, sin el foco (el mando no le
+    // llegaba). Recién actualizada: delante, dos veces (la segunda, cuando el ayudante del mando ya está en marcha)
+    try {
+      const up = path.join(app.getPath('userData'), 'updated.json'), j = JSON.parse(fs.readFileSync(up, 'utf8')); fs.unlinkSync(up);
+      if (Date.now() - (+j.at || 0) < 10 * 60e3) { logErr('[actualizar] abierta la nueva: delante'); for (const ms of [300, 3500]) setTimeout(() => { try { if (win && !win.isDestroyed() && !win.isFocused()) { bringBack(true); padSend('front'); } } catch {} }, ms); setTimeout(() => send('updDone'), 2500); }
+    } catch {}
     if (process.env.PLAYNIDO_HOMETEST) setTimeout(() => { try { padProc.stdin.write('home\n'); } catch {} }, +process.env.PLAYNIDO_HOMETEST);   // (prueba: como si se mantuviera el botón)
     setTimeout(() => ww.warm(), 2500);
     preLater(20000);   // (la consola precargada, cuando el arranque ya ha pasado)
@@ -1406,6 +1413,29 @@ function ntfNext() {
   setTimeout(() => { try { ntfWin.hide(); } catch {} setTimeout(ntfNext, 300); }, 6200);
 }
 ipcMain.handle('notify', (e, n) => { notifyOverlay(n || {}); });
+// (13-12-2026, el usuario: «que se pueda dar a subir volumen con el teclado como siempre») sin el explorador de Windows -Playnido como su
+// interfaz- las teclas de volumen las hace pad.exe (NoJoy.VolKey) y aquí sale el volumen, como el de Windows: abajo en el centro, encima de
+// todo y sin quitar el foco; se va solo en 1,5 s
+let volWin = null, volT = null;
+function volOsd(line) {
+  const m = /^vol (-?\d+) (\d)/.exec(String(line || '')); if (!m || +m[1] < 0) return;
+  const v = +m[1], mute = m[2] === '1';
+  try {
+    const W = 300, H = 64, b = screen.getPrimaryDisplay().bounds;
+    if (!volWin || volWin.isDestroyed()) {
+      volWin = new BrowserWindow({ width: W, height: H, x: Math.round(b.x + (b.width - W) / 2), y: b.y + b.height - H - 90, frame: false, transparent: true, resizable: false, movable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, show: false, webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+      volWin.setAlwaysOnTop(true, 'screen-saver'); volWin.setIgnoreMouseEvents(true);
+      volWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(`<!DOCTYPE html><meta charset="utf-8"><style>*{margin:0;box-sizing:border-box}body{overflow:hidden;background:transparent;font-family:'Segoe UI',system-ui,sans-serif}
+        .c{position:absolute;inset:6px;display:flex;align-items:center;gap:12px;padding:0 16px;border-radius:14px;background:rgba(14,18,28,.94);border:1px solid rgba(255,255,255,.14);color:#fff}
+        .i{width:22px;text-align:center;font-size:18px}.b{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden}.f{height:100%;background:#7fb0ff;transition:width .12s}
+        .n{width:34px;text-align:right;font-weight:700;font-size:14px}</style><div class="c"><div class="i" id="i">🔊</div><div class="b"><div class="f" id="f"></div></div><div class="n" id="n"></div></div>`));
+    }
+    const js = `document.getElementById('f').style.width='${mute ? 0 : v}%';document.getElementById('n').textContent='${mute ? '—' : v}';document.getElementById('i').textContent='${mute || !v ? '🔇' : v < 40 ? '🔉' : '🔊'}';`;
+    const show = () => { try { volWin.webContents.executeJavaScript(js).catch(() => {}); volWin.showInactive(); volWin.moveTop(); } catch {} };
+    if (volWin.webContents.isLoading()) volWin.webContents.once('did-finish-load', show); else show();
+    clearTimeout(volT); volT = setTimeout(() => { try { volWin.hide(); } catch {} }, 1500);
+  } catch (err) { logErr(err); }
+}
 // Los amigos: lo último se guarda para el menú rápido y para la pestaña «Amigos» de la consola (amigos.json, que lee ConsoleEnhancer)
 let friendsCache = null, friendsAt = 0, friendsBusy = null;
 // live: alguien los está mirando (la pestaña Amigos, el menú rápido). Los de Switch solo se piden entonces (lib/nsfriends.js)
@@ -1428,7 +1458,7 @@ function friendsGet(maxAge, live) {
 }
 ipcMain.handle('friends', () => friendsGet(0, true));
 // (con la consola abierta o el menú rápido, al día cada minuto aunque Playnido esté dormido)
-setInterval(async () => { if (consoles.has('psn') || consoles.has('steam') || consoles.has('xbox')) { if (qcOpen || await ceRunning()) friendsGet(50e3).catch(() => {}); } }, 60e3);
+setInterval(async () => { if (consoles.has('psn') || consoles.has('steam') || consoles.has('xbox')) { if (qcOpen || await ceRunning()) friendsGet(25e3).catch(() => {}); } }, 30e3);
 ipcMain.handle('friendDetail', async (e, plat, id) => { try { return await consoles.friendDetail(plat, id); } catch (err) { return { games: [], trophies: [], error: err.message }; } });
 // (12-12-2026: guardada en disco y sin buscar dos veces lo mismo a la vez -lib/gameart.js-; antes, lib/trailers.js cada vez)
 ipcMain.handle('coverArt', async (e, t) => { try { return await gameart.cover(String(t || '').slice(0, 160)); } catch { return null; } });
@@ -2388,6 +2418,17 @@ ipcMain.handle('ceWarm', () => {
   return true;
 });
 // Playnido Capture: se descarga e instala solo al decir que tienes capturadora (lib/capinstall.js); el progreso va por 'capInstall'
+// ---------- rescate (renderer/app.js uiRescue) ----------
+// (13-12-2026) la interfaz se ha desbloqueado: la ventana, delante y con el foco (si no hay juego abierto); desde el menú rápido, también
+// lo de la propia página (uiRescue en el renderer)
+let rescueAt = 0;
+ipcMain.handle('uiRescue', (e, why) => {
+  if (Date.now() - rescueAt < 1500) return true; rescueAt = Date.now();
+  logErr('[rescate] ' + (why || '?') + ' · ' + uiMode());
+  try { if (win && !win.isDestroyed() && (why === 'manual' || why === 'qc')) { if (uiMode() === 'consola' && !win.isVisible()) win.show(); bringBack(true); } } catch (err) { logErr(err); }
+  if (why === 'qc') send('uiRescue');
+  return true;
+});
 // ---------- actualizaciones (lib/updater.js) ----------
 ipcMain.handle('updInfo', () => ({ version: require('./lib/updater').version(), last: require('./lib/updater').last() }));
 ipcMain.handle('updCheck', async () => { try { return await require('./lib/updater').check(); } catch (err) { return { error: require('./lib/capinstall').wErrMsg(err).message }; } });
@@ -2593,6 +2634,7 @@ function padStart() {
       else if (/^(bless|excl|unexcl) \d+ /.test(l)) { const m = l.match(/^(\w+ \d+) (.*)$/), f = sbWait.get(m[1]); if (f) { sbWait.delete(m[1]); f(m[2]); } }   // (lib/sinbordes.js)
       else if (l.startsWith('url')) { const u = l.slice(4).trim(); const ws = urlWait; urlWait = []; for (const f of ws) f(u); }
       else if (l.startsWith('mixer')) { const rows = l.slice(6).split('|').filter(Boolean).map(x => { const [n, title, v, m, on] = x.split('/'); return { n, title, vol: +v, mute: m === '1', on: on === '1' }; }); const ws = mixerWait; mixerWait = []; for (const f of ws) f(rows); }
+      else if (l.startsWith('volkey ')) volOsd(l.slice(7));
       else if (l.startsWith('vol ')) { const [v, m] = l.slice(4).split(' ').map(Number); const st = { vol: v, mute: !!m }; const ws = volWait; volWait = []; for (const f of ws) f(st); }
       // (11-12-2026, pad.exe Consola.cs) la música del menú rápido (qué suena, en base64), las ventanas para iniciar sesión que maneja con el
       // mando (no se esconden) y Alt+F4 que habría dejado ver Windows (Playnido delante, con algo elegido)
@@ -3411,6 +3453,15 @@ ipcMain.handle('qc', async (e, cmd, a) => {
     // menú con el mando: suspender, reiniciar, apagar y cerrar Playnido (en modo consola, con el escritorio de Windows: quitToDesktop)
     // (13-12-2026, el usuario: «se te ha olvidado añadir el modo reposo que tenemos en las opciones de apagado en el menú rápido») Reposo: Playnido
     // delante y su reposo (pantalla apagada; cualquier botón la vuelve), como el de su pestaña Apagar
+    // (13-12-2026) la app de Xbox de Windows, la única forma oficial de leer y contestar los mensajes y las invitaciones de Xbox en un PC
+    case 'xboxMsg': {
+      const r = await psRun("$p = Get-AppxPackage -Name Microsoft.GamingApp -ErrorAction SilentlyContinue; if ($p) { Start-Process ('shell:AppsFolder\\' + $p.PackageFamilyName + '!Microsoft.Xbox.App'); 'ok' } else { 'no' }", {}, 15000).catch(() => null);
+      const ok = !!(r && /ok/.test(String(r.out || r.stdout || r)));
+      logErr('[menú rápido] app de Xbox: ' + (ok ? 'abierta' : 'no está instalada'));
+      if (ok) { qcClose(false, true); extAllow(60000); } else notifyOverlay({ where: 'Xbox', name: tx('App de Xbox'), text: tx('Instálala desde Microsoft Store para ver tus mensajes e invitaciones') });
+      return ok;
+    }
+    case 'rescue': qcClose(false, true); rescueAt = Date.now(); try { if (win && !win.isDestroyed()) { win.show(); bringBack(true); padSend('front'); } } catch {} send('uiRescue'); logErr('[rescate] menú rápido'); return true;
     case 'reposo': qcClose(false, true); bringBack(); padSend('front'); logErr('[menú rápido] reposo'); setTimeout(() => send('ceOff', 'reposo'), 400); return true;
     case 'power': { if (!['suspender', 'reiniciar', 'apagar'].includes(a)) return false; qcClose(true); logErr(`[menú rápido] ${a}`); return powerRun(a); }
     case 'quit': qcClose(false, true); logErr('[menú rápido] cerrar Playnido'); quitToDesktop(); return true;

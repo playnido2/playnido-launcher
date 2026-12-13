@@ -623,7 +623,7 @@ namespace ConsoleEnhancer
                     }
                 }
                 CreateParams cp = new CreateParams();
-                cp.Caption = "ConsoleEnhancer · Aviso";
+                cp.Caption = PrismaUi.AppName + " · Aviso";
                 cp.X = at.X; cp.Y = at.Y; cp.Width = w; cp.Height = h;
                 cp.Style = unchecked((int)0x80000000);                  // WS_POPUP
                 cp.ExStyle = 0x80000 | 0x20 | 0x08000000 | 0x80 | 0x8;   // LAYERED | TRANSPARENT | NOACTIVATE | TOOLWINDOW | TOPMOST

@@ -76,10 +76,10 @@ namespace ConsoleEnhancer
             if (err == null)
                 MessageBox.Show(w, Tx.T("Listo: VFG ya sale como tipo de generación (copiado a " + Dir + ").",
                                         "Done: VFG now shows up as a frame generation type (copied to " + Dir + ")."),
-                                "ConsoleEnhancer", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                                PrismaUi.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
             else
                 MessageBox.Show(w, Tx.T("No se pudo copiar de " + origen + ":\r\n", "Could not copy from " + origen + ":\r\n") + err,
-                                "ConsoleEnhancer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                PrismaUi.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         // Al arrancar (BuscaExtras.AlArrancar), con lo encontrado: preguntar y copiar
@@ -88,7 +88,7 @@ namespace ConsoleEnhancer
             DialogResult q = MessageBox.Show(w, Aviso() + "\r\n\r\n" +
                 Tx.T("En este PC están en:\r\n" + carpeta + (cuantas > 1 ? "\r\n(y en " + (cuantas - 1) + " sitio(s) más)" : "") + "\r\n\r\n¿Usarlas para VFG?",
                      "On this PC they are in:\r\n" + carpeta + (cuantas > 1 ? "\r\n(and in " + (cuantas - 1) + " more place(s))" : "") + "\r\n\r\nUse them for VFG?"),
-                "ConsoleEnhancer", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                PrismaUi.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (q != DialogResult.Yes) { Log.Write("VFG: el usuario no quiere copiar las DLL de " + carpeta); return; }
             Hecho(w, Copiar(carpeta), carpeta);
         }
@@ -106,7 +106,7 @@ namespace ConsoleEnhancer
                 DialogResult q = MessageBox.Show(w, Aviso() + "\r\n\r\n" +
                     Tx.T("Encontradas en:\r\n" + vf[0].Ruta + "\r\n\r\nSí = usar esas · No = elegir otra carpeta",
                          "Found in:\r\n" + vf[0].Ruta + "\r\n\r\nYes = use those · No = pick another folder"),
-                    "ConsoleEnhancer", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                    PrismaUi.AppName, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                 if (q == DialogResult.Cancel) return false;
                 if (q == DialogResult.Yes) origen = vf[0].Ruta;
             }
@@ -114,7 +114,7 @@ namespace ConsoleEnhancer
             {
                 if (MessageBox.Show(w, Aviso() + "\r\n\r\n" + Tx.T("No se han encontrado en este PC. ¿Elegir a mano la carpeta que las tiene?",
                                                                     "They were not found on this PC. Pick the folder that has them?"),
-                                    "ConsoleEnhancer", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+                                    PrismaUi.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
             }
             if (origen == null)
                 using (FolderBrowserDialog d = new FolderBrowserDialog())

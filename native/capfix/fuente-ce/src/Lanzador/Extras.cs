@@ -37,7 +37,7 @@ namespace ConsoleEnhancer
         public static void Abrir(string url)
         {
             try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); Log.Write("Abierto en el navegador: " + url); }
-            catch (Exception ex) { Log.Error("Abriendo " + url, ex); MessageBox.Show(url, "ConsoleEnhancer"); }
+            catch (Exception ex) { Log.Error("Abriendo " + url, ex); MessageBox.Show(url, PrismaUi.AppName); }
         }
     }
 
@@ -83,10 +83,10 @@ namespace ConsoleEnhancer
 
         static bool Pregunta(IWin32Window w, string t, MessageBoxIcon i)
         {
-            return MessageBox.Show(w, t, "ConsoleEnhancer", MessageBoxButtons.YesNo, i) == DialogResult.Yes;
+            return MessageBox.Show(w, t, PrismaUi.AppName, MessageBoxButtons.YesNo, i) == DialogResult.Yes;
         }
 
-        static void Mal(IWin32Window w, string t) { MessageBox.Show(w, t, "ConsoleEnhancer", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        static void Mal(IWin32Window w, string t) { MessageBox.Show(w, t, PrismaUi.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
 
         // El asistente de "Anadir DLSS 5". true = se ha copiado (1.2.4 SOLOMOTOR: sin la pregunta del motor: con engine\PrismaNr.dll DLSS 5
         // va siempre en el motor, SoloMotor.cs)
@@ -410,7 +410,7 @@ namespace ConsoleEnhancer
         {
             bool bien;
             string est = Extras.EstadoComponentes(out bien);
-            if (est == null) { MessageBox.Show(Tx.T("No está scripts\\components.json en la carpeta de la app.", "scripts\\components.json is not in the app folder."), "ConsoleEnhancer"); return; }
+            if (est == null) { MessageBox.Show(Tx.T("No está scripts\\components.json en la carpeta de la app.", "scripts\\components.json is not in the app folder."), PrismaUi.AppName); return; }
             string t = Tx.T("Programas libres que usa ConsoleEnhancer (se bajan de sus páginas oficiales, con su SHA-256 comprobado):\r\n\r\n",
                             "Free programs ConsoleEnhancer uses (downloaded from their official pages, SHA-256 checked):\r\n\r\n") + est + "\r\n" +
                        Tx.T("NVIDIA Streamline / DLSS / Reflex (engine\\): vienen en el zip.\r\n\r\n", "NVIDIA Streamline / DLSS / Reflex (engine\\): included in the zip.\r\n\r\n") +
@@ -418,7 +418,7 @@ namespace ConsoleEnhancer
                                     "Everything is fine. Download them again anyway (repairs a damaged install)? The app closes and reopens.")
                              : Tx.T("Falta algo o es de otra versión. ¿Descargarlo ahora? La app se cierra y se vuelve a abrir.",
                                     "Something is missing or outdated. Download it now? The app closes and reopens."));
-            if (MessageBox.Show(t, "ConsoleEnhancer", MessageBoxButtons.YesNo, bien ? MessageBoxIcon.Information : MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            if (MessageBox.Show(t, PrismaUi.AppName, MessageBoxButtons.YesNo, bien ? MessageBoxIcon.Information : MessageBoxIcon.Warning) != DialogResult.Yes) return;
             try
             {
                 string exe = System.Reflection.Assembly.GetEntryAssembly().Location;

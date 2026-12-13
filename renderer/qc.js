@@ -173,7 +173,9 @@ function showPanel(keepFocus) {
     h = `<h2>${appIco(a.id)} ${esc(a.n)}</h2><div class="sub">${a.front ? 'Abierta ahora' : a.min ? 'Minimizada' : 'Abierta'}</div><div class="row">` +
       (a.front ? btn('Volver a la app', 'close', 'p', 'play') : btn('Ir a la app', 'winFront|app:' + a.id, 'p', 'play')) +
       (a.inside || a.min ? '' : btn('Minimizar', 'appMin|' + ref, '', 'eye-off')) +
-      btn('Cerrar la app', 'appClose|' + ref, '', 'x') + '</div>';
+      btn('Cerrar la app', 'appClose|' + ref, '', 'x') + '</div>' +
+      // (13-12-2026, el usuario: «modo ratón en todas las apps como en Discord y Spotify, incluido Chrome») también aquí, en cualquier app
+      padMouseRow() + (ctx.appPad !== false ? `<p class="muted">Con el mando: stick izquierdo = ratón · Ⓐ clic · Ⓨ teclado · Ⓑ atrás · stick derecho = desplazar.</p>` : '');
   } else if (c.kind === 'webvfg') {
     const on = !!ctx.ce && ctx.ceMode === 'web', app = ctx.vfg && ctx.vfg.app, v = ctx.vfg || {};
     // (encendida en Ajustes pero sin poner en esta app: el porqué, no un «Desactivada» a secas)
@@ -212,6 +214,10 @@ function showPanel(keepFocus) {
     const on = l.filter(f => f.state !== 'offline');
     const PLN = { psn: 'PlayStation', xbox: 'Xbox', steam: 'Steam', nintendo: 'Nintendo', switch: 'Nintendo' };
     h = `<h2>Amigos</h2><div class="sub">${ctx.friends == null ? (ctx.hasFriends ? 'Cargando…' : 'Conecta PlayStation, Xbox, Steam o Amigos de Switch en Playnido (Cuentas) para ver a tus amigos.') : l.length ? `${on.filter(f => f.state === 'playing').length} jugando · ${on.length === 1 ? '1 conectado' : on.length + ' conectados'} · ${l.length} en total` : 'Aún no tienes amigos en tus cuentas'}</div>` +
+      // (13-12-2026, el usuario: «contestar a los mensajes y ver las invitaciones de PlayStation, Xbox y Switch desde el launcher») solo hay
+      // forma oficial con Xbox: su app de Windows (mensajes, invitaciones y grupos), con el mando como ratón. PlayStation y Nintendo no tienen
+      // nada oficial para PC; leer o mandar mensajes por servicios internos podría costar la cuenta. Steam: sus invitaciones ya salen aquí
+      (l.some(f => f.plat === 'xbox') ? `<div class="row">${btn('Mensajes e invitaciones de Xbox', 'xboxMsg', '', 'message-circle')}</div>` : '') +
       `<div class="body"><div class="scroll"><div class="list">${l.slice(0, 120).map(f => `<button class="it f ${f.state === 'playing' ? 'on' : f.state === 'offline' ? 'off' : ''}" data-a="none">` +
         `${f.avatar ? `<img src="${esc(f.avatar)}" alt="">` : `<span class="av">${esc((f.name || '?')[0].toUpperCase())}</span>`}<span class="t"><span class="n">${esc(f.name)}</span>` +
         `<span class="s">${f.state === 'playing' ? 'Jugando a ' + esc(f.game || 'un juego') : f.state === 'offline' ? 'Desconectado' : 'Conectado'}</span></span><span class="r">${esc(PLN[f.plat] || f.plat || '')}${f.state === 'playing' && f.device ? ' · ' + esc(f.device) : ''}</span></button>`).join('')}</div></div></div>`;
@@ -273,7 +279,9 @@ function showPanel(keepFocus) {
     if (pwAsk && PQ[pwAsk]) h = `<h2>${I(PQ[pwAsk][2])} ${PQ[pwAsk][0]}</h2><div class="sub">${busy && pwAsk !== 'suspender' && pwAsk !== 'reposo' ? 'Tienes algo abierto: guarda antes tu partida.' : pwAsk === 'quit' ? 'Tus horas quedan guardadas.' : pwAsk === 'reposo' ? 'La pantalla se apaga; cualquier botón la vuelve a encender.' : 'Pulsa Ⓐ otra vez para confirmarlo.'}</div>` +
       `<div class="row">${btn(PQ[pwAsk][1], 'pwGo|' + pwAsk, 'bad', PQ[pwAsk][2])}${btn('Cancelar', 'pwNo', '', 'x')}</div>`;
     else h = `<h2>${I('power')} Apagar</h2><div class="sub">${busy ? 'Guarda antes: los juegos abiertos se cerrarán.' : 'Reposo, suspender, reiniciar o apagar el PC.'}</div><div class="row">` +
-      ['reposo', 'suspender', 'reiniciar', 'apagar', 'quit'].map(k => btn(PQ[k][1], 'pwAsk|' + k, '', PQ[k][2])).join('') + '</div>';
+      ['reposo', 'suspender', 'reiniciar', 'apagar', 'quit'].map(k => btn(PQ[k][1], 'pwAsk|' + k, '', PQ[k][2])).join('') + '</div>' +
+      // (13-12-2026, el usuario: «evita que se pueda quedar en gris el fondo, añade un botón de rescate») Playnido delante y sin capas encima
+      '<div class="row">' + btn('Desbloquear Playnido', 'rescue', '', 'rotate-ccw') + '</div>';
   } else if (c.kind === 'home') {
     h = `<h2>Playnido</h2><div class="sub">Tu biblioteca, la tienda, los ajustes… (también manteniendo pulsado el botón central)</div><div class="row">${btn('Ir a Playnido', 'home', 'p', 'house')}</div>`;
   }
@@ -517,6 +525,8 @@ async function act(a, el) {
   else if (k === 'mx') mxMute(a.slice(3));   // (Ⓐ en una fila del sonido: silenciarla o devolverle el sonido)
   else if (k === 'pwAsk') { pwAsk = v; showPanel(true); const b = $('panel').querySelector('.b.bad'); if (b) b.focus(); }
   else if (k === 'pwNo') { pwAsk = null; showPanel(true); }
+  else if (k === 'rescue') { call('rescue'); }
+  else if (k === 'xboxMsg') { if (!(await call('xboxMsg'))) sfx('error'); }
   else if (k === 'pwGo') { pwAsk = null; if (v === 'quit') call('quit'); else if (v === 'reposo') call('reposo'); else if (!(await call('power', v))) sfx('error'); }
   else if (k === 'dcBg') { const r = await call('discordBg', !ctx.discordBg); if (r != null) ctx.discordBg = r; quick = await call('quick'); redraw(); }
   // accesos directos (tarjeta Apps)
