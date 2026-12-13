@@ -2656,5 +2656,17 @@
   "Sin nitidez": "シャープなし",
   "Suave": "弱",
   "Alta": "強",
-  "Máxima": "最大"
+  "Máxima": "最大",
+  "Seguimiento": "ウォッチリスト",
+  "Tienda · Seguimiento": "ストア · ウォッチリスト",
+  "Añadir a Seguimiento": "ウォッチリストに追加",
+  "Quitar de Seguimiento": "ウォッチリストから削除",
+  "{0}: añadido a Seguimiento": "{0}:ウォッチリストに追加しました",
+  "{0}: quitado de Seguimiento": "{0}:ウォッチリストから削除しました",
+  "Aún no sigues ningún juego": "まだウォッチしているゲームはありません",
+  "En la ficha de un juego, «Añadir a Seguimiento»": "ゲームのページで「ウォッチリストに追加」",
+  "Tu lista de seguimiento": "あなたのウォッチリスト",
+  "Los juegos que quieres tener a la vista, con sus precios de todas las tiendas. Para añadir uno, en su ficha de la Tienda pulsa «Añadir a Seguimiento».": "チェックしておきたいゲームを、すべてのストアの価格つきで表示します。追加するには、ストアのゲームページで「ウォッチリストに追加」を押してください。",
+  "Web de claves · con la comisión de pago": "キーサイト · 決済手数料込み",
+  "A aceptar · B cancelar · Cruceta: elegir botón": "A 決定  ·  B キャンセル  ·  十字キー: ボタンを選ぶ"
 }

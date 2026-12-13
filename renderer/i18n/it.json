@@ -2656,5 +2656,17 @@
   "Sin nitidez": "Senza nitidezza",
   "Suave": "Leggera",
   "Alta": "Alta",
-  "Máxima": "Massima"
+  "Máxima": "Massima",
+  "Seguimiento": "Da seguire",
+  "Tienda · Seguimiento": "Negozio · Da seguire",
+  "Añadir a Seguimiento": "Aggiungi a Da seguire",
+  "Quitar de Seguimiento": "Togli da Da seguire",
+  "{0}: añadido a Seguimiento": "{0}: aggiunto a Da seguire",
+  "{0}: quitado de Seguimiento": "{0}: tolto da Da seguire",
+  "Aún no sigues ningún juego": "Non segui ancora nessun gioco",
+  "En la ficha de un juego, «Añadir a Seguimiento»": "Nella scheda di un gioco, «Aggiungi a Da seguire»",
+  "Tu lista de seguimiento": "La tua lista Da seguire",
+  "Los juegos que quieres tener a la vista, con sus precios de todas las tiendas. Para añadir uno, en su ficha de la Tienda pulsa «Añadir a Seguimiento».": "I giochi che vuoi tenere d'occhio, con i prezzi di tutti i negozi. Per aggiungerne uno, premi «Aggiungi a Da seguire» nella sua scheda del Negozio.",
+  "Web de claves · con la comisión de pago": "Sito di chiavi · commissione di pagamento inclusa",
+  "A aceptar · B cancelar · Cruceta: elegir botón": "A accetta  ·  B annulla  ·  Croce: scegli il pulsante"
 }

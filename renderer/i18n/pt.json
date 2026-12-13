@@ -2656,5 +2656,17 @@
   "Sin nitidez": "Sem nitidez",
   "Suave": "Suave",
   "Alta": "Alta",
-  "Máxima": "Máxima"
+  "Máxima": "Máxima",
+  "Seguimiento": "Seguimento",
+  "Tienda · Seguimiento": "Loja · Seguimento",
+  "Añadir a Seguimiento": "Adicionar ao Seguimento",
+  "Quitar de Seguimiento": "Remover do Seguimento",
+  "{0}: añadido a Seguimiento": "{0}: adicionado ao Seguimento",
+  "{0}: quitado de Seguimiento": "{0}: removido do Seguimento",
+  "Aún no sigues ningún juego": "Ainda não segues nenhum jogo",
+  "En la ficha de un juego, «Añadir a Seguimiento»": "Na página de um jogo, «Adicionar ao Seguimento»",
+  "Tu lista de seguimiento": "A tua lista de seguimento",
+  "Los juegos que quieres tener a la vista, con sus precios de todas las tiendas. Para añadir uno, en su ficha de la Tienda pulsa «Añadir a Seguimiento».": "Os jogos que queres ter à vista, com os preços de todas as lojas. Para adicionar um, na página dele na Loja carrega em «Adicionar ao Seguimento».",
+  "Web de claves · con la comisión de pago": "Site de chaves · com a comissão de pagamento",
+  "A aceptar · B cancelar · Cruceta: elegir botón": "A aceitar  ·  B cancelar  ·  Direcional: escolher botão"
 }

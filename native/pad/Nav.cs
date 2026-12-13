@@ -67,6 +67,8 @@ static class Nav {
   public static void Leave() { Interlocked.Increment(ref gen); Post(() => { win = IntPtr.Zero; cur = null; items = new List<Item>(); Ring.Off(); }); }
   public static void Move(char d) { if (q.Count < 2) Post(() => DoMove(d)); }
   public static void Press() { Post(DoPress); }
+  // (dónde se ve lo elegido, en la pantalla: el teclado en pantalla -Y- no lo tapa)
+  public static Rectangle CurRect() { var c = cur; try { return c == null ? Rectangle.Empty : Shown(Clip(c.R)); } catch { return Rectangle.Empty; } }
   // (stick derecho: mientras se desplaza, sin recuadro; al soltarlo -Settle-, otra vez, en lo mismo si sigue a la vista)
   public static void Scroll(int units) { if (q.Count < 4) Post(() => { Ring.Off(); Wheel(units); itemsAt = DateTime.MinValue; }); }
   public static void Settle() { Post(() => { Thread.Sleep(160); if (!Fresh(true)) return; if (cur == null) Pick(false); else Select(cur, false); }); }
@@ -290,7 +292,7 @@ static class Nav {
     var it = cur; object p; string how = null;
     var f0 = FocusRid(); var before = new HashSet<string>(); foreach (var x in items) if (x.Rid != null) before.Add(string.Join(".", x.Rid));
     try {
-      if (Editable(it)) { try { it.E.SetFocus(); } catch { } Thread.Sleep(60); Osk.Show(IntPtr.Zero); return; }   // (un campo de texto: el teclado)
+      if (Editable(it)) { try { it.E.SetFocus(); } catch { } Thread.Sleep(60); Osk.Show(IntPtr.Zero, Shown(Clip(it.R))); return; }   // (un campo de texto: el teclado)
       if (it.E.TryGetCurrentPattern(InvokePattern.Pattern, out p)) { ((InvokePattern)p).Invoke(); how = "invoke"; }
       else if (it.E.TryGetCurrentPattern(TogglePattern.Pattern, out p)) { ((TogglePattern)p).Toggle(); how = "toggle"; }
       else if (it.E.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out p)) {
@@ -311,7 +313,7 @@ static class Nav {
     bool moved = fr != null && !Same(fr, f0);
     if (moved && f != null && !ReferenceEquals(f, cur) && (f.Rid == null || !before.Contains(string.Join(".", f.Rid)) || Editable(f))) {
       Select(f, false);
-      if (Editable(f)) Osk.Show(IntPtr.Zero);
+      if (Editable(f)) Osk.Show(IntPtr.Zero, Shown(Clip(f.R)));
     }
     else if (cur == null) Pick(false); else Ring.Show(Shown(Clip(cur.R)));
   }

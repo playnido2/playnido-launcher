@@ -2656,5 +2656,17 @@
   "Sin nitidez": "Keskinleştirme yok",
   "Suave": "Hafif",
   "Alta": "Yüksek",
-  "Máxima": "En yüksek"
+  "Máxima": "En yüksek",
+  "Seguimiento": "Takip listesi",
+  "Tienda · Seguimiento": "Mağaza · Takip listesi",
+  "Añadir a Seguimiento": "Takip listesine ekle",
+  "Quitar de Seguimiento": "Takip listesinden çıkar",
+  "{0}: añadido a Seguimiento": "{0}: takip listesine eklendi",
+  "{0}: quitado de Seguimiento": "{0}: takip listesinden çıkarıldı",
+  "Aún no sigues ningún juego": "Henüz takip ettiğin oyun yok",
+  "En la ficha de un juego, «Añadir a Seguimiento»": "Bir oyunun sayfasında «Takip listesine ekle»",
+  "Tu lista de seguimiento": "Takip listen",
+  "Los juegos que quieres tener a la vista, con sus precios de todas las tiendas. Para añadir uno, en su ficha de la Tienda pulsa «Añadir a Seguimiento».": "Göz önünde tutmak istediğin oyunlar, tüm mağazalardaki fiyatlarıyla. Bir oyun eklemek için Mağaza sayfasında «Takip listesine ekle»ye bas.",
+  "Web de claves · con la comisión de pago": "Anahtar sitesi · ödeme ücreti dahil",
+  "A aceptar · B cancelar · Cruceta: elegir botón": "A kabul et  ·  B iptal  ·  Yön tuşları: düğme seç"
 }

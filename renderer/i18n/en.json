@@ -2656,5 +2656,17 @@
   "Sin nitidez": "No sharpening",
   "Suave": "Soft",
   "Alta": "High",
-  "Máxima": "Maximum"
+  "Máxima": "Maximum",
+  "Seguimiento": "Watchlist",
+  "Tienda · Seguimiento": "Store · Watchlist",
+  "Añadir a Seguimiento": "Add to Watchlist",
+  "Quitar de Seguimiento": "Remove from Watchlist",
+  "{0}: añadido a Seguimiento": "{0}: added to Watchlist",
+  "{0}: quitado de Seguimiento": "{0}: removed from Watchlist",
+  "Aún no sigues ningún juego": "You aren't watching any games yet",
+  "En la ficha de un juego, «Añadir a Seguimiento»": "On a game's page, «Add to Watchlist»",
+  "Tu lista de seguimiento": "Your watchlist",
+  "Los juegos que quieres tener a la vista, con sus precios de todas las tiendas. Para añadir uno, en su ficha de la Tienda pulsa «Añadir a Seguimiento».": "The games you want to keep an eye on, with their prices in every store. To add one, press «Add to Watchlist» on its Store page.",
+  "Web de claves · con la comisión de pago": "Key site · payment fee included",
+  "A aceptar · B cancelar · Cruceta: elegir botón": "A accept  ·  B cancel  ·  D-pad: choose button"
 }

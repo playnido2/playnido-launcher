@@ -13,7 +13,7 @@ const PLAT = {
 // (el usuario: «la sección tienda ponla después de consola y noticias después de apps»)
 const TABS = [['juegos', 'Juegos'], ['consola', 'Consola'], ['tienda', 'Tienda'], ['amigos', 'Amigos'], ['horas', 'Progreso'], ['apps', 'Apps'], ['noticias', 'Noticias'], ['cuentas', 'Cuentas'], ['ajustes', 'Ajustes'], ['energia', 'Apagar']];
 const SECS = [['populares', 'Populares'], ['ofertas', 'Ofertas'], ['novedades', 'Novedades'], ['nintendo', 'Nintendo'], ['playstation', 'PlayStation'], ['xbox', 'Xbox'], ['epic', 'Epic Games'], ['gog', 'GOG'], ['accion', 'Acción'], ['aventura', 'Aventura'], ['rpg', 'Rol'],
-  ['shooter', 'Disparos'], ['deportes', 'Deportes'], ['carreras', 'Carreras'], ['estrategia', 'Estrategia'], ['simulacion', 'Simulación'], ['terror', 'Terror'], ['indie', 'Indie'], ['claves', 'Claves'], ['saldo', 'Saldo'], ['buscar', 'Buscar']];
+  ['shooter', 'Disparos'], ['deportes', 'Deportes'], ['carreras', 'Carreras'], ['estrategia', 'Estrategia'], ['simulacion', 'Simulación'], ['terror', 'Terror'], ['indie', 'Indie'], ['claves', 'Claves'], ['saldo', 'Saldo'], ['buscar', 'Buscar'], ['seguimiento', 'Seguimiento']];
 // (12-12-2026, el usuario: «en Cuentas faltan EA y otras que sí salen en Canjear claves») una sola lista de plataformas para Tienda › Claves
 // y para Cuentas, en el mismo orden: id (el de canjear: main.js REDEEM), n, br (su icono), acc (sus cuentas de ACC_INFO, las que se conectan
 // de verdad) o, las que no tienen forma oficial de conectarse, web (la de su cuenta, dentro de Playnido), store (sus juegos instalados: la
@@ -984,7 +984,7 @@ function igCard(o, id, best, plats, pcWait, pcOut) {
 // su búsqueda (list: las ofertas de esa web, ya de más barata a más cara; best: el precio más bajo de toda la ficha)
 function keyCard(list, best) {
   const o = list[0], has = o.eur != null, rest = list.slice(1).filter(x => x.eur != null);
-  return `<div class="bgrp igc keyc" data-m="${esc(o.id)}"><div class="bh"><span class="bhi">${B(SHOP_BRAND[o.id]) || I('key')}</span><div><b data-noi18n>${esc(o.name)}</b><small>Web de claves</small></div></div>` +
+  return `<div class="bgrp igc keyc" data-m="${esc(o.id)}"><div class="bh"><span class="bhi">${B(SHOP_BRAND[o.id]) || I('key')}</span><div><b data-noi18n>${esc(o.name)}</b><small>${has && o.adj ? 'Web de claves · con la comisión de pago' : 'Web de claves'}</small></div></div>` +
     `<div class="igbody">${igTag(has && best != null && o.eur <= best)}${has ? `<div class="igprice">${offerPrice(o)}</div>` +
       `<div class="igmeta">${o.disc ? `<span class="od">−${o.disc} %</span>` : ''}${o.was > o.eur && o.eur > 0 && !o.cur ? `<s class="ow">${eur(o.was)}</s>` : ''}${o.kplat ? keyBadge(o.kplat) : ''}</div>` : `<div class="igprice wait">${o.wait ? WAIT_TXT() : o.none ? 'Ahora no tiene clave de este juego' : 'Sin precio de este juego por ahora'}</div><div class="igmeta"></div>`}` +
     (o.none ? '' : `<button class="btn f igb igbig" data-act="${esc(o.act)}">${has ? '' : I('search')}<span>${has ? 'Comprar en' : 'Buscar en'} ${esc(o.name)}</span></button>`) +
@@ -1010,7 +1010,8 @@ const isKeyShop = id => (SHOPS.find(s => s[0] === String(id)) || [])[2] === 'k';
 const shopOn = id => (prefs.shops || SHOPS.map(s => s[0]).filter(x => !OPT_SHOPS.includes(x))).includes(String(id));
 // El precio que pagas: con el descuento del código de afiliado (si la tienda lo da) y los gastos de la tienda (affiliate.js)
 let affAdj = {};
-const payPrice = (id, v) => { if (v == null || !+v) return v; const a = affAdj[String(id)]; return a ? +(v * (1 - (a.off || 0) / 100) + (a.fee || 0)).toFixed(2) : v; };
+// (pct: la comisión de pago en %, Key4Games -affiliate.js-)
+const payPrice = (id, v) => { if (v == null || !+v) return v; const a = affAdj[String(id)]; return a ? +(v * (1 - (a.off || 0) / 100) * (1 + (+a.pct || 0) / 100) + (a.fee || 0)).toFixed(2) : v; };
 const shopName = id => (SHOPS.find(s => s[0] === String(id)) || [])[1] || stores[id] || 'Otra tienda';
 // La región (Ajustes › Región): de qué país son las tiendas y qué claves salen (las que se pueden canjear allí)
 let regionInfo = { cur: 'ES', currency: 'EUR', asked: true, list: [] };
@@ -1396,7 +1397,7 @@ let marksC = null, marksA, marksB;
 const marksNow = () => { if (!marksC || marksA !== prefs.marks || marksB !== prefs.hidden) { marksA = prefs.marks; marksB = prefs.hidden; marksC = marks(); } return marksC; };
 const markOf = k => { const m = marksNow(); return (m[k] || m[mkAlt(k)] || {}).s || null; };
 const isHidden = k => markOf(k) === 'hidden';
-const MARK_N = { playing: 'Jugando', done: 'Pasado', hidden: 'No lo tengo' };
+const MARK_N = { playing: 'Jugando', done: 'Pasado', hidden: 'No lo tengo', watch: 'Seguimiento' };   // (watch: Tienda › Seguimiento)
 // (sin programas que no son juegos: Lossless Scaling, Wallpaper Engine, MSI Afterburner...)
 const lib = memo(() => { const l = libRaw(); return l && l.filter(g => !isApp(g)); });
 function libRaw() {
@@ -2335,6 +2336,11 @@ const R = {
         return tile('_search', 'search', { wide: 1, title: searchTerm ? `Buscar otra vez` : 'Buscar un juego', sub: searchTerm ? `«${searchTerm}»` : 'Con el teclado en pantalla', icon: I('search'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' }) +
           (s ? s.map(shopTile).join('') : '');   // (con su precio, como las demás secciones)
       }
+      if (sec === 'seguimiento') {
+        const L = shop.seguimiento = Object.assign(watchList(), { when: Date.now() });
+        if (L.some(x => x.pst === 'wait')) setTimeout(() => shopFill('seguimiento'), 0); else setTimeout(() => keyFill('seguimiento'), 0);
+        return L.length ? L.map(shopTile).join('') : tile('_watch0', 'sec|populares', { wide: 1, title: 'Aún no sigues ningún juego', sub: 'En la ficha de un juego, «Añadir a Seguimiento»', icon: I('eye'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' });
+      }
       if (shopErr[sec]) return tile('_err', 'reloadSec', { title: 'Sin conexión', sub: 'Pulsa A para reintentar', icon: I('wifi-off'), grad: '#151a24' });
       const items = shop[sec];
       if (!items) { loadSec(sec); return loadingTile('Cargando juegos…'); }
@@ -2345,6 +2351,7 @@ const R = {
       if (k === '_load') { setBg(null, 'tienda'); return `<div class="kicker">Tienda</div><h1>Cargando juegos…</h1>`; }
       if (k === '_err') { setBg(null, 'err'); return `<div class="kicker">Tienda</div><h1>No se ha podido cargar</h1><p class="info">${esc(shopErr[sec] || '')}</p>`; }
       if (k === '_search') { setBg(null, 'buscar'); return `<div class="kicker">Tienda</div><h1>Busca cualquier juego</h1><p class="info">Pulsa <b>A</b> y escribe el nombre.</p>`; }
+      if (k === '_watch0') { setBg(null, 'seguimiento'); return `<div class="kicker">Tienda · Seguimiento</div><h1>Tu lista de seguimiento</h1><p class="info">Los juegos que quieres tener a la vista, con sus precios de todas las tiendas. Para añadir uno, en su ficha de la Tienda pulsa «Añadir a Seguimiento».</p>`; }
       if (k.startsWith('g:')) {
         const gk = k.slice(2), G = GIFT[gk]; if (!G) return '';
         setBg(null, 'saldo');
@@ -2423,6 +2430,9 @@ const R = {
           if (oldAt) buy.push(`<div class="buyhead muted">${I('wifi-off')} Sin conexión: precios guardados del ${esc(new Date(oldAt).toLocaleString(i18n.loc(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div>`);
           if (d.partial && !d.console) buy.push(`<div class="buyhead muted">${I('clock')} Las demás tiendas no responden ahora mismo: se vuelve a mirar en unos minutos</div>`);
           buy.push(btn('Elegir tiendas', 'shopPick', 0, 'sliders-horizontal'));
+          // (13-12-2026) Seguimiento: no en uno que ya está en otra de tus listas (Jugando, Pasados, No lo tengo): una sola por juego
+          const wm = markOf(watchKey(x));
+          if (!wm || wm === 'watch') buy.push(btn(wm ? 'Quitar de Seguimiento' : 'Añadir a Seguimiento', 'watch|' + id, 0, wm ? 'eye-off' : 'eye'));
         }
       }
       // (11-12-2026: Instant Gaming, siempre a mano, también mientras se buscaban los precios: un botón «Ver precio en Instant Gaming». 12-12-2026,
@@ -2810,7 +2820,7 @@ async function loadSec(k, quiet) {
     if (shop[k] && inSec(k) && railLast.tab === 'tienda' && $('rail').querySelector('[data-k^="s:"]')) secMerge(k, r.items);
     else { secPut(k, r.items, Date.now()); if (inSec(k)) render(); }
     shopFill(k);
-  } finally { if (loading[k] === me) loading[k] = false; else if (inSec(k) && !shop[k]) loadSec(k); }
+  } finally { if (loading[k] === me) { loading[k] = false; moreNear(k); } else if (inSec(k) && !shop[k]) loadSec(k); }
 }
 // (mientras llega la lista, se va abriendo la conexión con el servidor de sus carátulas: al llegar, se bajan ya)
 const IMG_HOST = { playstation: 'image.api.playstation.com', xbox: 'store-images.s-microsoft.com', nintendo: 'www.nintendo.com', epic: 'cdn1.epicgames.com', gog: 'images.gog-statics.com' };
@@ -2874,9 +2884,21 @@ async function shopFill(k) {
   let r = null;
   try { r = await api.storePrices(ids); } catch {} finally { fillBusy[k] = false; }
   const asked = new Set(ids);
-  for (const x of L) if (x.pst === 'wait' && asked.has(x.id)) { const v = r && r[x.id]; if (v && v.price) { x.price = v.price; delete x.pst; } else x.pst = v && v.pst && v.pst !== 'wait' ? v.pst : 'off'; }
+  // (13-12-2026, el usuario: «hay muchísimos juegos al ir pasando hacia la derecha que les pone sin precio aún») lo que no ha llegado porque Steam no
+  // ha contestado a tiempo -va una petición detrás de otra y, pasando deprisa, las páginas se ponen en cola- o ha pedido que se le deje en paz (429)
+  // se quedaba para siempre en «Sin precio aún»: solo se volvían a pedir los «aún llegando». Ahora se vuelve a pedir solo, cada vez más tarde (8 s,
+  // 16 s, 32 s… y como mucho 2 min; nunca antes de lo que pidió Steam -retry-), hasta 5 veces; mientras, «Buscando precio…»
+  for (const x of L) if (x.pst === 'wait' && asked.has(x.id)) { const v = r && r[x.id]; if (v && v.price) { x.price = v.price; delete x.pst; delete x.pr; } else if (v && v.pst && v.pst !== 'wait' && v.pst !== 'off') x.pst = v.pst; else priceAgain(k, x, v && v.retry); }
   cardPaint();
   if (shop[k] && shop[k].some(x => x.pst === 'wait')) setTimeout(() => shopFill(k), 0);   // (los de una página -o la lista de ahora, secMerge- que llegó mientras tanto)
+}
+const againT = {};
+function priceAgain(k, x, ms) {
+  x.pr = (x.pr || 0) + 1;
+  if (x.pr > 5) { x.pst = 'off'; return; }
+  x.pst = 'retry';
+  if (againT[k]) return;
+  againT[k] = setTimeout(() => { againT[k] = 0; for (const y of shop[k] || []) if (y.pst === 'retry') y.pst = 'wait'; shopFill(k); }, Math.min(120e3, Math.max(+ms || 0, 8e3 * 2 ** (x.pr - 1))));
 }
 // (12-12-2026) lo que va llegando -Steam, GOG, las consolas, las claves…- se pinta junto, como mucho una vez por fotograma: en la ficha que se ve y en la
 // tarjeta de ese juego (sin id: en todas las de la fila)
@@ -2919,7 +2941,7 @@ async function keyFill(k) {
   if (!want.length) return;
   keyBusy[k] = true;
   let r = null; const gen = shopGen;
-  try { r = await api.storeKeyPrices(want.map(x => ({ id: x.id, title: x.title, app: x.store ? '' : x.id }))); } catch {} finally { keyBusy[k] = false; }
+  try { r = await api.storeKeyPrices(want.map(x => ({ id: x.id, title: x.title, app: x.store ? '' : x.id, year: x.year }))); } catch {} finally { keyBusy[k] = false; }
   if (gen !== shopGen) { keyFill(k); return; }   // (otra región: las de ahora)
   if (!r) return;
   // (nada de nada -sin conexión y sin nada guardado, o el servidor sin precios-: se vuelve a mirar a los 10 minutos, no a las 3 horas)
@@ -2940,7 +2962,7 @@ async function moreSec(k) {
   const pg = (shop[k].page || 0) + 1;
   const r = await api.storeSection(k, conSec(k) ? pg : shop[k].length + (shop[k].skipped || 0)).catch(() => null);
   if (r && !r.error && gen === shopGen) await shopLearn(r.items || []);
-  if (loading[k] === me) loading[k] = false;
+  if (loading[k] === me) { loading[k] = false; setTimeout(() => moreNear(k), 0); }
   if (!r || r.error || gen !== shopGen || !shop[k]) return;
   shop[k].page = pg;
   const have = new Set(shop[k].map(x => x.id));
@@ -2955,6 +2977,55 @@ async function moreSec(k) {
   rail.insertAdjacentHTML('beforeend', add.map(shopTile).join(''));
   for (const t of rail.querySelectorAll('[data-img]')) lazy.observe(t);
   railSync(k);
+}
+// (13-12-2026) pasando deprisa, el final de la fila llegaba mientras aún se cargaba la lista o la página de antes (loading) y ya no se pedía la
+// siguiente hasta volver a moverse: al acabar esa, si el foco sigue en las últimas 10 tarjetas, la siguiente
+function moreNear(k) {
+  const a = document.activeElement, rail = $('rail');
+  if (tab !== 'tienda' || secKey() !== k || !a || !a.closest || !a.closest('#rail') || !a.dataset.k || !a.dataset.k.startsWith('s:')) return;
+  const all = rail.children; if ([...all].indexOf(a) >= all.length - 10) moreSec(k);
+}
+// ---------- Seguimiento: los juegos de la Tienda que sigues ----------
+// (13-12-2026, el usuario: «Añade opción de añadir a lista de seguimiento juegos de la tienda y que se metan en la pestaña») en la ficha de un juego de
+// la Tienda, «Añadir a Seguimiento» (con el mando: un botón más de la ficha); salen en Tienda › Seguimiento con sus precios, como en las demás
+// secciones. Se guardan como las listas de Juegos (prefs.marks, s 'watch', una marca por juego) y, con cuenta de Playnido, van a tu cuenta como ellas
+// -lib/pnserver.js; un servidor que aún no conoce 'watch' no la guarda y se queda en este PC-. De Steam, su número (steam:<id>); de las demás
+// tiendas, tienda:<tienda>:<id>, y lo que hace falta para su tarjeta en prefs.watchSnap (su precio, el de su sección cuando está cargada)
+const watchKey = x => x.store ? `tienda:${x.store}:${x.id}` : `steam:${x.id}`;
+const watchMem = new Map();
+function watchList() {
+  const out = [], snap = prefs.watchSnap || {};
+  for (const [k, e] of Object.entries(marksNow())) {
+    if (e.s !== 'watch') continue;
+    const c = mkCid(k, e), st = /^steam:(\d+)$/.exec(c), tm = /^tienda:([a-z0-9]{1,12}):(.{1,150})$/.exec(c);
+    if (!st && !tm) continue;
+    const id = st ? st[1] : tm[2], s = snap[c] || {};
+    // (de otra tienda, el de su sección si está cargada: con su precio de ahora)
+    const live = tm && Object.entries(shop).filter(([q]) => q !== 'seguimiento').map(([, l]) => (l || []).find(z => z.id === id && z.store === tm[1])).find(Boolean);
+    let x = live || watchMem.get(c);
+    if (!x) {
+      x = st ? { id, title: e.t || s.title || id, tile: steamCap(id), hero: steamCap(id, 'library_hero'), price: null, pst: 'wait', year: s.year }
+        : { id, title: e.t || s.title || id, tile: s.tile || e.i || null, hero: s.hero || null, store: tm[1], platform: s.platform, year: s.year, price: null };
+      watchMem.set(c, x);
+    }
+    out.push(x);
+  }
+  return out.sort((a, b) => a.title.localeCompare(b.title));
+}
+async function watchToggle(id) {
+  const x = shopItem(id) || (heroIt && heroIt.id === id && heroIt.x); if (!x) return;
+  const key = watchKey(x), m = marks(), was = markOf(key), d = details[id] || {}, title = d.title || x.title || id;
+  if (was && was !== 'watch') return;
+  delete m[key]; delete m[mkAlt(key)];
+  const snap = { ...(prefs.watchSnap || {}) };
+  if (!was) { m[key] = { s: 'watch', t: title, ...(pnHttps(x.tile) ? { i: x.tile } : {}) }; if (x.store) snap[key] = { title, tile: x.tile || null, hero: x.hero || null, platform: x.platform || '', year: x.year || 0 }; }
+  else delete snap[key];
+  prefs = await api.prefs({ marks: m, hidden: [], watchSnap: snap });
+  mkPush(key, key, was ? '' : 'watch', title, x.tile);
+  sound('tab');
+  if (sec === 'seguimiento' && tab === 'tienda') { const t = $('rail').querySelector(`[data-k="s:${CSS.escape(id)}"]`), nb = t && (t.nextElementSibling || t.previousElementSibling); if (was && nb) lastKey.tienda = nb.dataset.k; render(); }
+  else heroRefresh('s:' + id);
+  toast(was ? `${title}: quitado de Seguimiento` : `${title}: añadido a Seguimiento`);
 }
 // (el juego, como está en la sección que se ve -la misma tarjeta, el mismo precio-; si no, en cualquier otra)
 const shopItem = id => { for (const l of [shop[secKey()], ...Object.values(shop)]) { const x = (l || []).find(i => i.id === id); if (x) return x; } return null; };
@@ -3956,6 +4027,7 @@ async function act(a) {
     return;
   }
   else if (k === 'unStop') { api.uninstStop().catch(() => {}); return; }   // («Dejar de esperar»: Playnido deja de mirarlo)
+  else if (k === 'watch') { watchToggle(v); return; }
   else if (k === 'mark') {   // (menú de Options) v = playing | done | hidden | none
     const key = optKey; if (!key) return;
     closeOv();
@@ -5086,9 +5158,9 @@ function mkIndex() {
 const mkDirect = (ix, cid) => cid.startsWith('cg:') ? (ix.cg.has(cid) ? cid : null) : ix.keys.has(cid) ? cid : ix.keys.has('own:' + cid) ? 'own:' + cid : null;
 const mkByTitle = (ix, a) => { const n = a.s !== 'hidden' && norm(a.t), x = n && ix.byT.get(n); return x ? x.k : null; };
 // Al poner o quitar una marca aquí: a tu cuenta (y a los demás juegos de la cuenta que aquí se juntaron con este, para que no vuelva la de antes)
-function mkPush(key, cid, s, title) {
+function mkPush(key, cid, s, title, img) {
   if (!pnSt || !pnSt.on || mkOffNow) return;
-  const set = [{ k: cid, s, t: title || '', i: s ? mkImg(cid, gameByKey(key)) : undefined }];
+  const set = [{ k: cid, s, t: title || '', i: s ? pnHttps(img) || mkImg(cid, gameByKey(key)) : undefined }];
   if (mkA && s !== 'hidden') { const ix = mkIndex(); for (const [c, a] of Object.entries(mkA)) if (c !== cid && a.s && a.s !== 'hidden' && !mkDirect(ix, c) && mkByTitle(ix, a) === key) set.push({ k: c, s, t: a.t || title || '', i: s ? a.i : undefined }); }
   mkSeq++;
   api.pnMarks({ set }).then(r => { if (r && r.marks) { mkA = r.marks; mkLast = JSON.stringify(r.marks); } }).catch(() => {});
@@ -6171,7 +6243,7 @@ const inDetail = () => document.body.classList.contains('gdetail') && !$('ov').c
 function cycle(n) { if (launchingNow || inDetail() || ($('ov').classList.contains('show') && $('panel').querySelector('[data-setup]'))) return; closeOv(); const T = tabList(), i = T.findIndex(t => t[0] === tab); tab = T[(i + n + T.length) % T.length][0]; sound(n > 0 ? 'tabR' : 'tabL'); render(); if (tab === 'juegos') loadCe(); if (tab === 'consola') { loadCe(); api.ceWarm(); if (rpAny()) loadRp(); } if (tab === 'ajustes') loadRp(); }
 // (el usuario: "la barra de arriba de los filtros es horrible") la barra de la Tienda en una línea, por grupos: lo de descubrir, las tiendas
 // (con su logo), los géneros en un solo botón que abre la lista, y Buscar a la derecha. LB / RB siguen pasando por todas
-const SEC_MAIN = [['populares', 'star'], ['ofertas', 'zap'], ['novedades', 'sparkles'], ['claves', 'key'], ['saldo', 'wallet']];
+const SEC_MAIN = [['populares', 'star'], ['ofertas', 'zap'], ['novedades', 'sparkles'], ['seguimiento', 'eye'], ['claves', 'key'], ['saldo', 'wallet']];
 const SEC_PLAT = [['nintendo', 'switch'], ['playstation', 'playstation'], ['xbox', 'xbox'], ['epic', 'epic'], ['gog', 'gog']];
 const SEC_GEN = ['accion', 'aventura', 'rpg', 'shooter', 'deportes', 'carreras', 'estrategia', 'simulacion', 'terror', 'indie'];
 const secName = k => (SECS.find(x => x[0] === k) || [])[1] || k;
@@ -6190,7 +6262,7 @@ function gameOffers(id, x, d) {
   if (d.console) offers.push({ id: d.console, name: shopName(d.console), eur: x.price ? x.price.final : null, disc: x.price && x.price.discount, was: x.price && x.price.initial, note: why(x.pst === 'soon', x.pst !== 'off'), act: `buy|own|${id}`, icon: 'gamepad-2' });
   else if (shopOn('1')) offers.push({ id: '1', name: d.free ? 'Gratis en Steam' : 'Steam', eur: d.free ? 0 : p ? p.final : null, approx: !d.free && !!(p && p.approx), disc: p && p.discount, was: p && p.initial,
     note: why(d.soon || x.pst === 'soon', (!!d.title && !d.partial) || x.pst === 'none'), act: `buy|1|${id}`, icon: 'shopping-cart',
-    wait: !p && !d.free && (x.pst === 'wait' || (!x.pst && (!!d.rowOnly || (d.need || []).includes('st')))) });
+    wait: !p && !d.free && (x.pst === 'wait' || x.pst === 'retry' || (!x.pst && (!!d.rowOnly || (d.need || []).includes('st')))) });
   const others = (d.others || []).slice(), K = (keyP[id] || {}).v || [];
   // (12-12-2026) mientras GOG no contesta, el precio suyo de la última vez (shopLearn), con el enlace de su feed si lo hay, como en la ficha
   const gg = !x.store && (d.rowOnly || (d.need || []).includes('gog')) ? ((shopKnown[id] || {}).d || {}).gog : null, fd = gg && K.find(o => o.s === '7' && o.src === 'feed');
@@ -6221,7 +6293,12 @@ function gameOffers(id, x, d) {
   if (igo) offers.push({ id: 'ig', name: shopName('ig'), eur: igo.eur, cur: igo.cur || null, orig: igo.orig, disc: igo.disc, ed: igo.ed || '', src: 'ig', act: `buy|ig|${id}`, icon: 'store', kplat: keyPlat(igo.drm), hi: 1, at: igo.at || 0 });
   // el precio que pagas (descuento del código de afiliado y gastos). Nunca en las de IsThereAnyDeal: sus condiciones no dejan cambiar
   // sus precios, y su enlace no lleva el código de Playnido
-  for (const o of offers) { if (o.src === 'itad') continue; const v = payPrice(o.id, o.eur); if (v !== o.eur) { o.eur = v; o.adj = true; } }
+  // (13-12-2026: una oferta en euros vista desde otra moneda -Key4Games en Estados Unidos-: su precio en euros con los gastos, y el pasado a tu moneda igual)
+  for (const o of offers) {
+    if (o.src === 'itad' || o.eur == null) continue;
+    if (o.cur === 'EUR' && o.orig > 0) { const v = payPrice(o.id, o.orig); if (v !== o.orig) { o.eur = +(o.eur * v / o.orig).toFixed(2); o.orig = v; o.adj = true; } continue; }
+    const v = payPrice(o.id, o.eur); if (v !== o.eur) { o.eur = v; o.adj = true; }
+  }
   offers.sort((a, b) => (a.eur == null) - (b.eur == null) || a.eur - b.eur);
   return offers;
 }
@@ -6255,7 +6332,7 @@ function tilePrices(x) {
   // el de la web de claves, con el icono de su tienda (las de claves no tienen logo que se pueda usar: una llave y, encima, su nombre)
   const s = priceSum(x), k = s.key && (!s.off || s.key.eur < s.off.eur) ? s.key : null, o = k || s.off;
   return {
-    badge: o ? `${o.disc > 0 ? `−${o.disc} % · ` : ''}${sumPrice(o)}` : x.pst === 'soon' ? 'Próximamente' : x.pst === 'wait' ? 'Buscando precio…' : 'Sin precio aún',
+    badge: o ? `${o.disc > 0 ? `−${o.disc} % · ` : ''}${sumPrice(o)}` : x.pst === 'soon' ? 'Próximamente' : x.pst === 'wait' || x.pst === 'retry' ? 'Buscando precio…' : 'Sin precio aún',
     ico: k ? I('key') + '&nbsp;' : o && o.id !== (x.store || '1') ? B(SHOP_BRAND[o.id]) || '' : '',
     k2: k ? shopName(k.id) : '',
     dc: !!(o && o.disc > 0),

@@ -2656,5 +2656,17 @@
   "Sin nitidez": "선명도 없음",
   "Suave": "약하게",
   "Alta": "높음",
-  "Máxima": "최대"
+  "Máxima": "최대",
+  "Seguimiento": "관심 목록",
+  "Tienda · Seguimiento": "스토어 · 관심 목록",
+  "Añadir a Seguimiento": "관심 목록에 추가",
+  "Quitar de Seguimiento": "관심 목록에서 제거",
+  "{0}: añadido a Seguimiento": "{0}: 관심 목록에 추가됨",
+  "{0}: quitado de Seguimiento": "{0}: 관심 목록에서 제거됨",
+  "Aún no sigues ningún juego": "아직 관심 목록에 게임이 없습니다",
+  "En la ficha de un juego, «Añadir a Seguimiento»": "게임 페이지에서 «관심 목록에 추가»",
+  "Tu lista de seguimiento": "내 관심 목록",
+  "Los juegos que quieres tener a la vista, con sus precios de todas las tiendas. Para añadir uno, en su ficha de la Tienda pulsa «Añadir a Seguimiento».": "지켜보고 싶은 게임을 모든 스토어의 가격과 함께 보여 줍니다. 추가하려면 스토어의 게임 페이지에서 «관심 목록에 추가»를 누르세요.",
+  "Web de claves · con la comisión de pago": "키 사이트 · 결제 수수료 포함",
+  "A aceptar · B cancelar · Cruceta: elegir botón": "A 확인  ·  B 취소  ·  방향키: 버튼 선택"
 }

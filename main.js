@@ -1987,7 +1987,7 @@ async function preStart() {
   if (ceIniBusy) { preLater(30000); return; }   // (12-12-2026: sus ajustes aún se están creando en segundo plano: la precarga, después)
   if (!(await ceComps(0))) { preLater(ceCompsP ? 60000 : 5 * 60e3); return; }   // (12-12-2026: sin sus componentes, escondida esperaría su ventana)
   try { ce.setRemote('no'); } catch {}   // (la precarga es la de la capturadora)
-  const p = launchDetached(cePath, ['--precarga'], path.dirname(cePath), { CE_SIN_MARCA: '1' }, true);
+  const p = launchDetached(cePath, ['--precarga'], path.dirname(cePath), { CE_SIN_MARCA: '1', CE_MENU_PLAYNIDO: '1' }, true);   // (CE_MENU_PLAYNIDO: sus ajustes, en el menú rápido -qcCap-; el suyo no sale)
   if (!p || !p.pid) return;
   const me = { pid: p.pid, shown: false, at: Date.now() };
   pre = me;
@@ -2071,6 +2071,8 @@ function watchCe() {
     if (ceWatch !== t || gen !== ceGen) return;   // (mientras miraba -tasklist tarda- se abrió otra: lo que ha visto es viejo)
     send('ceRunning', on);
     if (on && !seen) { seen = true; if (ceMode !== 'web') dormantOn('consola'); }   // (con una app de navegador, Playnido no se duerme: vigila la app)
+    // (13-12-2026) lo que abría el menú de la consola -Ctrl+O, «no se llega a los fps»…- abre el menú rápido, en su tarjeta (lib/ce.js pide)
+    if (on && ce.pide() && ceMode !== 'web' && !qcOpen) qcShow('ce').catch(logErr);
     else if (!on && (seen || ++tries > 60)) { if (seen) ceClosed(gen); else { clearInterval(t); ceWatch = null; } }
   }, 1000);
 }
@@ -2168,7 +2170,7 @@ ipcMain.handle('ceLaunch', async (e, mode, title, kicker) => {
   // Se abre sin su nombre ni logotipo (CE_SIN_MARCA): la consola es parte del launcher. Su pantalla de carga es la de Playnido
   // (CE_TITULO / CE_KICKER: lo mismo que Playnido enseña al pulsar, para que no se note el paso de uno a otro).
   // Playnido no se minimiza: se queda abierto detrás y vuelve al frente en cuanto se cierra la consola.
-  const p = launchDetached(cePath, [], path.dirname(cePath), { CE_SIN_MARCA: '1', CE_TITULO: T, CE_KICKER: K });
+  const p = launchDetached(cePath, [], path.dirname(cePath), { CE_SIN_MARCA: '1', CE_MENU_PLAYNIDO: '1', CE_TITULO: T, CE_KICKER: K });
   if (!on) ceProc = p;   // (con «volver a ella» el proceso nuevo solo pone delante a la que ya estaba y sale enseguida: ese no)
   const gen = ceGen;
   p.on('exit', () => setTimeout(async () => { if (!(await ceRunning())) ceClosed(gen); }, 300));
@@ -2222,7 +2224,13 @@ function vfgCover(name, hold, kicker) {
 function vfgUncover(force) {
   if (!vfgCov || (vfgCov.hold && !force)) return;
   clearTimeout(vfgCov.t); vfgCov = null;
-  try { if (win && !win.isDestroyed()) win.setAlwaysOnTop(false); } catch {}
+  // (13-12-2026, el usuario: «doy a abrir key4games pero se sigue viendo el launcher hasta que muevo el mando, es como que está abierta pero
+  // es transparente») quitar el «siempre encima» -HWND_NOTOPMOST- deja la ventana encima de TODAS las normales, también de la app que ya se
+  // había puesto delante mientras tanto: la app tenía el foco (el mando ya iba a ella) pero se veía Playnido hasta que algo la volvía a subir.
+  // Si la de delante no es Playnido, se vuelve a subir encima (comprobado: pruebas/ventanas/zorden.ps1)
+  let raise = false;
+  try { if (win && !win.isDestroyed()) { win.setAlwaysOnTop(false); raise = !win.isFocused(); } } catch {}
+  if (raise) ww.fg().then(w => { if (w && w.hwnd && w.hwnd !== selfHwnd() && !/\\(Playnido|electron)\.exe$/i.test(w.path || '')) return ww.front(w.hwnd); }).catch(() => {});
   send('appCover', null);
 }
 // ¿La consola ya tapa la pantalla? (su imagen o su pantalla de carga: una ventana suya del tamaño de la pantalla)
@@ -2595,6 +2603,7 @@ const PAD_TXT = {
   'pista.tv': 'Cruceta: moverte  ·  A elegir  ·  B atrás  ·  X pausa  ·  Y teclado  ·  Botón central: menú rápido',
   'pista.nav': 'Cruceta: moverte  ·  A elegir  ·  B cerrar  ·  LT atrás  ·  X pausa  ·  Y teclado  ·  Stick derecho: desplazar  ·  Botón central: menú rápido',
   'osk.hint': 'A escribir · X borrar · Y espacio · LB / RB mover · LT mayús. · RT símbolos · Start Intro · B cerrar · Stick izq. + L3: ratón',
+  'pista.dlg': 'A aceptar  ·  B cancelar  ·  Cruceta: elegir botón',
   'osk.space': 'espacio',
   'osk.hide': 'Ocultar',
 };
@@ -3239,6 +3248,9 @@ async function qcShow(card) {
   // (lo que había delante, para crear un acceso directo de esa página: sin esperar más de un momento)
   qcPrevFg = null; if (!front) qcPrevFg = await Promise.race([ww.fg().catch(() => null), sleep(400).then(() => null)]);
   qcFrom = front ? 'playnido' : 'other'; qcBackH = null;
+  // (13-12-2026, el usuario: «pasa todos los ajustes de la app de la capturadora al menú rápido, al apartado de la aplicación») con la consola
+  // delante, el menú rápido sale en su tarjeta, con sus ajustes (como un juego: en el suyo)
+  if (!qcCard && !front && ceMode !== 'web' && qcPrevFg && /\\ConsoleEnhancer(Engine)?\.exe$/i.test(qcPrevFg.path || '')) qcCard = 'ce';
   // (12-12-2026, «en Dark Souls 3… se va a otra pantalla en vez de abrir ahí el menú rápido») el juego a pantalla completa exclusiva: primero a sin
   // bordes, para que el menú salga encima. Si no se deja, se minimizará él solo: el menú, con su imagen detrás y por qué (qcBg)
   qcBg = null;
@@ -3275,6 +3287,12 @@ async function qcCap(a) {
   if (!(await ceRunning()) || ceMode === 'web') return { e: null, off: true };
   try {
     if (a.op === 'global') return { globales: ce.globalSet(String(a.id), String(a.v)) };
+    // (el botón PS de la PS5 -Inicio, Centro de control-: lo manda la consola; el menú se cierra y vuelve la imagen)
+    if (a.op === 'boton') {
+      const e = await ce.espera(ce.orden([['boton', String(a.id)]]), 2500);
+      if (e && /^ok/.test(e.res)) setTimeout(() => { if (qcOpen) qcClose(true); }, 150);
+      return { e, globales: ce.globales() };
+    }
     const pares = (a.op === 'set' || a.op === 'probar') && Array.isArray(a.pares) ? a.pares.slice(0, 40).map(p => [String(p[0]), String(p[1])]) : [];
     const n = ce.orden(pares, a.op === 'probar');
     const e = await ce.espera(n, a.op === 'set' ? 2500 : 1600);

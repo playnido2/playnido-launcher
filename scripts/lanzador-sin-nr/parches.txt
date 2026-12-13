@@ -1016,3 +1016,15 @@
                 if (arg.StartsWith("--test-porjuego=")) return TrayApp.PruebaPorJuego(arg.Substring(16));   // (Playnido: AjustesPorJuego.cs; con --datos=)
                 if (arg.StartsWith("--test-playnido=")) return TrayApp.PruebaPlaynido(arg.Substring(16));   // (Playnido: OrdenesPlaynido.cs; con --datos=)
 >>>>>>> despues
+
+@@@ src\Lanzador\AjustesGuia.cs | abierta desde Playnido, el menú de esta app no sale: es el menú rápido de Playnido (OrdenesPlaynido.cs)
+<<<<<<< antes
+        void AjustesPedir(string desde)
+        {
+            if (ajustesAbierto || userExit) return;
+=======
+        void AjustesPedir(string desde)
+        {
+            if (ajustesAbierto || userExit) return;
+            if (PnMenuDePlaynido(desde)) return;   // (Playnido, 13-12-2026: sus ajustes van en el menu rapido de Playnido; OrdenesPlaynido.cs)
+>>>>>>> despues

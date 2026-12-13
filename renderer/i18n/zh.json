@@ -2656,5 +2656,17 @@
   "Sin nitidez": "不锐化",
   "Suave": "柔和",
   "Alta": "高",
-  "Máxima": "最高"
+  "Máxima": "最高",
+  "Seguimiento": "关注列表",
+  "Tienda · Seguimiento": "商店 · 关注列表",
+  "Añadir a Seguimiento": "加入关注列表",
+  "Quitar de Seguimiento": "从关注列表移除",
+  "{0}: añadido a Seguimiento": "{0}:已加入关注列表",
+  "{0}: quitado de Seguimiento": "{0}:已从关注列表移除",
+  "Aún no sigues ningún juego": "你还没有关注任何游戏",
+  "En la ficha de un juego, «Añadir a Seguimiento»": "在游戏页面选择“加入关注列表”",
+  "Tu lista de seguimiento": "你的关注列表",
+  "Los juegos que quieres tener a la vista, con sus precios de todas las tiendas. Para añadir uno, en su ficha de la Tienda pulsa «Añadir a Seguimiento».": "你想关注的游戏，附带所有商店的价格。要添加游戏，请在商店的游戏页面按“加入关注列表”。",
+  "Web de claves · con la comisión de pago": "密钥网站 · 含支付手续费",
+  "A aceptar · B cancelar · Cruceta: elegir botón": "A 确定  ·  B 取消  ·  方向键：选择按钮"
 }

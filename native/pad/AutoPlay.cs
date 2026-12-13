@@ -104,6 +104,9 @@ static class AutoPlay {
     if (p == IntPtr.Zero) return "";
     try { var sb = new StringBuilder(1024); int n = sb.Capacity; return QueryFullProcessImageName(p, 0, sb, ref n) ? sb.ToString() : ""; } finally { CloseHandle(p); }
   }
+  // (¿es de un programa de la carpeta del juego que se ha abierto desde Playnido? -los avisos del juego, Apps.cs GameDlg-)
+  public static void TestDir(string d) { dir = d.Trim().TrimEnd('\\').ToLowerInvariant() + "\\"; }   // (prueba: --gamedlgtest)
+  public static bool InGameDir(IntPtr h) { string d = dir; if (d.Length <= 3) return false; string e = ExeOf(h); return e.Length > 0 && e.ToLowerInvariant().StartsWith(d) && !NoTocar.IsMatch(e); }
   static string ClassOf(IntPtr h) { var sb = new StringBuilder(128); GetClassName(h, sb, 128); return sb.ToString(); }
 
   static bool Candidate(IntPtr h) {
@@ -283,7 +286,13 @@ sealed class Osk : Form {
   [StructLayout(LayoutKind.Explicit)] struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public KEYBDINPUT ki; [FieldOffset(8)] public long pad0; [FieldOffset(16)] public long pad1; [FieldOffset(24)] public long pad2; [FieldOffset(32)] public long pad3; }
 
   static Osk me; static Thread ui; static volatile bool on;
-  public static bool On { get { return on; } }   // (el modo mando de las apps, Apps.cs, se calla mientras está el teclado)
+  // (el modo mando de las apps, Apps.cs, se calla mientras está el teclado)
+  // (13-12-2026, el usuario: «no se me cierra el teclado en Key4Games al darle al Enter ni al B del mando») el botón que cierra el teclado
+  // -B, Start, ⏎- lo leía también, en la misma lectura del mando, el modo de la app (Apps.cs, que va después): B cerraba además la ventana
+  // de la tienda o mandaba Esc, Start daba otro Intro y A en ⏎ volvía a pulsar el campo de texto, que volvía a abrir el teclado. Ese botón
+  // es solo del teclado: un momento después de cerrarse, el modo de la app sigue callado (y lo que siga apretado ya no cuenta)
+  static DateTime offAt = DateTime.MinValue;
+  public static bool On { get { return on || (DateTime.UtcNow - offAt).TotalMilliseconds < 250; } }
   static readonly string[][] LOW = {
     new[] { "1","2","3","4","5","6","7","8","9","0","@" },
     new[] { "q","w","e","r","t","y","u","i","o","p","⌫" },
@@ -301,13 +310,16 @@ sealed class Osk : Form {
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   // (en la pantalla de la ventana en la que se escribe: con 2 o más pantallas salía siempre en la principal. Por monitor: nítido con
   // cualquier escala)
-  public static void Show(IntPtr target) {
+  public static void Show(IntPtr target) { Show(target, Rectangle.Empty); }
+  // (avoid: dónde está el campo en el que se escribe, en la pantalla: el teclado no lo tapa -arriba si el campo está abajo-)
+  static Rectangle avoid;
+  public static void Show(IntPtr target, Rectangle avoidRect) {
     if (ui == null) {
       ui = new Thread(() => { try { Nav.SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { } me = new Osk(); Application.Run(me); }) { IsBackground = true };
       ui.SetApartmentState(ApartmentState.STA); ui.Start();
       for (int i = 0; i < 100 && (me == null || !me.IsHandleCreated); i++) Thread.Sleep(20);
     }
-    on = true; r = 1; c = 0;
+    on = true; r = 1; c = 0; avoid = avoidRect; shown = null; Peek();
     IntPtr w = target != IntPtr.Zero ? target : GetForegroundWindow();
     try { me.BeginInvoke((Action)(() => { try { me.Place(w); me.Visible = true; me.Invalidate(); } catch { } })); } catch { }
   }
@@ -318,6 +330,7 @@ sealed class Osk : Form {
     try { me.BeginInvoke((Action)(() => { try { if (me.Visible) SetWindowPos(me.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); } catch { } })); } catch { }
   }
   public static void Ocultar() {
+    if (on) offAt = DateTime.UtcNow;
     on = false;
     try { if (me != null && me.IsHandleCreated) me.BeginInvoke((Action)(() => me.Visible = false)); } catch { }
   }
@@ -332,8 +345,11 @@ sealed class Osk : Form {
   protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x00000008 | 0x00000080; return p; } }   // NOACTIVATE, TOPMOST, TOOLWINDOW
   void Place(IntPtr hw) {
     var sc = (hw != IntPtr.Zero ? Screen.FromHandle(hw) : Screen.FromPoint(new Point(0, 0))).Bounds;
-    int w = Math.Min(sc.Width - 40, (int)(sc.Width * 0.62)), h = (int)(w * 0.40);
-    Bounds = new Rectangle(sc.Left + (sc.Width - w) / 2, sc.Bottom - h - (int)(sc.Height * 0.04), w, h);
+    int w = Math.Min(sc.Width - 40, (int)(sc.Width * 0.58)), h = (int)(w * 0.44);
+    var at = new Rectangle(sc.Left + (sc.Width - w) / 2, sc.Bottom - h - (int)(sc.Height * 0.04), w, h);
+    // (13-12-2026, el usuario: «no se ve bien cómo escribo el correo») el campo quedaba debajo del teclado: si lo tapa, el teclado va arriba
+    if (!avoid.IsEmpty && at.IntersectsWith(avoid)) { var up = at; up.Y = sc.Top + (int)(sc.Height * 0.04); var a1 = Rectangle.Intersect(at, avoid); var a2 = Rectangle.Intersect(up, avoid); if ((long)a2.Width * a2.Height < (long)a1.Width * a1.Height) at = up; }
+    Bounds = at;
     using (var gp = new System.Drawing.Drawing2D.GraphicsPath()) {
       int rad = h / 12; var b = new Rectangle(0, 0, w, h);
       gp.AddArc(b.Left, b.Top, rad * 2, rad * 2, 180, 90); gp.AddArc(b.Right - rad * 2, b.Top, rad * 2, rad * 2, 270, 90);
@@ -348,19 +364,31 @@ sealed class Osk : Form {
 
   protected override void OnPaint(PaintEventArgs e) {
     var g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-    int W = ClientSize.Width, H = ClientSize.Height, pad = W / 60, hintH = H / 9;
-    int rows = 5, rowH = (H - pad * 2 - hintH) / rows;
+    int W = ClientSize.Width, H = ClientSize.Height, pad = W / 60, hintH = H / 10;
+    // (arriba, lo que hay escrito en el campo -leído con la accesibilidad de Windows; una contraseña, con puntos-: se ve lo que se escribe
+    // aunque la web lo tape, lo autocomplete o lo pinte mal)
+    int lineH = H / 8;
+    int rows = 5, rowH = (H - pad * 2 - hintH - lineH) / rows, top = pad + lineH;
     using (var f = new Font("Segoe UI Semibold", rowH * 0.32f, GraphicsUnit.Pixel))
     using (var fs = new Font("Segoe UI", hintH * 0.42f, GraphicsUnit.Pixel))
     using (var kb = new SolidBrush(Color.FromArgb(34, 41, 56))) using (var sb = new SolidBrush(Color.FromArgb(122, 162, 255)))
     using (var tw = new SolidBrush(Color.FromArgb(243, 246, 251))) using (var tk = new SolidBrush(Color.FromArgb(5, 7, 11))) using (var mu = new SolidBrush(Color.FromArgb(170, 180, 200))) {
+      using (var lf = new Font("Segoe UI", lineH * 0.46f, GraphicsUnit.Pixel)) using (var lb = new SolidBrush(Color.FromArgb(8, 11, 17))) {
+        var lr = new Rectangle(pad + 3, pad, W - pad * 2 - 6, lineH - 6);
+        using (var gp = Round(lr, lineH / 5)) g.FillPath(lb, gp);
+        string t = shown ?? ""; var inner = Rectangle.Inflate(lr, -lineH / 3, 0);
+        // (lo último escrito, siempre a la vista: si no cabe, se corta por delante)
+        while (t.Length > 1 && g.MeasureString(t + "|", lf).Width > inner.Width) t = t.Substring(1);
+        if (t.Length > 0 && t != (shown ?? "")) t = "…" + t.Substring(Math.Min(1, t.Length));
+        g.DrawString(t + "|", lf, tw, inner, new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap });
+      }
       var ks = Keys;
       for (int i = 0; i < ks.Length; i++) {
         int n = ks[i].Length, kw = (W - pad * 2) / (i == 4 ? 11 : n);
         int x = pad;
         for (int j = 0; j < n; j++) {
           int span = i == 4 ? (j == 1 ? 5 : 2) : 1;
-          var rc = new Rectangle(x + 3, pad + i * rowH + 3, kw * span - 6, rowH - 6);
+          var rc = new Rectangle(x + 3, top + i * rowH + 3, kw * span - 6, rowH - 6);
           bool sel = i == r && j == c, act = (ks[i][j] == "⇧" && shift);
           using (var gp = Round(rc, rowH / 5)) g.FillPath(sel ? sb : act ? new SolidBrush(Color.FromArgb(70, 90, 140)) : kb, gp);
           var sfm = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
@@ -378,6 +406,25 @@ sealed class Osk : Form {
     gp.AddArc(b.Right - d, b.Bottom - d, d, d, 0, 90); gp.AddArc(b.Left, b.Bottom - d, d, d, 90, 90); gp.CloseFigure(); return gp;
   }
 
+  // ---- lo que hay escrito en el campo que tiene el foco (tras cada tecla; fuera del hilo del teclado: la accesibilidad puede tardar) ----
+  static volatile string shown; static int peekGen;
+  static void Peek() {
+    int g = Interlocked.Increment(ref peekGen);
+    ThreadPool.QueueUserWorkItem(_ => {
+      Thread.Sleep(90);   // (que la web haya cogido la tecla)
+      if (g != Volatile.Read(ref peekGen)) return;
+      string t = null;
+      try {
+        var e = AutomationElement.FocusedElement; object p;
+        if (e != null && e.TryGetCurrentPattern(ValuePattern.Pattern, out p)) {
+          string v = ((ValuePattern)p).Current.Value ?? "";
+          t = e.Current.IsPassword ? new string('•', v.Length) : v.Replace("\r", " ").Replace("\n", " ");
+        }
+      } catch { }
+      if (g != Volatile.Read(ref peekGen)) return;
+      shown = t; Redraw();
+    });
+  }
   // ---- escribir en la ventana que tiene el foco ----
   static void Uni(string s) {
     foreach (char ch in s) {
@@ -399,14 +446,14 @@ sealed class Osk : Form {
     string k = Keys[r][c];
     switch (k) {
       case "⌫": Vk(0x08); break;
-      case "⏎": Vk(0x0D); break;
+      case "⏎": Vk(0x0D); Ocultar(); return;   // (Intro: escrito, y el teclado se va, como en las consolas)
       case "⇧": shift = !shift; break;
       case "espacio": Uni(" "); break;
       case "Tab ⇥": Vk(0x09); break;
       case "Ocultar": Ocultar(); return;
       default: Uni(Label(k)); if (shift && k.Length == 1 && !sym) shift = false; break;
     }
-    Redraw();
+    Peek(); Redraw();
   }
   static void Redraw() { try { if (me != null) me.BeginInvoke((Action)(() => me.Invalidate())); } catch { } }
   static void Mover(int dr, int dc) {
@@ -431,9 +478,9 @@ sealed class Osk : Form {
     // Como en las consolas: A escribir · X borrar (mantener: sigue borrando) · Y espacio · LB / RB mover el cursor del texto ·
     // LT mayúsculas · RT símbolos · Start Intro (y se cierra) · B o Vista cerrar
     if ((down & PadBtn.A) != 0) Press();
-    if ((down & PadBtn.X) != 0) { Vk(0x08); bsRep = now.AddMilliseconds(420); }
-    else if ((b & PadBtn.X) != 0 && now >= bsRep) { Vk(0x08); bsRep = now.AddMilliseconds(70); }
-    if ((down & PadBtn.Y) != 0) Uni(" ");
+    if ((down & PadBtn.X) != 0) { Vk(0x08); bsRep = now.AddMilliseconds(420); Peek(); }
+    else if ((b & PadBtn.X) != 0 && now >= bsRep) { Vk(0x08); bsRep = now.AddMilliseconds(70); Peek(); }
+    if ((down & PadBtn.Y) != 0) { Uni(" "); Peek(); }
     if ((down & PadBtn.LB) != 0) Vk(0x25, false, true);
     if ((down & PadBtn.RB) != 0) Vk(0x27, false, true);
     bool lt = s.LT > 120, rt = s.RT > 120;
@@ -457,6 +504,27 @@ sealed class Osk : Form {
     if (l3 && !l3Down) { mouse_event(0x0002, 0, 0, 0, Inj.Mark); l3Down = true; }
     if (!l3 && l3Down) { mouse_event(0x0004, 0, 0, 0, Inj.Mark); l3Down = false; }
     prev = b;
+  }
+  // (prueba: «pad.exe --osktest=<foto.png>». Sin enseñarlo ni mandar teclas: dónde va con el campo abajo y arriba, que B lo cierra y su
+  // botón no le llega al modo de la app en esa lectura, y una foto con un correo escrito. Salida = fallos)
+  public static int Test(string png) {
+    int bad = 0; Action<bool, string> ok = (v, n) => { Console.WriteLine((v ? "bien: " : "MAL: ") + n); if (!v) bad++; };
+    me = new Osk(); var sc = Screen.PrimaryScreen.Bounds;
+    avoid = new Rectangle(sc.Left + sc.Width / 3, sc.Bottom - sc.Height / 5, sc.Width / 3, sc.Height / 20); me.Place(IntPtr.Zero);
+    ok(me.Bounds.Top < sc.Top + sc.Height / 10, "campo abajo: el teclado va arriba (" + me.Bounds + ")");
+    avoid = new Rectangle(sc.Left + sc.Width / 3, sc.Top + sc.Height / 6, sc.Width / 3, sc.Height / 20); me.Place(IntPtr.Zero);
+    ok(me.Bounds.Bottom > sc.Bottom - sc.Height / 10, "campo arriba: el teclado va abajo (" + me.Bounds + ")");
+    avoid = Rectangle.Empty; me.Place(IntPtr.Zero);
+    ok(me.Bounds.Bottom > sc.Bottom - sc.Height / 10, "sin campo: abajo, como siempre");
+    on = true; prev = 0; var s = new PadSnapshot(); Feed(s);
+    s.Buttons = PadBtn.B; Feed(s);
+    ok(!on, "B cierra el teclado");
+    ok(On, "en esa misma lectura el modo de la app no ve la B (no cierra la tienda ni manda Esc)");
+    Thread.Sleep(300); ok(!On, "300 ms después, el mando vuelve a la app");
+    shown = "jugadora22@ejemplo.com"; sym = false; shift = false; r = 0; c = 10;
+    using (var b = new Bitmap(me.Width, me.Height)) { me.DrawToBitmap(b, new Rectangle(0, 0, me.Width, me.Height)); b.Save(png); }
+    Console.WriteLine("foto: " + png);
+    return bad;
   }
   public static volatile bool AnyLogin;
   static void Step(uint d) {

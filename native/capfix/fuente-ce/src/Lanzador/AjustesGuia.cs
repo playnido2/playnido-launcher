@@ -93,6 +93,7 @@ namespace ConsoleEnhancer
         void AjustesPedir(string desde)
         {
             if (ajustesAbierto || userExit) return;
+            if (PnMenuDePlaynido(desde)) return;   // (Playnido, 13-12-2026: sus ajustes van en el menu rapido de Playnido; OrdenesPlaynido.cs)
             string porque, aviso;
             AjPuede r = AjustesPuede(out porque, out aviso);
             if (r == AjPuede.Si)

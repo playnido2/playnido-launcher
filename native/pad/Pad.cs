@@ -564,6 +564,8 @@ static class PadMain {
     if (args.Length > 0 && args[0] == "--tareastest") { Environment.Exit(TareasXbox.Test() == 0 ? 0 : 1); }   // (prueba: el ajuste de la vista de tareas, en una clave de prueba)
     // (11-12-2026, pruebas de Consola.cs: el cursor azul -lo pone, lo dibuja y lo quita-, qué ve en una ventana para iniciar sesión, la música)
     if (args.Length > 1 && args[0] == "--cursortest") { BlueCursor.Log = m => Console.WriteLine("log: " + m); Console.WriteLine(BlueCursor.Test(args[1])); return; }
+    if (args.Length > 0 && args[0] == "--gamedlgtest") Environment.Exit(AppMode.GameDlgTest());   // (13-12-2026: los avisos de los juegos con el mando)
+    if (args.Length > 0 && args[0].StartsWith("--osktest=")) Environment.Exit(Osk.Test(args[0].Substring(10)));   // (13-12-2026: el teclado en pantalla sin enseñarlo ni escribir: dónde va, B, foto)
     if (args.Length > 0 && args[0] == "--cursorapptest") { BlueCursor.Log = AppMode.Log = m => Console.WriteLine("log: " + m); Environment.Exit(AppMode.CursorTest()); }   // (12-12-2026: el cursor azul al cambiar de app, Apps.cs)
     if (args.Length > 1 && args[0] == "--logintest") { long lh; if (long.TryParse(args[1], out lh)) Console.WriteLine(Login.Test(new IntPtr(lh))); return; }
     if (args.Length > 0 && args[0] == "--mediatest") {
@@ -686,7 +688,7 @@ static class PadMain {
       if (g && !prev) {
         at = now; fired = false; ce = CeDelante();
         Interlocked.Increment(ref tvGen);   // (una vuelta de la consola pendiente de la pulsación de antes ya no vale)
-        Log("botón central: pulsado (delante: " + fgName + ")" + (ce ? " — la consola: un toque es su menú; mantenido, " + (ceMode == "ps5" ? "el botón PS de la PS5" : "Playnido") : ""));
+        Log("botón central: pulsado (delante: " + fgName + ")" + (ce ? " — la consola: un toque es el menú rápido; mantenido, " + (ceMode == "ps5" ? "el botón PS de la PS5" : "Playnido") : ""));
         if (ce) { steamGuardBack = ceFg != IntPtr.Zero && IsWindow(ceFg) ? ceFg : realFg; steamGuardUntil = now.AddMilliseconds(2500); }
         // (el usuario: «para salir del reposo he dado al botón del centro y se ha abierto Steam») con cualquier cosa delante -también Playnido,
         // en su reposo o en su inicio-: si Steam se pone delante con este botón, se esconde y vuelve lo que había
@@ -726,7 +728,11 @@ static class PadMain {
         if (ce && ceMode == "ps5" && !fgName.Contains("Steam")) Log("mantenido con el Remote Play de la PS5 delante: es el botón PS de la PS5 (no se vuelve a Playnido)");
         else Home();
       }
-      if (!g && prev && !fired) { fired = true; if (!ce) Tap(); }
+      // (13-12-2026, el usuario: «pasa todos los ajustes que tiene la app al menú rápido … y quita el menú de la app, que funcione como si
+      // estuviera en un juego») con la consola delante, un toque también es el menú rápido de Playnido (en su tarjeta Consola, con todos sus
+      // ajustes: renderer/qc-captura.js); la consola ya no abre el suyo (CE_MENU_PLAYNIDO, OrdenesPlaynido.cs). Antes, con ella delante,
+      // aquí nada: el toque era de su menú
+      if (!g && prev && !fired) { fired = true; Tap(); }
       prev = g;
       Thread.Sleep(10);
     }

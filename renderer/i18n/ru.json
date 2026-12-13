@@ -2656,5 +2656,17 @@
   "Sin nitidez": "Без резкости",
   "Suave": "Мягкая",
   "Alta": "Высокая",
-  "Máxima": "Максимальная"
+  "Máxima": "Максимальная",
+  "Seguimiento": "Отслеживаемые",
+  "Tienda · Seguimiento": "Магазин · Отслеживаемые",
+  "Añadir a Seguimiento": "Добавить в отслеживаемые",
+  "Quitar de Seguimiento": "Убрать из отслеживаемых",
+  "{0}: añadido a Seguimiento": "{0}: добавлено в отслеживаемые",
+  "{0}: quitado de Seguimiento": "{0}: убрано из отслеживаемых",
+  "Aún no sigues ningún juego": "Вы пока не отслеживаете ни одной игры",
+  "En la ficha de un juego, «Añadir a Seguimiento»": "На странице игры — «Добавить в отслеживаемые»",
+  "Tu lista de seguimiento": "Ваш список отслеживаемых",
+  "Los juegos que quieres tener a la vista, con sus precios de todas las tiendas. Para añadir uno, en su ficha de la Tienda pulsa «Añadir a Seguimiento».": "Игры, за которыми вы хотите следить, с ценами во всех магазинах. Чтобы добавить игру, нажмите «Добавить в отслеживаемые» на её странице в магазине.",
+  "Web de claves · con la comisión de pago": "Сайт ключей · с комиссией за оплату",
+  "A aceptar · B cancelar · Cruceta: elegir botón": "A — принять  ·  B — отмена  ·  Крестовина: выбрать кнопку"
 }

@@ -65,6 +65,18 @@
     toma(r); if (!r || !r.error) gNota = true;
     redraw();
   }
+  // (13-12-2026: el menú de la consola ya no sale -main.js CE_MENU_PLAYNIDO-: lo que solo estaba allí, aquí) el botón PS de la PS5 con su Remote
+  // Play: «Inicio de la PS5» y «Centro de control de la PS5» (la consola dice cuáles hay ahora: st.botones); el menú se cierra y vuelve la imagen
+  async function boton(id) {
+    if (busy) return;
+    busy = true; msg = null; redraw();
+    const g = gen, r = await pide({ op: 'boton', id });
+    if (g !== gen) return;
+    busy = false; toma(r);
+    const res = st && st.res || '';
+    if (!/^ok/.test(res)) msg = res.startsWith('no') ? ['No se ha podido:', res.replace(/^no:\s*/, '')] : r && r.error ? msg : ['La consola no ha contestado'];
+    redraw();
+  }
   function fila(f, act) {
     const v = f.txts[f.sel] != null ? f.txts[f.sel] : f.vals[f.sel];
     const cambiada = f.sel !== f.orig && f.orig !== undefined;
@@ -88,8 +100,9 @@
       if (gNota) h += '<p class="muted">Guardado: se nota la próxima vez que se abra la consola.</p>';
     }
     const why = st.enMenu ? '<span>Los ajustes de imagen se cambian dentro de cada juego.</span>' : st.puede === 'si' ? '' : st.porque ? '<span>Ahora no se puede aplicar:</span> <span>' + esc(st.porque) + '</span>' : '';
+    const bts = (st.botones || []).length ? `<div class="row" style="margin-top:1vh">${st.botones.map(b => btn(esc(b.nombre), 'capB|' + b.id, '', 'gamepad-2')).join('')}</div>` : '';
     const pie = cambios.length ? `<div class="row" style="margin-top:1vh">${btn(busy ? 'Aplicando…' : 'Aplicar', 'capApply', 'p', 'check')}${btn('Descartar', 'capUndo', '', 'x')}</div>` : '';
-    return head + (why ? `<p class="muted">${why}</p>` : '') + (msg ? `<p class="muted">${msg.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '') + pie +
+    return head + (why ? `<p class="muted">${why}</p>` : '') + (msg ? `<p class="muted">${msg.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '') + pie + bts +
       `<div class="body"><div class="scroll"><div class="list">${h || '<span class="muted">Nada que ajustar ahora.</span>'}</div></div></div>`;
   }
   // true si el botón era suyo
@@ -98,6 +111,7 @@
     if (k === 'capG') { global(v, +w); return true; }
     if (k === 'capApply') { aplicar(); return true; }
     if (k === 'capUndo') { load(); return true; }
+    if (k === 'capB') { boton(v); return true; }
     return false;
   }
   window.QCAP = { load, body, act };

@@ -233,8 +233,45 @@ static class AppMode {
   }
   static string NameOf(uint pid) { return ProcNames.Of(pid); }   // (10-12-2026: sin guardarlo para siempre; ProcNames)
   // ¿La ventana de delante es de una app de Playnido? (root: su ventana principal; tv: de una web para teles)
+  static bool gameDlg;   // (lo de delante es un aviso de un juego -GameDlg-: también izquierda / derecha, para elegir botón)
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+  static IntPtr lastNo; static DateTime lastNoAt;
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+  static string ClassTitle(IntPtr h) { var sb = new System.Text.StringBuilder(120); GetWindowText(h, sb, 120); return "«" + sb + "»"; }
+  static bool GameDlg(IntPtr h) {
+    var sb = new System.Text.StringBuilder(32); GetClassName(h, sb, 32);
+    if (sb.ToString() != "#32770" || !IsWindowVisible(h)) return false;
+    if (h == lastNo && (DateTime.UtcNow - lastNoAt).TotalSeconds < 2) return false;   // (no se mira la ruta del programa en cada lectura)
+    bool btn = false;
+    for (IntPtr c = FindWindowEx(h, IntPtr.Zero, "Button", null); c != IntPtr.Zero && !btn; c = FindWindowEx(h, c, "Button", null)) btn = IsWindowVisible(c) && GetWindowTextLength(c) > 0;
+    bool ok = btn && AutoPlay.InGameDir(h);
+    if (!ok) { lastNo = h; lastNoAt = DateTime.UtcNow; }
+    return ok;
+  }
+  // (prueba: «juego.exe --gamedlgtest» -una copia de pad.exe en otra carpeta: pad.exe no cuenta-. Un aviso #32770 fuera de la pantalla, sin
+  // activarse: ¿es un aviso del juego? Salida = fallos)
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowEx(int ex, string cls, string t, uint st, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr l);
+  [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
+  public static int GameDlgTest() {
+    int bad = 0; Action<bool, string> ok = (v, n) => { Console.WriteLine((v ? "bien: " : "MAL: ") + n); if (!v) bad++; };
+    string me = System.IO.Path.GetDirectoryName(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName);
+    IntPtr d = CreateWindowEx(0x08000000 | 0x80, "#32770", "Low available memory", 0x80000000 | 0x10000000, -20000, -20000, 400, 200, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+    IntPtr b = CreateWindowEx(0, "Button", "Aceptar", 0x40000000 | 0x10000000, 10, 10, 90, 30, d, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+    IntPtr s = CreateWindowEx(0x08000000 | 0x80, "#32770", "Kingdom Come: Deliverance II", 0x80000000 | 0x10000000, -20000, -20000, 400, 200, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+    ok(d != IntPtr.Zero && b != IntPtr.Zero, "aviso de prueba creado");
+    AutoPlay.TestDir(me); lastNo = IntPtr.Zero;
+    ok(GameDlg(d), "aviso con botón de un programa de la carpeta del juego: con el mando");
+    lastNo = IntPtr.Zero; ok(!GameDlg(s), "ventana #32770 sin botones (la de carga de KCD2): no se toca");
+    AutoPlay.TestDir(@"c:\otra carpeta\juego"); lastNo = IntPtr.Zero;
+    ok(!GameDlg(d), "el mismo aviso, de un programa de fuera de la carpeta del juego: no se toca");
+    AutoPlay.TestDir(me); lastNo = IntPtr.Zero; DestroyWindow(b);
+    ok(!GameDlg(d), "sin su botón: no se toca");
+    DestroyWindow(d); DestroyWindow(s);
+    return bad;
+  }
   static bool AppFront(out IntPtr root, out bool tv, out bool own, out bool dlg) {
-    root = IntPtr.Zero; tv = false; own = false; dlg = false;
+    root = IntPtr.Zero; tv = false; own = false; dlg = false; gameDlg = false;
     IntPtr fg = GetForegroundWindow();
     if (fg == IntPtr.Zero) return false;
     root = GetAncestor(fg, 2);   // GA_ROOT
@@ -245,6 +282,10 @@ static class AppMode {
       dlg = dlgs.Contains(fg.ToInt64()) || dlgs.Contains(root.ToInt64());
       if (hwnds.Contains(fg.ToInt64()) || hwnds.Contains(root.ToInt64())) return true;
     }
+    // (13-12-2026, el usuario: «al abrir KCD2 me salta un aviso de que hay poca RAM, haz que esos avisos pueda aceptarlos con el mando») un
+    // cuadro de aviso de Windows (#32770, con botones) de un programa de la carpeta del juego que se está abriendo -el «Low available memory»
+    // de Kingdom Come, el «Out of memory», el informe de fallo de su BugSplat, los de cualquier juego-: con el mando, como los de Steam
+    if (GameDlg(fg)) { dlg = true; gameDlg = true; return true; }
     uint pid; GetWindowThreadProcessId(fg, out pid);
     string n = NameOf(pid);
     lock (sync) if (n.Length > 0 && names.Contains(n)) return true;
@@ -298,6 +339,7 @@ static class AppMode {
       IntPtr root = IntPtr.Zero; bool tv = false, own = false, dlg = false, a = false;
       try { a = AppFront(out root, out tv, out own, out dlg); } catch { }
       want = !a ? NONE : dlg ? DLG : tv ? TV : Enabled ? MOUSE : own ? PAGE : NAV; wantWin = a ? root : IntPtr.Zero;
+      if (want == DLG && (mode != DLG || wantWin != modeWin)) dlgGameNow = gameDlg;
       if (mode != NONE && want == mode && wantWin == modeWin) {
         if (mode == NAV) Nav.Tick();
         // (la app se ha ido a otra pantalla -menú rápido › Pasar a la otra pantalla-: el cursor va con ella y ya no se sale de la nueva)
@@ -396,9 +438,11 @@ static class AppMode {
     try { monB = Screen.FromHandle(root).Bounds; } catch { monB = Rectangle.Empty; }
     if (m == NAV) { Nav.Enter(root); ParkAway(root); }
     if (m == PAGE) ParkAway(root);
+    if (m == DLG && dlgGameNow && (m != was || root != wasWin)) Log("mando en un aviso del juego (" + ClassTitle(root) + "): A aceptar, B cancelar, izquierda / derecha elegir botón");
     if (m != was) {
       Log(m == TV ? "mando como en una tele en una app" : m == MOUSE ? "mando como ratón en una app" : m == PAGE ? "mando sin ratón en una app de Playnido: lo lleva su página" : m == DLG ? "mando en un diálogo (A Intro, B Esc)" : "mando sin ratón en una app: un recuadro por sus botones");
       if (m != PAGE && m != DLG) Pista.Mostrar(m, root);   // (un diálogo: lo que hace cada botón lo dice Playnido, en su aviso)
+      else if (m == DLG && dlgGameNow) Pista.Mostrar(m, root);   // (el aviso de un juego: eso no lo dice nadie; la pista, sí)
     }
   }
 
@@ -418,7 +462,7 @@ static class AppMode {
     if ((down & PadBtn.A) != 0) Nav.Press();
     if ((down & PadBtn.B) != 0 && !ChatClose()) Nav.KeyFollow(0, 0x1B, false);           // Esc (cierra menús y diálogos)
     if ((down & PadBtn.X) != 0) Key(0xB3);                       // reproducir / pausa (la tecla multimedia: va a lo que suena)
-    if ((down & PadBtn.Y) != 0) Osk.Show(IntPtr.Zero);
+    if ((down & PadBtn.Y) != 0) Osk.Show(IntPtr.Zero, Nav.CurRect());
     if ((down & PadBtn.Start) != 0) Key(0x0D);
     if ((down & PadBtn.View) != 0) Nav.Menu();
     if ((down & PadBtn.LB) != 0) Nav.KeyFollow(0x10, 0x09, false);       // Mayús+Tab
@@ -450,8 +494,14 @@ static class AppMode {
     else if (dir == 0) held = 0;
     if ((down & (PadBtn.A | PadBtn.Start)) != 0) Key(0x0D);      // Intro
     if ((down & PadBtn.B) != 0) Key(0x1B);                        // Esc
+    // (el aviso de un juego -GameDlg-: un cuadro de Windows, que sí marca el botón elegido: izquierda / derecha lo cambian -Mayús+Tab / Tab-)
+    if (dlgGameNow) {
+      if ((down & PadBtn.Left) != 0) Combo(0x10, 0x09);
+      if ((down & PadBtn.Right) != 0) Key(0x09);
+    }
     prev = b;
   }
+  static bool dlgGameNow;
   static void DlgDir(uint d) { if ((d & PadBtn.Up) != 0) Key(0x26, true); else if ((d & PadBtn.Down) != 0) Key(0x28, true); }
   static void NavDir(uint d) {
     if ((d & PadBtn.Up) != 0) Nav.Move('u'); else if ((d & PadBtn.Down) != 0) Nav.Move('d');
@@ -725,7 +775,8 @@ sealed class Pista : Form {
   const string TxtPc = "Mando como ratón  ·  A clic  ·  B atrás  ·  X pausa  ·  Y teclado  ·  Stick derecho: desplazar  ·  Botón central: menú rápido";
   const string TxtTv = "Cruceta: moverte  ·  A elegir  ·  B atrás  ·  X pausa  ·  Y teclado  ·  Botón central: menú rápido";
   const string TxtNav = "Cruceta: moverte  ·  A elegir  ·  B cerrar  ·  LT atrás  ·  X pausa  ·  Y teclado  ·  Stick derecho: desplazar  ·  Botón central: menú rápido";
-  static string Txt { get { return modo == 2 ? Tx.T("pista.tv", TxtTv) : modo == 3 ? Tx.T("pista.nav", TxtNav) : Tx.T("pista.pc", TxtPc); } }
+  const string TxtDlg = "A aceptar  ·  B cancelar  ·  Cruceta: elegir botón";
+  static string Txt { get { return modo == 2 ? Tx.T("pista.tv", TxtTv) : modo == 3 ? Tx.T("pista.nav", TxtNav) : modo == 5 ? Tx.T("pista.dlg", TxtDlg) : Tx.T("pista.pc", TxtPc); } }
   void Place() {
     IntPtr w = target != IntPtr.Zero ? target : GetForegroundWindow();
     var sc = (w != IntPtr.Zero ? Screen.FromHandle(w) : Screen.FromPoint(new Point(0, 0))).Bounds;

@@ -16,6 +16,14 @@
 // Con «probar=1» solo pone las filas (con lo que depende de cada una) y dice como queda el menu, sin aplicar: Playnido lo usa mientras se
 // elige, y al final manda lo mismo sin «probar» (como «Aplicar» en el menu).
 // Sin orden nueva no hace nada. Una orden de antes de abrirse la app no se hace (solo se apunta su numero).
+// «boton=ps5_inicio» / «boton=ps5_centro»: el boton PS de la PS5 (como las filas «Inicio de la PS5» y «Centro de control de la PS5» de su
+// menu); el estado dice cuales hay ahora («botones»).
+//
+// (13-12-2026, el usuario: «pasa todos los ajustes que tiene la app (VFG, DLSS, FSR y todo) al menu rapido al apartado de la aplicacion y quita
+// el menu de la app, vamos que funcione como si estuviera en un juego») abierta desde Playnido con CE_MENU_PLAYNIDO=1, el menu de esta app ya
+// no sale (AjustesPedir, parche en AjustesGuia.cs: PnMenuDePlaynido): el boton central es de Playnido (pad.exe abre su menu rapido en la
+// tarjeta Consola, como en un juego de PC) y lo demas que lo abria (Ctrl+O, Esc, la bandeja, el boton GameChat, «no se llega a los fps»)
+// escribe settings\playnido_pide.txt: Playnido lo ve y abre su menu rapido en esa tarjeta.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -76,6 +84,30 @@ namespace ConsoleEnhancer
             return -1;
         }
 
+        // (Playnido) ¿abierta desde Playnido con su menu rapido? (se mira cada vez: la autoprueba lo cambia)
+        static bool PnMenuRapido { get { return Environment.GetEnvironmentVariable("CE_MENU_PLAYNIDO") == "1"; } }
+        static string PnPideArchivo { get { return Path.Combine(Paths.Datos, "playnido_pide.txt"); } }
+
+        // AjustesPedir: true = el menu de esta app no se abre (lo hace el menu rapido de Playnido)
+        bool PnMenuDePlaynido(string desde)
+        {
+            if (!PnMenuRapido) return false;
+            AjColaQuitar();
+            // (el boton central: pad.exe ya abre el menu rapido; aqui nada, o se abriria dos veces)
+            if (desde != null && desde.StartsWith("boton central", StringComparison.Ordinal)) { Log.Write("Menu de ajustes: boton central: es el menu rapido de Playnido, este no sale"); PnTomar("menu rapido de Playnido"); return true; }
+            try
+            {
+                string tmp = PnPideArchivo + ".tmp";
+                File.WriteAllText(tmp, "t=" + DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture) + "\r\ndesde=" + (desde ?? "").Replace("\r", " ").Replace("\n", " ") + "\r\n", new UTF8Encoding(false));
+                if (File.Exists(PnPideArchivo)) File.Delete(PnPideArchivo);
+                File.Move(tmp, PnPideArchivo);
+            }
+            catch (Exception ex) { Log.Error("Playnido: pedir su menu rapido", ex); }
+            Log.Write("Menu de ajustes (" + desde + "): lo abre Playnido, en su menu rapido");
+            PnTomar("menu rapido de Playnido");   // (sale encima: que la imagen no le quite el primer plano; vuelve al volver a ella)
+            return true;
+        }
+
         // (hilo de la interfaz) la orden n
         void PnHacer(long n, string t)
         {
@@ -89,10 +121,19 @@ namespace ConsoleEnhancer
                 pares.Add(new KeyValuePair<string, string>(x.Substring(0, i).Trim(), x.Substring(i + 1).Trim()));
             }
             bool aplicado = false, probar = false;
+            string boton = null;
             for (int i = pares.Count - 1; i >= 0; i--) if (pares[i].Key == "probar") { probar = pares[i].Value == "1"; pares.RemoveAt(i); }
+            for (int i = pares.Count - 1; i >= 0; i--) if (pares[i].Key == "boton") { boton = pares[i].Value; pares.RemoveAt(i); }
             try
             {
-                if (probar)
+                if (boton != null)
+                {
+                    // (el boton PS de la PS5, como sus filas del menu: Ps5BotonPide)
+                    if (boton != Ps5InicioId && boton != Ps5CentroId) res = "no: " + boton;
+                    else if (!RemotePlay.Integrado || !PuentePs5.Conectado) res = "no: " + Tx.T("el Remote Play de la PS5 no esta conectado", "PS5 Remote Play is not connected");
+                    else { Ps5BotonPide(boton); res = "ok"; }
+                }
+                else if (probar)
                 {
                     // (probar=1: como moverse por el menu sin «Aplicar»: las filas a esos valores, con lo que depende de cada una -elegir VFG
                     // trae su multiplicador-, y el estado de ese menu; no se aplica nada)
@@ -163,6 +204,11 @@ namespace ConsoleEnhancer
                 sb.Append(",\"menuAbierto\":").Append(ajustesAbierto ? "true" : "false");
                 sb.Append(",\"puede\":").Append(PnJ(r == AjPuede.Si ? "si" : r == AjPuede.Espera ? "espera" : "no"));
                 sb.Append(",\"porque\":").Append(PnJ(aviso ?? no));
+                sb.Append(",\"menuPlaynido\":").Append(PnMenuRapido ? "true" : "false");
+                sb.Append(",\"botones\":[");
+                FilaAjuste[] bts = Ps5BotonFilas();
+                for (int i = 0; i < bts.Length; i++) sb.Append(i > 0 ? "," : "").Append("{\"id\":").Append(PnJ(bts[i].Id)).Append(",\"nombre\":").Append(PnJ(bts[i].Nombre)).Append(",\"ayuda\":").Append(PnJ(bts[i].Guia)).Append('}');
+                sb.Append(']');
                 sb.Append(",\"filas\":[");
                 bool primera = true;
                 foreach (FilaAjuste f in ajFilas)
@@ -244,6 +290,25 @@ namespace ConsoleEnhancer
                 t.PnHacer(3, "n=3\r\nfsrmul=3\r\n");
                 e = lee();
                 mira("orden sin imagen: no se aplica y lo dice (" + (e != null ? e["res"] : null) + ")", e != null && Convert.ToInt64(e["n"]) == 3 && ((string)e["res"]).StartsWith("espera", StringComparison.Ordinal) && Convert.ToString(e["puede"]) == "espera");
+                // (13-12-2026) el boton PS sin la PS5 conectada: no se manda y lo dice; el estado lleva la lista de botones (vacia: sin conexion)
+                t.PnHacer(5, "n=5\r\nboton=ps5_centro\r\n");
+                e = lee();
+                mira("boton PS sin la PS5 conectada: " + (e != null ? e["res"] : null), e != null && ((string)e["res"]).StartsWith("no:", StringComparison.Ordinal) && e["botones"] is System.Collections.ArrayList && ((System.Collections.ArrayList)e["botones"]).Count == 0);
+                // el menu de esta app abierta desde Playnido (CE_MENU_PLAYNIDO=1): no sale; Ctrl+O lo pide a Playnido, el boton central no
+                string antes = Environment.GetEnvironmentVariable("CE_MENU_PLAYNIDO");
+                try
+                {
+                    Environment.SetEnvironmentVariable("CE_MENU_PLAYNIDO", "1");
+                    try { File.Delete(PnPideArchivo); } catch { }
+                    t.AjustesPedir("boton central");
+                    mira("con Playnido, el boton central no abre este menu ni lo pide (pad.exe ya abre el menu rapido)", !t.ajustesAbierto && !File.Exists(PnPideArchivo));
+                    t.AjustesPedir("Ctrl+O");
+                    string pide = File.Exists(PnPideArchivo) ? File.ReadAllText(PnPideArchivo, Encoding.UTF8) : "";
+                    mira("con Playnido, Ctrl+O no abre este menu: lo pide a Playnido (" + pide.Replace("\r\n", " ").Trim() + ")", !t.ajustesAbierto && pide.Contains("desde=Ctrl+O"));
+                    t.PnEstado(6, "ok", true); e = lee();
+                    mira("el estado dice que el menu es el de Playnido", e != null && e.ContainsKey("menuPlaynido") && (bool)e["menuPlaynido"]);
+                }
+                finally { Environment.SetEnvironmentVariable("CE_MENU_PLAYNIDO", antes); try { File.Delete(PnPideArchivo); } catch { } }
             }
             catch (Exception ex) { mal++; sb.Append("  MAL   excepcion: " + ex + "\r\n"); }
             finally { try { RemotePlay.Poner(""); } catch { } }

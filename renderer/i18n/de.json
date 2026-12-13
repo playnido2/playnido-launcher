@@ -2656,5 +2656,17 @@
   "Sin nitidez": "Keine Schärfung",
   "Suave": "Sanft",
   "Alta": "Hoch",
-  "Máxima": "Maximal"
+  "Máxima": "Maximal",
+  "Seguimiento": "Merkliste",
+  "Tienda · Seguimiento": "Store · Merkliste",
+  "Añadir a Seguimiento": "Zur Merkliste hinzufügen",
+  "Quitar de Seguimiento": "Von der Merkliste entfernen",
+  "{0}: añadido a Seguimiento": "{0}: zur Merkliste hinzugefügt",
+  "{0}: quitado de Seguimiento": "{0}: von der Merkliste entfernt",
+  "Aún no sigues ningún juego": "Du hast noch keine Spiele auf der Merkliste",
+  "En la ficha de un juego, «Añadir a Seguimiento»": "Auf der Seite eines Spiels: «Zur Merkliste hinzufügen»",
+  "Tu lista de seguimiento": "Deine Merkliste",
+  "Los juegos que quieres tener a la vista, con sus precios de todas las tiendas. Para añadir uno, en su ficha de la Tienda pulsa «Añadir a Seguimiento».": "Die Spiele, die du im Blick behalten willst, mit ihren Preisen in allen Shops. Um eins hinzuzufügen, drücke auf seiner Store-Seite «Zur Merkliste hinzufügen».",
+  "Web de claves · con la comisión de pago": "Key-Shop · inkl. Zahlungsgebühr",
+  "A aceptar · B cancelar · Cruceta: elegir botón": "A bestätigen  ·  B abbrechen  ·  Steuerkreuz: Schaltfläche wählen"
 }
