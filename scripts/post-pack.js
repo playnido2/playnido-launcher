@@ -2,7 +2,7 @@
 // (Electron ya deja allí su LICENSE y LICENSES.chromium.html).
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
-const out = path.join(root, 'release', 'Playnido-win32-x64');
+const out = path.join(root, process.env.PN_OUT || 'release', 'Playnido-win32-x64');
 if (!fs.existsSync(out)) { console.error('post-pack: no está ' + out); process.exit(1); }
 fs.copyFileSync(path.join(root, 'renderer', 'licenses.html'), path.join(out, 'LICENSES-Playnido.html'));
 console.log('post-pack: LICENSES-Playnido.html');

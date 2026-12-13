@@ -9,7 +9,7 @@ const paths = await packager({
   name: 'Playnido',
   platform: 'win32',
   arch: 'x64',
-  out: 'release',
+  out: process.env.PN_OUT || 'release',
   overwrite: true,
   icon: 'assets/icon.ico',
   // (rutas desde la carpeta del proyecto, con «/»; las mismas reglas de siempre, ahora con su «^» de verdad)
