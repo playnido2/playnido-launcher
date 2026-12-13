@@ -214,10 +214,6 @@ function showPanel(keepFocus) {
     const on = l.filter(f => f.state !== 'offline');
     const PLN = { psn: 'PlayStation', xbox: 'Xbox', steam: 'Steam', nintendo: 'Nintendo', switch: 'Nintendo' };
     h = `<h2>Amigos</h2><div class="sub">${ctx.friends == null ? (ctx.hasFriends ? 'Cargando…' : 'Conecta PlayStation, Xbox, Steam o Amigos de Switch en Playnido (Cuentas) para ver a tus amigos.') : l.length ? `${on.filter(f => f.state === 'playing').length} jugando · ${on.length === 1 ? '1 conectado' : on.length + ' conectados'} · ${l.length} en total` : 'Aún no tienes amigos en tus cuentas'}</div>` +
-      // (13-12-2026, el usuario: «contestar a los mensajes y ver las invitaciones de PlayStation, Xbox y Switch desde el launcher») solo hay
-      // forma oficial con Xbox: su app de Windows (mensajes, invitaciones y grupos), con el mando como ratón. PlayStation y Nintendo no tienen
-      // nada oficial para PC; leer o mandar mensajes por servicios internos podría costar la cuenta. Steam: sus invitaciones ya salen aquí
-      (l.some(f => f.plat === 'xbox') ? `<div class="row">${btn('Mensajes e invitaciones de Xbox', 'xboxMsg', '', 'message-circle')}</div>` : '') +
       `<div class="body"><div class="scroll"><div class="list">${l.slice(0, 120).map(f => `<button class="it f ${f.state === 'playing' ? 'on' : f.state === 'offline' ? 'off' : ''}" data-a="none">` +
         `${f.avatar ? `<img src="${esc(f.avatar)}" alt="">` : `<span class="av">${esc((f.name || '?')[0].toUpperCase())}</span>`}<span class="t"><span class="n">${esc(f.name)}</span>` +
         `<span class="s">${f.state === 'playing' ? 'Jugando a ' + esc(f.game || 'un juego') : f.state === 'offline' ? 'Desconectado' : 'Conectado'}</span></span><span class="r">${esc(PLN[f.plat] || f.plat || '')}${f.state === 'playing' && f.device ? ' · ' + esc(f.device) : ''}</span></button>`).join('')}</div></div></div>`;
@@ -526,7 +522,6 @@ async function act(a, el) {
   else if (k === 'pwAsk') { pwAsk = v; showPanel(true); const b = $('panel').querySelector('.b.bad'); if (b) b.focus(); }
   else if (k === 'pwNo') { pwAsk = null; showPanel(true); }
   else if (k === 'rescue') { call('rescue'); }
-  else if (k === 'xboxMsg') { if (!(await call('xboxMsg'))) sfx('error'); }
   else if (k === 'pwGo') { pwAsk = null; if (v === 'quit') call('quit'); else if (v === 'reposo') call('reposo'); else if (!(await call('power', v))) sfx('error'); }
   else if (k === 'dcBg') { const r = await call('discordBg', !ctx.discordBg); if (r != null) ctx.discordBg = r; quick = await call('quick'); redraw(); }
   // accesos directos (tarjeta Apps)

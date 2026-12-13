@@ -3453,14 +3453,6 @@ ipcMain.handle('qc', async (e, cmd, a) => {
     // menú con el mando: suspender, reiniciar, apagar y cerrar Playnido (en modo consola, con el escritorio de Windows: quitToDesktop)
     // (13-12-2026, el usuario: «se te ha olvidado añadir el modo reposo que tenemos en las opciones de apagado en el menú rápido») Reposo: Playnido
     // delante y su reposo (pantalla apagada; cualquier botón la vuelve), como el de su pestaña Apagar
-    // (13-12-2026) la app de Xbox de Windows, la única forma oficial de leer y contestar los mensajes y las invitaciones de Xbox en un PC
-    case 'xboxMsg': {
-      const r = await psRun("$p = Get-AppxPackage -Name Microsoft.GamingApp -ErrorAction SilentlyContinue; if ($p) { Start-Process ('shell:AppsFolder\\' + $p.PackageFamilyName + '!Microsoft.Xbox.App'); 'ok' } else { 'no' }", {}, 15000).catch(() => null);
-      const ok = !!(r && /ok/.test(String(r.out || r.stdout || r)));
-      logErr('[menú rápido] app de Xbox: ' + (ok ? 'abierta' : 'no está instalada'));
-      if (ok) { qcClose(false, true); extAllow(60000); } else notifyOverlay({ where: 'Xbox', name: tx('App de Xbox'), text: tx('Instálala desde Microsoft Store para ver tus mensajes e invitaciones') });
-      return ok;
-    }
     case 'rescue': qcClose(false, true); rescueAt = Date.now(); try { if (win && !win.isDestroyed()) { win.show(); bringBack(true); padSend('front'); } } catch {} send('uiRescue'); logErr('[rescate] menú rápido'); return true;
     case 'reposo': qcClose(false, true); bringBack(); padSend('front'); logErr('[menú rápido] reposo'); setTimeout(() => send('ceOff', 'reposo'), 400); return true;
     case 'power': { if (!['suspender', 'reiniciar', 'apagar'].includes(a)) return false; qcClose(true); logErr(`[menú rápido] ${a}`); return powerRun(a); }
