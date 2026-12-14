@@ -2690,5 +2690,10 @@
   "Más resolución mientras juegas:": "플레이 중 해상도 높임:",
   "La gráfica iba sobrada casi todo el rato: la próxima vez, más resolución (DLDSR o VSR, si los tienes activados en el panel de tu gráfica).": "그래픽 카드에 거의 항상 여유가 있었습니다: 다음에는 해상도를 높입니다(그래픽 제어판에서 DLDSR 또는 VSR을 켠 경우).",
   "Datos de RAWG": "RAWG 데이터",
-  "Webs de claves · la más barata de cada importe": "키 스토어 · 금액별 최저가"
+  "Webs de claves · la más barata de cada importe": "키 스토어 · 금액별 최저가",
+  "Este juego no está en la lista de juegos seguros": "이 게임은 안전한 게임 목록에 없습니다",
+  "OptiScaler cambia archivos de la carpeta del juego. Playnido solo lo pone sin preguntar en juegos de un solo jugador sin antitrampas ni Denuvo.": "OptiScaler는 게임 폴더의 파일을 변경합니다. Playnido는 안티치트와 Denuvo가 없는 싱글플레이어 게임에만 묻지 않고 설치합니다.",
+  "En otros juegos, un antitrampas puede tomarlo como una trampa y bloquear o banear tu cuenta, y el anti-tamper o la licencia del juego pueden no permitir cambiar sus archivos. Si lo pones, es bajo tu responsabilidad. Puedes quitarlo cuando quieras.": "다른 게임에서는 안티치트가 이를 치트로 간주해 계정을 정지하거나 차단할 수 있고, 게임의 변조 방지 기술이나 라이선스가 파일 변경을 허용하지 않을 수 있습니다. 설치는 본인 책임입니다. 언제든지 제거할 수 있습니다.",
+  "Aceptar y poner OptiScaler": "동의하고 OptiScaler 설치",
+  "Este juego no está en la lista de juegos seguros para OptiScaler.": "이 게임은 OptiScaler 안전 게임 목록에 없습니다."
 }

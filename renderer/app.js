@@ -181,7 +181,7 @@ const foModeTxt = (m, up) => m === 'dlaa' && !/DLSS/.test(up || '') ? 'AA nativo
 const foFgTxt = (fg, p) => fg === 'os' ? `OptiScaler (${p && p.osOut === 'xefg' ? FO_FG.xefg : FO_FG.fsrfg})` : FO_FG[fg] || fg;
 // (11-12-2026, el usuario: «pon aun así entre paréntesis que puede ser que no se puedan conseguir los fps objetivo») junto a cada objetivo
 const FO_MAYBE = '<p class="info muted"><span>(puede que no se llegue a esos FPS en todos los juegos o equipos)</span></p>';
-const FO_ACTS = new Set(['foSet', 'foAck', 'foLink', 'foUndoAll', 'foOsDel', 'foGame', 'foG', 'foLeave', 'foReset', 'foOs', 'foDisp', 'foMore', 'foCeRtx', 'foOnHere', 'foCfgNow']);
+const FO_ACTS = new Set(['foSet', 'foAck', 'foLink', 'foUndoAll', 'foOsDel', 'foGame', 'foG', 'foLeave', 'foReset', 'foOs', 'foDisp', 'foMore', 'foCeRtx', 'foOnHere', 'foCfgNow', 'foOsRisk']);
 const foRes = h => (h >= 2160 ? '4K' : h + 'p');
 function foSub() { return !foInfo ? 'Los juegos a los FPS que elijas' : foInfo.on ? `${foInfo.fps} FPS · ${foRes(foInfo.res)}` : foInfo.ask ? 'Sin activar en este PC' : 'Desactivado'; }
 function foLoad(force) {
@@ -420,7 +420,7 @@ const FO_NOTE = { qUp: 'Sobraba gráfica: la próxima vez se le devuelve un nive
   // (12-12-2026: lib/fpsobjetivo.js learn -MIN_SAMPLES-: aún sin nada medido en este juego)
   short: 'La última partida fue demasiado corta para medirla: juega algo más de 2 minutos y se ajustará con lo medido.' };
 const OS_NO = { ac: 'Este juego tiene antitrampas: OptiScaler podría tomarse por trampa (riesgo de baneo). No se ofrece.', comp: 'Juego competitivo u online: OptiScaler no se ofrece.', noup: 'Este juego no trae DLSS, FSR ni XeSS: OptiScaler no tiene de dónde sacar la imagen.', nodir: 'No se encuentra la carpeta del juego.', api: 'Este juego no es DirectX 12: OptiScaler no puede generarle fotogramas. No se ofrece.', store: 'Este juego está en una carpeta protegida de Windows (Microsoft Store): OptiScaler no se puede copiar en ella.' };
-const OS_ERR = { offline: 'Sin conexión: la primera vez hace falta internet para descargarlo (70 MB).', verify: 'La descarga no coincide con la oficial: no se ha usado.', download: 'No se ha podido descargar OptiScaler.', extract: 'Windows no ha podido abrir el paquete de OptiScaler. Instala 7-Zip y vuelve a probar.', perm: 'Windows no deja escribir en la carpeta del juego.', other: 'Ya hay un OptiScaler puesto a mano en este juego: quítalo con «Quitar OptiScaler» y Playnido pondrá el suyo.', noproxy: 'La carpeta del juego ya tiene demasiados mods.', noexe: 'No se ha encontrado el .exe del juego: ábrelo una vez y vuelve.', running: 'Cierra el juego primero.', busy: 'Hay archivos en uso: cierra el juego y vuelve a probar.', osoff: 'OptiScaler no está permitido en Ajustes › FPS objetivo.', already: 'OptiScaler ya está puesto en este juego.', copy: 'No se ha podido copiar OptiScaler al juego.', badpkg: 'El paquete de OptiScaler no es el esperado.' };
+const OS_ERR = { risk: 'Este juego no está en la lista de juegos seguros para OptiScaler.', offline: 'Sin conexión: la primera vez hace falta internet para descargarlo (70 MB).', verify: 'La descarga no coincide con la oficial: no se ha usado.', download: 'No se ha podido descargar OptiScaler.', extract: 'Windows no ha podido abrir el paquete de OptiScaler. Instala 7-Zip y vuelve a probar.', perm: 'Windows no deja escribir en la carpeta del juego.', other: 'Ya hay un OptiScaler puesto a mano en este juego: quítalo con «Quitar OptiScaler» y Playnido pondrá el suyo.', noproxy: 'La carpeta del juego ya tiene demasiados mods.', noexe: 'No se ha encontrado el .exe del juego: ábrelo una vez y vuelve.', running: 'Cierra el juego primero.', busy: 'Hay archivos en uso: cierra el juego y vuelve a probar.', osoff: 'OptiScaler no está permitido en Ajustes › FPS objetivo.', already: 'OptiScaler ya está puesto en este juego.', copy: 'No se ha podido copiar OptiScaler al juego.', badpkg: 'El paquete de OptiScaler no es el esperado.' };
 async function foGame(key) {
   foG = { key, r: null };
   overlay(`<div data-fo class="kicker">FPS objetivo</div><h2>FPS objetivo</h2><p class="info">Mirando el juego…</p><div class="actions">${btn('Cerrar', 'close', 0, 'x')}</div>`);
@@ -429,6 +429,18 @@ async function foGame(key) {
   foG.r = r; foOvDraw(true);
 }
 // (vuelve a pintar la ficha FPS objetivo si sigue abierta, con el foco donde estaba o en el botón want)
+// (14-12-2026, el usuario: «OptiScaler… si se activa en un juego que no está en esa lista, sale un aviso explicando el riesgo») el aviso, en la
+// misma ventana de FPS objetivo; «Aceptar» se recuerda en ese juego (osAccept) y lo pone; «Cancelar» vuelve a la ficha
+function foOsRiskShow(key, title) {
+  if (!$('ov').classList.contains('show')) return;
+  sound('error');
+  $('panel').innerHTML = `<div data-fo><div class="kicker">OptiScaler</div><h2>Este juego no está en la lista de juegos seguros</h2>
+    <p class="info"><b data-noi18n>${esc(title || '')}</b></p>
+    <p>OptiScaler cambia archivos de la carpeta del juego. Playnido solo lo pone sin preguntar en juegos de un solo jugador sin antitrampas ni Denuvo.</p>
+    <p>En otros juegos, un antitrampas puede tomarlo como una trampa y bloquear o banear tu cuenta, y el anti-tamper o la licencia del juego pueden no permitir cambiar sus archivos. Si lo pones, es bajo tu responsabilidad. Puedes quitarlo cuando quieras.</p>
+    <div class="actions">${btn('Cancelar', 'foOsRisk|no|' + key, 1, 'x')}${btn('Aceptar y poner OptiScaler', 'foOsRisk|ok|' + key, 0, 'check')}</div></div>`;
+  const b = $('panel').querySelector('.btn.f'); if (b) b.focus();
+}
 function foOvDraw(first, want) {
   if (!foG || !$('ov').classList.contains('show') || !$('panel').querySelector('[data-fo]')) return;
   const a = want || (!first && document.activeElement && document.activeElement.dataset && document.activeElement.dataset.act);
@@ -714,6 +726,11 @@ async function foAct(k, v, w) {
     foOvDraw(); return;
   }
   if (k === 'foReset') { const r = await api.fpsObj('reset', v); if (r && !r.error) foG.r = r; toast('Se vuelve a medir en la próxima partida'); foOvDraw(); return; }
+  if (k === 'foOsRisk') {
+    if (v === 'ok') { const r = await api.fpsObj('osAccept', w).catch(() => null); if (r && r.ok) { foOvDraw(false); return act('foOs|add|' + w); } }
+    foOvDraw(false, 'foOs|add|' + w);
+    return;
+  }
   if (k === 'foOs') {
     if (foG.prog) return;
     foG.osErr = null; foG.prog = { stage: v === 'add' ? 'download' : 'remove' }; foOvDraw();
@@ -722,6 +739,8 @@ async function foAct(k, v, w) {
     if (r && !r.error && v !== 'add') r = await api.fpsObj('game', w).catch(() => null);
     if (!foG) return;
     foG.prog = null;
+    // (14-12-2026, el usuario) fuera de la lista segura: el aviso, con Aceptar y Cancelar (con el mando: el foco en Cancelar)
+    if (r && r.error === 'risk') { foOsRiskShow(w, r.title); return; }
     if (r && r.error) foG.osErr = r.error; else if (r) { foG.r = r; toast(v === 'add' ? 'OptiScaler puesto' : 'OptiScaler quitado'); }
     // (el foco, en el botón de OptiScaler que haya quedado: «Quitar» si está puesto, «Poner» si no)
     const ok = !!r && !r.error, puesto = v === 'add' ? ok : !ok;

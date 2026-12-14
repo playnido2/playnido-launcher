@@ -2690,5 +2690,10 @@
   "Más resolución mientras juegas:": "プレイ中は解像度を上げます：",
   "La gráfica iba sobrada casi todo el rato: la próxima vez, más resolución (DLDSR o VSR, si los tienes activados en el panel de tu gráfica).": "ほとんどの時間 GPU に余裕がありました：次回は解像度を上げます（グラフィックのコントロールパネルで DLDSR または VSR が有効な場合）。",
   "Datos de RAWG": "データ提供：RAWG",
-  "Webs de claves · la más barata de cada importe": "キーストア · 金額ごとの最安値"
+  "Webs de claves · la más barata de cada importe": "キーストア · 金額ごとの最安値",
+  "Este juego no está en la lista de juegos seguros": "このゲームは安全なゲームのリストにありません",
+  "OptiScaler cambia archivos de la carpeta del juego. Playnido solo lo pone sin preguntar en juegos de un solo jugador sin antitrampas ni Denuvo.": "OptiScaler はゲームのフォルダー内のファイルを変更します。Playnido が確認なしで導入するのは、アンチチートも Denuvo もないシングルプレイヤーのゲームだけです。",
+  "En otros juegos, un antitrampas puede tomarlo como una trampa y bloquear o banear tu cuenta, y el anti-tamper o la licencia del juego pueden no permitir cambiar sus archivos. Si lo pones, es bajo tu responsabilidad. Puedes quitarlo cuando quieras.": "ほかのゲームでは、アンチチートがチートとみなしてアカウントを停止・BAN することがあり、ゲームの改ざん防止やライセンスがファイルの変更を認めていない場合もあります。導入は自己責任です。いつでも削除できます。",
+  "Aceptar y poner OptiScaler": "同意して OptiScaler を導入",
+  "Este juego no está en la lista de juegos seguros para OptiScaler.": "このゲームは OptiScaler の安全なゲームのリストにありません。"
 }

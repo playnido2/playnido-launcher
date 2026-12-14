@@ -2690,5 +2690,10 @@
   "Más resolución mientras juegas:": "Mehr Auflösung beim Spielen:",
   "La gráfica iba sobrada casi todo el rato: la próxima vez, más resolución (DLDSR o VSR, si los tienes activados en el panel de tu gráfica).": "Die Grafikkarte hatte fast die ganze Zeit Reserven: beim nächsten Mal mehr Auflösung (DLDSR oder VSR, falls im Grafiktreiber aktiviert).",
   "Datos de RAWG": "Daten von RAWG",
-  "Webs de claves · la más barata de cada importe": "Key-Shops · der günstigste pro Betrag"
+  "Webs de claves · la más barata de cada importe": "Key-Shops · der günstigste pro Betrag",
+  "Este juego no está en la lista de juegos seguros": "Dieses Spiel steht nicht auf der Liste sicherer Spiele",
+  "OptiScaler cambia archivos de la carpeta del juego. Playnido solo lo pone sin preguntar en juegos de un solo jugador sin antitrampas ni Denuvo.": "OptiScaler ändert Dateien im Spielordner. Playnido installiert es nur ohne Nachfrage in Einzelspieler-Spielen ohne Anti-Cheat und ohne Denuvo.",
+  "En otros juegos, un antitrampas puede tomarlo como una trampa y bloquear o banear tu cuenta, y el anti-tamper o la licencia del juego pueden no permitir cambiar sus archivos. Si lo pones, es bajo tu responsabilidad. Puedes quitarlo cuando quieras.": "In anderen Spielen kann ein Anti-Cheat es als Cheat werten und dein Konto sperren, und der Manipulationsschutz oder die Lizenz des Spiels erlauben es eventuell nicht, seine Dateien zu ändern. Wenn du es installierst, geschieht das auf eigene Verantwortung. Du kannst es jederzeit entfernen.",
+  "Aceptar y poner OptiScaler": "Akzeptieren und OptiScaler installieren",
+  "Este juego no está en la lista de juegos seguros para OptiScaler.": "Dieses Spiel steht nicht auf der Liste sicherer Spiele für OptiScaler."
 }
