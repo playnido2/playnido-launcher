@@ -2695,5 +2695,8 @@
   "OptiScaler cambia archivos de la carpeta del juego. Playnido solo lo pone sin preguntar en juegos de un solo jugador sin antitrampas ni Denuvo.": "OptiScaler oyun klasöründeki dosyaları değiştirir. Playnido onu sormadan yalnızca hile koruması ve Denuvo olmayan tek oyunculu oyunlara kurar.",
   "En otros juegos, un antitrampas puede tomarlo como una trampa y bloquear o banear tu cuenta, y el anti-tamper o la licencia del juego pueden no permitir cambiar sus archivos. Si lo pones, es bajo tu responsabilidad. Puedes quitarlo cuando quieras.": "Diğer oyunlarda bir hile koruması bunu hile sayıp hesabını engelleyebilir veya yasaklayabilir; oyunun kurcalama koruması ya da lisansı dosyalarının değiştirilmesine izin vermeyebilir. Kurarsan sorumluluk sana aittir. İstediğin zaman kaldırabilirsin.",
   "Aceptar y poner OptiScaler": "Kabul et ve OptiScaler'ı kur",
-  "Este juego no está en la lista de juegos seguros para OptiScaler.": "Bu oyun OptiScaler için güvenli oyunlar listesinde değil."
+  "Este juego no está en la lista de juegos seguros para OptiScaler.": "Bu oyun OptiScaler için güvenli oyunlar listesinde değil.",
+  "Copiar diagnóstico": "Tanılamayı kopyala",
+  "Diagnóstico copiado": "Tanılama kopyalandı",
+  "No se ha podido copiar el diagnóstico": "Tanılama kopyalanamadı"
 }

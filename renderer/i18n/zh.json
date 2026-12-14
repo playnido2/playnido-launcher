@@ -2695,5 +2695,8 @@
   "OptiScaler cambia archivos de la carpeta del juego. Playnido solo lo pone sin preguntar en juegos de un solo jugador sin antitrampas ni Denuvo.": "OptiScaler 会修改游戏文件夹中的文件。Playnido 只会在没有反作弊和 Denuvo 的单人游戏中直接安装它。",
   "En otros juegos, un antitrampas puede tomarlo como una trampa y bloquear o banear tu cuenta, y el anti-tamper o la licencia del juego pueden no permitir cambiar sus archivos. Si lo pones, es bajo tu responsabilidad. Puedes quitarlo cuando quieras.": "在其他游戏中，反作弊可能会将其视为作弊并封禁你的账号，游戏的防篡改或许可也可能不允许修改其文件。安装即表示由你自行承担风险。你可以随时将其移除。",
   "Aceptar y poner OptiScaler": "接受并安装 OptiScaler",
-  "Este juego no está en la lista de juegos seguros para OptiScaler.": "此游戏不在 OptiScaler 的安全游戏列表中。"
+  "Este juego no está en la lista de juegos seguros para OptiScaler.": "此游戏不在 OptiScaler 的安全游戏列表中。",
+  "Copiar diagnóstico": "复制诊断信息",
+  "Diagnóstico copiado": "已复制诊断信息",
+  "No se ha podido copiar el diagnóstico": "无法复制诊断信息"
 }

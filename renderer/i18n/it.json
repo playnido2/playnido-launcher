@@ -2695,5 +2695,8 @@
   "OptiScaler cambia archivos de la carpeta del juego. Playnido solo lo pone sin preguntar en juegos de un solo jugador sin antitrampas ni Denuvo.": "OptiScaler modifica file nella cartella del gioco. Playnido lo installa senza chiedere solo nei giochi per giocatore singolo senza anti-cheat né Denuvo.",
   "En otros juegos, un antitrampas puede tomarlo como una trampa y bloquear o banear tu cuenta, y el anti-tamper o la licencia del juego pueden no permitir cambiar sus archivos. Si lo pones, es bajo tu responsabilidad. Puedes quitarlo cuando quieras.": "In altri giochi, un anti-cheat può considerarlo un trucco e bloccare o bannare il tuo account, e l'anti-tamper o la licenza del gioco potrebbero non consentire di modificarne i file. Se lo installi, è sotto la tua responsabilità. Puoi rimuoverlo quando vuoi.",
   "Aceptar y poner OptiScaler": "Accetta e installa OptiScaler",
-  "Este juego no está en la lista de juegos seguros para OptiScaler.": "Questo gioco non è nell'elenco dei giochi sicuri per OptiScaler."
+  "Este juego no está en la lista de juegos seguros para OptiScaler.": "Questo gioco non è nell'elenco dei giochi sicuri per OptiScaler.",
+  "Copiar diagnóstico": "Copia diagnostica",
+  "Diagnóstico copiado": "Diagnostica copiata",
+  "No se ha podido copiar el diagnóstico": "Impossibile copiare la diagnostica"
 }
