@@ -131,6 +131,33 @@ static class PadMain {
   // Steam abre su menú (Big Picture) con el mismo botón aunque se le quite en sus ajustes. Si hasta 2,5 s después de pulsarlo una ventana
   // de Steam se pone delante del juego o de la consola, se minimiza y vuelve lo que había, al momento (antes se veía Steam un instante)
   static DateTime steamGuardUntil = DateTime.MinValue; static IntPtr steamGuardBack = IntPtr.Zero;
+  // (14-12-2026, el usuario: «¿es necesario que se abra la cosa blanca al darle al botón del centro en la aplicación de la capturadora?») era
+  // la ventana de Steam que tenías minimizada: Steam la restaura al soltar el botón (con su animación, y en blanco mientras se repinta) y
+  // aquí se volvía a minimizar (otra animación): se veía un fogonazo blanco. Ahora, al PULSAR -Steam hace lo suyo al soltar-, sus ventanas
+  // minimizadas se esconden; si Steam las saca, se esconden en el acto sin llegar a pintarse (como las nuevas), y al acabar la guardia
+  // vuelven a quedar minimizadas como estaban (SW_SHOWMINNOACTIVE: sin ponerse delante). Las que se veían detrás no se minimizan: solo
+  // vuelve delante lo que había (sin animación)
+  delegate bool SgEnum(IntPtr h, IntPtr l);
+  [DllImport("user32.dll", EntryPoint = "EnumWindows")] static extern bool SgEnumWindows(SgEnum f, IntPtr l);
+  static readonly System.Collections.Generic.List<IntPtr> steamPreHid = new System.Collections.Generic.List<IntPtr>();
+  static System.Threading.Timer steamPreT;
+  static void SteamPreHide(int ms) {
+    try {
+      var L = new System.Collections.Generic.List<IntPtr>();
+      SgEnumWindows((h, l) => { try { if (IsWindowVisible(h) && IsIconic(h)) { uint p; if (IsSteam(NameOf(h, out p))) L.Add(h); } } catch { } return true; }, IntPtr.Zero);
+      lock (steamPreHid) foreach (IntPtr h in L) { if (!steamPreHid.Contains(h)) { ShowWindow(h, 0); steamPreHid.Add(h); } }
+      if (L.Count > 0) Log("botón central: " + L.Count + " ventana(s) de Steam minimizadas escondidas mientras dura la guardia");
+      if (steamPreHid.Count > 0) {
+        if (steamPreT != null) steamPreT.Dispose();
+        steamPreT = new System.Threading.Timer(_ => SteamPreBack(), null, ms + 1500, System.Threading.Timeout.Infinite);
+      }
+    } catch { }
+  }
+  static void SteamPreBack() {
+    if (DateTime.UtcNow < steamGuardUntil) { steamPreT = new System.Threading.Timer(_ => SteamPreBack(), null, 1000, System.Threading.Timeout.Infinite); return; }
+    lock (steamPreHid) { foreach (IntPtr h in steamPreHid) try { if (IsWindow(h) && !IsWindowVisible(h)) ShowWindow(h, 7); } catch { } steamPreHid.Clear(); }   // SW_SHOWMINNOACTIVE
+  }
+  static bool SteamPre(IntPtr h) { lock (steamPreHid) return steamPreHid.Contains(h); }
   static void ArmGuard() {
     IntPtr fg = GetForegroundWindow(); uint pid; string n = fg != IntPtr.Zero ? NameOf(fg, out pid) : "";
     IntPtr back = fg != IntPtr.Zero && !IsSteam(n) && !IsShell(n) ? fg : (win != IntPtr.Zero ? win : realFg);
@@ -146,8 +173,8 @@ static class PadMain {
     if (steamGuardBack == IntPtr.Zero || !IsWindow(steamGuardBack)) steamGuardBack = win;
     IntPtr back = steamGuardBack;
     if (back == IntPtr.Zero || !IsWindow(back)) return;
-    IntPtr root = GetAncestor(fg, 2);
-    ShowWindow(root != IntPtr.Zero ? root : fg, 6);   // SW_MINIMIZE
+    IntPtr root = GetAncestor(fg, 2); if (root == IntPtr.Zero) root = fg;
+    if (SteamPre(root) || IsIconic(root)) ShowWindow(root, 0);   // (14-12-2026: escondida, no minimizada -sin animación-; ver SteamPreHide)
     ToFront(back);
     Log("Steam se había puesto delante con el botón central: minimizado, vuelve " + (back == ceFg ? "la consola" : "lo de antes"));
     steamGuardUntil = DateTime.MinValue;
@@ -220,12 +247,13 @@ static class PadMain {
         ShowWindow(hwnd, 0);   // SW_HIDE: nueva, ni se llega a ver
       } else {
         if (GetForegroundWindow() != hwnd) return;
-        ShowWindow(hwnd, 6);   // SW_MINIMIZE: ya estaba abierta (la tenías tú): como antes
+        // (la que estaba minimizada y se ha escondido al pulsar: otra vez escondida. La que se veía detrás: se queda detrás, sin minimizarla)
+        if (SteamPre(hwnd) || IsIconic(hwnd)) ShowWindow(hwnd, 0);
       }
       IntPtr back = steamGuardBack;
       if (back == IntPtr.Zero || !IsWindow(back)) back = win;
       if (back != IntPtr.Zero && IsWindow(back)) ToFront(back);
-      if (++steamHidN <= 40) Log("Steam (" + (ev == 0x8002 ? "ventana nueva" : "delante") + ") al pulsar el botón central: " + (ev == 0x8002 ? "escondida" : "minimizada") + " al momento, vuelve " + (back == ceFg ? "la consola" : back == win ? "Playnido" : "lo de antes"));
+      if (++steamHidN <= 40) Log("Steam (" + (ev == 0x8002 ? "ventana nueva" : "delante") + ") al pulsar el botón central: " + (ev == 0x8002 || SteamPre(hwnd) ? "escondida" : "detrás") + " al momento, vuelve " + (back == ceFg ? "la consola" : back == win ? "Playnido" : "lo de antes"));
     } catch { }
   }
   // Guardia de Steam desde ahora hasta «ms» (sin acortar una que ya dure más)
@@ -689,10 +717,10 @@ static class PadMain {
         at = now; fired = false; ce = CeDelante();
         Interlocked.Increment(ref tvGen);   // (una vuelta de la consola pendiente de la pulsación de antes ya no vale)
         Log("botón central: pulsado (delante: " + fgName + ")" + (ce ? " — la consola: un toque es el menú rápido; mantenido, " + (ceMode == "ps5" ? "el botón PS de la PS5" : "Playnido") : ""));
-        if (ce) { steamGuardBack = ceFg != IntPtr.Zero && IsWindow(ceFg) ? ceFg : realFg; steamGuardUntil = now.AddMilliseconds(2500); }
+        if (ce) { steamGuardBack = ceFg != IntPtr.Zero && IsWindow(ceFg) ? ceFg : realFg; steamGuardUntil = now.AddMilliseconds(2500); SteamPreHide(2500); }
         // (el usuario: «para salir del reposo he dado al botón del centro y se ha abierto Steam») con cualquier cosa delante -también Playnido,
         // en su reposo o en su inicio-: si Steam se pone delante con este botón, se esconde y vuelve lo que había
-        else ArmGuard();
+        else { ArmGuard(); SteamPreHide(3000); }
       }
       if (!g && prev) {
         Log("botón central: suelto (" + (int)(now - at).TotalMilliseconds + " ms)");
