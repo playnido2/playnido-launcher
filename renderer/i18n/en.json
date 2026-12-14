@@ -2698,5 +2698,6 @@
   "Este juego no está en la lista de juegos seguros para OptiScaler.": "This game isn't on the safe games list for OptiScaler.",
   "Copiar diagnóstico": "Copy diagnostics",
   "Diagnóstico copiado": "Diagnostics copied",
-  "No se ha podido copiar el diagnóstico": "Couldn’t copy the diagnostics"
+  "No se ha podido copiar el diagnóstico": "Couldn’t copy the diagnostics",
+  "Distancia de dibujado, detalle, vegetación y sombras más bajos: lo que frena es el procesador": "Draw distance, detail, vegetation and shadows lowered: the processor is what holds it back"
 }

@@ -2698,5 +2698,6 @@
   "Este juego no está en la lista de juegos seguros para OptiScaler.": "此游戏不在 OptiScaler 的安全游戏列表中。",
   "Copiar diagnóstico": "复制诊断信息",
   "Diagnóstico copiado": "已复制诊断信息",
-  "No se ha podido copiar el diagnóstico": "无法复制诊断信息"
+  "No se ha podido copiar el diagnóstico": "无法复制诊断信息",
+  "Distancia de dibujado, detalle, vegetación y sombras más bajos: lo que frena es el procesador": "已降低绘制距离、细节、植被和阴影：瓶颈在处理器"
 }

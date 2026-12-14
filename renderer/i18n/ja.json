@@ -2698,5 +2698,6 @@
   "Este juego no está en la lista de juegos seguros para OptiScaler.": "このゲームは OptiScaler の安全なゲームのリストにありません。",
   "Copiar diagnóstico": "診断情報をコピー",
   "Diagnóstico copiado": "診断情報をコピーしました",
-  "No se ha podido copiar el diagnóstico": "診断情報をコピーできませんでした"
+  "No se ha podido copiar el diagnóstico": "診断情報をコピーできませんでした",
+  "Distancia de dibujado, detalle, vegetación y sombras más bajos: lo que frena es el procesador": "描画距離・ディテール・植生・影を下げました：ボトルネックはプロセッサーです"
 }

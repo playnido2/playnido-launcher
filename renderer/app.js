@@ -371,6 +371,8 @@ function foDidTxt(d) {
     : d.what === 'tex' ? '<span>Texturas en Alto en los ajustes del juego: las de más calidad no caben en la memoria de tu gráfica</span>'
     // (12-12-2026: la generación del propio juego, puesta o apagada por Playnido en sus ajustes -por su nombre o aprendida de su menú-)
     : d.what === 'qPlus' ? '<span>Gráficos del juego un poco más altos: la gráfica iba sobrada</span>'
+    // (14-12-2026: lo que frena es el procesador: lo que más le carga, más bajo)
+    : d.what === 'qCpu' ? '<span>Distancia de dibujado, detalle, vegetación y sombras más bajos: lo que frena es el procesador</span>'
     : d.what === 'fg' ? '<span>Generación de fotogramas del juego, activada en sus ajustes</span>'
     : d.what === 'fgOff' ? '<span>Generación de fotogramas del juego apagada en sus ajustes: la pone Playnido</span>' : '';
   if (d.k === 'dlss') return foB('DLSS') + (FO_MODE[d.mode] ? ` <span>${FO_MODE[d.mode]}</span>` : '') + drv;

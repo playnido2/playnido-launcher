@@ -2698,5 +2698,6 @@
   "Este juego no está en la lista de juegos seguros para OptiScaler.": "Bu oyun OptiScaler için güvenli oyunlar listesinde değil.",
   "Copiar diagnóstico": "Tanılamayı kopyala",
   "Diagnóstico copiado": "Tanılama kopyalandı",
-  "No se ha podido copiar el diagnóstico": "Tanılama kopyalanamadı"
+  "No se ha podido copiar el diagnóstico": "Tanılama kopyalanamadı",
+  "Distancia de dibujado, detalle, vegetación y sombras más bajos: lo que frena es el procesador": "Çizim mesafesi, ayrıntı, bitki örtüsü ve gölgeler düşürüldü: darboğaz işlemci"
 }
