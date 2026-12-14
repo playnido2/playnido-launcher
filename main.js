@@ -1106,10 +1106,25 @@ ipcMain.handle('scan', async () => {
   writeJ('games-cache.json', games);
   artLater();
   // (13-12-2026) dónde guarda sus ajustes cada juego, según PCGamingWiki (lib/pcgw.js): poco a poco y por detrás, a los 2 minutos de arrancar
+  if (!kdWarmT) kdWarm();
   if (!pcgwWarmed) { pcgwWarmed = true; setTimeout(() => { try { require('./lib/pcgw').warm(games.filter(g => g.store !== 'custom').map(g => ({ app: g.store === 'steam' ? g.id : '', title: g.title }))); } catch {} }, 120e3); }
   return games;
 });
 let pcgwWarmed = false;
+// (14-12-2026, el usuario: «en Chollazos de claves solo salen 2 juegos») la primera vez, la sección esperaba al catálogo y a sus claves -un minuto- y
+// mientras salían los 2 de las filas ya abiertas. Ahora se prepara por detrás a los 40 s de arrancar (y cada 12 h, con lo guardado: lib/storeapi.js
+// dealPool), así que al entrar ya está
+let kdWarmT = null;
+function kdWarm() {
+  clearTimeout(kdWarmT);
+  kdWarmT = setTimeout(async () => {
+    try {
+      const L = await storeapi.dealPool();
+      for (let i = 0; i < L.length; i += 200) await storeapi.keyBatch(L.slice(i, i + 200).map(x => ({ id: x.id, title: x.title, app: x.id, year: x.year })));
+    } catch {}
+    kdWarm.last = Date.now(); kdWarm();
+  }, kdWarm.last ? 12 * 3600e3 : 40e3);
+}
 // (12-12-2026, el usuario: «No sé por qué Fortnite no tiene icono») lo que aún les falta, por detrás (lib/gameart.js); si se encuentra algo,
 // a games-cache.json y a la ventana («gamesArt»: la fila, la ficha y el menú de volver al juego). El menú rápido lo coge de `games`
 let artRun = null;

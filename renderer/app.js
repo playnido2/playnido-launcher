@@ -990,7 +990,7 @@ function keyCard(list, best) {
   return `<div class="bgrp igc keyc" data-m="${esc(o.id)}"><div class="bh"><span class="bhi">${B(SHOP_BRAND[o.id]) || I('key')}</span><div><b data-noi18n>${esc(o.name)}</b><small>${has && o.adj ? 'Web de claves · con la comisión de pago' : 'Web de claves'}</small></div></div>` +
     `<div class="igbody">${igTag(has && best != null && o.eur <= best)}${has ? `<div class="igprice">${offerPrice(o)}</div>` +
       `<div class="igmeta">${o.disc ? `<span class="od">−${o.disc} %</span>` : ''}${o.was > o.eur && o.eur > 0 && !o.cur ? `<s class="ow">${eur(o.was)}</s>` : ''}${o.kplat ? keyBadge(o.kplat) : ''}</div>` : `<div class="igprice wait">${o.wait ? WAIT_TXT() : o.none ? 'Ahora no tiene clave de este juego' : 'Sin precio de este juego por ahora'}</div><div class="igmeta"></div>`}` +
-    (o.none ? '' : `<button class="btn f igb igbig" data-act="${esc(o.act)}">${has ? '' : I('search')}<span>${has ? 'Comprar en' : 'Buscar en'} ${esc(o.name)}</span></button>`) +
+    (o.none || !o.act ? '' : `<button class="btn f igb igbig" data-act="${esc(o.act)}">${has ? '' : I('search')}<span>${has ? 'Comprar en' : 'Buscar en'} ${esc(o.name)}</span></button>`) +
     (rest.length ? `<div class="offers">${offerRows(rest)}</div>` : '') + `</div></div>`;
 }
 // (12-12-2026, «no se abre bien») su web no contesta desde esta conexión, aunque el resto de internet sí (main.js, siteDown): se dice, en vez de una página en blanco
@@ -2379,7 +2379,8 @@ const R = {
       if (sec === 'chollos') {
         const L = shop.chollos = Object.assign(cholloList(), { when: Date.now() });
         cholloFeed();
-        return L.length ? sSorted(L).map(shopTile).join('') : tile('_chollo0', 'sec|ofertas', { wide: 1, title: cholloBusy ? 'Buscando chollos…' : 'Ahora no hay chollos', sub: `Juegos de PC con una clave al menos un ${CH_PCT} % más barata que en las tiendas oficiales`, icon: I('trending-up'), grad: 'linear-gradient(135deg,#0f2a1a,#2fa84f)' });
+        // (14-12-2026: mientras se prepara el catálogo, no 2 sueltos: «Buscando chollos…» hasta que haya CH_MIN o se acabe de mirar)
+        return L.length >= CH_MIN || (L.length && !cholloBusy) ? sSorted(L).map(shopTile).join('') : tile('_chollo0', 'sec|ofertas', { wide: 1, title: cholloBusy ? 'Buscando chollos…' : 'Ahora no hay chollos', sub: `Juegos de PC con una clave al menos un ${CH_PCT} % más barata que en las tiendas oficiales`, icon: I('trending-up'), grad: 'linear-gradient(135deg,#0f2a1a,#2fa84f)' });
       }
       if (sec === 'seguimiento') {
         const L = shop.seguimiento = Object.assign(watchList(), { when: Date.now() });
@@ -3006,7 +3007,7 @@ function conMix(k) {
 // a menos rebaja. Solo claves que se sabe que son de ese juego (lib/storeapi.js k4Strict). Al abrirla se cargan Populares y Ofertas si no lo estaban
 // (13-12-2026, el usuario: «solo salen 4 juegos, muy pocos») además de las filas, el catálogo de chollos (_kd: los 1.500 más vendidos de Steam con
 // su precio, lib/storeapi.js dealPool, guardado en disco: sale al momento y sin conexión) y el umbral, del 40 % y 5 € al 30 % y 3 €
-const CH_PCT = 30, CH_EUR = 3;
+const CH_PCT = 30, CH_EUR = 3, CH_MIN = 20;
 let cholloBusy = false, cholloT = null, cholloSig = '';
 function cholloList() {
   const seen = new Set(), out = [];
@@ -4503,6 +4504,7 @@ async function act(a) {
     // (12-12-2026) la misma oferta que se ve (gameOffers), con su enlace, venga de la ficha, de su fila o de lo guardado
     const o = gameOffers(w, x, d).find(z => z.id === v && z.eur != null) || ((heroIt && heroIt.id === w && heroIt.ord) || []).find(z => z.id === v);
     // (src: de dónde viene la oferta -las de IsThereAnyDeal se abren con su enlace tal cual-; url0: la de Fanatical sin código de afiliado)
+    if (v === 'key4games' && !(o && o.url)) { toast('Ahora no tiene clave de este juego'); return; }   // (14-12-2026: nunca su búsqueda: ver gameOffers)
     const oa = { storeID: v, title: d.title || x.title, steamAppID: w, url: o && o.url ? o.url : null, src: (o && o.src) || null, url0: (o && o.url0) || null };
     const r = await api.openStore(oa);
     if (r && r.down) shopDown(shopName(v), oa);
@@ -6408,8 +6410,10 @@ function gameOffers(id, x, d) {
   if (!d.console && !d.free && !d.soon && shopOn('key4games') && !others.some(o => o.storeID === 'key4games' && o.eur != null))
     // (12-12-2026, el usuario: «¿No puedes filtrar por llaves canjeables…?») con su catálogo leído entero (el servidor lo dice: full -lib/storeapi.js-, none)
     // y sin oferta suya, su búsqueda no lleva a una clave -salen cuentas y otras cosas-: se dice que ahora no tiene clave de este juego
-    offers.push(others.some(o => o.storeID === 'key4games' && o.none) ? { id: 'key4games', name: 'Key4Games', eur: null, note: 'Ahora no tiene clave de este juego', act: '', none: true, icon: 'key' }
-      : { id: 'key4games', name: 'Key4Games', eur: null, note: 'Buscar', act: `buy|key4games|${id}`, icon: 'key', wait: pnWait(id, x, d) });
+    // (14-12-2026, el usuario: «en la ficha de Resident Evil 4 (2023) sigue apareciendo la clave de Key4Games del RE4 antiguo») sin una clave suya que se
+    // sepa que es de este juego, su búsqueda tampoco: «Resident Evil 4» en su buscador da primero la de 2005. Mientras llega, «Buscando precio…»; si no
+    // llega ninguna fiable, que ahora no tiene clave de este juego. Nunca un botón a su búsqueda
+    { const w = pnWait(id, x, d); offers.push({ id: 'key4games', name: 'Key4Games', eur: null, note: w ? '' : 'Ahora no tiene clave de este juego', act: '', none: !w, icon: 'key', wait: w }); }
   for (const o of others.filter(o => o.eur != null && shopOn(o.storeID) && SHOPS.some(s => s[0] === o.storeID) && o.storeID !== d.console && o.storeID !== 'ig'))
     offers.push({ id: o.storeID, name: shopName(o.storeID), eur: o.eur != null ? o.eur : null, approx: !!o.approx, cur: o.cur || null, orig: o.orig, disc: o.disc, src: o.src, url: o.url || null, url0: o.url0 || null,
       act: `buy|${o.storeID}|${id}`, icon: 'store', kplat: isKeyShop(o.storeID) ? keyPlat(o.drm) : null });
