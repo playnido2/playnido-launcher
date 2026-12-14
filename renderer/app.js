@@ -2279,14 +2279,19 @@ function mcReorder() {
   const k = secKey(), L = shop[k], rail = $('rail');
   if (tab !== 'tienda' || prefs.sSort !== 'mc' || !Array.isArray(L) || !rail) return;
   const T = new Map([...rail.querySelectorAll('[data-k^="s:"]')].map(t => [t.dataset.k, t]));
-  const S = sSorted(L).map(x => T.get('s:' + x.id)).filter(Boolean);
-  if (S.length < 2) return;
+  // (14-12-2026: mientras te mueves por la fila, solo lo que está a la derecha de la tarjeta elegida; ella y lo de su izquierda no se mueven)
+  const fa = railNav(), ft = fa && fa.closest('#rail > *');
+  const S = sSorted(L).map(x => T.get('s:' + x.id)).filter(t => t && (!ft || (ft.compareDocumentPosition(t) & 4)));
+  if (S.length < 2) { railSync(k); return; }
   const a = document.activeElement, first = S.reduce((m, t) => m && (t.compareDocumentPosition(m) & 4) ? t : m || t, null);
   let at = first;
   for (const t of S) { if (t === at) { at = at.nextElementSibling; continue; } if (rail.moveBefore) rail.moveBefore(t, at); else rail.insertBefore(t, at); }
   if (a && a.isConnected && document.activeElement !== a) a.focus({ preventScroll: true });
+  if (k === 'chollos') cholloHold = [...rail.querySelectorAll('[data-k^="s:"]')].map(t => t.dataset.k.slice(2));
   railSync(k);
 }
+// (14-12-2026) el foco está en una tarjeta de la fila (te estás moviendo por ella): el elemento, o null
+const railNav = () => { const a = document.activeElement; return a && a.closest && a.closest('#rail') && !$('ov').classList.contains('show') ? a : null; };
 // (lo que se ve en la Tienda, delante en la cola de las notas: antes iba detrás de toda la biblioteca y tardaba minutos)
 const mcFrontAt = {};
 function mcFront(list, key) {
@@ -2301,7 +2306,10 @@ let mcReT = null;
 function mcRe() {
   clearTimeout(mcReT);
   mcReT = setTimeout(() => {
-    if (tab === 'juegos' && prefs.gSort === 'mc') { lastKey.juegos = null; render(); }
+    // (14-12-2026, el usuario: «en Chollazos de claves, al moverse a la derecha, el foco salta a la primera tarjeta») aquí se volvía a la primera
+    // cada vez que llegaban notas. Mientras te mueves por la fila, nada: el orden nuevo, al volver a entrar (o con el próximo repintado, en la
+    // misma tarjeta)
+    if (tab === 'juegos' && prefs.gSort === 'mc') { if (!railNav()) { lastKey.juegos = null; render(); } }
     // (14-12-2026, el usuario: «en tienda hay veces que no aparece la nota de metacritic ni aun teniéndolo puesto») render() no rehace una fila
     // que ya está: las notas que llegaban después no salían. Ahora, en su sitio: la insignia (shopBadges) y el orden (mcReorder)
     else if (tab === 'tienda') { cardPaint(); if (prefs.sSort === 'mc') mcReorder(); }
@@ -2441,6 +2449,7 @@ const R = {
   },
   tienda: {
     rail() {
+      if (sec !== 'chollos') cholloHold = null;   // (los chollos se quedan en su sitio solo mientras sigues en su sección)
       // (el usuario: "quita Instant Gaming y demás de Claves; que abra la sección de canjear clave del launcher respectivo") solo canjear:
       // una casilla por tienda, que pide la clave y abre su página de canjear (la de Steam, Epic, PlayStation…) con la clave ya puesta
       if (sec === 'saldo') return giftRail();
@@ -2453,11 +2462,20 @@ const R = {
       // (13-12-2026, el usuario: «crea una sección en Tienda sobre juegos que tienen muchísima rebaja de precio con alguna de las llaves respecto a lo
       // más barato en tiendas») Chollos en claves: cholloList
       if (sec === 'chollos') {
-        const L = shop.chollos = Object.assign(cholloList(), { when: Date.now() });
+        // (14-12-2026, el usuario: «al moverse a la derecha, a veces el foco salta solo a la primera tarjeta») la lista se rehacía cada 3 s con los
+        // chollos que iban llegando, en otro orden: la tarjeta elegida podía salir de la lista y el foco volvía a la primera. Ahora, mientras
+        // sigues en la sección, lo que ya se ve se queda donde está (también lo que ha dejado de ser chollo) y lo nuevo va al final; el orden
+        // nuevo, al volver a entrar (cholloHold: los ids en el orden de la fila)
+        const fresh = cholloList(), byId = new Map([...(shop.chollos || []), ...fresh].map(x => [x.id, x]));
+        const keep = cholloHold ? cholloHold.map(id => byId.get(id)).filter(Boolean) : null;
+        const kept = new Set((keep || []).map(x => x.id));
+        const L = shop.chollos = Object.assign(keep ? [...keep, ...sSorted(fresh.filter(x => !kept.has(x.id)))] : sSorted(fresh), { when: Date.now() });
         cholloFeed();
         // (14-12-2026: mientras se prepara el catálogo, no 2 sueltos: «Buscando chollos…» hasta que haya CH_MIN o se acabe de mirar)
         if (L.length) mcFront(L, 'chollos');
-        return L.length >= CH_MIN || (L.length && !cholloBusy) ? sSorted(L).map(shopTile).join('') : tile('_chollo0', 'sec|ofertas', { wide: 1, title: cholloBusy ? 'Buscando chollos…' : 'Ahora no hay chollos', sub: `Juegos de PC con una clave al menos un ${CH_PCT} % más barata que en las tiendas oficiales`, icon: I('trending-up'), grad: 'linear-gradient(135deg,#0f2a1a,#2fa84f)' });
+        const show = L.length >= CH_MIN || (L.length && !cholloBusy);
+        cholloHold = show ? L.map(x => x.id) : null;
+        return show ? L.map(shopTile).join('') : tile('_chollo0', 'sec|ofertas', { wide: 1, title: cholloBusy ? 'Buscando chollos…' : 'Ahora no hay chollos', sub: `Juegos de PC con una clave al menos un ${CH_PCT} % más barata que en las tiendas oficiales`, icon: I('trending-up'), grad: 'linear-gradient(135deg,#0f2a1a,#2fa84f)' });
       }
       if (sec === 'seguimiento') {
         const L = shop.seguimiento = Object.assign(watchList(), { when: Date.now() });
@@ -3096,6 +3114,7 @@ function conMix(k, list) {
 // su precio, lib/storeapi.js dealPool, guardado en disco: sale al momento y sin conexión) y el umbral, del 40 % y 5 € al 30 % y 3 €
 const CH_PCT = 30, CH_EUR = 3, CH_MIN = 20;
 let cholloBusy = false, cholloT = null, cholloSig = '';
+let cholloHold = null;
 function cholloList() {
   const seen = new Set(), out = [];
   for (const [k, L] of Object.entries(shop)) {
@@ -3130,7 +3149,7 @@ function cholloFeed() {
 }
 function cholloRe() {
   if (!inSec('chollos')) { clearInterval(cholloT); cholloT = null; return; }
-  const sig = cholloList().map(x => x.id).join(',') + '|' + cholloBusy;
+  const sig = cholloList().map(x => x.id).sort().join(',') + '|' + cholloBusy;
   if (sig !== cholloSig) { cholloSig = sig; render(); }
 }
 async function keyFill(k) {
@@ -3899,7 +3918,10 @@ function render() {
   if (paintT && tab === 'tienda' && railLast.tab === tab) cardFlush();   // (los precios que estaban a punto de pintarse)
   // (si la fila sale igual que la última vez -datos que llegan solos y no la cambian-, no se vuelve a construir: con cientos de juegos
   // eran 50-100 ms de tirón y las carátulas parpadeaban al volver a cargarse)
-  const rh = R[tab].rail(), railEl = $('rail'), prevTab = railLast.tab;
+  const railEl = $('rail'), prevTab = railLast.tab;
+  if (prevTab !== tab) cholloHold = null;
+  const fa0 = prevTab === tab ? railNav() : null, fIdx = fa0 ? [...railEl.children].indexOf(fa0.closest('#rail > *')) : -1;
+  const rh = R[tab].rail();
   if (rh !== railLast.html || tab !== railLast.tab || railEl.childElementCount !== railLast.n) {
     // (las filas grandes -cientos de juegos- se guardan al cambiar de pestaña: al volver, si no han cambiado, se ponen tal cual, con
     // sus carátulas ya cargadas; antes se construían otra vez -20 ms más- y las carátulas volvían a aparecer una a una)
@@ -3921,8 +3943,10 @@ function render() {
   if (prevTab && prevTab !== tab) tabEnter(prevTab, tab);
   for (const t of $('rail').querySelectorAll('[data-img]')) lazy.observe(t);
   if ($('ov').classList.contains('show')) return;
-  const want = lastKey[tab];
-  const el = (want && $('rail').querySelector(`[data-k="${CSS.escape(want)}"]`)) || $('rail').querySelector('.f');
+  // (14-12-2026: la tarjeta que tenía el foco antes de repintar -lastKey se pone un momento después al moverse deprisa y volvía unas atrás-)
+  const fk = fa0 && fa0.closest('#rail > *'), want = (fk && fk.dataset.k && $('rail').querySelector(`[data-k="${CSS.escape(fk.dataset.k)}"]`) ? fk.dataset.k : null) || lastKey[tab];
+  // (14-12-2026: si la tarjeta elegida ya no está en la fila repintada, la que ha quedado en su sitio; antes, la primera)
+  const el = (want && $('rail').querySelector(`[data-k="${CSS.escape(want)}"]`)) || (fIdx >= 0 && $('rail').children.length ? [...$('rail').children].slice(0, fIdx + 1).reverse().find(t => t.classList.contains('f')) : null) || $('rail').querySelector('.f');
   // (si estabas en los botones de la ficha, un repintado por datos que llegan solos -amigos, cuentas, apps…- ya no te devuelve a la
   // fila: la ficha se pinta con lo nuevo y sigues en el mismo botón)
   const a = document.activeElement, act = a && a.closest && a.closest('#hero') && a.dataset.act;
@@ -4934,7 +4958,8 @@ function move(dir) {
   const sc = $('ov').classList.contains('show') ? $('panel') : document;
   const els = [...sc.querySelectorAll('.f')].filter(e => e.offsetParent && !(inDetail() && !e.closest('#hero')));
   const cur = document.activeElement;
-  if (!els.includes(cur)) { (els.find(e => e.closest('#rail')) || els[0])?.focus(); return; }
+  // (14-12-2026: sin nada elegido -la tarjeta se ha repintado-, la última elegida de la fila; antes, la primera)
+  if (!els.includes(cur)) { (els.find(e => e.closest('#rail') && e.dataset.k && e.dataset.k === lastKey[tab]) || els.find(e => e.closest('#rail')) || els[0])?.focus(); return; }
   const r = cur.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
   let best = null, bd = Infinity;
   // (el usuario: «estaba en el selector de región y no me dejaba salirme e ir hacia la izquierda») en una lista que se desplaza, los botones
@@ -4950,9 +4975,15 @@ function move(dir) {
   // Antes, en una fila corta -Amigos con una tarjeta-, → saltaba a los filtros de arriba y de ahí iba recorriendo las pestañas)
   // (solo en el modo consola: en el escritorio la cuadrícula y el menú de la izquierda están uno al lado del otro)
   const lane = !vert && sc === document && !desk() && (cur.closest('#rail') || cur.closest('#tabs') || cur.closest('#sub') || cur.closest('#hero') || cur.closest('.top'));
+  // (en la fila, con tarjetas a ese lado: solo ellas -también en el modo escritorio, donde a la derecha está la ficha-)
+  const curT = cur.closest('#rail > *'), railSide = curT && (dir === 'r' ? curT.nextElementSibling : dir === 'l' ? curT.previousElementSibling : null) ? $('rail') : null;
   for (const e of els) {
     if (e === cur) continue;
     if (lane && !lane.contains(e)) continue;
+    // (14-12-2026, el usuario: «en Chollazos de claves, al moverse a la derecha, a veces el foco salta a la primera tarjeta») en la fila, → solo
+    // a las tarjetas que van después y ← a las de antes (por su orden, no por dónde se pintan: mientras llegan precios y notas y la fila se
+    // mueve, una de la izquierda podía quedar un momento «a la derecha»)
+    if (railSide && !(railSide.contains(e) && (cur.compareDocumentPosition(e) & (dir === 'r' ? 4 : 2)))) continue;
     if (hidden(e) && !(curBox && curBox === boxes.get(e) && (dir === 'u' || dir === 'd'))) continue;
     if (curRow && (vert ? e.closest('.nRow') === curRow : e.closest('.nRow') !== curRow)) continue;
     const q = e.getBoundingClientRect(), dx = q.left + q.width / 2 - cx, dy = q.top + q.height / 2 - cy;
