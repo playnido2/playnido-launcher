@@ -1402,6 +1402,8 @@ ipcMain.handle('igPlatPrice', (e, title, plat, app) => igPlatOut(() => { const k
 // (12-12-2026, el usuario: «pon los precios de las tarjetas de PS Store y eso en llaves como con los juegos») lo mismo, de una tarjeta de saldo;
 // igGifts: qué importes hay para tu país
 ipcMain.handle('igGift', (e, gift, amt) => igPlatOut(() => require('./lib/keyprices').igGift(String(gift || ''), +amt)));
+// (14-12-2026) las de Key4Games, de su feed por el servidor de Playnido: [{ k, a, p, u }] de tu país (lib/storeapi.js k4gGifts)
+ipcMain.handle('k4gGifts', async () => { try { return await require('./lib/storeapi').k4gGifts(); } catch { return null; } });
 ipcMain.handle('igGifts', (e, gift) => { try { const k = require('./lib/keyprices'); return k.igCons() ? k.giftInfo(String(gift || '')) : null; } catch { return null; } });
 ipcMain.handle('trailer', async (e, q) => { try { return await require('./lib/trailers').get(q); } catch { return null; } });
 ipcMain.handle('trailerInfo', async (e, q) => { try { return await require('./lib/trailers').info(q); } catch { return null; } });

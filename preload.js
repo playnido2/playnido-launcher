@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld('nexo', {
   storePrices: ids => inv('storePrices', ids),
   storeKeyPrices: items => inv('storeKeyPrices', items), storeKeySaved: items => inv('storeKeySaved', items), metacritic: (ids, ask, front) => inv('metacritic', ids, ask, front),
   storeTitleOffers: (title, prio) => inv('storeTitleOffers', title, prio),
-  igPlatPrice: (title, plat, app) => inv('igPlatPrice', title, plat, app), igGift: (gift, amt) => inv('igGift', gift, amt), storeDealPool: mode => inv('storeDealPool', mode), igGifts: gift => inv('igGifts', gift),
+  igPlatPrice: (title, plat, app) => inv('igPlatPrice', title, plat, app), igGift: (gift, amt) => inv('igGift', gift, amt), k4gGifts: () => inv('k4gGifts'), storeDealPool: mode => inv('storeDealPool', mode), igGifts: gift => inv('igGifts', gift),
   storeNames: () => inv('storeNames'),
   trailer: q => inv('trailer', q),
   startup: m => inv('startup', m),

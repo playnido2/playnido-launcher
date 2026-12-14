@@ -701,6 +701,9 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipGrp.end{margin-right:.2vw
 .btn.igp .ipn span{overflow:hidden;text-overflow:ellipsis}
 .btn.igp .ipn .ico,.btn.igp .ipn svg{width:1.25em;height:1.25em;flex:none}
 .btn.igp .ipv{flex:none;font-weight:600;font-size:.95em;opacity:.72}
+/* (14-12-2026) Saldo: de qué tienda es el precio (Instant Gaming o Key4Games, la más barata) */
+.btn.igp .ips{flex:none;display:inline-flex;align-items:center;gap:.35em;font-size:.82em;font-weight:700;opacity:.8;padding:.1em .6em;border-radius:99px;background:rgba(255,255,255,.08);white-space:nowrap}
+.btn.igp .ips svg,.btn.igp .ips .ico{width:1em;height:1em}
 /* (12-12-2026) con su precio en esa consola: el precio, bien visible, y su descuento en verde */
 .btn.igp .ipv.has{opacity:1;font-weight:800;font-size:1.05em;display:inline-flex;align-items:center;gap:.45em}
 .btn.igp .ipv .od{background:rgba(61,220,132,.2);color:rgb(61,220,132);border-radius:99px;padding:.05em .5em;font-size:.85em;font-weight:800}

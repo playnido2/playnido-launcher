@@ -1027,8 +1027,24 @@ let regionInfo = { cur: 'ES', currency: 'EUR', asked: true, list: [] };
 // leían de la web de Instant Gaming haciéndose pasar por Chrome; ya no: cada consola abre la búsqueda de sus tarjetas en Instant Gaming,
 // con el código de afiliado si está activado, o su página de canjear)
 const GIFT = { ps: ['PlayStation', 'playstation', 'psn', 'linear-gradient(135deg,#0a1a3a,#1f5fd0)'], nintendo: ['Nintendo eShop', 'switch', 'nintendo', 'linear-gradient(135deg,#3a0a0a,#d02a2a)'],
-  xbox: ['Xbox', 'xbox', 'xbox', 'linear-gradient(135deg,#0a2a10,#1f9a3a)'] };
-const giftRail = () => Object.keys(GIFT).map(k => tile('g:' + k, 'focusHero', { wide: 1, title: GIFT[k][0], sub: 'Tarjetas de saldo', icon: B(GIFT[k][1]) || I('wallet'), grad: GIFT[k][3] })).join('');
+  xbox: ['Xbox', 'xbox', 'xbox', 'linear-gradient(135deg,#0a2a10,#1f9a3a)'], steam: ['Steam', 'steam', 'steam', 'linear-gradient(135deg,#0b1a2a,#2a6fa8)'] };
+// (14-12-2026, el usuario: «añade las tarjetas de saldo de Key4Games junto a las de Instant Gaming») las de Key4Games, de su feed por el servidor
+// de Playnido, que solo da las que valen en tu país (api.k4gGifts: [{ k, a, p, u }]). Las de Steam solo las tiene Key4Games: su tarjeta sale si hay
+// alguna. k4gG: { at, v, busy }
+const k4gG = { at: 0, v: null, busy: false };
+function k4gAsk() {
+  if (k4gG.busy || Date.now() - k4gG.at < 10 * 60e3) return;
+  k4gG.busy = true;
+  api.k4gGifts().then(v => { if (v) k4gG.v = v; }).catch(() => {}).finally(() => {
+    k4gG.busy = false; k4gG.at = Date.now();
+    for (const g of Object.keys(GIFT)) heroRefresh('g:' + g);
+    // (la de Steam aparece o se va: la fila de Saldo, de nuevo)
+    if (tab === 'tienda' && (sec === 'saldo' || sec === 'claves') && !deskLib() && !!$('rail').querySelector('[data-k="g:steam"]') !== giftKinds().includes('steam')) render();
+  });
+}
+const k4gOf = gk => !shopOn('key4games') ? [] : (k4gG.v || []).filter(g => g.k === gk);
+const giftKinds = () => Object.keys(GIFT).filter(k => k !== 'steam' || k4gOf('steam').length);
+const giftRail = () => (k4gAsk(), giftKinds().map(k => tile('g:' + k, 'focusHero', { wide: 1, title: GIFT[k][0], sub: 'Tarjetas de saldo', icon: B(GIFT[k][1]) || I('wallet'), grad: GIFT[k][3] })).join(''));
 // (12-12-2026, el usuario: «pon los precios de las tarjetas de PS Store y eso en llaves como con los juegos») sus precios en Instant Gaming
 // (lib/keyprices.js igGift), al mirar las de esa consola y una detrás de otra, como los de los juegos en las consolas (igAsk). Solo las de
 // tu país; si las dos primeras no las tiene, no se pregunta por las demás (queda el botón a su búsqueda)
@@ -1046,7 +1062,7 @@ async function giftAsk(gk) {
   if (G.amts && a == null) return;
   G.busy = true;
   try {
-    if (!G.amts) { const i = await api.igGifts(gk); G.amts = (i && i.amts) || []; G.cur = i && i.cur; }
+    if (!G.amts) { const i = gk === 'steam' ? null : await api.igGifts(gk); G.amts = (i && i.amts) || []; G.cur = i && i.cur; }
     else {
       let r = null; try { r = await api.igGift(gk, a); } catch {}
       const old0 = G.v[a], old = old0 && Date.now() - old0.at < IGPP_OLD ? old0 : null;
@@ -1057,18 +1073,28 @@ async function giftAsk(gk) {
   heroRefresh('g:' + gk);
 }
 function giftCard(gk) {
-  giftAsk(gk);
-  const G = igG[giftKey(gk)], stop = G.amts && giftStop(G); if (!G.amts) return '';
-  const L = G.amts.map(a => { const s = G.v[a]; return { a, s, st: s && s.o && s.o.eur != null ? 'ok' : s && s.out ? 'out' : !s && !stop ? 'wait' : 'none' }; }).filter(x => x.st !== 'none');
+  giftAsk(gk); k4gAsk();
+  const G = igG[giftKey(gk)], K = k4gOf(gk), stop = G.amts && giftStop(G);
+  if (!G.amts && !K.length) return '';
+  // (por importe: la más barata entre Instant Gaming y Key4Games -el precio que pagas, payPrice-; las dos en euros)
+  const kOf = a => K.find(g => g.a === a), amts = [...new Set([...(G.amts || []), ...K.map(g => g.a)])].sort((x, y) => x - y);
+  const L = amts.map(a => {
+    const s = G.v[a], k = kOf(a), ig = s && s.o && s.o.eur != null ? payPrice('ig', s.o.eur) : null, kp = k ? payPrice('key4games', k.p) : null;
+    const st = ig != null || kp != null ? 'ok' : (G.amts || []).includes(a) && !s && !stop ? 'wait' : s && s.out ? 'out' : 'none';
+    const shop = kp != null && (ig == null || kp < ig) ? 'key4games' : 'ig';
+    return { a, s, k, st, shop, v: shop === 'ig' ? ig : kp };
+  }).filter(x => x.st !== 'none');
   if (!L.length) return '';
-  const name = x => `<span class="ipn">${B(GIFT[gk][1]) || I('wallet')}<span>Tarjeta de ${esc(moneyFmt(x.a, 0, G.cur))}</span></span>`;
+  const cur = G.cur || 'EUR';
+  const name = x => `<span class="ipn">${B(GIFT[gk][1]) || I('wallet')}<span>Tarjeta de ${esc(moneyFmt(x.a, 0, cur))}</span></span>`;
   const row = x => {
     if (x.st === 'wait') return `<div class="btn igp igwait">${name(x)}<span class="ipv"><span class="spin">${I('refresh-cw')}</span> Buscando precio…</span></div>`;
     if (x.st === 'out') return `<div class="btn igp igwait igout">${name(x)}<span class="ipv">Sin stock</span></div>`;
-    const v = payPrice('ig', x.s.o.eur), po = { ...x.s.o, eur: v, adj: v !== x.s.o.eur };
-    return `<button class="btn f igp" data-act="${esc(`giftBuy|${gk}|${x.a}`)}">${name(x)}<span class="ipv has">${po.disc ? `<span class="od">−${po.disc} %</span> ` : ''}${offerPrice(po)}</span></button>`;
+    const ig = x.shop === 'ig', po = ig ? { ...x.s.o, eur: x.v, adj: x.v !== x.s.o.eur } : { eur: x.v, disc: 0, adj: x.v !== x.k.p };
+    return `<button class="btn f igp" data-act="${esc(`${ig ? 'giftBuy' : 'giftK4g'}|${gk}|${x.a}`)}">${name(x)}<span class="ips" data-noi18n>${I('key')}${ig ? 'Instant Gaming' : 'Key4Games'}</span><span class="ipv has">${po.disc ? `<span class="od">−${po.disc} %</span> ` : ''}${offerPrice(po)}</span></button>`;
   };
-  return `<div class="bgrid giftg"><div class="bgrp igc"><div class="bh"><span class="bhi">${B(SHOP_BRAND.ig) || I('key')}</span><div><b data-noi18n>Instant Gaming</b><small>Web de claves</small></div></div>` +
+  const both = (G.amts || []).length && K.length;
+  return `<div class="bgrid giftg"><div class="bgrp igc"><div class="bh"><span class="bhi">${I('key')}</span><div><b data-noi18n>${both ? 'Instant Gaming · Key4Games' : K.length ? 'Key4Games' : 'Instant Gaming'}</b><small>${both ? 'Webs de claves · la más barata de cada importe' : 'Web de claves'}</small></div></div>` +
     `<div class="igbody"><div class="igplats">${L.map(row).join('')}</div></div></div></div>`;
 }
 // (revisión legal, 10-12-2026: LSSI art. 20 y Directiva Ómnibus) junto a las ofertas: cómo van ordenadas y, si Playnido pone su código de
@@ -2458,7 +2484,7 @@ const R = {
         setBg(null, 'saldo');
         return `<div class="kicker">Tienda · Saldo</div><h1>Tarjetas de saldo de ${esc(G[0])}</h1>
           <p class="info">Un código que se canjea en tu cuenta de ${esc(G[0])} y le suma saldo para comprar juegos o lo que quieras en su tienda. Compra solo tarjetas de tu región (<b>Ajustes › Región</b>): una de otro país no se puede canjear en tu cuenta.</p>
-          <div class="actions buy">${giftCard(gk)}${btn('Ver tarjetas en Instant Gaming', 'gift|' + gk, 1, 'store')}${btn('Ya tengo un código: canjearlo', 'redeemFor|' + G[2], 0, 'key')}${affNote(1)}</div>`;
+          <div class="actions buy">${giftCard(gk)}${gk === 'steam' ? '' : btn('Ver tarjetas en Instant Gaming', 'gift|' + gk, 1, 'store')}${btn('Ya tengo un código: canjearlo', 'redeemFor|' + G[2], 0, 'key')}${affNote(1)}</div>`;
       }
       if (k.startsWith('k:')) {
         const x = REDEEM.find(z => 'k:' + z[0] === k); if (!x) return '';
@@ -4322,6 +4348,16 @@ async function act(a) {
     // giftBuy|<consola>|<importe>: la ficha de esa tarjeta (con el código de afiliado, si está activado); si ya no se sabe, su búsqueda
     const s = ((igG[giftKey(v)] || {}).v || {})[w], o = s && s.o;
     if (GIFT[v]) { closeOv(); toast(`Abriendo ${shopName('ig')}…`); await api.openStore(o && o.url ? { storeID: 'ig', title: '', url: o.url, src: 'ig', gift: v } : { storeID: 'ig', gift: v }); }
+  }
+  else if (k === 'giftK4g') {
+    // giftK4g|<consola>|<importe>: su ficha en Key4Games (el enlace de afiliado lo pone main.js openStore, como con sus juegos; o no, si están desactivados)
+    const g = k4gOf(v).find(x => x.a === +w);
+    if (g) {
+      closeOv(); toast(`Abriendo ${shopName('key4games')}…`);
+      const own = /^https:\/\/([a-z0-9-]+\.)*key4games\.com\//i.test(g.u);
+      const r = await api.openStore({ storeID: 'key4games', title: '', src: 'feed', url: own ? null : g.u, url0: own ? g.u : null });
+      if (r && r.down) shopDown(shopName('key4games'), { storeID: 'key4games', title: '', src: 'feed', url: own ? null : g.u, url0: own ? g.u : null });
+    }
   }
   else if (k === 'gift') {
     // gift|<consola>: las tarjetas de saldo de esa consola en Instant Gaming (con el código de afiliado, si está activado)
