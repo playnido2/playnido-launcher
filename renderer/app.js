@@ -71,12 +71,12 @@ function dispHtml() {
     (dispInfo.length > 1 ? `<div class="actions wrap" data-noi18n>${dispInfo.map((x, i) => btn(esc(x.name || 'Pantalla ' + (i + 1)), 'dispPick|' + i, i === dispSel, i === dispSel ? 'check' : 'monitor')).join('')}</div>` : '') +
     `<p class="info">Resolución</p><div class="actions dispRow" data-noi18n>${res.slice(0, 8).map(([w, h]) => btn(w + '×' + h, `dispRes|${w}|${h}`, w === d.cur[0] && h === d.cur[1], w === d.cur[0] && h === d.cur[1] ? 'check' : '')).join('')}</div>` +
     `<p class="info">Hercios (imágenes por segundo de la pantalla)</p><div class="actions dispRow" data-noi18n>${hz.map(v => btn(v + ' Hz', 'dispHz|' + v, v === d.cur[2], v === d.cur[2] ? 'check' : '')).join('')}</div>` +
-    (d.hdr.sup ? `<p class="info">HDR (más brillo y color en juegos y vídeos que lo tienen)</p><div class="actions wrap">${btn('Activado', 'dispHdr|1', d.hdr.on, d.hdr.on ? 'check' : 'sparkles')}${btn('Desactivado', 'dispHdr|0', !d.hdr.on, !d.hdr.on ? 'check' : '')}</div>` : '<p class="info muted">Esta pantalla no tiene HDR.</p>');
+    (d.hdr.sup ? `<p class="info">HDR (más brillo y color en juegos y vídeos que lo tienen)</p><div class="actions wrap">${btn('Activado', 'dispHdr|1', d.hdr.on, d.hdr.on ? 'check' : 'monitor-play')}${btn('Desactivado', 'dispHdr|0', !d.hdr.on, !d.hdr.on ? 'check' : '')}</div>` : '<p class="info muted">Esta pantalla no tiene HDR.</p>');
 }
 function rtxHtml() {
   if (!rtxInfo) { api.ceRtx().then(r => { rtxInfo = r || {}; if (tab === 'ajustes' && lastKey.ajustes === 'capture' && rtxInfo.nvidia) { const a = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.act; hero('capture'); const b = a && $('hero').querySelector(`[data-act="${a}"]`); if (b) b.focus(); } }).catch(() => {}); return ''; }
   if (!rtxInfo.nvidia || !rtxInfo.ce) return '';
-  return `<p class="info">RTX HDR: pasa la imagen de la consola a HDR con la gráfica NVIDIA.</p><div class="actions wrap">${btn('Activado', 'rtxSet|1', rtxInfo.on, rtxInfo.on ? 'check' : 'sparkles')}${btn('Desactivado', 'rtxSet|0', !rtxInfo.on, !rtxInfo.on ? 'check' : '')}</div>`;
+  return `<p class="info">RTX HDR: pasa la imagen de la consola a HDR con la gráfica NVIDIA.</p><div class="actions wrap">${btn('Activado', 'rtxSet|1', rtxInfo.on, rtxInfo.on ? 'check' : 'monitor-play')}${btn('Desactivado', 'rtxSet|0', !rtxInfo.on, !rtxInfo.on ? 'check' : '')}</div>`;
 }
 // ---------- Ajustes › Almacenamiento (lib/almacen.js) ----------
 // (11-12-2026, el usuario: «En ajustes pon apartado donde se ve nuestro almacenamiento como esta de lleno con iconos y asi») cada disco con
@@ -168,7 +168,7 @@ document.addEventListener('focusin', e => {
 // seleccionemos. En mi tv pues que es 4k 120 pues que pueda poner que quiero llegar a esos fps») foInfo: lo de este PC y lo elegido;
 // foG: la ficha FPS objetivo de un juego abierta encima ({ key, r, prog, osErr })
 let foInfo = null, foBusy = false, foG = null;
-const FO_MODE = { native: 'Sin escalado', dlaa: 'DLAA', q: 'Calidad', b: 'Equilibrado', p: 'Rendimiento', up: 'Ultra rendimiento' };
+const FO_MODE = { r85: '85 %', r75: '75 %', native: 'Sin escalado', dlaa: 'DLAA', q: 'Calidad', b: 'Equilibrado', p: 'Rendimiento', up: 'Ultra rendimiento' };
 const FO_FG = { sm: 'Smooth Motion', afmf: 'AFMF', dlssg: 'DLSS Frame Generation', fsrfg: 'FSR Frame Generation', xefg: 'XeSS Frame Generation', os: 'OptiScaler' };
 // (11-12-2026, el usuario: «pone dlss pero hay gente que usará amd e intel») cada cosa con su nombre en esa gráfica: DLSS, FSR o XeSS (y
 // sin saberlo, «escalado»). p.up: 'dlss' -el del driver de NVIDIA-, 'os' -OptiScaler, que pone DLSS en NVIDIA RTX, XeSS en Intel y FSR en
@@ -238,7 +238,7 @@ function foHtml() {
     if (foMore.aj) {
       h += foSec('Generación de fotogramas') +
         '<p class="info muted">Imágenes que crea la gráfica entre las del juego: más FPS, algo más de retraso. Con un objetivo de más de 60 FPS, siempre; nunca en juegos competitivos u online.</p>' +
-        `<div class="actions wrap">${btn('Por encima de 60 FPS', 'foSet|fg|1', f.fg, f.fg ? 'check' : 'sparkles')}${btn('Nunca', 'foSet|fg|0', !f.fg, !f.fg ? 'check' : '')}</div>`;
+        `<div class="actions wrap">${btn('Por encima de 60 FPS', 'foSet|fg|1', f.fg, f.fg ? 'check' : 'monitor-play')}${btn('Nunca', 'foSet|fg|0', !f.fg, !f.fg ? 'check' : '')}</div>`;
       // (11-12-2026: FPS objetivo lo pone solo en los juegos que no traen generación de fotogramas, y lo quita cuando ya no hace falta)
       if (f.osAvail) h += foSec('OptiScaler') + '<p class="info muted"><span>Da generación de fotogramas a los juegos que no la traen: con un objetivo de más de 60 FPS, Playnido lo pone solo en ellos y lo quita cuando ya no hace falta.</span> <span>Es un programa libre de otros (GPL-3.0): se descarga una vez de su GitHub. Nunca en juegos online o con antitrampas.</span></p>' +
         `<div class="actions wrap">${btn('Permitido', 'foSet|os|1', f.os, f.os ? 'check' : 'layers')}${btn('No permitido', 'foSet|os|0', !f.os, !f.os ? 'check' : '')}${btn('Código fuente', 'foLink|source', 0, 'link')}${btn('Licencia', 'foLink|license', 0, 'scale')}</div>` +
@@ -287,14 +287,14 @@ const VFG_TXT = 'Para vídeos con mala calidad: los hace más fluidos y nítidos
 function vfgBtns(a) {
   if (!a.vfgOk) return '';
   return `<p class="info foLab">Mejorar imagen</p><p class="info muted">${VFG_TXT}${a.id === 'chrome' ? ' En las webs con protección de vídeo (Netflix y demás) se quita sola.' : ''}</p>` +
-    `<div class="actions wrap">${btn('Activada', `appVfg|${a.id}|1`, !!a.vfg, a.vfg ? 'check' : 'sparkles')}${btn('Desactivada', `appVfg|${a.id}|0`, !a.vfg, !a.vfg ? 'check' : '')}</div>` + capCompsHtml();
+    `<div class="actions wrap">${btn('Activada', `appVfg|${a.id}|1`, !!a.vfg, a.vfg ? 'check' : 'monitor-play')}${btn('Desactivada', `appVfg|${a.id}|0`, !a.vfg, !a.vfg ? 'check' : '')}</div>` + capCompsHtml();
 }
 function foCeHtml() {
   if (!(ceInfo && ceInfo.path) || prefs.webVfg !== true) return '';
   if (!rtxInfo) { api.ceRtx().then(r => { rtxInfo = r || {}; foRefresh(); }).catch(() => {}); return ''; }
   if (!rtxInfo.nvidia || !rtxInfo.ce) return '';
   return '<p class="info foLab">En YouTube con la imagen mejorada (Ajustes › Apps)</p><p class="info muted">La imagen la pinta la consola: el HDR es su RTX HDR, el mismo que en Ajustes › Capturadora.</p>' +
-    `<div class="actions wrap">${btn('Activado', 'foCeRtx|1', rtxInfo.on, rtxInfo.on ? 'check' : 'sparkles')}${btn('Desactivado', 'foCeRtx|0', !rtxInfo.on, !rtxInfo.on ? 'check' : '')}</div>`;
+    `<div class="actions wrap">${btn('Activado', 'foCeRtx|1', rtxInfo.on, rtxInfo.on ? 'check' : 'monitor-play')}${btn('Desactivado', 'foCeRtx|0', !rtxInfo.on, !rtxInfo.on ? 'check' : '')}</div>`;
 }
 // (10-12-2026, el usuario: «que aparezca con un tick si un juego tiene el FPS objetivo activado (pon el tick al lado de donde pone FPS
 // objetivo)») ¿FPS objetivo en ese juego? Encendido en Ajustes y no «No usar en este juego»; en los añadidos a mano, solo si se ha elegido
@@ -606,7 +606,7 @@ function foGameHtml(r) {
   h += foHdrHtml(r);
   if (on) {
     if (!p.comp.v) h += foSec('Generación de fotogramas') + '<p class="info muted">Imágenes que crea la gráfica entre las del juego: más FPS, algo más de retraso. Con un objetivo de más de 60 FPS, siempre; nunca en juegos competitivos u online.</p>' +
-      `<div class="actions wrap">${btn('Generación: por encima de 60 FPS', 'foG|fg|auto', r.fgSet !== 'no', r.fgSet !== 'no' ? 'check' : 'sparkles')}${btn('Generación: nunca', 'foG|fg|no', r.fgSet === 'no', r.fgSet === 'no' ? 'check' : '')}</div>`;
+      `<div class="actions wrap">${btn('Generación: por encima de 60 FPS', 'foG|fg|auto', r.fgSet !== 'no', r.fgSet !== 'no' ? 'check' : 'monitor-play')}${btn('Generación: nunca', 'foG|fg|no', r.fgSet === 'no', r.fgSet === 'no' ? 'check' : '')}</div>`;
     h += foSec('Competitivo u online') + `<p class="info muted"><span>En ellos, nunca generación de fotogramas ni OptiScaler: solo el escalado, el límite y menos retraso.</span> <span>${FO_SRC[p.src] || ''}</span></p>` +
       (r.req && r.req.gpu ? `<p class="info muted"><span>Requisitos (Steam):</span> <b data-noi18n>${esc(r.req.gpu)}</b></p>` : '') + foCpuHtml(r.cpu) +
       `<div class="actions wrap">${btn('Competitivo: automático', 'foG|comp|auto', p.comp.over === 'auto', p.comp.over === 'auto' ? 'check' : '')}${btn('Es competitivo', 'foG|comp|yes', p.comp.over === 'yes', p.comp.over === 'yes' ? 'check' : 'shield-alert')}${btn('No es competitivo', 'foG|comp|no', p.comp.over === 'no', p.comp.over === 'no' ? 'check' : '')}</div>`;
@@ -1155,7 +1155,7 @@ const steamCap = (id, k) => `https://shared.akamai.steamstatic.com/store_item_as
 // las horas o una cuenta, y la pantalla se paraba entre 120 y 260 ms
 const normC = new Map();
 const norm = t => { let v = normC.get(t); if (v === undefined) { if (normC.size > 20000) normC.clear(); normC.set(t, v = normRaw(t)); } return v; };
-const normRaw = t => String(t || '').replace(/[™®©]/g, '').replace(/\s\+\s.*$/, '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+const normRaw = t => baseTitle(t).replace(/[™®©]/g, '').replace(/\s\+\s.*$/, '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
   .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
   .replace(/\b(nintendo switch( 2)?|switch 2|playstation ?[345]|ps[345]|xbox (one|series x\|s|series x|series s)|for xbox|windows|pc)\b/g, ' ')
   .replace(/\b(standard|digital|deluxe|premium|ultimate|gold|special|complete|definitive|legendary|enhanced|remastered|remaster|anniversary|collector'?s?|director'?s cut|game of the year|goty|edition|edicion|version|bundle|pack)\b/g, ' ')
@@ -1192,7 +1192,7 @@ function tile(key, act, o = {}) {
     (o.plats && o.plats.length ? `<span class="pl">${o.plats.map(platIco).join('')}</span>` : '') +
     (running.has(key) ? '<span class="run">Jugando</span>' : '') +
     (unJob && unJob.key === key && !unEnd(unJob) ? '<span class="unb">Desinstalando…</span>' : '') +   // (12-12-2026: unBadge)
-    // (13-12-2026: la nota de Metacritic, mcOf; 14-12-2026: solo al ordenar por ella -mcShow- y en una esquina libre -style.css .mcs.tc: abajo a la
+    // (13-12-2026: la nota de Metacritic, mcOf; 14-12-2026: en la biblioteca y en la tienda y en una esquina libre -style.css .mcs.tc: abajo a la
     // derecha en la biblioteca, arriba a la derecha en la Tienda-, sin tapar plataformas, tienda, rebaja ni «Jugando»)
     (o.mc != null ? `<b class="mcs tc ${mcCls(o.mc)}" data-noi18n>Metacritic ${o.mc}</b>` : '') +
     `<div class="lab">${esc(o.title)}${o.sub ? `<span>${esc(o.sub)}</span>` : ''}</div></button>`;
@@ -1500,6 +1500,7 @@ const unified = memo(unifiedRaw);
 function unifiedRaw() {
   const map = new Map();
   const add = (title, plat, min, last, img, pcKey) => {
+    title = baseTitle(title);
     const k = norm(title) || title;
     if (!map.has(k)) map.set(k, { key: 'u:' + k, title, img: null, plats: {}, last: 0, pcKey: null });
     const e = map.get(k);
@@ -1608,7 +1609,7 @@ let setupSteps = [];
 const stepLabel = k => { const i = setupSteps.indexOf(k); return setupSteps.length > 1 && i >= 0 ? ` · Configuración ${i + 1} de ${setupSteps.length}` : ''; };
 function consSetup() {
   const mine = myGroups();
-  overlay(`<div class="kicker" data-setup>${I('sparkles')} Primeros pasos${stepLabel('cons')}</div><h2>¿Qué consolas tienes?</h2>
+  overlay(`<div class="kicker" data-setup>${I('compass')} Primeros pasos${stepLabel('cons')}</div><h2>¿Qué consolas tienes?</h2>
     <p>Así solo ves lo tuyo. Lo de otras consolas no se pierde: sus horas y logros siguen en <b>Progreso</b>.</p>
     <div class="actions pick">${CON_GROUPS.map(([g, nm]) => { const on = mine.includes(g); return btn(nm, 'setupCon|' + g, on, on ? 'check' : 'plus'); }).join('')}</div>
     <div class="actions pick">${btn(prefs.capture === undefined || !prefs.accAsked ? 'Siguiente' : 'Listo', 'setupConOk', 0, 'chevron-right')}</div>
@@ -1649,7 +1650,7 @@ function updHero() {
 const updRefresh = () => { const e = $('updTxt'); if (e) e.innerHTML = updTxt(); else if (tab === 'ajustes' && lastKey.ajustes === 'update') hero('update'); };
 function updOv() {
   const i = upd.info; if (!i) return;
-  overlay(`<div class="kicker">${I('sparkles')} Actualización</div><h2>${i.otra ? `Actualización de Playnido ${esc(i.latest)}` : `Ya está aquí Playnido ${esc(i.latest)}`}</h2>
+  overlay(`<div class="kicker">${I('refresh-cw')} Actualización</div><h2>${i.otra ? `Actualización de Playnido ${esc(i.latest)}` : `Ya está aquí Playnido ${esc(i.latest)}`}</h2>
     <p>${i.otra ? 'Trae arreglos.' : `Tienes la ${esc(i.current)}.`} Se descarga, se instala y Playnido se vuelve a abrir solo, en un minuto. Tus cuentas, ajustes y horas se quedan como están.</p>
     <p class="muted" id="updOvTxt"></p>
     <div class="actions wrap pick">${btn('Actualizar ahora', 'updGo|ov', 1, 'download')}${btn('Más tarde', 'updLater', 0, 'clock')}</div>
@@ -1678,7 +1679,7 @@ function rebootHint() {
   const b = $('panel').querySelector('[data-act="close"]'); b && b.focus();
 }
 function modeSetup() {
-  overlay(`<div class="kicker" data-setup>${I('sparkles')} Primeros pasos${stepLabel('modo')}</div><h2>¿Dónde vas a jugar?</h2>
+  overlay(`<div class="kicker" data-setup>${I('compass')} Primeros pasos${stepLabel('modo')}</div><h2>¿Dónde vas a jugar?</h2>
     <div class="modePick">
       <button class="modeCard f ${desk() || ui.anchor === false ? '' : 'on'}" data-act="setupUi|consola">${I('gamepad-2')}<b>Modo consola</b><span>En la tele, desde el sofá y con el mando. El PC funciona como una consola.</span></button>
       <button class="modeCard f ${!desk() && ui.anchor === false ? 'on' : ''}" data-act="setupUi|libre">${I('app-window')}<b>Consola, como una app</b><span>Con el mando y a pantalla completa, pero sin tomar el PC: no se abre con Windows, no esconde la barra de tareas ni otras ventanas, y sales cuando quieras.</span></button>
@@ -1699,7 +1700,7 @@ function bootSetup() {
 // Último paso: iniciar sesión en tus cuentas (Xbox no, porque pide una clave: se hace en Cuentas)
 function accSetup() {
   const ids = Object.keys(ACC_INFO).filter(k => k !== 'xbox');
-  overlay(`<div class="kicker" data-setup data-acc>${I('sparkles')} Primeros pasos${stepLabel('acc')}</div><h2>Trae tus juegos</h2>
+  overlay(`<div class="kicker" data-setup data-acc>${I('compass')} Primeros pasos${stepLabel('acc')}</div><h2>Trae tus juegos</h2>
     <p>Entra en las tiendas y consolas que uses y aparecerá todo: lo instalado y lo que no, tus horas, tus logros y tus amigos.</p>
     <div class="actions pick">${ids.map(k => { const a = ACC_INFO[k], s = accounts[k];
       return btn(esc(a.n) + (busy[k] ? ' <small>conectando…</small>' : s ? ` <small>${esc(s.user || 'conectada')}</small>` : ''), s || busy[k] ? 'noop' : 'connect|' + k, !!s, s ? 'check' : 'log-in'); }).join('')}</div>
@@ -1751,7 +1752,7 @@ function nrNotice() {
 let capFirst = false;
 let capHoldOk = false;   // («Jugar sin cerrar»: no se vuelve a preguntar por los programas con la capturadora hasta cerrar Playnido)
 function capSetup() {
-  overlay(`<div class="kicker" data-setup>${I('sparkles')} Primeros pasos${stepLabel('cap')}</div><h2>¿Tienes capturadora?</h2>
+  overlay(`<div class="kicker" data-setup>${I('compass')} Primeros pasos${stepLabel('cap')}</div><h2>¿Tienes capturadora?</h2>
     <p>Con una capturadora, tu <b>PlayStation</b>, <b>Switch</b> o <b>Xbox</b> se juega aquí mismo, a pantalla completa y con la imagen afinada por la gráfica del PC.</p>
     <p>¿No tienes? La <b>PS5</b> y la <b>Xbox Series</b> también llegan por la red de casa con <b>Remote Play</b>. Y si nada de esto te interesa, no pasa nada: tus juegos de consola, horas y logros se siguen viendo.</p>
     <div class="actions pick">${btn('Sí, tengo capturadora', 'capSet|1', 1, 'tv')}${btn('No, prefiero Remote Play', 'capSet|rp', 0, 'wifi')}${btn('No, solo quiero ver mis juegos', 'capSet|0', 0, 'power-off')}</div>
@@ -2215,7 +2216,7 @@ function gameItemsRaw() {
   const pcPlats = g => { const u = ueOf(g); return new Set(['st:' + g.store, ...(u ? Object.keys(u.plats).filter(conOn).map(p => 'c:' + conGrp(p)) : [])]); };
   let items = [
     // (la última vez que lo jugaste, en el PC o en una consola: si lo tienes en Steam y en Switch y lo jugaste ayer en la Switch, sale arriba)
-    ...L.map(g => { const tags = pcPlats(g), ue = ueOf(g); return { key: g.key, g, pcInst: g.installed, inst: g.installed ? 1 : 0, last: Math.max(libLast(g), (ue && ue.last) || 0), min: libMin(g), title: g.title, img: g.tile, tags,
+    ...L.map(g => { const tags = pcPlats(g), ue = ueOf(g); return { key: g.key, g, pcInst: g.installed, inst: g.installed ? 1 : 0, last: Math.max(libLast(g), (ue && ue.last) || 0), min: libMin(g), title: baseTitle(g.title), img: g.tile, tags,
       icons: platIcons([g.store, ...[...tags].filter(t => t.startsWith('c:')).map(t => t.slice(2))]) }; }),
     ...C.map(e => ({ key: 'cg:' + e.key, e, inst: 1, last: e.last || 0, min: e.total || 0, title: e.title, img: e.img, tags: new Set(Object.keys(e.plats).filter(conOn).map(p => 'c:' + conGrp(p))),
       icons: platIcons(Object.keys(e.plats).filter(p => p !== 'pc' && conOn(p))) })),
@@ -2267,14 +2268,14 @@ const G_BY = {
 // ---------- la nota de Metacritic (13-12-2026; 14-12-2026: en todos los juegos posibles) ----------
 // Solo la nota de Metacritic, nunca leída de metacritic.com (lib/storeapi.js mcScores): la de la ficha de Steam, la que da RAWG o la de Wikidata,
 // guardada 30 días en este PC. Se pide la de toda la biblioteca y la de las secciones de la Tienda nada más arrancar (mcWarm); llega por lotes (mcReady).
-// (14-12-2026, el usuario: «la insignia tapa otros iconos») en las tarjetas solo sale al ordenar por nota de Metacritic (mcShow), en la línea del nombre
+// (14-12-2026, el usuario: «la insignia tapa otros iconos») en las tarjetas va en una esquina (mcShow), en la línea del nombre
 const MC = {}, MCS = {}, mcAsked = new Set();
 // (13-12-2026) los que no son de Steam -Epic, GOG, Xbox, consola-, por su nombre: 't:<nombre>', y los de consola con su plataforma ('@ps', '@xbox',
 // '@switch': la nota de un juego de PS5 es la de PS5)
 const mcPlat = x => { if (x && x.e && x.e.plats) { const k = Object.keys(x.e.plats); if (k.includes('pc')) return ''; const g = k.map(conGrp).find(Boolean); return g || ''; }
   const st = String((x && x.store) || ''); return st === 'ps' || st === 'xbox' ? st : st === 'nintendo' || st === 'switch' ? 'switch' : ''; };
 const mcId = x => { const k = String((x && x.key) || ''), m = /^(?:own:)?steam:(\d+)$/.exec(k); if (m) return m[1]; if (x && !x.key && !x.store && /^\d{1,10}$/.test(String(x.id || ''))) return String(x.id);
-  const t = x && String(x.title || '').replace(/\s+/g, ' ').trim(), p = mcPlat(x); return t && t.length <= 120 ? 't:' + t + (p ? '@' + p : '') : null; };
+  const t = x && baseTitle(x.title).replace(/\s+/g, ' ').trim(), p = mcPlat(x); return t && t.length <= 120 ? 't:' + t + (p ? '@' + p : '') : null; };
 const mcOf = x => { const id = mcId(x); return id && MC[id] != null ? MC[id] : null; };
 const mcPut = r => { if (!r) return false; const f = r.__f || {}; delete r.__f; Object.assign(MC, r); Object.assign(MCS, f); return Object.keys(r).length > 0; };
 // (lo que se le pasa: el id y, de los de Steam, su nombre y su año, para buscarlo en RAWG si Steam y Wikidata no la saben)
@@ -2282,7 +2283,7 @@ function mcAsk(list, front) {
   const L = (list || []).map(x => { const id = mcId(x); return id && !mcAsked.has(id) ? { id, t: /^\d/.test(id) ? x.title : undefined, y: x.year || undefined } : null; }).filter(Boolean);
   if (!L.length) return;
   L.forEach(o => mcAsked.add(o.id));
-  api.metacritic(L, true, !!front).then(r => { if (mcPut(r)) mcRe(); }).catch(() => {});
+  api.metacritic(L, true, !!front).then(r => { if (mcPut(r)) mcRe(); }).catch(() => L.forEach(o => mcAsked.delete(o.id)));
 }
 // al arrancar: la nota de toda la biblioteca y de las secciones de la Tienda guardadas en este PC, sin esperar a que se abran
 let mcWarmed = false;
@@ -2299,8 +2300,15 @@ async function mcWarm() {
 (function mcWarmLoop() { setTimeout(() => mcWarm().catch(() => {}).then(() => { if (!mcWarmed) mcWarmLoop(); }), 2500); })();
 // (las condiciones de RAWG: donde sale una nota suya, «Datos de RAWG» con enlace a su web)
 const mcRawg = () => mcShow() && Object.values(MCS).includes('rawg') ? `<button class="chip f" data-act="rawg|">Datos de RAWG</button>` : '';
-const mcCls = v => v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo';
-const mcPillD = x => { const v = mcShow() ? mcOf(x) : null; return v == null ? '' : `<b class="mcs ${mcCls(v)}" data-noi18n>Metacritic ${v}</b>`; };
+const mcSuffix = id => ({ original: ' · Original', 'ref:PC': ' · PC', 'ref:PS': ' · PS', 'ref:Xbox': ' · Xbox', 'ref:Switch': ' · Switch' })[MCS[id]] || '';
+const mcLabel = x => {
+  const score = mcOf(x);
+  if (!mcShow()) return null;
+  if (!score) return '—';
+  return mcSuffix(mcId(x)) ? score + mcSuffix(mcId(x)) : score;
+};
+const mcCls = v => v === '—' ? 'unknown' : parseInt(v,10) >= 75 ? 'hi' : parseInt(v,10) >= 50 ? 'mid' : 'lo';
+const mcPillD = x => { const v = mcLabel(x); return v == null ? '' : `<b class="mcs ${mcCls(v)}" data-noi18n>Metacritic ${v}</b>`; };
 // las tarjetas de la fila de la Tienda, en el orden por nota de ahora, sin rehacerlas (las carátulas no parpadean y el foco se queda)
 // (14-12-2026) el foco está en una tarjeta de la fila (te estás moviendo por ella): el elemento, o null
 const railNav = () => { const a = document.activeElement; return a && a.closest && a.closest('#rail') && !$('ov').classList.contains('show') ? a : null; };
@@ -2311,9 +2319,9 @@ function mcFront(list, key) {
   mcFrontAt[key] = Date.now();
   const L = list.slice(0, 60).map(x => { const id = mcId(x); return id ? { id, t: /^\d/.test(id) ? x.title : undefined, y: x.year || undefined } : null; }).filter(Boolean);
   L.forEach(o => mcAsked.add(o.id));
-  api.metacritic(L, true, true).then(r => { if (mcPut(r)) mcRe(); }).catch(() => {});
+  api.metacritic(L, true, true).then(r => { if (mcPut(r)) mcRe(); }).catch(() => L.forEach(o => mcAsked.delete(o.id)));
 }
-const mcShow = () => (tab === 'juegos' && prefs.gSort === 'mc') || (tab === 'tienda' && prefs.sSort === 'mc');
+const mcShow = () => tab === 'juegos' || tab === 'tienda';
 // (14-12-2026, el usuario, build 50: «con ordenar por nota de Metacritic todo se mueve» y «abro un juego en la Biblioteca y de repente cambia a
 // otro») cada nota que llegaba volvía a ordenar la fila o la cuadrícula mientras mirabas. Ahora el orden por nota usa la nota que tenía cada
 // juego al abrir esa pestaña o sección (mcSortOf): las que llegan después solo ponen su insignia en su sitio; el orden nuevo, al volver a
@@ -2328,10 +2336,14 @@ function mcSortOf(x, scope) {
 let mcSnapSec = null;
 let mcReT = null;
 function mcRe() {
+  for (const line of document.querySelectorAll('[data-mcid]')) {
+    const value = MC[line.dataset.mcid], badge = line.querySelector('.mcs');
+    if (value && badge) { badge.textContent = value; badge.className = 'mcs ' + mcCls(value); badge.nextElementSibling.textContent = 'Metacritic' + mcSuffix(line.dataset.mcid); }
+  }
   clearTimeout(mcReT);
   mcReT = setTimeout(() => {
     // (14-12-2026, build 50) una nota que llega: solo su insignia, en su sitio. Nada de volver a ordenar, repintar, mover el foco ni desplazar
-    if (tab === 'juegos' && prefs.gSort === 'mc') mcBadgesLib();
+    if (tab === 'juegos') mcBadgesLib();
     else if (tab === 'tienda') cardPaint();
   }, 600);
 }
@@ -2340,7 +2352,7 @@ function mcBadgesLib() {
   const by = new Map((gameItems() || []).map(x => [x.key, x]));
   for (const t of document.querySelectorAll('#rail [data-k], #dGrid [data-k]')) {
     const x = by.get(t.dataset.k); if (!x) continue;
-    const v = mcShow() ? mcOf(x) : null, d = !!t.closest('#dGrid'), m = t.querySelector('.mcs');
+    const v = mcLabel(x), d = !!t.closest('#dGrid'), m = t.querySelector('.mcs');
     if (v == null) { if (m) m.remove(); continue; }
     if (m && m.textContent === 'Metacritic ' + v) continue;
     const h = d ? mcPillD(x) : `<b class="mcs tc ${mcCls(v)}" data-noi18n>Metacritic ${v}</b>`;
@@ -2366,8 +2378,8 @@ const R = {
       // (13-12-2026) la nota de toda la biblioteca, poco a poco y en segundo plano: primero las de los que se ven (los 24 primeros), y en la tarjeta
       mcAsk(items.slice(0, 24), true); mcAsk(items.slice(24));
       return items.map(x => x.g
-        ? tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, dim: !x.g.installed, mc: mcShow() ? mcOf(x) : null })
-        : tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, grad: '#151a24', dim: !!x.r, mc: mcShow() ? mcOf(x) : null })).join('');
+        ? tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, dim: !x.g.installed, mc: mcLabel(x) })
+        : tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, grad: '#151a24', dim: !!x.r, mc: mcLabel(x) })).join('');
     },
     hero(k) {
       if (k === '_load') { setBg(null, 'x'); return `<div class="kicker">Playnido</div><h1>Buscando tus juegos…</h1>`; }
@@ -2382,7 +2394,7 @@ const R = {
       // (las horas y los logros solo salen en Progreso)
       const lp = fmtDate(libLast(g));
       const con = consoleOf(g);
-      return `<div class="kicker">${esc(STORE[g.store])}${con ? ' · ' + PLAT[con.cp].n : ''} · ${g.installed ? 'Instalado' : 'No instalado'}${running.has(g.key) ? ' · <span class="ok">Jugando ahora</span>' : ''}</div><h1>${esc(g.title)}</h1>
+      return `<div class="kicker">${esc(STORE[g.store])}${con ? ' · ' + PLAT[con.cp].n : ''} · ${g.installed ? 'Instalado' : 'No instalado'}${running.has(g.key) ? ' · <span class="ok">Jugando ahora</span>' : ''}</div><h1>${esc(baseTitle(g.title))}</h1>
         ${lp ? `<div class="stats"><span class="st">${I('clock')}Última vez: ${lp}</span></div>` : ''}
         <div class="actions">${g.custom ? playBtn(g) + btn('Quitar de Playnido', 'customDel|' + g.key, 0, 'trash-2') : g.installed ? playBtn(g) : btn('Instalar', 'install|' + g.key, 1, 'download') + (con && canPlayCon(con.cp) ? btn(`Jugar en ${PLAT[con.cp].n}`, 'conAsk|pc:' + g.key, 0, 'tv') : '')}${g.installed ? foBtn(g) : ''}</div>${optHint(g.key)}`;
     },
@@ -2492,7 +2504,7 @@ const R = {
       if (sec === 'buscar') {
         const s = shop['buscar:' + searchTerm];
         return tile('_search', 'search', { wide: 1, title: searchTerm ? `Buscar otra vez` : 'Buscar un juego', sub: searchTerm ? `«${searchTerm}»` : 'Con el teclado en pantalla', icon: I('search'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' }) +
-          (s ? (mcFront(s, 'buscar:' + searchTerm), sSorted(s).map(shopTile).join('')) : '');   // (con su precio, como las demás secciones)
+          (s ? (mcFront(s, 'buscar:' + searchTerm), sSorted(baseTitle.group(s)).map(shopTile).join('')) : '');   // (con su precio, como las demás secciones)
       }
       // (13-12-2026, el usuario: «crea una sección en Tienda sobre juegos que tienen muchísima rebaja de precio con alguna de las llaves respecto a lo
       // más barato en tiendas») Chollos en claves: cholloList
@@ -2510,7 +2522,7 @@ const R = {
         if (L.length) mcFront(L, 'chollos');
         const show = L.length >= CH_MIN || (L.length && !cholloBusy);
         cholloHold = show ? L.map(x => x.id) : null;
-        return show ? L.map(shopTile).join('') : tile('_chollo0', 'sec|ofertas', { wide: 1, title: cholloBusy ? 'Buscando chollos…' : 'Ahora no hay chollos', sub: `Juegos de PC con una clave al menos un ${CH_PCT} % más barata que en las tiendas oficiales`, icon: I('trending-up'), grad: 'linear-gradient(135deg,#0f2a1a,#2fa84f)' });
+        return show ? L.map(shopTile).join('') : tile('_chollo0', 'sec|ofertas', { wide: 1, title: cholloBusy ? 'Buscando chollos…' : 'Ahora no hay chollos', sub: `Juegos de PC con una clave al menos un ${CH_PCT} % más barata que en las tiendas oficiales`, icon: I('price-tag'), grad: 'linear-gradient(120deg,#153731,#24584e)' });
       }
       if (sec === 'seguimiento') {
         const L = shop.seguimiento = Object.assign(watchList(), { when: Date.now() });
@@ -2524,8 +2536,9 @@ const R = {
       secFresh(sec);
       mcFront(items, sec);
       // (14-12-2026: ordenada por nota, los de consola van en su sitio por su nota -sin nota, al final-, no todos delante sin ella)
-      if (prefs.sSort === 'mc') { const cm = conMix(sec, true) || []; mcFront(cm, sec + ':con'); return sSorted([...cm, ...items]).map(shopTile).join(''); }
-      return conMix(sec) + sSorted(items).map(shopTile).join('');
+      const cm = conMix(sec, true) || [];
+      if (cm.length) mcFront(cm, sec + ':con');
+      return sSorted(baseTitle.group([...cm, ...items])).map(shopTile).join('');
     },
     hero(k) {
       if (k === '_load') { setBg(null, 'tienda'); return `<div class="kicker">Tienda</div><h1>Cargando juegos…</h1>`; }
@@ -2617,8 +2630,8 @@ const R = {
       }
       // (11-12-2026: Instant Gaming, siempre a mano, también mientras se buscaban los precios: un botón «Ver precio en Instant Gaming». 12-12-2026,
       // el usuario: «¿por qué das la opción de ver precio si no hay stock?»: ya no; su precio sale en su tarjeta en cuanto llega, si lo tiene)
-      return `<div class="kicker">${x.platform ? esc(x.platform) + (d.genres && d.genres.length ? ' · ' : '') : ''}${d.genres && d.genres.length ? esc(d.genres.slice(0, 3).join(' · ')) : x.platform ? '' : 'Tienda'}${owned.length ? ` · <span class="ok">${I('circle-check')}Ya lo tienes en ${esc(owned.join(', '))}</span>` : ''}</div><h1>${esc(d.title || x.title)}</h1>
-        ${(() => { const v = d.mc != null ? d.mc : mcOf(x); if (d.mc != null && !x.store) MC[String(x.id)] = d.mc; return v != null ? `<p class="info mcline"><span class="mcs ${v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo'}">${v}</span><span>Nota en Metacritic</span>${d.mc == null && MCS[mcId(x)] === 'rawg' ? `<button class="chip f" data-act="rawg|">Datos de RAWG</button>` : ''}</p>` : ''; })()}
+      return `<div class="kicker">${x.platform ? esc(x.platform) + (d.genres && d.genres.length ? ' · ' : '') : ''}${d.genres && d.genres.length ? esc(d.genres.slice(0, 3).join(' · ')) : x.platform ? '' : 'Tienda'}${owned.length ? ` · <span class="ok">${I('circle-check')}Ya lo tienes en ${esc(owned.join(', '))}</span>` : ''}</div><h1>${esc(baseTitle(d.title || x.title))}</h1>
+        ${(() => { mcAsk([x], true); const v = d.mc != null ? d.mc : mcOf(x); if (d.mc != null && !x.store) { MC[String(x.id)] = d.mc; MCS[String(x.id)] = 'steam'; } return v != null ? `<p class="info mcline" data-mcid="${esc(mcId(x) || '')}"><span class="mcs ${v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo'}">${v}</span><span>${d.mc == null ? 'Metacritic' + mcSuffix(mcId(x)) : 'Nota en Metacritic'}</span>${d.mc == null && MCS[mcId(x)] === 'rawg' ? `<button class="chip f" data-act="rawg|">Datos de RAWG</button>` : ''}</p>` : `<p class="info mcline" data-mcid="${esc(mcId(x) || '')}"><span class="mcs unknown">—</span><span>Metacritic</span></p>`; })()}
         ${buy.many ? '' : `<p class="info clamp">${p ? `<span class="big">${eur(p.final)}</span>${p.discount ? ` <span class="strike">${eur(p.initial)}</span> (−${p.discount} %)` : ''}<br>` : ''}${esc(d.desc || '')}</p>`}
         <div class="actions buy">${buy.join('')}</div>`;
     },
@@ -3040,7 +3053,7 @@ async function shopLearn(L) {
   const need = L.filter(x => x.id && !shopKnown[x.id]), gen = shopGen;
   if (!need.length) return;
   for (const x of need) shopKnown[x.id] = {};
-  let r = null; try { r = await api.storeKnown(need.map(x => ({ id: x.id, title: x.title, app: x.store ? '' : x.id, year: x.year }))); } catch {}
+  let r = null; try { r = await api.storeKnown(need.map(x => ({ id: x.id, title: baseTitle(x.title), app: x.store ? '' : x.id, year: x.year }))); } catch {}
   if (!r || gen !== shopGen) return;
   for (const x of need) {
     const k = r[x.id]; if (!k) continue;
@@ -3103,7 +3116,7 @@ function shopBadges(k, only) {
     const s2 = t.querySelector('small.k2'); if (s2) { s2.innerHTML = esc(tp.k2 || '').replace('\n', '<br>'); s2.classList.toggle('off', !tp.k2); }
     t.classList.toggle('dc', tp.dc);
     // (14-12-2026) la nota de Metacritic, en su sitio (tile: .mcs.tc), con el orden por nota
-    const v = mcShow() ? mcOf(x) : null, m = t.querySelector('.mcs.tc');
+    const v = mcLabel(x), m = t.querySelector('.mcs.tc');
     if (v == null) { if (m) m.remove(); }
     else if (!m || m.textContent !== 'Metacritic ' + v) { const h = `<b class="mcs tc ${mcCls(v)}" data-noi18n>Metacritic ${v}</b>`; if (m) m.outerHTML = h; else t.querySelector('.lab').insertAdjacentHTML('beforebegin', h); }
   }
@@ -3196,8 +3209,8 @@ async function keyFill(k) {
   keyBusy[k] = true;
   let r = null; const gen = shopGen;
   // (13-12-2026) lo guardado en este PC, al momento -aunque sea de hace horas o no haya conexión-; lo de ahora, cuando llegue (abajo)
-  try { const c = await api.storeKeySaved(want.map(x => ({ id: x.id, title: x.title, app: x.store ? '' : x.id, year: x.year }))); if (c && gen === shopGen) { let n = 0; for (const x of want) if (c[x.id] && !keyP[x.id]) { keyP[x.id] = { at: 0, v: c[x.id] }; n++; } if (n) cardPaint(); } } catch {}
-  try { r = await api.storeKeyPrices(want.map(x => ({ id: x.id, title: x.title, app: x.store ? '' : x.id, year: x.year }))); } catch {} finally { keyBusy[k] = false; }
+  try { const c = await api.storeKeySaved(want.map(x => ({ id: x.id, title: baseTitle(x.title), app: x.store ? '' : x.id, year: x.year }))); if (c && gen === shopGen) { let n = 0; for (const x of want) if (c[x.id] && !keyP[x.id]) { keyP[x.id] = { at: 0, v: c[x.id] }; n++; } if (n) cardPaint(); } } catch {}
+  try { r = await api.storeKeyPrices(want.map(x => ({ id: x.id, title: baseTitle(x.title), app: x.store ? '' : x.id, year: x.year }))); } catch {} finally { keyBusy[k] = false; }
   if (gen !== shopGen) { keyFill(k); return; }   // (otra región: las de ahora)
   if (!r) return;
   // (nada de nada -sin conexión y sin nada guardado, o el servidor sin precios-: se vuelve a mirar a los 10 minutos, no a las 3 horas)
@@ -3231,7 +3244,10 @@ async function moreSec(k) {
   else setTimeout(() => keyFill(k), 0);   // (11-12-2026: y las webs de claves de la página nueva)
   if (tab !== 'tienda' || sec !== k || inDetail() || !add.length) return;
   const rail = $('rail');
-  rail.insertAdjacentHTML('beforeend', add.map(shopTile).join(''));
+  const visible = new Set(baseTitle.group([...(conMix(k, true) || []), ...shop[k]]));
+  const shown = new Set([...rail.querySelectorAll('[data-k^="s:"]')].map(t => t.dataset.k.slice(2)));
+  if ([...shown].some(id => !visible.has(shopItem(id)))) { render(); return; }
+  rail.insertAdjacentHTML('beforeend', add.filter(x => visible.has(x)).map(shopTile).join(''));
   for (const t of rail.querySelectorAll('[data-img]')) lazy.observe(t);
   railSync(k);
 }
@@ -3497,7 +3513,7 @@ async function loadCon(id, s, title, year, prio) {
   if (!title || (conBusy[k] != null && (!prio || conBusy[k] === prio)) || (e && (!prio || (e.retry ? Date.now() < e.retry : Date.now() - e.at < CON_NEW)))) return;
   conBusy[k] = prio;
   let r = null;
-  try { r = await api.consolePrice(title, s, year ? +year : null, !!prio); } catch {} finally { if (conBusy[k] === prio) delete conBusy[k]; }
+  try { r = await api.consolePrice(baseTitle(title), s, year ? +year : null, !!prio); } catch {} finally { if (conBusy[k] === prio) delete conBusy[k]; }
   if (gen !== shopGen || (r && r.cut)) return;   // (cut: se dejó para luego, al pasar a otra ficha)
   const c = consP[id] = consP[id] || {}, old = c[s] || {};
   c[s] = r && !r.fail ? { o: r.v || null, at: r.at || Date.now(), retry: 0 } : { o: (r && r.v) || old.o || null, at: (r && r.at) || old.at || 0, retry: Date.now() + 2 * 60e3 };
@@ -3511,7 +3527,7 @@ async function loadTOff(id, title) {
   if (tOffBusy[id] || !title) return;
   tOffBusy[id] = true;
   let r = null; const gen = shopGen;
-  try { r = await api.storeTitleOffers(title, lookingAt(id)); } catch {} finally { tOffBusy[id] = false; }
+  try { r = await api.storeTitleOffers(baseTitle(title), lookingAt(id)); } catch {} finally { tOffBusy[id] = false; }
   if (gen !== shopGen) return;
   const old = tOff[id], n = r && r.pending ? ((old && old.n) || 0) + 1 : 0;
   tOff[id] = { others: (r && r.others) || (old && old.others) || [], stale: !!(r && r.stale), pricesAt: r && r.pricesAt, pnOff: !!(r && r.pnOff), n,
@@ -4523,8 +4539,8 @@ async function act(a) {
     appsList = await api.apps(); appsView = 'sc'; render();
     // (una web sin protección de vídeo, con Playnido Capture instalado: ¿con la imagen mejorada?)
     const a = r && r.id && appsList.find(x => x.id === r.id);
-    if (a && a.vfgOk && ceInfo && ceInfo.path) overlay(`<div class="kicker">${I('sparkles')} ${esc(s.n)}</div><h2>¿Mejorar la imagen de esta web?</h2><p>${VFG_TXT} Lo puedes cambiar en su ficha.</p>
-      <div class="actions pick">${btn('Abrirla normal', 'close', 1, 'play')}${btn('Mejorar imagen', `appVfg|${a.id}|1`, 0, 'sparkles')}</div>`);
+    if (a && a.vfgOk && ceInfo && ceInfo.path) overlay(`<div class="kicker">${I('monitor-play')} ${esc(s.n)}</div><h2>¿Mejorar la imagen de esta web?</h2><p>${VFG_TXT} Lo puedes cambiar en su ficha.</p>
+      <div class="actions pick">${btn('Abrirla normal', 'close', 1, 'play')}${btn('Mejorar imagen', `appVfg|${a.id}|1`, 0, 'monitor-play')}</div>`);
   }
   else if (k === 'appVfg') {
     closeOv();
@@ -4876,7 +4892,7 @@ async function act(a) {
   // anclado a la app») tres formas de usarla, elegidas aquí: consola (el PC como una consola), consola como una app, o escritorio
   else if (k === 'uiToggle') {
     const cur = desk() ? 'escritorio' : ui.anchor === false ? 'libre' : 'consola';
-    overlay(`<div class="kicker">${I('sparkles')} Ajustes</div><h2>Modo de Playnido</h2>
+    overlay(`<div class="kicker">${I('settings')} Ajustes</div><h2>Modo de Playnido</h2>
       <div class="modePick">
         <button class="modeCard f ${cur === 'consola' ? 'on' : ''}" data-act="uiPick|consola">${I('gamepad-2')}<b>Modo consola</b><span>El PC funciona como una consola: Playnido se queda delante, esconde la barra de tareas y lo que se abra solo.</span></button>
         <button class="modeCard f ${cur === 'libre' ? 'on' : ''}" data-act="uiPick|libre">${I('app-window')}<b>Consola, como una app</b><span>Con el mando y a pantalla completa, pero sin tomar el PC: no se abre con Windows, no esconde nada y sales cuando quieras (Alt+Tab, o Apagar › Volver a Windows).</span></button>
@@ -5662,7 +5678,7 @@ const AV_N = {
   blush: ['Sin colorete', 'Con colorete'],
   bgP: ['Liso', 'Círculo', 'Lunares', 'Rayas', 'Ondas', 'Horizonte', 'Cuadros', 'Confeti', 'Trama'],
   // (el usuario: «que parezca menos IA») cómo se dibuja: a mano (trazo que tiembla y grano de papel), limpio o como pegatina
-  style: ['A mano', 'Limpio', 'Pegatina', 'Realista'], tilt: ['Muy ladeada', 'Ladeada', 'Recta', 'Ladeada', 'Muy ladeada'],
+  style: ['A mano', 'Limpio', 'Pegatina', 'Realista', 'Cómic'], tilt: ['Muy ladeada', 'Ladeada', 'Recta', 'Ladeada', 'Muy ladeada'],
 };
 // Paletas: cada cosa con sus colores
 const AV_PALS = {
@@ -5672,7 +5688,32 @@ const AV_PALS = {
   // (colores de lápiz y de cartel, menos chillones: los de antes eran los típicos de una IA)
   any: ['f4efe6', 'd9cfbf', '8f8a82', '45434a', '24232a', 'c8453c', 'e3784d', 'eba13a', 'e9cf6b', '9cb86a', '4f9573', '4f9fa3', '4d79a8', '33507a', '6d5a9c', 'a95f8c', 'e7a5a0', 'a8754a'],
 };
+// Cada combinación modifica solo su grupo, sin añadir campos al perfil guardado.
+const AV_SETS = {
+  outfits: [
+    ['Campus', 5,'223759','f3dfb2',0,'223759',0,'223759'],
+    ['Pista', 8,'a93132','fff2da',1,'a93132',0,'a93132'],
+    ['Estudio', 9,'252931','d8cfbf',0,'252931',4,'df893d'],
+    ['Puerto', 4,'edede2','234565',16,'c43e29',0,'234565'],
+    ['Bosque', 1,'245449','c9d6a5',15,'c5ae79',0,'245449'],
+    ['Taller', 7,'e5cc96','344e77',5,'953f35',0,'344e77'],
+    ['Terraza', 2,'f8ece0','593e30',0,'593e30',3,'d3a647'],
+    ['Invierno', 5,'4b5e71','dde2df',2,'253c5a',1,'c45d34'],
+    ['Directo', 1,'665592','e3cad7',3,'302b3a',0,'665592']
+  ].map(([label,top,topC,top2,hat,hatC,acc,accC]) => [label,{top,topC,top2,hat,hatC,acc,accC}]),
+  faces: [
+    ['Tranquilo',1,2,0,0],['De buen humor',2,2,8,1],['Guiño',4,6,4,0],
+    ['Concentrado',12,3,3,0],['Sorpresa',1,4,2,0],['Soñoliento',3,1,3,0],
+    ['Pícaro',12,6,4,0],['Sonrisa',11,2,1,1],['Sereno',9,2,0,0]
+  ].map(([label,eyes,brows,mouth,blush]) => [label,{eyes,brows,mouth,blush}]),
+  papers: [
+    ['Arcilla',1,'b54734','efad75'],['Tinta',4,'182e43','3a6380'],['Oliva',3,'586342','8d995d'],
+    ['Piscina',6,'387e83','76bfba'],['Arena',2,'e6c594','987453'],['Ciruela',8,'4a2a46','996686'],
+    ['Sol',5,'f4b044','cd542f'],['Hielo',1,'8ea8ca','d7e5ef'],['Carbón',0,'303136','55555d']
+  ].map(([label,bgP,bg,bg2]) => [label,{bgP,bg,bg2}])
+};
 const AV_CATS = [
+  ['looks', 'Estilos', 'palette', [['style','Trazo'],['outfits','Conjuntos'],['faces','Expresiones'],['papers','Fondos']]],
   ['cara', 'Cara', 'smile', [['head', 'Forma'], ['skin', 'Piel', 'skin'], ['earS', 'Orejas'], ['blush', 'Colorete'], ['mark', 'Marcas'], ['markC', 'Color de las marcas', 'any'], ['ear', 'Pendientes'], ['earC', 'Color de los pendientes', 'any']]],
   ['ojos', 'Ojos', 'eye', [['eyes', 'Ojos'], ['eyeC', 'Color', 'eye'], ['eyeS', 'Tamaño'], ['eyeD', 'Separación'], ['eyeY', 'Altura'], ['brows', 'Cejas']]],
   ['boca', 'Boca', 'message-circle', [['mouth', 'Boca'], ['mouthY', 'Altura'], ['nose', 'Nariz']]],
@@ -5680,7 +5721,7 @@ const AV_CATS = [
   ['ropa', 'Ropa', 'shirt', [['top', 'Prenda'], ['topC', 'Color', 'any'], ['top2', 'Detalles', 'any'], ['build', 'Cuerpo'], ['acc', 'Cuello'], ['accC', 'Color del cuello', 'any']]],
   ['extras', 'Complementos', 'crown', [['hat', 'Cabeza'], ['hatC', 'Color', 'any'], ['glass', 'Gafas'], ['glassC', 'Color de las gafas', 'any']]],
   ['fondo', 'Fondo', 'image', [['bgP', 'Estilo'], ['bg', 'Color', 'any'], ['bg2', 'Segundo color', 'any']]],
-  ['dibujo', 'Dibujo', 'sparkles', [['style', 'Trazo'], ['tilt', 'Postura']]],
+  ['dibujo', 'Dibujo', 'brush', [['style', 'Trazo'], ['tilt', 'Postura']]],
 ];
 let avEd = null;
 // (las miniaturas, de cerca: la parte que se está cambiando)
@@ -5688,7 +5729,7 @@ const AV_VB = { hairM: '0 -6 200 125', eyes: '52 62 96 60', eyeS: '52 62 96 60',
   eyeY: '36 44 128 80', mouthY: '40 60 120 75', earS: '10 40 180 112', blush: '44 72 112 70', build: '0 80 200 125', acc: '20 112 160 100', tilt: '0 10 200 125' };
 function avOpen() {
   const cur = pnSt && pnSt.avatar && PNAV.valid(pnSt.avatar) ? PNAV.decode(pnSt.avatar) : PNAV.random();
-  avEd = { o: cur, cat: 'cara', sub: 0, undo: [] };
+  avEd = { o: cur, cat: 'looks', sub: 0, undo: [], redo: [] };
   overlay('<div></div>', true); avRender();
 }
 const avIsCol = k => (PNAV.F.find(x => x[0] === k) || [])[1] === 'c';
@@ -5699,14 +5740,27 @@ const avView = o => avEd && avEd.cat === 'pelo' && (AV_CATS.find(x => x[0] === '
   : avEd && avEd.cat === 'ojos' ? { ...o, glass: 0 } : o;
 function avPanel() {
   const { o, cat } = avEd, c = AV_CATS.find(x => x[0] === cat), [k, , pal] = c[3][avEd.sub] || c[3][0];
+  if (AV_SETS[k]) {
+    return '<div class="avGridOpts avLooks">' + AV_SETS[k].map(([label, patch], i) => {
+      const active = Object.entries(patch).every(([key,v]) => o[key] === v);
+      return `<button class="avOpt f ${active ? 'on' : ''}" data-act="avLook|${k}|${i}" aria-pressed="${active}"><span class="avTh"><img src="${PNAV.url({...o,...patch})}" alt=""></span><span class="avNm">${label}</span></button>`;
+    }).join('') + '</div>';
+  }
   if (avIsCol(k)) {
     const sw = AV_PALS[pal].map(h => `<button class="avSw f ${o[k] === h ? 'on' : ''}" style="--c:#${h}" data-act="avSet|${k}|${h}"></button>`).join('');
     // la barra de luz: el color de ahora, de más oscuro a más claro
     const steps = [-.45, -.34, -.23, -.12, 0, .14, .28, .42, .56].map(a => a ? PNAV.shade(o[k], a).slice(1) : o[k]);
     const bar = steps.map((h, i) => `<button class="avLt f ${i === 4 ? 'on' : ''}" style="--c:#${h}" data-act="avSet|${k}|${h}"></button>`).join('');
-    return `<div class="avSws">${sw}</div><div class="avLtLab"><span>Más oscuro</span><span>Más claro</span></div><div class="avLts">${bar}</div>`;
+    const mix = ['Rojo','Verde','Azul'].map((name,i) => {
+      const n = parseInt(o[k].slice(i*2,i*2+2),16);
+      const step = (d,icon) => `<button class="avStep f" data-act="avMix|${k}|${i}:${d}" aria-label="${name} ${d}">${I(icon)}</button>`;
+      return `<div class="avChannel"><span>${name}</span>${step(-5,'minus')}<b>${n}</b>${step(5,'plus')}</div>`;
+    }).join('');
+    return `<div class="avSws">${sw}</div><div class="avMix">${mix}</div><div class="avHex"><i style="background:#${o[k]}"></i>#${o[k].toUpperCase()}</div><div class="avLtLab"><span>Más oscuro</span><span>Más claro</span></div><div class="avLts">${bar}</div>`;
   }
   const names = AV_N[k] || [];
+  if (k === 'style') return '<div class="avGridOpts avStyles">' + [4,1,0,2,3].map(i =>
+    `<button class="avOpt f ${o.style===i?'on':''}" data-act="avSet|style|${i}"><span class="avTh"><img src="${PNAV.url({...o,style:i})}" alt=""></span><span class="avNm">${names[i]}</span></button>`).join('') + '</div>';
   return `<div class="avGridOpts">${names.map((n, i) => `<button class="avOpt f ${o[k] === i ? 'on' : ''}" data-act="avSet|${k}|${i}">
     <span class="avTh"><img src="${PNAV.url(avView({ ...o, ...(k === 'hairM' && (!o.hair || o.hair === 2) ? { hair: 1 } : {}), [k]: i }), AV_VB[k])}" alt="" loading="lazy"></span><span class="avNm">${n}</span></button>`).join('')}</div>`;
 }
@@ -5714,8 +5768,8 @@ function avRender(focus) {
   const { o, cat } = avEd, c = AV_CATS.find(x => x[0] === cat);
   const p = $('panel'); p.className = 'panel avPanel';
   p.innerHTML = `<div class="avEd">
-    <div class="avStage"><div class="avSpot"></div><img class="avBig" src="${PNAV.url(avView(o))}" alt=""><div class="avFloor"></div>
-      <div class="avBtns">${btn('Al azar', 'avRnd', 0, 'shuffle')}${btn('Deshacer', 'avUndo', 0, 'undo-2')}${btn('Guardar', 'avSave', 1, 'check')}</div></div>
+    <div class="avStage"><div class="avHeading">Tu avatar</div><img class="avBig" src="${PNAV.url(avView(o))}" alt="Vista previa del avatar"><div class="avBadge"><img src="${PNAV.url(o)}" alt=""><span>${esc(pnSt?.name || 'Perfil')}</span></div>
+      <div class="avBtns">${btn('Al azar', 'avRnd', 0, 'shuffle')}${[['avUndo','Deshacer','undo-2',avEd.undo],['avRedo','Rehacer','redo',avEd.redo]].map(([action,label,icon,list]) => `<button class="btn f avHist" data-act="${action}" title="${label}" aria-label="${label}" aria-disabled="${!list.length}">${I(icon)}</button>`).join('')}${btn('Guardar', 'avSave', 1, 'check')}</div></div>
     <div class="avCats">${AV_CATS.map(([k2, t, ic]) => `<button class="avCat f ${k2 === cat ? 'on' : ''}" data-act="avCat|${k2}">${I(ic)}<span>${t}</span></button>`).join('')}</div>
     <div class="avRight"><div class="avSubs">${c[3].map(([, t], i) => `<button class="avSub f ${i === avEd.sub ? 'on' : ''}" data-act="avSub|${i}">${t}</button>`).join('')}</div>
       <div class="avBody">${avPanel()}</div>
@@ -5723,20 +5777,35 @@ function avRender(focus) {
   const f = focus && p.querySelector(`[data-act="${focus}"]`) || p.querySelector('.avBody .on') || p.querySelector(`[data-act="avCat|${cat}"]`);
   f && f.focus({ preventScroll: true }); f && f.scrollIntoView && f.closest('.avBody') && f.scrollIntoView({ block: 'nearest' });
   // al pasar por una opción, se ve puesta en el avatar grande (con A se queda). (addEventListener: «onfocusin» no existe y no hacía nada)
-  p.firstElementChild.addEventListener('focusin', e => { const b = e.target.closest('[data-act^="avSet|"]'), big = p.querySelector('.avBig'); if (!big) return;
+  p.firstElementChild.addEventListener('focusin', e => { const b = e.target.closest('[data-act^="avSet|"],[data-act^="avLook|"]'), big = p.querySelector('.avBig'); if (!big) return;
     if (!b) { big.src = PNAV.url(avView(avEd.o)); return; }
-    const [, k2, v2] = b.dataset.act.split('|'); big.src = PNAV.url(avView({ ...avEd.o, [k2]: avIsCol(k2) ? v2 : +v2 })); });
+    const [action, k2, v2] = b.dataset.act.split('|');
+    const change = action === 'avLook' ? AV_SETS[k2][v2][1] : { [k2]: avIsCol(k2) ? v2 : +v2 };
+    big.src = PNAV.url(avView({ ...avEd.o, ...change })); });
 }
 function avAct(k, v, w) {
   if (k === 'avOpen') return closeOv(), avOpen();
   if (!avEd) return;
-  const push = () => { avEd.undo.push({ ...avEd.o }); if (avEd.undo.length > 60) avEd.undo.shift(); };
+  const push = () => { avEd.redo.length = 0; avEd.undo.push({ ...avEd.o }); if (avEd.undo.length > 60) avEd.undo.shift(); };
   const a = [k, v, w].filter(x => x != null).join('|');
   if (k === 'avCat') { avEd.cat = v; avEd.sub = 0; return avRender('avCat|' + v); }
   if (k === 'avSub') { avEd.sub = +v; return avRender('avSub|' + v); }
+  if (k === 'avMix' && avIsCol(v)) {
+    const [i,step] = w.split(':').map(Number), hex = avEd.o[v];
+    const value = Math.min(255, Math.max(0,parseInt(hex.slice(i*2,i*2+2),16) + step));
+    const next = hex.slice(0,i*2) + value.toString(16).padStart(2,'0') + hex.slice(i*2+2);
+    if (next !== hex) { push(); avEd.o[v] = next; }
+    return avRender(a);
+  }
+  if (k === 'avLook' && AV_SETS[v]?.[w]) {
+    const patch = AV_SETS[v][w][1];
+    if (Object.entries(patch).some(([key,val]) => avEd.o[key] !== val)) { push(); Object.assign(avEd.o, patch); sound('toggle'); }
+    return avRender(a);
+  }
   if (k === 'avSet') { push(); if (v === 'style') avEd.styleSet = 1; avEd.o[v] = avIsCol(v) && /^[0-9a-f]{6}$/.test(w) ? w : +w; sound('toggle'); return avRender(avIsCol(v) ? `avSet|${v}|${avEd.o[v]}` : a); }
   if (k === 'avRnd') { push(); avEd.o = avEd.styleSet ? { ...PNAV.random(), style: avEd.o.style } : PNAV.random(); sound('toggle'); return avRender(document.activeElement && document.activeElement.closest('.avBody') ? null : 'avRnd'); }
-  if (k === 'avUndo') { if (avEd.undo.length) avEd.o = avEd.undo.pop(); return avRender('avUndo'); }
+  if (k === 'avUndo') { if (avEd.undo.length) { avEd.redo.push(avEd.o); avEd.o = avEd.undo.pop(); } return avRender('avUndo'); }
+  if (k === 'avRedo') { if (avEd.redo.length) { avEd.undo.push(avEd.o); avEd.o = avEd.redo.pop(); } return avRender('avRedo'); }
   if (k === 'avSave') return (async () => { const ed = avEd; if (ed.busy) return; ed.busy = 1; const r = await api.pnAvatar(PNAV.encode(ed.o)).catch(() => ({ error: 'no' })); ed.busy = 0; if (r.error) return pnErr(r); if (avEd !== ed) return;
     avEd = null; closeOv(); sound('toggle'); toast('Avatar guardado'); pnSt = await api.pnState(); await pnLoad(); render(); })();
 }
@@ -6041,7 +6110,7 @@ function pnMe(focus) {
   // (tu usuario es el título y no se cambia; las cuentas que aún no tienen, lo eligen aquí)
   const rows = [
     ...(s.login ? [] : [row('meAcc|user', 'user-round-plus', 'Usuario', '<span class="warn">Sin elegir</span>', 'Elegir')]),
-    row('avOpen', 'sparkles', 'Avatar', `<img class="meMini" src="${pic}" alt="">`, 'Editar'),
+    row('avOpen', 'smile', 'Avatar', `<img class="meMini" src="${pic}" alt="">`, 'Editar'),
     s.haspw ? row('meAcc|pass', 'shield-check', 'Cuenta', '<span>Con contraseña</span>', 'Cambiar la contraseña')
       : s.google ? row('', 'shield-check', 'Cuenta', `<span>Con Google</span>${s.gmail ? `<small class="dim" data-noi18n>${esc(s.gmail)}</small>` : ''}`)
       : row('meAcc|protect', 'shield-alert', 'Cuenta', '<span class="warn">Sin contraseña</span>', 'Proteger'),
@@ -6371,7 +6440,7 @@ setTimeout(fbCheck, 15000);
 function fbHero() {
   const fresh = (fbList || []).reduce((s, t) => s + t.fresh, 0);
   return `<div class="kicker">Ajustes · Ayuda</div><h1>Ideas y problemas</h1><p class="info">¿Echas algo de menos o algo no va bien? Cuéntaselo al desarrollador de Playnido. Te contestará aquí mismo.</p>${fresh ? `<p class="info ok">Respuestas nuevas: ${fresh}</p>` : ''}
-    <div class="actions">${btn('Contar una idea', 'fbNew|idea', 1, 'sparkles')}${btn('Contar un problema', 'fbNew|bug', 0, 'triangle-alert')}${(fbList || []).length ? btn(`Mis mensajes (${fbList.length})`, 'fbMine', 0, 'chat') : ''}</div>
+    <div class="actions">${btn('Contar una idea', 'fbNew|idea', 1, 'idea')}${btn('Contar un problema', 'fbNew|bug', 0, 'triangle-alert')}${(fbList || []).length ? btn(`Mis mensajes (${fbList.length})`, 'fbMine', 0, 'chat') : ''}</div>
     <p class="info muted">También desde la web: playnido2.github.io/playnido. No pongas contraseñas ni datos personales.</p>`;
 }
 async function fbAct(k, v) {
@@ -6539,7 +6608,7 @@ const inDetail = () => document.body.classList.contains('gdetail') && !$('ov').c
 function cycle(n) { if (launchingNow || inDetail() || ($('ov').classList.contains('show') && $('panel').querySelector('[data-setup]'))) return; closeOv(); const T = tabList(), i = T.findIndex(t => t[0] === tab); tab = T[(i + n + T.length) % T.length][0]; sound(n > 0 ? 'tabR' : 'tabL'); render(); if (tab === 'juegos') loadCe(); if (tab === 'consola') { loadCe(); api.ceWarm(); if (rpAny()) loadRp(); } if (tab === 'ajustes') loadRp(); }
 // (el usuario: "la barra de arriba de los filtros es horrible") la barra de la Tienda en una línea, por grupos: lo de descubrir, las tiendas
 // (con su logo), los géneros en un solo botón que abre la lista, y Buscar a la derecha. LB / RB siguen pasando por todas
-const SEC_MAIN = [['populares', 'star'], ['ofertas', 'zap'], ['chollos', 'trending-up'], ['novedades', 'sparkles'], ['seguimiento', 'eye'], ['claves', 'key'], ['saldo', 'wallet']];
+const SEC_MAIN = [['populares', 'star'], ['ofertas', 'discount'], ['chollos', 'price-tag'], ['novedades', 'news'], ['seguimiento', 'eye'], ['claves', 'key'], ['saldo', 'wallet']];
 const SEC_PLAT = [['nintendo', 'switch'], ['playstation', 'playstation'], ['xbox', 'xbox'], ['epic', 'epic'], ['gog', 'gog']];
 const SEC_GEN = ['accion', 'aventura', 'rpg', 'shooter', 'deportes', 'carreras', 'estrategia', 'simulacion', 'terror', 'indie'];
 const secName = k => (SECS.find(x => x[0] === k) || [])[1] || k;
@@ -6549,6 +6618,23 @@ const secName = k => (SECS.find(x => x[0] === k) || [])[1] || k;
 // era la más barata. d: su ficha (details) o, sin ella, lo de la fila (rowD). Lo de la fila (keyP: lib/storeapi.js keyBatch, que ya trae
 // también Epic, GOG, EA y Ubisoft; guardado en disco: sin conexión, lo último) completa lo que a la ficha aún le falta (pending, partial).
 // Todas en la moneda de tu región (lo que una tienda da en otra se pasa con el cambio del día: approx, «≈»), de más barata a más cara
+const offerIndexes = new WeakMap();
+function directOffer(store, key) {
+  const list = shop[CON_SEC[store] || store];
+  if (!list) return null;
+  let index = offerIndexes.get(list);
+  if (!index || index.size !== list.length) {
+    const rows = new Map();
+    for (const r of list) {
+      if (!r || r.store !== store) continue;
+      const name = baseTitle.key(r.title);
+      rows.set(name, rows.has(name) ? null : r);
+    }
+    index = {size: list.length, rows};
+    offerIndexes.set(list, index);
+  }
+  return index.rows.get(key);
+}
 function gameOffers(id, x, d) {
   const offers = [], p = (d && d.price) || x.price, pcT = d.console === '25' || d.console === '7', tO = tOff[id];
   // (10-12-2026, el usuario: «haz que haya los precios de todo») sin precio, por qué: aún no ha salido, la tienda no lo vende ahora o
@@ -6597,6 +6683,19 @@ function gameOffers(id, x, d) {
     if (o.cur === 'EUR' && o.orig > 0) { const v = payPrice(o.id, o.orig); if (v !== o.orig) { o.eur = +(o.eur * v / o.orig).toFixed(2); o.orig = v; o.adj = true; } continue; }
     const v = payPrice(o.id, o.eur); if (v !== o.eur) { o.eur = v; o.adj = true; }
   }
+  // Conservar los enlaces directos de las otras tiendas de la ficha agrupada.
+  if (tab === 'tienda' && x.title) {
+    const key = baseTitle.key(x.title);
+    for (const store of CONSOLE_SHOPS) {
+      if (store === x.store || !shopOn(store)) continue;
+      const row = directOffer(store, key);
+      if (!row?.url) continue;
+      const i = offers.findIndex(o => o.id === store);
+      if (i >= 0 && offers[i].eur != null) continue;
+      const offer = { id: store, name: shopName(store), eur: row.price?.final ?? null, disc: row.price?.discount, was: row.price?.initial, note: why(row.pst === 'soon'), act: 'buy|own|' + row.id, icon: 'gamepad-2' };
+      if (i < 0) offers.push(offer); else offers[i] = offer;
+    }
+  }
   offers.sort((a, b) => (a.eur == null) - (b.eur == null) || a.eur - b.eur);
   return offers;
 }
@@ -6644,7 +6743,7 @@ function tilePrices(x) {
 const artW = (u, w) => u && /^https:\/\/store-images\.s-microsoft\.com\/[^?]+$/.test(u) ? `${u}?q=90&w=${w}` : u;
 const tileImg = x => Math.min(210, Math.max(120, innerWidth / 10)) * devicePixelRatio > 330 ? x.tile2 || artW(x.tile, 640) : artW(x.tile, 400);
 const bgImg = x => innerWidth * devicePixelRatio > 2000 ? x.hero : artW(x.hero, 1920);
-const shopTile = x => { const t = tilePrices(x); mcAsk([x]); return tile('s:' + x.id, 'focusHero', { img: tileImg(x), wideArt: x.wideArt, title: x.title, badge: t.badge, bico: t.ico, badge2: t.k2, mc: mcShow() ? mcOf(x) : null, cls: 'pr' + (t.dc ? ' dc' : '') }); };
+const shopTile = x => { const t = tilePrices(x); mcAsk([x]); return tile('s:' + x.id, 'focusHero', { img: tileImg(x), wideArt: x.wideArt, title: baseTitle(x.title), badge: t.badge, bico: t.ico, badge2: t.k2, mc: mcLabel(x), cls: 'pr' + (t.dc ? ' dc' : '') }); };
 // (13-12-2026) la Tienda ordenada por la nota de Metacritic (prefs.sSort = 'mc'), en las secciones de juegos de Steam
 const sSorted = L => { if (prefs.sSort !== 'mc') return L; const sc = 'shop:' + sec; return L.slice().sort((a, b) => mcSortOf(b, sc) - mcSortOf(a, sc)); };
 // (el usuario: "mejora también la barra de filtros de los juegos, como en la tienda") una línea por grupos: lo tuyo (Todos, Jugando, Pasados,

@@ -58,7 +58,7 @@ const P = { pc: 'c', ps: 'p', xbox: 'x', switch: 's', o: 'o', pcx: 'm', '': 'u' 
   // 4) Wikidata: número de Steam, nombres (inglés, español) y año
   const byQ = new Map(K.filter(g => /^Q\d+$/.test(g.q)).map(g => [g.q, g]));
   const qs = [...byQ.keys()];
-  for (let i = 0; i < qs.length; i += 120) {
+  for (let i = 0; !process.env.PN_NAMES_ONLY && i < qs.length; i += 120) {
     const part = qs.slice(i, i + 120);
     const q = `SELECT ?item ?app ?l ?y WHERE { VALUES ?item { ${part.map(x => 'wd:' + x).join(' ')} }
       { ?item wdt:P1733 ?app } UNION { ?item rdfs:label|skos:altLabel ?l FILTER(LANG(?l) IN ("en", "es", "mul")) } UNION { ?item wdt:P577 ?d BIND(YEAR(?d) AS ?y) } }`;

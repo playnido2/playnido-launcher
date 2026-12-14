@@ -662,7 +662,7 @@ function pressFx(el) {
 const ACT_SFX = { resume: 'ok', home: 'ok', close: 'back', closeCe: 'back', closeGame: 'toggle', appClose: 'toggle', appMin: 'back', askClose: 'select', perfHud: 'toggle', perfLim: 'toggle', appPad: 'toggle', vfgOn: 'toggle', vfgOff: 'toggle', vol: 'move', mute: 'toggle', mx: 'toggle', dcBg: 'toggle', pwGo: 'ok', pwNo: 'back' };
 
 // Mando (la ventana tiene el foco: pad.exe la pone delante)
-let prev = [], held = null, next = 0;
+let prev = [], held = null, next = 0, loopFrame = 0;
 function loop(t) {
   if (!open) return;
   const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
@@ -686,7 +686,7 @@ function loop(t) {
     if (Math.abs(ry) > 0.25) { const s = $('panel').querySelector('.scroll'); if (s) { revA = null; s.scrollTop += Math.sign(ry) * ry * ry * 30; } }
     prev = gp.buttons.map(b => b.pressed);
   } else if (gp) prev = gp.buttons.map(b => b.pressed);
-  requestAnimationFrame(loop);
+  loopFrame = requestAnimationFrame(loop);
 }
 // Teclado y ratón también
 addEventListener('keydown', e => {
@@ -717,14 +717,26 @@ window.qc.on('qc:show', c => {
   document.body.classList.toggle('bg', !!ctx.bg);
   $('bg').style.backgroundImage = ctx.bg && ctx.bg.hero ? `url("${String(ctx.bg.hero).replace(/["\\\n]/g, c => encodeURIComponent(c))}")` : '';
   document.body.classList.add('show');
+  // El documento cargado aún no contiene la tarjeta de la capturadora.
+  // La ventana empieza a componer con opacidad cero y sin foco.
+  if ($('dock').childElementCount && $('panel').childElementCount) {
+    call('mounted', c.seq).then(ok => {
+      if (!ok) return;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (open && ctx === c) call('painted', c.seq);
+      }));
+    });
+  }
   sfx('open');
   prev = (([...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean) || { buttons: [] }).buttons).map(b => b.pressed);
-  requestAnimationFrame(loop);
+  cancelAnimationFrame(loopFrame);
+  loopFrame = requestAnimationFrame(loop);
   tick();
   setTimeout(() => { if (open && !document.hasFocus()) call('refocus'); }, 450);
 });
 window.qc.on('qc:lang', r => { if (r) i18n.set(r.lang, r.dict); });
 qc.on('qc:hide', () => {
+  cancelAnimationFrame(loopFrame);
   if (open) sfx('close');
   open = false; clearInterval(pfT); pfT = null;
   document.body.classList.remove('show');

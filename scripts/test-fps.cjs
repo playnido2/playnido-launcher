@@ -1,0 +1,98 @@
+﻿const test = require('node:test');
+const assert = require('node:assert/strict');
+const fps = require('../lib/fpsobjetivo');
+const { plan, scaleModes, screenNow } = fps._t;
+const game = {key:'custom:test', title:'Example Racer', store:'custom'};
+const config = {fpsObj:{v:99, on:true, fps:120, fg:false, os:false, games:{[game.key]:{mode:'on'}}}};
+const state = {v:6,games:{},caps:{}};
+let screen, battery = false;
+require.cache[require.resolve('electron')] = {exports:{powerMonitor:{isOnBatteryPower:()=>battery}}};
+test('hardware matrix', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  fps.init({dir:__dirname,screen:()=>screen,game:()=>game,running:()=>[],
+    readJ:(k,b)=>k==='config.json'?config:k==='fpsobj.json'?state:b,log(){},writeJ(){},perf:{setAuto(){}}});
+  const devices = [
+    null, {vendor:'intel',name:'Intel UHD',fam:'intel',idx:.06},
+    {vendor:'amd',name:'Radeon 780M',fam:'rdna3',idx:.3},
+    {vendor:'intel',name:'Arc A750',fam:'arc',idx:.8},
+    {vendor:'amd',name:'Radeon RX 6800',fam:'rdna2',idx:1.3},
+    {vendor:'nvidia',name:'RTX 4060 Ti',fam:'rtx40',idx:1.2}
+  ];
+  for (const gpu of devices) {
+    state.caps.gpu = gpu;
+    const s = state.games[game.key] = {tech:{ac:[]},cfgAuto:{file:'graphics.ini',fields:{res:{key:'ini|RenderScale'},ql:{keys:['ini|ShadowQuality']}}}};
+    for(const [w,h,hz] of [[1280,720,60],[1920,1080,144],[2560,1440,165],[3440,1440,100],[3840,2160,120],[0,-1,Infinity]]) {
+      screen = {w,h,hz};
+      const p=plan(game);
+      assert.equal(p.T,Math.min(120,screenNow().hz));
+      assert.ok(Number.isFinite(p.pick.out));
+      assert.equal(p.up,'res');
+      assert.ok(p.resPct >= 50 && p.resPct <= 100);
+      assert.ok(p.H*p.resPct/100 >= 539);
+      assert.equal(p.pick.fg,null);
+    }
+    screen={w:1920,h:1080,hz:120};
+    const base=plan(game);
+    s.stepSig=base.sig;s.step='native';
+    s.meas={native:{sig:base.sig,gpu:99,base:999,at:Date.now()}};
+    assert.equal(plan(game).src,'learn');
+    battery=true;
+    const bat=plan(game);
+    assert.notEqual(bat.sig,base.sig);
+    assert.notEqual(bat.src,'learn');
+    assert.notEqual(bat.src,'meas');
+    battery=false;
+    screen.w=2560;
+    assert.notEqual(plan(game).sig,base.sig);
+    s.qRoom=0;assert.equal(plan(game).qDrop,0);
+  }
+  assert.deepEqual(scaleModes(720),['native','r85','r75']);
+});
+
+test('GPU headroom restores resolution and quality, with rollback on regression', t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {runs,learn} = fps._t;
+  screen = {w:3840,h:2160,hz:120};
+  state.journal = {};
+  state.caps.gpu = {vendor:'nvidia',name:'RTX 4060 Ti',fam:'rtx40',idx:1.2};
+  function start(mode='p',drop=2) {
+    const s = state.games[game.key] = {tech:{ac:[]},cfgAuto:{file:'graphics.ini',fields:{
+      res:{key:'ini|RenderScale'},ql:{keys:['ini|ShadowQuality','ini|EffectsQuality','ini|TextureQuality']}}}};
+    const p = plan(game);
+    s.stepSig=p.sig; s.step=mode; s.q={sig:p.qSig,drop};
+    return s;
+  }
+  function play(gpu,base=76) {
+    const p=plan(game);
+    const samples=Array.from({length:100},(_,i)=>({gpu:typeof gpu==='function'?gpu(i):gpu,fps:base+i%9-4}));
+    runs.set(game.key,{out:true,title:game.title,plan:p,t0:Date.now()-400000,samples});
+    try { learn(game.key); } finally { runs.delete(game.key); }
+    return plan(game);
+  }
+  let s=start();
+  assert.equal(plan(game).resPct,50);
+  let p=play(55);
+  assert.ok(p.resPct>50);
+  assert.equal(p.qDrop,2);
+  assert.ok(s.gpuTrial);
+  p=play(96,60);
+  assert.equal(p.resPct,50);
+  assert.equal(p.qDrop,2);
+  assert.ok(s.gpuBackoff);
+  assert.equal(play(55).resPct,50);
+  s=start('native');
+  assert.equal(play(58).qDrop,1);
+  assert.equal(play(60).qDrop,0);
+  s=start('native',0);
+  assert.equal(play(55).qUp,1);
+  assert.equal(play(97,60).qUp,0);
+  s=start('native',0);
+  assert.ok(play(98).resPct<100);
+  assert.ok(!s.gpuTrial);
+  s=start();
+  play(i=>i<5?35:-1);
+  assert.ok(!s.gpuTrial);
+  s=start();
+  play(i=>i<35?98:45);
+  assert.ok(!s.gpuTrial);
+});

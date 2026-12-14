@@ -8,6 +8,8 @@ const si = require('simple-icons');
 const root = path.join(__dirname, '..');
 // nombre en la app → [icono de Phosphor, grosor]. Los que son solo un trazo (marca, cruz, flechas…) van en «bold»: rellenos no cambian
 const UI = {
+  'price-tag': 'tag', 'discount': 'seal-percent', 'news': 'newspaper-clipping', 'palette': 'palette',
+  'brush': 'paint-brush', 'redo': 'arrow-clockwise', 'idea': 'lightbulb', 'compass': 'compass',
   'gamepad-2': 'game-controller', 'refresh-cw': ['arrows-clockwise', 'bold'], 'power': ['power', 'bold'], 'maximize': ['arrows-out', 'bold'],
   'monitor-play': 'monitor-play', 'languages': 'translate', 'globe': 'globe', 'settings-2': 'gear-six', 'settings': 'gear-six', 'volume-2': 'speaker-high', 'volume-x': 'speaker-x',
   'user-round-plus': 'user-plus', 'bell': 'bell', 'smile': 'smiley', 'eye': 'eye', 'message-circle': 'chat-circle', 'scissors': 'scissors', 'shirt': 't-shirt', 'crown': 'crown', 'image': 'image', 'shuffle': 'shuffle', 'undo-2': 'arrow-counter-clockwise', 'minus': ['minus', 'bold'], 'tv': 'television-simple', 'clock': 'clock', 'store': 'storefront', 'search': 'magnifying-glass',

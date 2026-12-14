@@ -875,18 +875,20 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipSep{align-self:center;hei
 
 /* creador de avatares: como el editor de una consola */
 .panel.avPanel{width:min(1640px,96vw);height:88vh;max-height:none;padding:0;overflow:hidden;background:#0c1018}
-.avEd{display:grid;grid-template-columns:40% 13% 1fr;height:100%;min-height:0}
-.avStage{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4vh;background:#14161c;overflow:hidden}
-.avSpot{display:none}
-.avBig{position:relative;width:42vh;height:42vh;border-radius:50%;box-shadow:0 30px 60px rgba(0,0,0,.55),0 0 0 6px rgba(255,255,255,.07);animation:avBob 4s ease-in-out infinite}
-@keyframes avBob{50%{transform:translateY(-1.2vh)}}
-.avFloor{width:30vh;height:3.4vh;margin-top:-3vh;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.6),transparent);animation:avSh 4s ease-in-out infinite}
-@keyframes avSh{50%{transform:scaleX(.88);opacity:.75}}
-.avBtns{position:relative;display:flex;gap:.8vw}
-.avBtns .btn{padding:1.1vh 1.4vw}
-.avCats{display:flex;flex-direction:column;gap:.6vh;padding:3vh .8vw;background:#0f141f;border-right:1px solid rgba(255,255,255,.06);border-left:1px solid rgba(255,255,255,.06)}
-.avCat{display:flex;flex-direction:column;align-items:center;gap:.6vh;padding:1.4vh .4vw;border:0;border-radius:14px;background:transparent;color:#aab4c6;font:inherit;font-size:1.6vh;font-weight:600;cursor:pointer}
-.avCat svg{width:3.2vh;height:3.2vh}
+
+.avEd{display:grid;grid-template-columns:37% 15% 1fr;grid-template-rows:100%;height:100%;min-height:0}
+.avStage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3.6vh;background:#171e2b;overflow:hidden}
+.avHeading{font-size:3.2vh;font-weight:700;letter-spacing:-.03em}
+.avBig{width:min(43vh,84%);aspect-ratio:1;border-radius:50%;box-shadow:0 0 0 .45vh #faf9f2}
+.avBadge{display:flex;align-items:center;gap:1.2vh;font-size:2.1vh;font-weight:600;max-width:85%}
+.avBadge span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.avBadge img{width:5.5vh;height:5.5vh;border-radius:50%}
+.avBtns{display:flex;align-items:center;justify-content:center;gap:.65vw;flex-wrap:wrap;padding:1vh}
+.avBtns .btn{font-size:clamp(12px,1vw,18px);padding:1.4vh .9vw;border-radius:1.3vh}
+.avBtns .avHist[aria-disabled=true]:not(:focus){opacity:.42}
+.avCats{display:flex;flex-direction:column;justify-content:center;gap:.6vh;padding:1vh .65vw;background:#101620;border-inline:1px solid #ffffff0f}
+.avCat{display:flex;align-items:center;gap:.55vw;padding:2.15vh .55vw;border:0;border-radius:1.2vh;background:transparent;color:#aab4c6;font:inherit;font-size:min(1.75vh,1.05vw,17px);font-weight:600;cursor:pointer}
+.avCat svg{width:2.6vh;height:2.6vh;flex:none}
 .avCat.on{background:#1d2638;color:#fff}
 .avCat:focus{outline:none;background:#f3f6fb;color:#0b0f18}
 .avRight{display:flex;flex-direction:column;min-height:0;padding:3vh 2vw 2vh}
@@ -919,9 +921,29 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipSep{align-self:center;hei
 .avPadHints .lb{padding:1px 6px;font-size:1.3vh}
 .avPadHints .g{width:2.3vh;height:2.3vh;font-size:1.2vh;margin-right:.2vw}
 .avPadHints .gy{background:#ffd23f}
-/* (el avatar grande, como un cromo: un poco ladeado y con el borde de papel; sigue moviéndose suave) */
-.avBig{border-radius:28%;box-shadow:0 26px 50px rgba(0,0,0,.5),0 0 0 7px #f4efe6,0 0 0 9px rgba(0,0,0,.25);transform:rotate(-2deg)}
-@keyframes avBob{0%,100%{transform:rotate(-2deg)}50%{transform:translateY(-1.2vh) rotate(-1deg)}}
+
+.avRight,.avOpt,.avTh,.avCats{min-width:0}
+.avGridOpts{grid-template-columns:repeat(4,minmax(0,1fr))}
+.avOpt{align-items:stretch;border-radius:1.4vh}
+.avTh{border-radius:1vh}
+.avStyles{grid-template-columns:repeat(3,minmax(0,1fr))}
+.avStyles .avTh{aspect-ratio:1}
+.avLooks{height:100%;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr))}
+.avLooks .avTh{aspect-ratio:auto;min-height:0;flex:1;background:#202939}
+.avLooks .avOpt{min-height:0;padding:1vh;gap:.8vh}
+.avLooks .avTh img{object-fit:contain;width:auto;max-width:100%;margin:auto;border-radius:1vh}
+.avCat span{overflow-wrap:anywhere}
+.avNm{line-height:1.18}
+.avSub.on::after{bottom:0;height:2px}
+.avMix{display:flex;gap:1.2vh;max-width:62vh;margin-top:3vh}
+.avChannel{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;text-align:center;font-size:1.85vh;flex:1;background:#1a2130;border-radius:1.4vh;padding:.9vh;gap:.5vh;font-variant-numeric:tabular-nums}
+.avChannel span{grid-column:1/-1;color:#b9c3d6;font-size:1.6vh}
+.avStep{display:grid;place-items:center;height:4.3vh;background:#2c374c;color:white;border:0;border-radius:1vh;cursor:pointer}
+.avStep svg{width:1.9vh;height:1.9vh}
+.avStep:focus{background:white;color:#101620;outline:2px solid var(--acc)}
+.avHex{display:flex;align-items:center;justify-content:center;max-width:62vh;gap:1vh;font:600 1.8vh monospace;margin-top:1.8vh}
+.avHex i{width:2.6vh;height:2.6vh;border:1px solid #fff4;border-radius:50%}
+.avLtLab{margin-top:2vh}
 .hero:has(> .frHead){max-width:80vw}
 
 /* sin conexión */

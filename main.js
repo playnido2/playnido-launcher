@@ -48,7 +48,7 @@ function pageErrLog(wc, who) {
 // transparente, se enseñó en medio: sin gráfica que la pinte se ve en blanco) cuándo fue, para no enseñar el menú hasta que haya otra (qcShow); el
 // menú escondido se cierra (el siguiente se crea de cero, con su página ya pintada)
 let gpuGoneAt = 0;
-app.on('child-process-gone', (e, d) => { if (d && d.type === 'GPU' && d.reason !== 'clean-exit') { gpuGoneAt = Date.now(); logErr(new Error(`[gráfica] el proceso de la gráfica se ha cerrado (${d.reason}, código ${d.exitCode}); Chromium lo vuelve a abrir`)); try { if (qcWin && !qcWin.isDestroyed() && !qcOpen) qcWin.destroy(); } catch {} } });
+app.on('child-process-gone', (e, d) => { if (d && d.type === 'GPU' && d.reason !== 'clean-exit') { gpuGoneAt = Date.now(); logErr(new Error(`[gráfica] el proceso de la gráfica se ha cerrado (${d.reason}, código ${d.exitCode}); Chromium lo vuelve a abrir`)); try { if (qcWin && !qcWin.isDestroyed()) { if (qcOpen) { qcWin.hide(); qcClose(true, true); } qcWin.destroy(); } } catch {} } });
 
 const disco = require('./lib/disco'); disco.log = m => logErr(m);
 const library = require('./lib/library');
@@ -3236,6 +3236,23 @@ function gameOfPath(p) {
 // volver al juego o cerrarlo y las apps. Otro toque la cierra y vuelve a lo de antes; mantener el botón va a Playnido.
 // Se crea la primera vez que hace falta y, si no se usa en 5 minutos, se cierra (no gasta memoria mientras juegas).
 let qcWin = null, qcOpen = false, qcFrom = null, qcKillT = null, qcReady = null, qcBackH = null, qcBorn = 0;
+let qcSeq = 0, qcPaint = null;
+function qcCancelPaint() {
+  if (qcPaint) qcPaint.finish(false);
+}
+function qcFirstFrame(seq, context) {
+  qcCancelPaint();
+  return new Promise(resolve => {
+    const timer = setTimeout(() => finish(false), 2500);
+    function finish(ok) {
+      clearTimeout(timer);
+      if (qcPaint?.seq === seq) qcPaint = null;
+      resolve(ok);
+    }
+    qcPaint = { seq, finish };
+    qcSend('qc:show', { ...context, seq });
+  });
+}
 const qcSend = (ch, d) => { try { if (qcWin && !qcWin.isDestroyed()) qcWin.webContents.send(ch, d); } catch {} };
 const qcHwnd = () => qcWin.getNativeWindowHandle().readBigUInt64LE(0);
 function qcCreate() {
@@ -3250,18 +3267,18 @@ function qcCreate() {
   // (12-12-2026: si se cae -sin memoria libre, con un juego abierto-, fuera: la próxima vez se crea otra. Se quedaba vacía hasta 5 minutos, con el
   // juego en pausa detrás y sin nada que ver)
   { const me = qcWin; me.webContents.on('render-process-gone', (e, d) => { logErr(`[menú rápido] se ha cerrado su página (${d && d.reason})`); if (qcWin === me) qcClose(true, true); try { if (!me.isDestroyed()) me.destroy(); } catch {} }); }
-  qcWin.on('closed', () => { qcWin = null; qcOpen = false; qcReady = null; padSend('qchwnd 0'); padSend('qcopen 0'); });
+  qcWin.on('closed', () => { qcCancelPaint(); qcWin = null; qcOpen = false; qcReady = null; padSend('qchwnd 0'); padSend('qcopen 0'); });
   // (si otra ventana se pone delante, p. ej. el juego al hacer clic, el menú se va)
   // (pero no si lo ha hecho el propio menú: al minimizar una ventana desde «Ventanas», Windows le pasa el foco a otra; el menú lo recupera)
   qcWin.on('blur', () => setTimeout(() => {
-    if (!qcOpen || !qcWin || qcWin.isDestroyed() || qcWin.isFocused()) return;
+    if (!qcOpen || qcPaint || !qcWin || qcWin.isDestroyed() || qcWin.isFocused()) return;
     if (Date.now() < qcKeepUntil) { qcRefocus(); return; }
     qcClose(false);
   }, 500));
   // (13-12-2026: lista cuando ya se ha pintado una vez -ready-to-show-, no al acabar de cargar: enseñada antes, una ventana transparente puede
   // salir un momento en blanco -con la gráfica justa, o recién vuelta tras cerrarse-; si no llega, a los 1,5 s de cargar, como antes)
   qcReady = new Promise(r => { const me = qcWin; let ya = false; const go = () => { if (ya) return; ya = true; try { if (qcWin === me) padSend('qchwnd ' + qcHwnd()); } catch {} r(); };
-    me.once('ready-to-show', go); me.webContents.once('did-finish-load', () => setTimeout(go, 1500)); });
+    me.once('closed', go); me.webContents.once('did-finish-load', go); });
   qcBorn = Date.now();
   qcWin.loadFile(path.join(__dirname, 'renderer', 'qc.html'));
   return qcReady;
@@ -3316,8 +3333,9 @@ function qcAsk(q) {
 }
 let qcKeepUntil = 0;   // (hasta cuándo el menú no se cierra al perder el foco: lo ha quitado él mismo)
 let qcBg = null;   // (un juego a pantalla completa exclusiva que no se deja pasar a sin bordes: su imagen, detrás del menú)
-function qcRefocus() { try { if (qcOpen && qcWin && !qcWin.isDestroyed()) { qcWin.moveTop(); padSend('fronth ' + qcHwnd()); qcWin.focus(); } } catch {} }
+function qcRefocus() { try { if (qcOpen && !qcPaint && qcWin && !qcWin.isDestroyed() && qcWin.isVisible()) { qcWin.moveTop(); padSend('fronth ' + qcHwnd()); qcWin.focus(); } } catch {} }
 async function qcShow(card) {
+  const seq = ++qcSeq;
   qcCard = card || null;
   clearTimeout(qcKillT);
   // (13-12-2026) el proceso de la gráfica se acaba de cerrar (gpuGoneAt): primero que Chromium tenga otro (hasta 3 s) y un menú creado después
@@ -3325,7 +3343,9 @@ async function qcShow(card) {
     for (let i = 0; i < 30 && !app.getAppMetrics().some(m => m.type === 'GPU'); i++) await sleep(100);
     try { if (qcWin && !qcWin.isDestroyed() && !qcOpen && qcBorn <= gpuGoneAt) qcWin.destroy(); } catch {}
   }
+  if (seq !== qcSeq) return;
   if (!qcWin || qcWin.isDestroyed()) qcCreate();
+  const menu = qcWin;
   const front = win && !win.isDestroyed() && win.isFocused() && win.isVisible() && !win.isMinimized();
   // (lo que había delante, para crear un acceso directo de esa página: sin esperar más de un momento)
   qcPrevFg = null; if (!front) qcPrevFg = await Promise.race([ww.fg().catch(() => null), sleep(400).then(() => null)]);
@@ -3336,6 +3356,7 @@ async function qcShow(card) {
   // (12-12-2026, «en Dark Souls 3… se va a otra pantalla en vez de abrir ahí el menú rápido») el juego a pantalla completa exclusiva: primero a sin
   // bordes, para que el menú salga encima. Si no se deja, se minimizará él solo: el menú, con su imagen detrás y por qué (qcBg)
   qcBg = null;
+  if (seq !== qcSeq || menu !== qcWin) return;
   if (!front && qcPrevFg && qcPrevFg.hwnd) {
     const k = gameOfPath(qcPrevFg.path);
     if (k && await Promise.race([sinbordes.excl(k, qcPrevFg.hwnd), sleep(6000).then(() => false)]).catch(() => true) === false) { const g = (games || []).find(x => x.key === k); if (g && padProc) qcBg = { title: g.title, hero: g.hero || g.tile || null }; }
@@ -3347,17 +3368,30 @@ async function qcShow(card) {
       let d = screen.getAllDisplays().length < 2 ? screen.getPrimaryDisplay() : front ? playnidoDisplay() : null;
       if (!d && qcPrevFg && qcPrevFg.hwnd) { const i = await Promise.race([ww.mon(qcPrevFg.hwnd).catch(() => -1), sleep(300).then(() => -1)]); d = sortedDisplays()[i] || null; }
       if (!d) d = playnidoDisplay();
+      if (seq !== qcSeq || menu !== qcWin) return;
       const b = d.bounds, cur = qcWin.getBounds();
       if (cur.x !== b.x || cur.y !== b.y || cur.width !== b.width || cur.height !== b.height) { qcWin.setBounds(b); qcWin.setBounds(b); }   // (dos veces: entre pantallas con distinta escala, la primera se queda corta)
     }
   } catch (err) { logErr(err); }
-  qcOpen = true; qcKeepUntil = Date.now() + 1500;   // (lo que había delante puede tardar un momento en soltar el foco)
+  if (seq !== qcSeq || menu !== qcWin || menu.isDestroyed()) return;
+  qcOpen = true; qcKeepUntil = Date.now() + 1500;
   padSend('qcopen 1'); perf.qcOpen(true);
-  await qcReady;
-  if (!qcOpen || !qcWin) return;
-  qcSend('qc:show', await qcContext());
+  const alive = () => seq === qcSeq && qcOpen && qcWin === menu && !menu.isDestroyed();
+  try {
+    const [, context] = await Promise.race([
+      Promise.all([qcReady, qcContext()]),
+      sleep(5000).then(() => { throw new Error('El menú rápido no terminó de cargar'); })
+    ]);
+    if (!alive()) return;
+    if (!await qcFirstFrame(seq, context)) throw new Error('El menú rápido no llegó a dibujarse');
+  } catch (err) {
+    if (!alive()) return;
+    logErr(err); qcClose(true, true); menu.destroy(); return;
+  }
+  if (!alive()) return;
+  qcKeepUntil = Date.now() + 1500;
   if (qcFrom === 'other') lockGame().catch(logErr);
-  qcWin.showInactive(); qcWin.moveTop();
+  qcWin.setOpacity(1); qcWin.moveTop();
   padSend('fronth ' + qcHwnd());   // (pad.exe la pone delante con el foco: Windows no deja a Playnido hacerlo desde detrás)
   qcWin.focus();
   friendsGet(60e3, true).then(r => qcSend('qc:friends', r.list)).catch(() => {});
@@ -3384,6 +3418,8 @@ async function qcCap(a) {
 }
 function qcClose(back, fast) {
   if (!qcOpen) return;
+  ++qcSeq;
+  qcCancelPaint();
   qcOpen = false;
   if (qcAskCur) { const c = qcAskCur; setTimeout(() => c.done(null), 0); }
   padSend('qcopen 0'); perf.qcOpen(false);
@@ -3469,6 +3505,18 @@ const padMedia = cmd => new Promise(res => {
 ipcMain.handle('qc', async (e, cmd, a) => {
   if (!qcWin || e.sender !== qcWin.webContents) return null;
   switch (cmd) {
+    case 'mounted': {
+      const frame = qcPaint;
+      if (!qcOpen || !frame || a !== frame.seq) return false;
+      // Oculta, Chromium puede limitar requestAnimationFrame a 1 Hz. Dejar
+      // que componga sin mostrar el fondo de la ventana ni quitar el foco.
+      qcWin.setOpacity(0);
+      qcWin.showInactive();
+      return true;
+    }
+    case 'painted':
+      if (qcOpen && qcPaint && a === qcPaint.seq) qcPaint.finish(true);
+      return true;
     case 'ctx': return qcContext();
     case 'close': qcClose(true); return true;
     case 'home': qcClose(false, true); padSend('home'); return true;

@@ -164,20 +164,33 @@ static class PadMain {
     if (back == qcWin && win != IntPtr.Zero) back = win;
     steamGuardBack = back; steamGuardUntil = DateTime.UtcNow.AddMilliseconds(3000);
   }
+  static IntPtr GuardTarget() {
+    IntPtr h = steamGuardBack;
+    if (h != IntPtr.Zero && IsWindow(h) && IsWindowVisible(h)) return h;
+    if (ceMode != "" && ceFg != IntPtr.Zero && IsWindow(ceFg) && IsWindowVisible(ceFg)) return ceFg;
+    return win;
+  }
+  static void SteamBehind(IntPtr h) {
+    if (SteamPre(h) || IsIconic(h)) { ShowWindow(h, 0); return; }
+    // La ventana de Steam ya abierta puede restaurarse sin EVENT_OBJECT_SHOW.
+    // Déjala al fondo sin animación, conservando su estado y su botón de la barra.
+    if (ceMode != "" && IsWindowVisible(h))
+      SetWindowPos(h, new IntPtr(1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x4000);
+  }
   static void SteamGuard() {
     if (DateTime.UtcNow > steamGuardUntil) return;
     IntPtr fg = GetForegroundWindow();
     if (fg == IntPtr.Zero || fg == win || fg == qcWin) return;
     uint pid; string n = NameOf(fg, out pid);
     if (!IsSteam(n)) return;
-    if (steamGuardBack == IntPtr.Zero || !IsWindow(steamGuardBack)) steamGuardBack = win;
-    IntPtr back = steamGuardBack;
+    IntPtr back = GuardTarget();
     if (back == IntPtr.Zero || !IsWindow(back)) return;
     IntPtr root = GetAncestor(fg, 2); if (root == IntPtr.Zero) root = fg;
-    if (SteamPre(root) || IsIconic(root)) ShowWindow(root, 0);   // (14-12-2026: escondida, no minimizada -sin animación-; ver SteamPreHide)
+    SteamBehind(root);
     ToFront(back);
-    Log("Steam se había puesto delante con el botón central: minimizado, vuelve " + (back == ceFg ? "la consola" : "lo de antes"));
-    steamGuardUntil = DateTime.MinValue;
+    Log("Steam al fondo con el botón central, vuelve " + (back == ceFg ? "la consola" : "lo de antes"));
+    // En captura Steam puede crear otra ventana tras tomar el foco.
+    if (ceMode == "") steamGuardUntil = DateTime.MinValue;
   }
   // (el usuario: «se sigue abriendo una cosa negra al dar al botón del centro metido en remote o en capturadora» y «se siguen abriendo cosas de
   // Steam al darle al botón del centro») Steam lee el botón central por su cuenta (su GamepadGuideButtonWatcher, aunque «El botón Guía enfoca
@@ -248,10 +261,9 @@ static class PadMain {
       } else {
         if (GetForegroundWindow() != hwnd) return;
         // (la que estaba minimizada y se ha escondido al pulsar: otra vez escondida. La que se veía detrás: se queda detrás, sin minimizarla)
-        if (SteamPre(hwnd) || IsIconic(hwnd)) ShowWindow(hwnd, 0);
+        SteamBehind(hwnd);
       }
-      IntPtr back = steamGuardBack;
-      if (back == IntPtr.Zero || !IsWindow(back)) back = win;
+      IntPtr back = GuardTarget();
       if (back != IntPtr.Zero && IsWindow(back)) ToFront(back);
       if (++steamHidN <= 40) Log("Steam (" + (ev == 0x8002 ? "ventana nueva" : "delante") + ") al pulsar el botón central: " + (ev == 0x8002 || SteamPre(hwnd) ? "escondida" : "detrás") + " al momento, vuelve " + (back == ceFg ? "la consola" : back == win ? "Playnido" : "lo de antes"));
     } catch { }
@@ -467,7 +479,7 @@ static class PadMain {
     Interlocked.Increment(ref frontGen);   // (10-12-2026) lo que se estuviera poniendo delante (una vuelta que reintenta), ya no: sale el menú
     IntPtr f0 = GetForegroundWindow();
     if (f0 != qcWin && f0 != win) Remember();
-    if (qcWin != IntPtr.Zero) steamGuardBack = qcWin;   // (sale el menú rápido: si Steam se pone delante, vuelve el menú, no el juego)
+    // Esperar a fronth: el menú aún está oculto y no tiene su primer fotograma.
     AllowSetForegroundWindow(-1);
     Say("tap");
     Log("toque: menú rápido (delante: " + fgName + ")");
@@ -634,7 +646,11 @@ static class PadMain {
           else if (l == "back") Back();
           else if (l.StartsWith("backh ") && long.TryParse(l.Substring(6), out n)) BackTo(new IntPtr(n));
           else if (l == "front") FrontSure(win, "Playnido delante (al cerrar un juego, una app o la consola)");
-          else if (l.StartsWith("fronth ") && long.TryParse(l.Substring(7), out n)) FrontSure(new IntPtr(n), "menú rápido delante");
+          else if (l.StartsWith("fronth ") && long.TryParse(l.Substring(7), out n)) {
+            IntPtr target = new IntPtr(n);
+            if (target == qcWin && IsWindowVisible(target)) steamGuardBack = target;
+            FrontSure(target, "menú rápido delante");
+          }
           else if (l.StartsWith("mouse ")) MouseAt(l.Substring(6));   // (12-12-2026: el clic del mando, con el ratón de Windows: lib/browser.js)
           else if (l.StartsWith("key ")) { int vk; if (int.TryParse(l.Substring(4), out vk) && vk > 0 && vk < 256) { keybd_event((byte)vk, 0, 0, Inj.Mark); keybd_event((byte)vk, 0, 2, Inj.Mark); } }
           else if (l.StartsWith("appmode ")) AppMode.Enabled = l.EndsWith("1");
