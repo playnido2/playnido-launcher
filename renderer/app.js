@@ -2254,7 +2254,7 @@ const G_BY = {
   za: (a, b) => b.title.localeCompare(a.title, 'es', { sensitivity: 'base', numeric: true }),
   time: (a, b) => b.min - a.min || b.last - a.last,
   // (13-12-2026) por la nota de Metacritic (la que da Steam: mcOf); sin nota, al final, por nombre
-  mc: (a, b) => (mcOf(b) ?? -1) - (mcOf(a) ?? -1) || a.title.localeCompare(b.title, 'es', { sensitivity: 'base', numeric: true }),
+  mc: (a, b) => mcSortOf(b, 'lib') - mcSortOf(a, 'lib') || a.title.localeCompare(b.title, 'es', { sensitivity: 'base', numeric: true }),
 };
 // ---------- la nota de Metacritic (13-12-2026; 14-12-2026: en todos los juegos posibles) ----------
 // Solo la nota de Metacritic, nunca leída de metacritic.com (lib/storeapi.js mcScores): la de la ficha de Steam, la que da RAWG o la de Wikidata,
@@ -2294,21 +2294,6 @@ const mcRawg = () => mcShow() && Object.values(MCS).includes('rawg') ? `<button 
 const mcCls = v => v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo';
 const mcPillD = x => { const v = mcShow() ? mcOf(x) : null; return v == null ? '' : `<b class="mcs ${mcCls(v)}" data-noi18n>Metacritic ${v}</b>`; };
 // las tarjetas de la fila de la Tienda, en el orden por nota de ahora, sin rehacerlas (las carátulas no parpadean y el foco se queda)
-function mcReorder() {
-  const k = secKey(), L = shop[k], rail = $('rail');
-  if (tab !== 'tienda' || prefs.sSort !== 'mc' || !Array.isArray(L) || !rail) return;
-  const T = new Map([...rail.querySelectorAll('[data-k^="s:"]')].map(t => [t.dataset.k, t]));
-  // (14-12-2026: mientras te mueves por la fila, solo lo que está a la derecha de la tarjeta elegida; ella y lo de su izquierda no se mueven)
-  const fa = railNav(), ft = fa && fa.closest('#rail > *');
-  const S = sSorted(L).map(x => T.get('s:' + x.id)).filter(t => t && (!ft || (ft.compareDocumentPosition(t) & 4)));
-  if (S.length < 2) { railSync(k); return; }
-  const a = document.activeElement, first = S.reduce((m, t) => m && (t.compareDocumentPosition(m) & 4) ? t : m || t, null);
-  let at = first;
-  for (const t of S) { if (t === at) { at = at.nextElementSibling; continue; } if (rail.moveBefore) rail.moveBefore(t, at); else rail.insertBefore(t, at); }
-  if (a && a.isConnected && document.activeElement !== a) a.focus({ preventScroll: true });
-  if (k === 'chollos') cholloHold = [...rail.querySelectorAll('[data-k^="s:"]')].map(t => t.dataset.k.slice(2));
-  railSync(k);
-}
 // (14-12-2026) el foco está en una tarjeta de la fila (te estás moviendo por ella): el elemento, o null
 const railNav = () => { const a = document.activeElement; return a && a.closest && a.closest('#rail') && !$('ov').classList.contains('show') ? a : null; };
 // (lo que se ve en la Tienda, delante en la cola de las notas: antes iba detrás de toda la biblioteca y tardaba minutos)
@@ -2321,18 +2306,40 @@ function mcFront(list, key) {
   api.metacritic(L, true, true).then(r => { if (mcPut(r)) mcRe(); }).catch(() => {});
 }
 const mcShow = () => (tab === 'juegos' && prefs.gSort === 'mc') || (tab === 'tienda' && prefs.sSort === 'mc');
+// (14-12-2026, el usuario, build 50: «con ordenar por nota de Metacritic todo se mueve» y «abro un juego en la Biblioteca y de repente cambia a
+// otro») cada nota que llegaba volvía a ordenar la fila o la cuadrícula mientras mirabas. Ahora el orden por nota usa la nota que tenía cada
+// juego al abrir esa pestaña o sección (mcSortOf): las que llegan después solo ponen su insignia en su sitio; el orden nuevo, al volver a
+// entrar o al cambiar el orden. mcSnap[ámbito]: Map id → nota (lib: la Biblioteca; shop:<sección>: la Tienda)
+const mcSnap = {};
+const mcSnapReset = scope => { if (scope) delete mcSnap[scope]; else for (const k of Object.keys(mcSnap)) delete mcSnap[k]; };
+function mcSortOf(x, scope) {
+  const M = mcSnap[scope] || (mcSnap[scope] = new Map()), id = mcId(x) || ('t:' + (x && x.title));
+  if (!M.has(id)) M.set(id, mcOf(x) ?? -1);
+  return M.get(id);
+}
+let mcSnapSec = null;
 let mcReT = null;
 function mcRe() {
   clearTimeout(mcReT);
   mcReT = setTimeout(() => {
-    // (14-12-2026, el usuario: «en Chollazos de claves, al moverse a la derecha, el foco salta a la primera tarjeta») aquí se volvía a la primera
-    // cada vez que llegaban notas. Mientras te mueves por la fila, nada: el orden nuevo, al volver a entrar (o con el próximo repintado, en la
-    // misma tarjeta)
-    if (tab === 'juegos' && prefs.gSort === 'mc') { if (!railNav()) { lastKey.juegos = null; render(); } }
-    // (14-12-2026, el usuario: «en tienda hay veces que no aparece la nota de metacritic ni aun teniéndolo puesto») render() no rehace una fila
-    // que ya está: las notas que llegaban después no salían. Ahora, en su sitio: la insignia (shopBadges) y el orden (mcReorder)
-    else if (tab === 'tienda') { cardPaint(); if (prefs.sSort === 'mc') mcReorder(); }
+    // (14-12-2026, build 50) una nota que llega: solo su insignia, en su sitio. Nada de volver a ordenar, repintar, mover el foco ni desplazar
+    if (tab === 'juegos' && prefs.gSort === 'mc') mcBadgesLib();
+    else if (tab === 'tienda') cardPaint();
   }, 600);
+}
+// La insignia de Metacritic de las tarjetas de la Biblioteca que se ven (la fila del modo consola y la cuadrícula o lista del escritorio), en su sitio
+function mcBadgesLib() {
+  const by = new Map((gameItems() || []).map(x => [x.key, x]));
+  for (const t of document.querySelectorAll('#rail [data-k], #dGrid [data-k]')) {
+    const x = by.get(t.dataset.k); if (!x) continue;
+    const v = mcShow() ? mcOf(x) : null, d = !!t.closest('#dGrid'), m = t.querySelector('.mcs');
+    if (v == null) { if (m) m.remove(); continue; }
+    if (m && m.textContent === 'Metacritic ' + v) continue;
+    const h = d ? mcPillD(x) : `<b class="mcs tc ${mcCls(v)}" data-noi18n>Metacritic ${v}</b>`;
+    if (m) { m.outerHTML = h; continue; }
+    const dt = t.querySelector('.dT'), lab = t.querySelector('.lab');
+    if (d && dt) dt.insertAdjacentHTML('beforeend', h); else if (lab) lab.insertAdjacentHTML('beforebegin', h);
+  }
 }
 api.on('mcReady', got => { if (mcPut(got)) mcRe(); });
 const R = {
@@ -2469,6 +2476,7 @@ const R = {
   tienda: {
     rail() {
       if (sec !== 'chollos') cholloHold = null;   // (los chollos se quedan en su sitio solo mientras sigues en su sección)
+      if (sec !== mcSnapSec) { mcSnapReset('shop:' + sec); mcSnapSec = sec; }   // (el orden por nota, con las notas de ahora: al entrar en la sección)
       // (el usuario: "quita Instant Gaming y demás de Claves; que abra la sección de canjear clave del launcher respectivo") solo canjear:
       // una casilla por tienda, que pide la clave y abre su página de canjear (la de Steam, Epic, PlayStation…) con la clave ya puesta
       if (sec === 'saldo') return giftRail();
@@ -3074,7 +3082,6 @@ function cardFlush() {
   clearTimeout(paintT); paintT = 0; paintL.clear();
   if (k && (L.has('') || L.has(k.slice(2)))) heroRefresh(k);
   shopBadges(secKey(), L.has('') ? null : L);
-  if (tab === 'tienda' && prefs.sSort === 'mc') mcReorder();   // (14-12-2026: lo que se ha cargado de más -moreSec, secMerge- también en su sitio por nota)
 }
 // (las pastillas de precio de la fila que se ve, en su sitio: sin reconstruir la fila, las carátulas no parpadean)
 function shopBadges(k, only) {
@@ -3938,7 +3945,7 @@ function render() {
   // (si la fila sale igual que la última vez -datos que llegan solos y no la cambian-, no se vuelve a construir: con cientos de juegos
   // eran 50-100 ms de tirón y las carátulas parpadeaban al volver a cargarse)
   const railEl = $('rail'), prevTab = railLast.tab;
-  if (prevTab !== tab) cholloHold = null;
+  if (prevTab !== tab) { cholloHold = null; if (tab === 'juegos') mcSnapReset('lib'); if (tab === 'tienda') mcSnapSec = null; }
   const fa0 = prevTab === tab ? railNav() : null, fIdx = fa0 ? [...railEl.children].indexOf(fa0.closest('#rail > *')) : -1;
   const rh = R[tab].rail();
   if (rh !== railLast.html || tab !== railLast.tab || railEl.childElementCount !== railLast.n) {
@@ -4236,6 +4243,7 @@ async function act(a) {
   }
   else if (k === 'gSort' || k === 'gFilt') {
     if (k === 'gFilt') try { localStorage.setItem('gFilt', v); } catch {}
+    if (k === 'gSort') mcSnapReset('lib');
     prefs = await api.prefs({ [k]: v }); sound('toggle'); lastKey.juegos = null; render();
     const c = $('sub').querySelector(`[data-act="${k}|${CSS.escape(v)}"]`); c && c.focus();
   }
@@ -4662,7 +4670,7 @@ async function act(a) {
     const r = await api.openStore(oa);
     if (r && r.down) shopDown(shopName('ig'), oa);
   }
-  else if (k === 'sSort') { prefs = await api.prefs({ sSort: prefs.sSort === 'mc' ? 'store' : 'mc' }); sound('toggle'); render(); }
+  else if (k === 'sSort') { mcSnapReset(); cholloHold = null; prefs = await api.prefs({ sSort: prefs.sSort === 'mc' ? 'store' : 'mc' }); sound('toggle'); render(); }
   else if (k === 'shopForce') { closeOv(); const a = shopForceA; shopForceA = null; if (a) { toast(`Abriendo ${shopName(a.storeID)}…`); await api.openStore({ ...a, force: true }); } }
   else if (k === 'cePlay') {
     // v = cap | ps5 | xbox (sin nada: la primera que tengas)
@@ -6630,7 +6638,7 @@ const tileImg = x => Math.min(210, Math.max(120, innerWidth / 10)) * devicePixel
 const bgImg = x => innerWidth * devicePixelRatio > 2000 ? x.hero : artW(x.hero, 1920);
 const shopTile = x => { const t = tilePrices(x); mcAsk([x]); return tile('s:' + x.id, 'focusHero', { img: tileImg(x), wideArt: x.wideArt, title: x.title, badge: t.badge, bico: t.ico, badge2: t.k2, mc: mcShow() ? mcOf(x) : null, cls: 'pr' + (t.dc ? ' dc' : '') }); };
 // (13-12-2026) la Tienda ordenada por la nota de Metacritic (prefs.sSort = 'mc'), en las secciones de juegos de Steam
-const sSorted = L => prefs.sSort === 'mc' ? L.slice().sort((a, b) => (mcOf(b) ?? -1) - (mcOf(a) ?? -1)) : L;
+const sSorted = L => { if (prefs.sSort !== 'mc') return L; const sc = 'shop:' + sec; return L.slice().sort((a, b) => mcSortOf(b, sc) - mcSortOf(a, sc)); };
 // (el usuario: "mejora también la barra de filtros de los juegos, como en la tienda") una línea por grupos: lo tuyo (Todos, Jugando, Pasados,
 // Instalados) y las consolas a la vista, con icono; las tiendas y las categorías en un botón cada una que abre su lista; el orden a la derecha
 const G_ICO = { all: I('layout-grid'), 'm:playing': I('play'), 'm:done': I('circle-check'), inst: I('hard-drive'), 'c:ps': B('playstation'), 'c:xbox': B('xbox'), 'c:switch': B('switch'),
