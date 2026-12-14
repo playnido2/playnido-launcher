@@ -2688,5 +2688,6 @@
   "La gráfica iba sobrada casi todo el rato: la próxima vez, los gráficos del juego un poco más altos.": "ほとんどの時間 GPU に余裕がありました：次回はゲームのグラフィックを少し上げます。",
   "Con el mando: stick izquierdo = ratón · Ⓐ clic · Ⓨ teclado · Ⓑ atrás · stick derecho = desplazar.": "コントローラー：左スティック = マウス · Ⓐ クリック · Ⓨ キーボード · Ⓑ 戻る · 右スティック = スクロール。",
   "Más resolución mientras juegas:": "プレイ中は解像度を上げます：",
-  "La gráfica iba sobrada casi todo el rato: la próxima vez, más resolución (DLDSR o VSR, si los tienes activados en el panel de tu gráfica).": "ほとんどの時間 GPU に余裕がありました：次回は解像度を上げます（グラフィックのコントロールパネルで DLDSR または VSR が有効な場合）。"
+  "La gráfica iba sobrada casi todo el rato: la próxima vez, más resolución (DLDSR o VSR, si los tienes activados en el panel de tu gráfica).": "ほとんどの時間 GPU に余裕がありました：次回は解像度を上げます（グラフィックのコントロールパネルで DLDSR または VSR が有効な場合）。",
+  "Datos de RAWG": "データ提供：RAWG"
 }

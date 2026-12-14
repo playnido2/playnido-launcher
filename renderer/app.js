@@ -663,6 +663,7 @@ async function foAct(k, v, w) {
     if (v === 'hdrApps' && o.hdrApps && r && r.appHdr && r.appHdr.can && r.appHdr.can.ok && !(r.appHdr.vid && r.appHdr.vid.hdr)) toast('Activa también RTX Video HDR en la app de NVIDIA: Sistema › Vídeo › Mejoras del vídeo RTX › HDR');
     foRefresh(); foMarks(); return;
   }
+  if (k === 'rawg') { await api.openSite('https://rawg.io/'); return; }   // (14-12-2026: la atribución de las notas que da RAWG, mcRawg)
   if (k === 'foLink') { const u = foInfo && foInfo.osLinks && foInfo.osLinks[v]; if (u) await api.openSite(u); return; }
   if (k === 'foAck') {
     if (v === '1') { const r = await api.fpsObj('set', { on: true }); if (r) foInfo = r; }
@@ -1136,9 +1137,11 @@ function tile(key, act, o = {}) {
     (o.badge ? `<small>${o.bico || ''}${esc(o.badge)}</small>` : '') +   // (bico: el icono de la tienda del precio, si no es la del juego: tilePrices)
     (o.badge2 != null ? `<small class="k2${o.badge2 ? '' : ' off'}">${esc(o.badge2).replace('\n', '<br>')}</small>` : '') +   // (la web de claves más barata: ver tilePrices)
     (o.plats && o.plats.length ? `<span class="pl">${o.plats.map(platIco).join('')}</span>` : '') +
-    (o.mc != null ? `<span class="mcs ${o.mc >= 75 ? 'hi' : o.mc >= 50 ? 'mid' : 'lo'}" data-noi18n>Metacritic ${o.mc}</span>` : '') +   // (13-12-2026: la nota de Metacritic, mcOf)
     (running.has(key) ? '<span class="run">Jugando</span>' : '') +
     (unJob && unJob.key === key && !unEnd(unJob) ? '<span class="unb">Desinstalando…</span>' : '') +   // (12-12-2026: unBadge)
+    // (13-12-2026: la nota de Metacritic, mcOf; 14-12-2026: solo al ordenar por ella -mcShow- y en una esquina libre -style.css .mcs.tc: abajo a la
+    // derecha en la biblioteca, arriba a la derecha en la Tienda-, sin tapar plataformas, tienda, rebaja ni «Jugando»)
+    (o.mc != null ? `<b class="mcs tc ${mcCls(o.mc)}" data-noi18n>Metacritic ${o.mc}</b>` : '') +
     `<div class="lab">${esc(o.title)}${o.sub ? `<span>${esc(o.sub)}</span>` : ''}</div></button>`;
 }
 // Fondo del juego: se descarga primero y entra con un fundido suave sobre el anterior (nunca a medio cargar).
@@ -2208,20 +2211,44 @@ const G_BY = {
   // (13-12-2026) por la nota de Metacritic (la que da Steam: mcOf); sin nota, al final, por nombre
   mc: (a, b) => (mcOf(b) ?? -1) - (mcOf(a) ?? -1) || a.title.localeCompare(b.title, 'es', { sensitivity: 'base', numeric: true }),
 };
-// ---------- la nota de Metacritic (13-12-2026) ----------
-// La que enseña la ficha de Steam de cada juego (lib/storeapi.js mcScores: no se lee nada de metacritic.com), guardada en este PC. Solo juegos de Steam.
-// Se pide la de los juegos que se ordenan por ella (biblioteca o Tienda) y la de los de la Tienda a la vista; llega poco a poco (mcReady)
-const MC = {}, mcAsked = new Set();
-// (13-12-2026) los que no son de Steam -Epic, GOG, Xbox, consola-, por su nombre: 't:<nombre>' (lib/storeapi.js: el de Steam que se llama igual)
+// ---------- la nota de Metacritic (13-12-2026; 14-12-2026: en todos los juegos posibles) ----------
+// Solo la nota de Metacritic, nunca leída de metacritic.com (lib/storeapi.js mcScores): la de la ficha de Steam, la que da RAWG o la de Wikidata,
+// guardada 30 días en este PC. Se pide la de toda la biblioteca y la de las secciones de la Tienda nada más arrancar (mcWarm); llega por lotes (mcReady).
+// (14-12-2026, el usuario: «la insignia tapa otros iconos») en las tarjetas solo sale al ordenar por nota de Metacritic (mcShow), en la línea del nombre
+const MC = {}, MCS = {}, mcAsked = new Set();
+// (13-12-2026) los que no son de Steam -Epic, GOG, Xbox, consola-, por su nombre: 't:<nombre>', y los de consola con su plataforma ('@ps', '@xbox',
+// '@switch': la nota de un juego de PS5 es la de PS5)
+const mcPlat = x => { if (x && x.e && x.e.plats) { const k = Object.keys(x.e.plats); if (k.includes('pc')) return ''; const g = k.map(conGrp).find(Boolean); return g || ''; }
+  const st = String((x && x.store) || ''); return st === 'ps' || st === 'xbox' ? st : st === 'nintendo' || st === 'switch' ? 'switch' : ''; };
 const mcId = x => { const k = String((x && x.key) || ''), m = /^(?:own:)?steam:(\d+)$/.exec(k); if (m) return m[1]; if (x && !x.key && !x.store && /^\d{1,10}$/.test(String(x.id || ''))) return String(x.id);
-  const t = x && String(x.title || '').replace(/\s+/g, ' ').trim(); return t && t.length <= 120 ? 't:' + t : null; };
+  const t = x && String(x.title || '').replace(/\s+/g, ' ').trim(), p = mcPlat(x); return t && t.length <= 120 ? 't:' + t + (p ? '@' + p : '') : null; };
 const mcOf = x => { const id = mcId(x); return id && MC[id] != null ? MC[id] : null; };
+const mcPut = r => { if (!r) return false; const f = r.__f || {}; delete r.__f; Object.assign(MC, r); Object.assign(MCS, f); return Object.keys(r).length > 0; };
+// (lo que se le pasa: el id y, de los de Steam, su nombre y su año, para buscarlo en RAWG si Steam y Wikidata no la saben)
 function mcAsk(list, front) {
-  const ids = (list || []).map(mcId).filter(id => id && !mcAsked.has(id));
-  if (!ids.length) return;
-  ids.forEach(id => mcAsked.add(id));
-  api.metacritic(ids, true, !!front).then(r => { if (r && Object.keys(r).length) { Object.assign(MC, r); mcRe(); } }).catch(() => {});
+  const L = (list || []).map(x => { const id = mcId(x); return id && !mcAsked.has(id) ? { id, t: /^\d/.test(id) ? x.title : undefined, y: x.year || undefined } : null; }).filter(Boolean);
+  if (!L.length) return;
+  L.forEach(o => mcAsked.add(o.id));
+  api.metacritic(L, true, !!front).then(r => { if (mcPut(r)) mcRe(); }).catch(() => {});
 }
+// al arrancar: la nota de toda la biblioteca y de las secciones de la Tienda guardadas en este PC, sin esperar a que se abran
+let mcWarmed = false;
+async function mcWarm() {
+  if (mcWarmed) return;
+  const lib = gameItems();
+  if (!lib) return;
+  mcWarmed = true;
+  mcAsk(lib);
+  for (const [k] of SECS) {
+    try { const s = shop[k] ? { items: shop[k] } : await api.storeSaved(k); if (s && s.items && s.items.length) mcAsk(s.items); } catch {}
+  }
+}
+(function mcWarmLoop() { setTimeout(() => mcWarm().catch(() => {}).then(() => { if (!mcWarmed) mcWarmLoop(); }), 2500); })();
+// (las condiciones de RAWG: donde sale una nota suya, «Datos de RAWG» con enlace a su web)
+const mcRawg = () => mcShow() && Object.values(MCS).includes('rawg') ? `<button class="chip f" data-act="rawg|">Datos de RAWG</button>` : '';
+const mcCls = v => v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo';
+const mcPillD = x => { const v = mcShow() ? mcOf(x) : null; return v == null ? '' : `<b class="mcs ${mcCls(v)}" data-noi18n>Metacritic ${v}</b>`; };
+const mcShow = () => (tab === 'juegos' && prefs.gSort === 'mc') || (tab === 'tienda' && prefs.sSort === 'mc');
 let mcReT = null;
 function mcRe() {
   clearTimeout(mcReT);
@@ -2230,8 +2257,7 @@ function mcRe() {
     else if (tab === 'tienda') { if (prefs.sSort === 'mc') render(); else cardPaint(); }
   }, 600);
 }
-api.on('mcReady', got => { Object.assign(MC, got || {}); mcRe(); });
-const mcPill = x => { const v = mcOf(x); return v == null ? '' : `<span class="mcs ${v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo'}" data-noi18n>Metacritic ${v}</span>`; };
+api.on('mcReady', got => { if (mcPut(got)) mcRe(); });
 const R = {
   juegos: {
     rail() {
@@ -2248,8 +2274,8 @@ const R = {
       // (13-12-2026) la nota de toda la biblioteca, poco a poco y en segundo plano: primero las de los que se ven (los 24 primeros), y en la tarjeta
       mcAsk(items.slice(0, 24), true); mcAsk(items.slice(24));
       return items.map(x => x.g
-        ? tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, dim: !x.g.installed, mc: mcOf(x) })
-        : tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, grad: '#151a24', dim: !!x.r, mc: mcOf(x) })).join('');
+        ? tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, dim: !x.g.installed, mc: mcShow() ? mcOf(x) : null })
+        : tile(x.key, 'focusHero', { img: x.img, title: x.title, plats: x.icons, grad: '#151a24', dim: !!x.r, mc: mcShow() ? mcOf(x) : null })).join('');
     },
     hero(k) {
       if (k === '_load') { setBg(null, 'x'); return `<div class="kicker">Playnido</div><h1>Buscando tus juegos…</h1>`; }
@@ -2484,7 +2510,7 @@ const R = {
       // (11-12-2026: Instant Gaming, siempre a mano, también mientras se buscaban los precios: un botón «Ver precio en Instant Gaming». 12-12-2026,
       // el usuario: «¿por qué das la opción de ver precio si no hay stock?»: ya no; su precio sale en su tarjeta en cuanto llega, si lo tiene)
       return `<div class="kicker">${x.platform ? esc(x.platform) + (d.genres && d.genres.length ? ' · ' : '') : ''}${d.genres && d.genres.length ? esc(d.genres.slice(0, 3).join(' · ')) : x.platform ? '' : 'Tienda'}${owned.length ? ` · <span class="ok">${I('circle-check')}Ya lo tienes en ${esc(owned.join(', '))}</span>` : ''}</div><h1>${esc(d.title || x.title)}</h1>
-        ${(() => { const v = d.mc != null ? d.mc : mcOf(x); if (d.mc != null && !x.store) MC[String(x.id)] = d.mc; return v != null ? `<p class="info mcline"><span class="mcs ${v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo'}">${v}</span><span>Nota en Metacritic</span></p>` : ''; })()}
+        ${(() => { const v = d.mc != null ? d.mc : mcOf(x); if (d.mc != null && !x.store) MC[String(x.id)] = d.mc; return v != null ? `<p class="info mcline"><span class="mcs ${v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo'}">${v}</span><span>Nota en Metacritic</span>${d.mc == null && MCS[mcId(x)] === 'rawg' ? `<button class="chip f" data-act="rawg|">Datos de RAWG</button>` : ''}</p>` : ''; })()}
         ${buy.many ? '' : `<p class="info clamp">${p ? `<span class="big">${eur(p.final)}</span>${p.discount ? ` <span class="strike">${eur(p.initial)}</span> (−${p.discount} %)` : ''}<br>` : ''}${esc(d.desc || '')}</p>`}
         <div class="actions buy">${buy.join('')}</div>`;
     },
@@ -3719,9 +3745,9 @@ function deskList() {
     const dim = (x.g && !x.g.installed) || x.r ? ' dim' : '';
     if (view === 'list') return `<button class="dRow f${dim}" data-k="${esc(x.key)}" data-act="dSel|${esc(x.key)}">
       <span class="dThumb" style='background-image:${x.img ? cssUrl(x.img) + ',' : ''}${grad(x.title)}'></span>
-      <span class="dT"><b>${esc(x.title)}</b>${run}</span><span class="dSrc">${pl}${x.g ? esc(STORE[x.g.store] || '') : x.r ? 'No está en este PC' : 'Consola'}</span>
+      <span class="dT"><b>${esc(x.title)}</b>${run}${mcPillD(x)}</span><span class="dSrc">${pl}${x.g ? esc(STORE[x.g.store] || '') : x.r ? 'No está en este PC' : 'Consola'}</span>
       <span class="dM">${x.min ? fmtH(x.min) : '—'}</span><span class="dM">${x.last ? new Date(x.last * 1000).toLocaleDateString(i18n.loc()) : '—'}</span></button>`;
-    return `<button class="dCard f${dim}" data-k="${esc(x.key)}" data-act="dSel|${esc(x.key)}"${x.img ? ` data-img="${esc(x.img)}" data-title="${esc(x.title)}"` : ''} style='background-image:${grad(x.title)}'>${pl}${run}<span class="lab">${esc(x.title)}</span></button>`;
+    return `<button class="dCard f${dim}" data-k="${esc(x.key)}" data-act="dSel|${esc(x.key)}"${x.img ? ` data-img="${esc(x.img)}" data-title="${esc(x.title)}"` : ''} style='background-image:${grad(x.title)}'>${pl}${run}${mcPillD(x)}<span class="lab">${esc(x.title)}</span></button>`;
   }).join('');
     if (html !== deskLast || grid.childElementCount !== items.length) { grid.innerHTML = html; deskLast = html; }
     for (const el of grid.querySelectorAll('.on')) if (el.dataset.k !== dSel) el.classList.remove('on');
@@ -6481,7 +6507,7 @@ function tilePrices(x) {
 const artW = (u, w) => u && /^https:\/\/store-images\.s-microsoft\.com\/[^?]+$/.test(u) ? `${u}?q=90&w=${w}` : u;
 const tileImg = x => Math.min(210, Math.max(120, innerWidth / 10)) * devicePixelRatio > 330 ? x.tile2 || artW(x.tile, 640) : artW(x.tile, 400);
 const bgImg = x => innerWidth * devicePixelRatio > 2000 ? x.hero : artW(x.hero, 1920);
-const shopTile = x => { const t = tilePrices(x); mcAsk([x]); return tile('s:' + x.id, 'focusHero', { img: tileImg(x), wideArt: x.wideArt, title: x.title, badge: t.badge, bico: t.ico, badge2: t.k2, mc: mcOf(x), cls: 'pr' + (t.dc ? ' dc' : '') }); };
+const shopTile = x => { const t = tilePrices(x); mcAsk([x]); return tile('s:' + x.id, 'focusHero', { img: tileImg(x), wideArt: x.wideArt, title: x.title, badge: t.badge, bico: t.ico, badge2: t.k2, mc: mcShow() ? mcOf(x) : null, cls: 'pr' + (t.dc ? ' dc' : '') }); };
 // (13-12-2026) la Tienda ordenada por la nota de Metacritic (prefs.sSort = 'mc'), en las secciones de juegos de Steam
 const sSorted = L => prefs.sSort === 'mc' ? L.slice().sort((a, b) => (mcOf(b) ?? -1) - (mcOf(a) ?? -1)) : L;
 // (el usuario: "mejora también la barra de filtros de los juegos, como en la tienda") una línea por grupos: lo tuyo (Todos, Jugando, Pasados,
@@ -6506,7 +6532,7 @@ function gamesBar() {
   const srch = gSearch ? `<button class="chip f on" data-act="gSearch">${I('search')}<span class="cl">«${esc(gSearch)}»</span></button><button class="chip f" data-act="gSearchOff" title="Quitar la búsqueda">${I('x')}</button>`
     : `<button class="chip f" data-act="gSearch">${I('search')}<span class="cl">Buscar</span></button>`;
   return groups.join('<span class="chipSep"></span>') +
-    `<span class="chipGrp end">${srch}<button class="chip f" data-act="gSorts">${G_SORT_ICO[so] || ''}${(G_SORTS.find(x => x[0] === so) || G_SORTS[0])[1]}<span class="caret">▾</span></button></span>`;
+    `<span class="chipGrp end">${mcRawg()}${srch}<button class="chip f" data-act="gSorts">${G_SORT_ICO[so] || ''}${(G_SORTS.find(x => x[0] === so) || G_SORTS[0])[1]}<span class="caret">▾</span></button></span>`;
 }
 function gPickOv(kicker, title, list, act, curV, ico) {
   overlay(`<div class="kicker">${I('library')} ${kicker}</div><h2>${title}</h2>
@@ -6519,7 +6545,7 @@ function storeBar() {
   return `<span class="chipGrp">${SEC_MAIN.map(([k, i]) => chip(k, I(i))).join('')}</span><span class="chipSep"></span>` +
     `<span class="chipGrp pl">${SEC_PLAT.map(([k, b]) => chip(k, B(b))).join('')}</span><span class="chipSep"></span>` +
     `<span class="chipGrp"><button class="chip f ${g ? 'on' : ''}" data-act="genres">${I('layers')}${g ? secName(sec) : 'Géneros'}<span class="caret">▾</span></button></span>` +
-    `<span class="chipGrp end"><button class="chip f ${prefs.sSort === 'mc' ? 'on' : ''}" data-act="sSort" title="Ordenar">${I('star')}<span class="cl">${prefs.sSort === 'mc' ? 'Nota de Metacritic' : 'Orden de la tienda'}</span></button>${chip('buscar', I('search'))}</span>`;
+    `<span class="chipGrp end">${mcRawg()}<button class="chip f ${prefs.sSort === 'mc' ? 'on' : ''}" data-act="sSort" title="Ordenar">${I('star')}<span class="cl">${prefs.sSort === 'mc' ? 'Nota de Metacritic' : 'Orden de la tienda'}</span></button>${chip('buscar', I('search'))}</span>`;
 }
 // (el usuario: «en las pestañas de Tienda y Juegos -Populares, Ofertas; Todos, Jugando…- pon como arriba lo de RB, pero con LT y RT»)
 // LT / RT pasan por las secciones de la Tienda y por los filtros de Juegos, y se dice a los lados de su barra
