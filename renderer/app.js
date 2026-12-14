@@ -2248,13 +2248,37 @@ async function mcWarm() {
 const mcRawg = () => mcShow() && Object.values(MCS).includes('rawg') ? `<button class="chip f" data-act="rawg|">Datos de RAWG</button>` : '';
 const mcCls = v => v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo';
 const mcPillD = x => { const v = mcShow() ? mcOf(x) : null; return v == null ? '' : `<b class="mcs ${mcCls(v)}" data-noi18n>Metacritic ${v}</b>`; };
+// las tarjetas de la fila de la Tienda, en el orden por nota de ahora, sin rehacerlas (las carátulas no parpadean y el foco se queda)
+function mcReorder() {
+  const k = secKey(), L = shop[k], rail = $('rail');
+  if (tab !== 'tienda' || prefs.sSort !== 'mc' || !Array.isArray(L) || !rail) return;
+  const T = new Map([...rail.querySelectorAll('[data-k^="s:"]')].map(t => [t.dataset.k, t]));
+  const S = sSorted(L).map(x => T.get('s:' + x.id)).filter(Boolean);
+  if (S.length < 2) return;
+  const a = document.activeElement, first = S.reduce((m, t) => m && (t.compareDocumentPosition(m) & 4) ? t : m || t, null);
+  let at = first;
+  for (const t of S) { if (t === at) { at = at.nextElementSibling; continue; } if (rail.moveBefore) rail.moveBefore(t, at); else rail.insertBefore(t, at); }
+  if (a && a.isConnected && document.activeElement !== a) a.focus({ preventScroll: true });
+  railSync(k);
+}
+// (lo que se ve en la Tienda, delante en la cola de las notas: antes iba detrás de toda la biblioteca y tardaba minutos)
+const mcFrontAt = {};
+function mcFront(list, key) {
+  if (!list || !list.length || Date.now() - (mcFrontAt[key] || 0) < 20e3) return;
+  mcFrontAt[key] = Date.now();
+  const L = list.slice(0, 60).map(x => { const id = mcId(x); return id ? { id, t: /^\d/.test(id) ? x.title : undefined, y: x.year || undefined } : null; }).filter(Boolean);
+  L.forEach(o => mcAsked.add(o.id));
+  api.metacritic(L, true, true).then(r => { if (mcPut(r)) mcRe(); }).catch(() => {});
+}
 const mcShow = () => (tab === 'juegos' && prefs.gSort === 'mc') || (tab === 'tienda' && prefs.sSort === 'mc');
 let mcReT = null;
 function mcRe() {
   clearTimeout(mcReT);
   mcReT = setTimeout(() => {
     if (tab === 'juegos' && prefs.gSort === 'mc') { lastKey.juegos = null; render(); }
-    else if (tab === 'tienda') { if (prefs.sSort === 'mc') render(); else cardPaint(); }
+    // (14-12-2026, el usuario: «en tienda hay veces que no aparece la nota de metacritic ni aun teniéndolo puesto») render() no rehace una fila
+    // que ya está: las notas que llegaban después no salían. Ahora, en su sitio: la insignia (shopBadges) y el orden (mcReorder)
+    else if (tab === 'tienda') { cardPaint(); if (prefs.sSort === 'mc') mcReorder(); }
   }, 600);
 }
 api.on('mcReady', got => { if (mcPut(got)) mcRe(); });
@@ -2398,7 +2422,7 @@ const R = {
       if (sec === 'buscar') {
         const s = shop['buscar:' + searchTerm];
         return tile('_search', 'search', { wide: 1, title: searchTerm ? `Buscar otra vez` : 'Buscar un juego', sub: searchTerm ? `«${searchTerm}»` : 'Con el teclado en pantalla', icon: I('search'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' }) +
-          (s ? s.map(shopTile).join('') : '');   // (con su precio, como las demás secciones)
+          (s ? (mcFront(s, 'buscar:' + searchTerm), sSorted(s).map(shopTile).join('')) : '');   // (con su precio, como las demás secciones)
       }
       // (13-12-2026, el usuario: «crea una sección en Tienda sobre juegos que tienen muchísima rebaja de precio con alguna de las llaves respecto a lo
       // más barato en tiendas») Chollos en claves: cholloList
@@ -2406,17 +2430,22 @@ const R = {
         const L = shop.chollos = Object.assign(cholloList(), { when: Date.now() });
         cholloFeed();
         // (14-12-2026: mientras se prepara el catálogo, no 2 sueltos: «Buscando chollos…» hasta que haya CH_MIN o se acabe de mirar)
+        if (L.length) mcFront(L, 'chollos');
         return L.length >= CH_MIN || (L.length && !cholloBusy) ? sSorted(L).map(shopTile).join('') : tile('_chollo0', 'sec|ofertas', { wide: 1, title: cholloBusy ? 'Buscando chollos…' : 'Ahora no hay chollos', sub: `Juegos de PC con una clave al menos un ${CH_PCT} % más barata que en las tiendas oficiales`, icon: I('trending-up'), grad: 'linear-gradient(135deg,#0f2a1a,#2fa84f)' });
       }
       if (sec === 'seguimiento') {
         const L = shop.seguimiento = Object.assign(watchList(), { when: Date.now() });
         if (L.some(x => x.pst === 'wait')) setTimeout(() => shopFill('seguimiento'), 0); else setTimeout(() => keyFill('seguimiento'), 0);
-        return L.length ? L.map(shopTile).join('') : tile('_watch0', 'sec|populares', { wide: 1, title: 'Aún no sigues ningún juego', sub: 'En la ficha de un juego, «Añadir a Seguimiento»', icon: I('eye'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' });
+        mcFront(L, 'seguimiento');
+        return L.length ? sSorted(L).map(shopTile).join('') : tile('_watch0', 'sec|populares', { wide: 1, title: 'Aún no sigues ningún juego', sub: 'En la ficha de un juego, «Añadir a Seguimiento»', icon: I('eye'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' });
       }
       if (shopErr[sec]) return tile('_err', 'reloadSec', { title: 'Sin conexión', sub: 'Pulsa A para reintentar', icon: I('wifi-off'), grad: '#151a24' });
       const items = shop[sec];
       if (!items) { loadSec(sec); return loadingTile('Cargando juegos…'); }
       secFresh(sec);
+      mcFront(items, sec);
+      // (14-12-2026: ordenada por nota, los de consola van en su sitio por su nota -sin nota, al final-, no todos delante sin ella)
+      if (prefs.sSort === 'mc') { const cm = conMix(sec, true) || []; mcFront(cm, sec + ':con'); return sSorted([...cm, ...items]).map(shopTile).join(''); }
       return conMix(sec) + sSorted(items).map(shopTile).join('');
     },
     hero(k) {
@@ -2982,6 +3011,7 @@ function cardFlush() {
   clearTimeout(paintT); paintT = 0; paintL.clear();
   if (k && (L.has('') || L.has(k.slice(2)))) heroRefresh(k);
   shopBadges(secKey(), L.has('') ? null : L);
+  if (tab === 'tienda' && prefs.sSort === 'mc') mcReorder();   // (14-12-2026: lo que se ha cargado de más -moreSec, secMerge- también en su sitio por nota)
 }
 // (las pastillas de precio de la fila que se ve, en su sitio: sin reconstruir la fila, las carátulas no parpadean)
 function shopBadges(k, only) {
@@ -2994,6 +3024,10 @@ function shopBadges(k, only) {
     const tp = tilePrices(x), s = t.querySelector('small'); if (s) s.innerHTML = tp.ico + esc(tp.badge);
     const s2 = t.querySelector('small.k2'); if (s2) { s2.innerHTML = esc(tp.k2 || '').replace('\n', '<br>'); s2.classList.toggle('off', !tp.k2); }
     t.classList.toggle('dc', tp.dc);
+    // (14-12-2026) la nota de Metacritic, en su sitio (tile: .mcs.tc), con el orden por nota
+    const v = mcShow() ? mcOf(x) : null, m = t.querySelector('.mcs.tc');
+    if (v == null) { if (m) m.remove(); }
+    else if (!m || m.textContent !== 'Metacritic ' + v) { const h = `<b class="mcs tc ${mcCls(v)}" data-noi18n>Metacritic ${v}</b>`; if (m) m.outerHTML = h; else t.querySelector('.lab').insertAdjacentHTML('beforebegin', h); }
   }
   railSync(k);
 }
@@ -3011,7 +3045,7 @@ const keyP = {}, keyBusy = {};
 // menos rebaja. Mezclados, uno de cada consola por turno. Sus listas se cargan solas la primera vez
 const CON_SEC = { ps: 'playstation', xbox: 'xbox', switch: 'nintendo' };
 let conMixBusy = false;
-function conMix(k) {
+function conMix(k, list) {
   if (k !== 'populares' && k !== 'ofertas') return '';
   const ks = myGroups().map(g => CON_SEC[g]).filter(Boolean);
   const miss = ks.filter(c => !shop[c]);
@@ -3025,6 +3059,7 @@ function conMix(k) {
   });
   const out = [];
   for (let i = 0; per.some(l => l[i]); i++) for (const l of per) if (l[i]) out.push(l[i]);
+  if (list) return out;
   return out.map(shopTile).join('');
 }
 // ---------- Chollos en claves (13-12-2026) ----------
