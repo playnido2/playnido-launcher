@@ -116,3 +116,45 @@ test('small files in game folder and explicitly linked settings',async t=>{
   await fs.writeFile(file,Buffer.alloc(64));
   assert.equal(await cf.selected(file),null);
 });
+
+test('frame generation on disk requires both the master and vendor switch', async t=>{
+  const options = {fgOn:true,fg:true,fgName:'dlssg'};
+  const text = '[Graphics]\nbEnableFrameGeneration=False\nDLSSFG=False\nFSR3FG=True\nXeSSFG=False\nFrameGenerationMode=0\nbSupportsDLSSFG=True\n';
+  const d=gc.find({title:'Example'},[],cf.analyzeText(text,'graphics.ini'));
+  const wanted={'ini|bEnableFrameGeneration':'True','ini|DLSSFG':'True','ini|FSR3FG':'False'};
+  assert.equal(gc.fgOk(d,{},options),false);
+  assert.equal(gc.fgOk(d,{'ini|DLSSFG':'True'},options),false);
+  assert.equal(gc.fgOk(d,wanted,options),true);
+  await roundtrip(t,'graphics.ini',text,options,wanted);
+});
+test('Unreal built-in settings section and boolean modes',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'pn-ue-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const file=path.join(root,'GameUserSettings.ini');
+  await fs.writeFile(file,'[/Script/Engine.GameUserSettings]\nbUseFSR3FG=False\nFrameGenerationMode=Off\nDLSSFGMode=1\n');
+  const r=await cf.ueExtra(file);
+  assert.deepEqual(r.fields.fg,{fsrfg:'ini|bUseFSR3FG',any:'ini|FrameGenerationMode'});
+});
+test('Witcher DX12 on RTX writes DLSS and DLSSG, DX11 preserves them', async t=>{
+  const base=gc.find({title:'The Witcher 3'},[]), gpu={fam:'rtx40'};
+  const d=gc.withProfile(base,'dx12user.settings',gpu);
+  assert.equal(gc.withProfile(base,'user.settings',gpu).fgAuto,undefined);
+  await roundtrip(t,'dx12user.settings','[Rendering]\nAllowDLSS=false\nAllowDLSSG=false\nAAMode=2\nDLSSQuality=0\n',
+    {vendor:'nvidia',rtx:true,up:true,upWant:'dlss',mode:'b',fg:true,fgName:'dlssg',fgOn:true},
+    {AllowDLSS:'true',AllowDLSSG:'true',AAMode:'6',DLSSQuality:'2'},d);
+});
+test('Crimson Desert switches native FG without touching unrelated settings',async t=>{
+  const d=gc.find({title:'Crimson Desert'},[]);
+  await roundtrip(t,'user_engine_option_save.xml','<EngineOptionGraphics><OptionBool Name="_enableFrameGeneration" _value="False"/></EngineOptionGraphics>',
+    {fg:true,fgName:'fsrfg',fgOn:true},{_enableFrameGeneration:'True'},d);
+});
+
+test('unlimited in-game FPS cap and companion switch, leave menu and dynamic values alone',async t=>{
+  await roundtrip(t,'video.ini','FrameRateLimit=0.000000\nbUseFrameRateLimit=False\nMenuFPS=0\nDRS_TargetFPS=0\nFPS=0\n',
+    {T:120,limT:120},{'ini|FrameRateLimit':'120.000000','ini|bUseFrameRateLimit':'True'});
+});
+test('Crimson Desert template without individual quality switches',async t=>{
+  const d=gc.find({title:'Crimson Desert'},[]);
+  await roundtrip(t,'user_engine_option_save.xml','<EngineOptionGraphics Name="_graphicsOption" Template="/OS_M_Windows::High.engineoptiongraphics"/>',
+    {qDrop:1},{_graphicsOption:'/OS_M_Windows::Medium.engineoptiongraphics'},d);
+});

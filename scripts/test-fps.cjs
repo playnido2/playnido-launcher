@@ -111,3 +111,47 @@ test('offline pre-launch estimate on different GPUs, storefronts and resolutions
   assert.equal(plan(desert).gcQ,true);
   assert.equal(plan(witcher).gcQ,true);
 });
+
+test('native controls beat driver interpolation even after an old failed session', t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  config.fpsObj.fg = true;
+  screen = {w:1920,h:1080,hz:120};
+  state.caps.nv = {ex:true,driver:60000,settings:[]};
+  state.caps.amd = {afmf:{sup:true}};
+  for (const [vendor,fam,fg,driver] of [
+    ['nvidia','rtx40','dlssg','sm'], ['amd','rdna3','fsrfg','afmf'], ['intel','arc','xefg',null]
+  ]) {
+    state.caps.gpu = {vendor,fam,idx:1.5};
+    const s = state.games[game.key] = {tech:{ac:[]},ownOff:{at:Date.now(),name:fg}};
+    assert.equal(plan(game).pick.fg,driver);
+    s.tech[fg]=true;
+    assert.equal(plan(game).pendingFg,fg);
+    assert.equal(plan(game).pick.fg,null);
+    s.cfgAuto={file:'graphics.ini',fields:{fg:{[fg]:'ini|FrameGeneration'}}};
+    assert.equal(plan(game).pick.fg,fg);
+    delete s.tech[fg];
+    s.cfgAuto.fields.fg={any:'ini|FrameGeneration'};
+    assert.equal(plan(game).pick.fg,'nativefg');
+  }
+  config.fpsObj.fg = false;
+  assert.equal(plan(game).pick.fg,null);
+  assert.equal(fps._t.nativeGeneration({vendor:'nvidia',fam:'rtx30'},{dlssg:true,fsrfg:true}), 'fsrfg');
+});
+
+test('unmapped frame generation selector keeps the driver off until verified',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  config.fpsObj.fg = true;
+  screen = {w:1920,h:1080,hz:120};
+  state.caps.gpu={vendor:'nvidia',fam:'rtx40',idx:1.2};
+  state.caps.nv={ex:true,driver:60000,settings:[]};
+  const s = state.games[game.key] = {tech:{ac:[]},cfgAuto:{file:'video.ini',keys:['FrameGenerationMode=2'],fields:{lim:'ini|MaxFPS'}}};
+  assert.equal(plan(game).pendingFg,'nativefg');
+  assert.equal(plan(game).pick.fg,null);
+  assert.equal(plan(game).gLim,120);
+  s.cfgAuto.keys=['bSupportsFrameGeneration=True'];
+  assert.equal(plan(game).pick.fg,'sm');
+  const e33={key:'steam:1903340',store:'steam',id:'1903340',title:'Clair Obscur: Expedition 33'};
+  assert.equal(plan(e33).pendingFg,'dlssg');
+  assert.equal(plan(e33).pick.fg,null);
+  config.fpsObj.fg = false;
+});

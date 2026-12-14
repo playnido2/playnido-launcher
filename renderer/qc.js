@@ -333,7 +333,7 @@ function perfBody(key) {
 }
 // ---------- FPS objetivo (Ajustes › FPS objetivo): lo puesto en este juego y dejar de usarlo ----------
 const FO_MODE = { dlaa: 'DLAA', q: 'Calidad', b: 'Equilibrado', p: 'Rendimiento', up: 'Ultra rendimiento' };
-const FO_FG = { sm: 'Smooth Motion', dlssg: 'DLSS Frame Generation', fsrfg: 'FSR Frame Generation', xefg: 'XeSS Frame Generation', os: 'OptiScaler' };
+const FO_FG = { nativefg: 'Generación del juego', afmf: 'AFMF', sm: 'Smooth Motion', dlssg: 'DLSS Frame Generation', fsrfg: 'FSR Frame Generation', xefg: 'XeSS Frame Generation', os: 'OptiScaler' };
 // (11-12-2026, el usuario: «pone dlss pero hay gente que usará amd e intel») el escalado con el nombre de su gráfica (como en la ficha,
 // renderer/app.js foUpTxt): el del driver de NVIDIA (DLSS), el de OptiScaler (DLSS en NVIDIA RTX, XeSS en Intel, FSR en las demás) o
 // el del juego (upName)

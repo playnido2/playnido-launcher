@@ -169,7 +169,8 @@ document.addEventListener('focusin', e => {
 // foG: la ficha FPS objetivo de un juego abierta encima ({ key, r, prog, osErr })
 let foInfo = null, foBusy = false, foG = null;
 const FO_MODE = { r85: '85 %', r75: '75 %', native: 'Sin escalado', dlaa: 'DLAA', q: 'Calidad', b: 'Equilibrado', p: 'Rendimiento', up: 'Ultra rendimiento' };
-const FO_FG = { sm: 'Smooth Motion', afmf: 'AFMF', dlssg: 'DLSS Frame Generation', fsrfg: 'FSR Frame Generation', xefg: 'XeSS Frame Generation', os: 'OptiScaler' };
+const foApplyTimers = new Map();
+const FO_FG = { nativefg: 'Generación de fotogramas del juego', sm: 'Smooth Motion', afmf: 'AFMF', dlssg: 'DLSS Frame Generation', fsrfg: 'FSR Frame Generation', xefg: 'XeSS Frame Generation', os: 'OptiScaler' };
 // (11-12-2026, el usuario: «pone dlss pero hay gente que usará amd e intel») cada cosa con su nombre en esa gráfica: DLSS, FSR o XeSS (y
 // sin saberlo, «escalado»). p.up: 'dlss' -el del driver de NVIDIA-, 'os' -OptiScaler, que pone DLSS en NVIDIA RTX, XeSS en Intel y FSR en
 // las demás: lib/optiscaler.js, upscalersFor-, 'game' -el del juego, p.upName- o null
@@ -181,7 +182,7 @@ const foModeTxt = (m, up) => m === 'dlaa' && !/DLSS/.test(up || '') ? 'AA nativo
 const foFgTxt = (fg, p) => fg === 'os' ? `OptiScaler (${p && p.osOut === 'xefg' ? FO_FG.xefg : FO_FG.fsrfg})` : FO_FG[fg] || fg;
 // (11-12-2026, el usuario: «pon aun así entre paréntesis que puede ser que no se puedan conseguir los fps objetivo») junto a cada objetivo
 const FO_MAYBE = '<p class="info muted"><span>(puede que no se llegue a esos FPS en todos los juegos o equipos)</span></p>';
-const FO_ACTS = new Set(['foSet', 'foAck', 'foLink', 'foUndoAll', 'foOsDel', 'foGame', 'foG', 'foLeave', 'foReset', 'foOs', 'foDisp', 'foMore', 'foCeRtx', 'foOnHere', 'foCfgNow', 'foCfgChoose', 'foCfgReset', 'foOsRisk', 'foDiag']);
+const FO_ACTS = new Set(['foSet', 'foAck', 'foLink', 'foOsDel', 'foGame', 'foG', 'foOs', 'foDisp', 'foMore', 'foCeRtx', 'foOnHere', 'foCfgNow', 'foCfgChoose', 'foCfgReset', 'foOsRisk']);
 const foRes = h => (h >= 2160 ? '4K' : h + 'p');
 function foSub() { return !foInfo ? 'Los juegos a los FPS que elijas' : foInfo.on ? `${foInfo.fps} FPS · ${foRes(foInfo.res)}` : foInfo.ask ? 'Sin activar en este PC' : 'Desactivado'; }
 function foLoad(force) {
@@ -255,10 +256,6 @@ function foHtml() {
   else h += foSec('RTX HDR') + '<p class="info muted">Pasa a HDR los juegos que no lo tienen, con la gráfica NVIDIA. Playnido enciende el HDR de Windows mientras juegas y lo apaga al cerrar. En los juegos con HDR propio, mejor el suyo: quítalo en su ficha.</p>' + hb;
   h += foAppsHtml(f);
   }
-  const kept = (f.kept || []).filter(x => !(f.active || []).some(y => y.key === x.key));
-  if ((f.active || []).length || kept.length) h += foSec('En marcha') + ((f.active || []).length ? `<p class="info"><span>Puesto en:</span> ${f.active.map(x => x.app ? '<b>Apps de vídeo (HDR)</b>' : `<b data-noi18n>${esc(x.title)}</b>`).join(', ')}</p>` : '') +
-    (kept.length ? `<p class="info"><span>Se queda entre partidas (ajustes del juego u OptiScaler):</span> ${kept.map(x => `<b data-noi18n>${esc(x.title)}</b>`).join(', ')}</p>` : '') +
-    `<div class="actions wrap">${btn('Quitarlo todo ya', 'foUndoAll', 0, 'rotate-ccw')}</div>`;
   return h;
 }
 // (10-12-2026, el usuario: «el RTX HDR haz que se pueda activar también en las apps») YouTube, Netflix, Twitch…: el HDR de Windows mientras
@@ -483,18 +480,17 @@ const FO_CFG = { nuevo: 'El juego todavía no ha guardado sus ajustes en este PC
   comp: 'En los juegos competitivos o con antitrampas, Playnido no cambia la calidad.', busy: 'El juego estaba abierto: sus ajustes se cambian al cerrarlo.', deaf: 'Este juego no hace caso de lo que se cambia en su archivo: solo se puede cambiar en su menú.' };
 const FO_CFGE = { perm: 'Windows no deja escribir en sus ajustes: la carpeta está protegida o la bloquea el antivirus.', verify: 'Se han escrito sus ajustes, pero al leerlos otra vez no estaban: otro programa los devuelve.' };
 // (12-12-2026, el usuario: «en el otro PC siguen sin cambiarse los ajustes») el botón «Cambiar ajustes ahora» y lo que ha pasado -cfgNow, lib/fpsobjetivo.js-
-const FO_NOW = { done: 'Ajustes cambiados y comprobados.', ok: 'Ya estaban cambiados: no hacía falta nada más.', nada: 'Lo medido en tus partidas dice que ya llega: no hace falta bajar nada.', busy: 'El juego está abierto: ciérralo y vuelve a probar.',
+const FO_NOW = { done: 'Ajustes cambiados y comprobados.', ok: 'Ya estaban cambiados: no hacía falta nada más.', nada: 'No se han aplicado más cambios a los ajustes del juego.', busy: 'El juego está abierto: ciérralo y vuelve a probar.',
   off: 'FPS objetivo está apagado en este juego: actívalo primero.', dir: 'No se encuentra la carpeta del juego en este PC.' };
 function foNowHtml(r) {
   const c = r.cfg, n = r.now, b = foG && foG.cfgBusy;
   let h = '';
   if (b) h += '<p class="info">Buscando y cambiando sus ajustes…</p>';
   else if (n && !(c && !c.rows.some(x => x.s === 'ok') && (c.e === n.k || c.st === n.k) && n.k !== 'busy' && n.k !== 'nada')) { const t = FO_NOW[n.k] || FO_CFGE[n.k] || FO_CFG[n.k] || 'No se han podido cambiar sus ajustes.', ok = n.k === 'done' || n.k === 'ok' || n.k === 'nada'; h += `<p class="info ${ok ? 'accOk' : 'accWarn'}">${I(ok ? 'circle-check' : 'info')}<span>${t}</span></p>`; }
-  if (c && c.st !== 'comp' && !r.running && (foG?.more || r.selectedCfg || ['no','ro','sin','deaf','err','bin','mirar'].includes(c.st))) {
+  if (c && c.st !== 'comp' && !r.running && foG?.more) {
     h += `<div class="actions wrap">${btn('Elegir archivo y aplicar ajustes', 'foCfgChoose|' + r.key, 0, 'folder')}${r.selectedCfg ? btn('Volver a detección automática','foCfgReset|' + r.key,0,'rotate-ccw') : ''}</div>`;
   }
-  // (14-12-2026) «Copiar diagnóstico»: lo que ha pasado con sus ajustes en el último arranque -la gráfica, el archivo, cada clave-, para pegarlo donde sea
-  h += `<div class="actions wrap" style="margin-bottom:12px">${c && c.st !== 'comp' ? btn('Cambiar ajustes ahora', 'foCfgNow|' + r.key, 0, 'sliders-horizontal') : ''}${btn('Copiar diagnóstico', 'foDiag|' + r.key, 0, 'file-text')}</div>`;
+  if (c && c.st !== 'comp' && !r.running) h += `<div class="actions wrap" style="margin-bottom:12px">${btn('Aplicar ahora','foCfgNow|' + r.key,0,'sliders-horizontal')}</div>`;
   return h;
 }
 function foCfgHtml(r) {
@@ -504,7 +500,8 @@ function foCfgHtml(r) {
   let h = foSec('Ajustes del juego');
   if (ok.length) h += `<p class="info accOk">${I('circle-check')}<span><span>Cambiado por Playnido y comprobado en su archivo:</span> ${ok.map(x => `${foSetN(x)} ${foSetCh(x)}${x.w === 'lim' && r.plan.fg ? ' <span>(antes de la generación de fotogramas)</span>' : ''}`).join(' · ')}</span></p>`;
   else if (!ask.length || c.st !== 'ok') { const t = c.st === 'err' ? FO_CFGE[c.e] || 'No se han podido cambiar sus ajustes.' : c.st === 'nada' || (foG?.more && r.say && r.say.k === c.st) ? '' : FO_CFG[c.st]; if (t) h += `<p class="info${c.st === 'nada' || c.st === 'mirar' || c.st === 'nuevo' || c.st === 'comp' ? ' muted' : ' accWarn'}">${c.st === 'nada' || c.st === 'mirar' || c.st === 'nuevo' || c.st === 'comp' ? t : I('info') + `<span>${t}</span>`}</p>`; }
-  if (ask.length) h += `<p class="info accWarn">${I('info')}<span><span>El juego los ha vuelto a dejar como estaban. Cámbialos tú en su menú de gráficos:</span> ${ask.map(x => foSetN(x) + (x.v != null ? ' ' + foB(foSetV(x.v, x.w)) : '')).join(' · ')}</span></p>`;
+  if (c.rows.some(x => x.s === 'gone')) h += '<p class="info accWarn">No se ha podido volver a leer el archivo de ajustes.</p>';
+  if (ask.length) h += `<p class="info accWarn">${I('info')}<span>Hay ajustes que ya no coinciden con lo guardado. ${ask.map(x => foSetN(x)).join(' · ')}</span></p>`;
   if (foG?.more && c.need && !r.plan.cpuLim && ['no', 'ro', 'bin', 'sin', 'comp', 'deaf', 'err'].includes(c.st)) h += '<p class="info">Para llegar al objetivo, baja en su menú las sombras, los reflejos, los efectos y la vegetación a Medio.</p>';
   if (c.out) h += '<p class="info muted">La última vez se abrió fuera de Playnido: así solo valen sus ajustes. Lo del driver y la generación de fotogramas se ponen al abrirlo desde aquí.</p>';
   if (foG?.more && c.file) h += `<p class="info muted" data-noi18n style="overflow-wrap:anywhere">${esc(c.file)}${f2 ? ' · ' + esc(f2) : ''}</p>`;
@@ -554,6 +551,7 @@ function foGameHtml(r) {
       h += `<p class="info">${parts.join(' · ')}</p>`;
       if (!r.meas && pk.out > 0) h += `<p class="info muted">Estimación inicial · unos ${Math.round(pk.out)} FPS${r.req ? ' según los requisitos y tu GPU' : ' según tu equipo'}. Se ajustará tras jugar.</p>`;
       if (r.meas) h += `<p class="info">Última partida · ${r.meas.out} FPS${r.meas.gpu >= 0 ? ' · GPU ' + r.meas.gpu + ' %' : ''}</p>`;
+      if (p.pendingFg) h += `<p class="info muted">${foB(FO_FG[p.pendingFg])} detectada. El cálculo de FPS la excluye hasta comprobar su activación.</p>`;
       if (foG?.more) {
       h += foSay(r);
       // (lo que es cada cosa, en una línea: sin palabras raras sin explicar)
@@ -589,15 +587,7 @@ function foGameHtml(r) {
       }
       h += foCfgHtml(r);
     }
-    // (11-12-2026, el usuario: «lo de OptiScaler ponlo más arriba») OptiScaler, justo debajo de lo que se le pone y antes de los botones
-    // (antes iba abajo del todo, después de la generación de fotogramas, si no estaba puesto)
-    // (12-12-2026, el usuario: «en Arc Raiders me dice que no se usa OptiScaler por el antitrampas y luego da la opción de "Usar en este
-    // juego"») los botones de FPS objetivo iban justo debajo del apartado de OptiScaler y parecían suyos: ahora antes y con su nombre
-    // (12-12-2026, el usuario: «no entiendo qué diferencia hay entre quitar lo aprendido y quitar lo puesto») antes había tres cosas parecidas -no usar,
-    // quitar lo puesto y olvidar lo aprendido-. Ahora, una: deja el juego como estaba y no lo vuelve a tocar hasta activarlo aquí. Y para medir de nuevo, otra
-    if (off) h += `<p class="info muted">El juego está con sus ajustes de siempre: Playnido no lo toca.</p><div class="actions wrap">${btn('Usar FPS objetivo en este juego', 'foG|mode|' + (r.custom ? 'on' : 'auto'), 1, 'gauge')}</div>`;
-    else h +=
-      `<div class="actions wrap">${btn('Dejar el juego como estaba', 'foLeave|' + r.key, 0, 'rotate-ccw')}${r.meas || r.set ? btn('Volver a calcular', 'foReset|' + r.key, 0, 'refresh-cw') : ''}</div>`;
+    h += `<div class="actions wrap">${btn(off ? 'Activar en este juego' : 'Desactivar en este juego', 'foG|mode|' + (off ? (r.custom ? 'on' : 'auto') : 'off'), off ? 1 : 0, 'power')}</div>`;
     if (foG?.more || foG?.prog || !on) h += foOsHtml(r);
     if (on) {
       h += foSec('Objetivo en este juego') +
@@ -695,7 +685,6 @@ async function foAct(k, v, w) {
     if (foAskBack) { const b = foAskBack; foAskBack = null; foGame(b); }
     return;
   }
-  if (k === 'foUndoAll') { const r = await api.fpsObj('undoAll'); if (r) foInfo = r; toast('Quitado'); foRefresh(); return; }
   if (k === 'foOsDel') { const r = await api.fpsObj('osRemove', v); toast(r && r.error ? OS_ERR[r.error] || 'No se ha podido' : 'OptiScaler quitado'); foLoad(true); return; }
   if (k === 'foGame') { foGame(v); return; }
   // (Ajustes › Pantalla, con el foco ya en los hercios)
@@ -717,21 +706,34 @@ async function foAct(k, v, w) {
   }
   if (k === 'foG') {
     const before = foG.r && foG.r.plan ? foG.r.plan.T + '|' + foG.r.plan.H : '', step = v === 'fpsStep' || v === 'resStep';
-    const r = await api.fpsObj('gameSet', v === 'tgtDef' ? { key: foG.key, fps: 0, res: 0 } : { key: foG.key, [v]: w });
+    const key = foG.key, view = foG;
+    clearTimeout(foApplyTimers.get(key));
+    foApplyTimers.delete(key);
+    const seq = view.seq = (view.seq || 0) + 1;
+    const r = await api.fpsObj('gameSet', v === 'tgtDef' ? { key, fps: 0, res: 0 } : { key, [v]: w });
+    if (foG !== view || view.seq !== seq) return;
     if (r && !r.error) foG.r = r;
+    if (r?.on && r.mode !== 'off' && !r.running && v !== 'hdr') {
+      foApplyTimers.set(key, setTimeout(async () => {
+        foApplyTimers.delete(key);
+        const info = await api.fpsObj('prepare',key).catch(() => null);
+        if (foG !== view || view.seq !== seq || !info || info.error) return;
+        view.r = info;
+        foOvDraw(false);
+      },450));
+    }
     // (el tick del botón FPS objetivo de su ficha, al día: lo elegido en este juego)
     if (v === 'mode' && r && !r.error && foInfo) { foInfo.gm = Object.assign({}, foInfo.gm, { [foG.key]: r.mode === 'off' ? 'off' : 'on' }); foMarks(); }
     sound(step && r && r.plan && r.plan.T + '|' + r.plan.H === before ? 'error' : 'toggle');
     foOvDraw(false, v === 'tgtDef' ? 'foG|fpsStep|1' : undefined); return;
   }
-  if (k === 'foLeave') {
-    const r = await api.fpsObj('leave', v); if (!foG) return;
-    if (r && !r.error) { foG.r = r; if (foInfo) { foInfo.gm = Object.assign({}, foInfo.gm, { [v]: 'off' }); foMarks(); } toast(r.running ? 'Al cerrar el juego se queda como estaba' : r.set || r.applied ? 'No se ha podido quitar todo' : 'El juego está como estaba'); } else sound('error');
-    foOvDraw(false, 'foG|mode|' + (r && r.custom ? 'on' : 'auto')); foLoad(true); return;
-  }
   if (['foCfgNow','foCfgChoose','foCfgReset'].includes(k)) {
     if (foG.cfgBusy) return;
-    const key = foG.key; foG.cfgBusy = true; foOvDraw();
+    const key = foG.key;
+    clearTimeout(foApplyTimers.get(key));
+    foApplyTimers.delete(key);
+    foG.seq = (foG.seq || 0) + 1;
+    foG.cfgBusy = true; foOvDraw();
     const op = k === 'foCfgChoose' ? 'cfgChoose' : k === 'foCfgReset' ? 'cfgReset' : 'cfgNow';
     const r = await api.fpsObj(op, key).catch(() => null);
     if (!foG || foG.key !== key) return;
@@ -741,12 +743,6 @@ async function foAct(k, v, w) {
     if (r && !r.error) { foG.r = r; sound(r.now && (r.now.k === 'done' || r.now.k === 'ok' || r.now.k === 'nada') ? 'toggle' : 'error'); } else foG.r = Object.assign({}, foG.r, { now: { k: 'write' } });
     foOvDraw(); return;
   }
-  if (k === 'foDiag') {
-    const r = await api.fpsObj('diag', v).catch(() => null);
-    if (r && r.ok && r.copied) { sound('toggle'); toast('Diagnóstico copiado'); } else { sound('error'); toast('No se ha podido copiar el diagnóstico'); }
-    return;
-  }
-  if (k === 'foReset') { const r = await api.fpsObj('reset', v); if (r && !r.error) foG.r = r; toast('Se vuelve a medir en la próxima partida'); foOvDraw(); return; }
   if (k === 'foOsRisk') {
     if (v === 'ok') { const r = await api.fpsObj('osAccept', w).catch(() => null); if (r && r.ok) { foOvDraw(false); return act('foOs|add|' + w); } }
     foOvDraw(false, 'foOs|add|' + w);
