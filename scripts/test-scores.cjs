@@ -95,3 +95,83 @@ test('La referencia de otra plataforma queda etiquetada y la propia tiene priori
   assert.equal(r.__f[other],'ref:PC');
   assert.ok(!r['1292130']);
 });
+
+test('Metacritic separates editions and platforms',()=>{
+  assert.equal(wp.localName('Kingdom Come: Deliverance - Royal Edition','switch'),69);
+  assert.equal(wp.localName('Kingdom Come: Deliverance - Royal Edition','pc'),76);
+  assert.equal(wp.localName('It Takes Two','switch'),83);
+  assert.equal(wp.localApp('1426210'),89);
+  assert.equal(wp.localApp('1659040'),87);
+  assert.equal(wp.localApp('236870'),83);
+  assert.equal(wp.localName('HITMAN World of Assassination','pc'),87);
+  assert.equal(wp.pick({l:[{p:'',s:91}],pls:['ps','pc']},'ps',{first:true}),null);
+  const a=require('../lib/storeapi');
+  const r=a.mcScores([{id:'1295510',t:'DRAGON QUEST XI S: Echoes of an Elusive Age - Definitive Edition'}],false);
+  assert.equal(r['1295510'],91);
+  assert.equal(r.__f['1295510'],'ref:Switch');
+});
+
+test('Director’s Cut and other storefront spellings work with missing Steam scores',()=>{
+  const api=require('../lib/storeapi');
+  const variants=["Ghost of Tsushima DIRECTOR'S CUT",'Ghost of Tsushima™ DIRECTOR’S CUT','Ghost of Tsushima: Directors Cut','Ghost of Tsushima – Edición del Director','Ghost of Tsushima (Director’s Cut) - PC'];
+  const ids=variants.map(t=>'t:'+t);
+  const r=api.mcScores(['2215430',...ids,'t:Ghost of Tsushima Director’s Cut@ps','t:Ghost of Tsushima: Legends','t:Ghost of Tsushima Director’s Cut Upgrade'],false);
+  for(const id of ['2215430',...ids]) assert.equal(r[id],88,id);
+  assert.equal(r['t:Ghost of Tsushima Director’s Cut@ps'],87);
+  assert.ok(!r['t:Ghost of Tsushima: Legends']);
+  assert.ok(!r['t:Ghost of Tsushima Director’s Cut Upgrade']);
+  assert.equal(wp.localApp('2215430'),88);
+  assert.equal(wp.localName('Death Stranding Director’s Cut','pc'),85);
+  assert.equal(wp.localName('Death Stranding','pc'),86);
+  assert.equal(wp.localName('The Elder Scrolls V Skyrim Special Edition','pc'),74);
+  assert.equal(wp.localName('The Elder Scrolls V Skyrim','pc'),94);
+  assert.equal(wp.localName('Mafia: Definitive Edition','pc'),78);
+});
+
+test('commercial editions reuse a unique base, DLC and sequels stay distinct',()=>{
+  for(const label of ['Special Edition','Edición Especial','Digital Deluxe Edition','Limited Edition','Collector’s Edition','Edición de lujo','Game of the Year Edition','Anniversary Edition','Edición de coleccionista','Digital Ultimate Edition']){
+    const t='Fallout 4 – '+label;
+    assert.equal(wp.editionTitle(t),'Fallout 4');
+    assert.equal(wp.localName(t,'pc'),84,label);
+  }
+  assert.equal(wp.editionTitle('Game II: The Return - Ultimate Edition'),'Game II: The Return');
+  for(const t of ['Game + DLC Special Edition','Game Season Pass Deluxe Edition','Game Upgrade Pack Gold Edition','Game Remake Special Edition']) assert.equal(wp.editionTitle(t),t);
+  const r=require('../lib/storeapi').mcScores(['t:Bloodborne Special Edition'],false);
+  assert.equal(r['t:Bloodborne Special Edition'],92);
+  assert.equal(r.__f['t:Bloodborne Special Edition'],'ref:PS');
+});
+test('abbreviated review platforms are recognized without guessing their order',()=>{
+  const info=wp.parse('{{Video game reviews|MC={{abbr|PS5|PlayStation 5}}: 80/100<br/>{{abbr|Win|Windows}}: 83/100<br/>{{abbr|XSXS|Xbox Series X/S}}: 85/100}}');
+  assert.equal(wp.pick(info,'pc'),83);
+  assert.equal(wp.pick(info,'ps'),80);
+  assert.equal(wp.pick(info,'xbox'),85);
+  assert.equal(wp.localName('Lies of P Complete Edition','pc'),83);
+  assert.equal(wp.localName('Grand Theft Auto: The Trilogy – The Definitive Edition','switch'),46);
+});
+
+test('Phasmophobia preserves platform scores when Steam has cached a miss',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const api=require('../lib/storeapi');
+  api._t.mcPut('739630',null);
+  const items=['739630','t:Phasmophobia','t:Phasmophobia@ps','t:Phasmophobia@xbox','t:Phasmophobia DLC'];
+  const r=api.mcScores(items,false);
+  for(const id of items.slice(0,3)){
+    assert.equal(r[id],76);
+    assert.equal(r.__f[id],'ref:PS5');
+  }
+  assert.equal(r[items[3]],75);
+  assert.equal(r.__f[items[3]],'ref:Xbox Series X');
+  assert.ok(!r[items[4]]);
+  api._t.mcPut('739630',{score:81});
+  const native=api.mcScores(['739630'],false);
+  assert.equal(native['739630'],81);
+  assert.equal(native.__f['739630'],'steam');
+  api._t.mcPut('739630',null);
+});
+
+test('a console score can be used without a bundled Wikipedia article',()=>{
+  const id='t:The Last of Us';
+  const r=require('../lib/storeapi').mcScores([id],false);
+  assert.equal(r[id],95);
+  assert.equal(r.__f[id],'ref:PS');
+});

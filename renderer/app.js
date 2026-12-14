@@ -181,7 +181,7 @@ const foModeTxt = (m, up) => m === 'dlaa' && !/DLSS/.test(up || '') ? 'AA nativo
 const foFgTxt = (fg, p) => fg === 'os' ? `OptiScaler (${p && p.osOut === 'xefg' ? FO_FG.xefg : FO_FG.fsrfg})` : FO_FG[fg] || fg;
 // (11-12-2026, el usuario: «pon aun así entre paréntesis que puede ser que no se puedan conseguir los fps objetivo») junto a cada objetivo
 const FO_MAYBE = '<p class="info muted"><span>(puede que no se llegue a esos FPS en todos los juegos o equipos)</span></p>';
-const FO_ACTS = new Set(['foSet', 'foAck', 'foLink', 'foUndoAll', 'foOsDel', 'foGame', 'foG', 'foLeave', 'foReset', 'foOs', 'foDisp', 'foMore', 'foCeRtx', 'foOnHere', 'foCfgNow', 'foOsRisk', 'foDiag']);
+const FO_ACTS = new Set(['foSet', 'foAck', 'foLink', 'foUndoAll', 'foOsDel', 'foGame', 'foG', 'foLeave', 'foReset', 'foOs', 'foDisp', 'foMore', 'foCeRtx', 'foOnHere', 'foCfgNow', 'foCfgChoose', 'foCfgReset', 'foOsRisk', 'foDiag']);
 const foRes = h => (h >= 2160 ? '4K' : h + 'p');
 function foSub() { return !foInfo ? 'Los juegos a los FPS que elijas' : foInfo.on ? `${foInfo.fps} FPS · ${foRes(foInfo.res)}` : foInfo.ask ? 'Sin activar en este PC' : 'Desactivado'; }
 function foLoad(force) {
@@ -220,17 +220,15 @@ function foHtml() {
   const can = [...(gv === 'nvidia' ? [ft.dlss && 'DLSS', ft.dlssg && 'DLSS Frame Generation', ft.sm && 'Smooth Motion', ft.mfg && 'Multigeneración'] : gv === 'amd' ? ['FSR', 'FSR Frame Generation', ft.afmf && 'AFMF'] : gv === 'intel' ? ['XeSS', 'XeSS Frame Generation'] : []),
     ft.os && f.os && 'OptiScaler', (ft.frl || ft.capGlobal) && 'Límite de FPS'].filter(Boolean);
   let h = head + (f.on ? `<p class="foBig" data-noi18n>${f.fps} FPS · ${foRes(f.res)}</p>` : '') +
-    '<p class="info"><span>Cada juego de PC llega a los FPS que elijas: Playnido pone el escalado y, por encima de 60 FPS, la generación de fotogramas, con un límite para que vaya estable.</span> <span>Lo del driver se quita al cerrar el juego; lo puesto en los ajustes del juego y OptiScaler, al dejar de usar FPS objetivo en él.</span></p>' +
-    `<p class="info muted"><span>Tu gráfica:</span> <b data-noi18n>${g ? esc(g.name) + (g.vram > 0 ? ' · ' + Math.round(g.vram / 1024) + ' GB' : '') + (f.driver ? ' · driver ' + (f.driver / 100).toFixed(2) : '') : '—'}</b> · ${can.length ? can.map(x => `<span>${x}</span>`).join(' · ') : '<span>Nada</span>'}</p>` +
-    foCpuHtml(f.cpu) + (f.ask ? `<p class="info accWarn">${I('triangle-alert')}<span>Playnido no está cambiando nada en tus juegos: falta que lo aceptes en este PC.</span></p>` : '') +
+    (foMore.aj ? `<p class="info muted">${g ? esc(g.name) : 'GPU pendiente'} · ${can.join(' · ')}</p>` + foCpuHtml(f.cpu) : '') +
+    (f.ask ? '<p class="info accWarn">Activa FPS objetivo para permitir cambios en este PC.</p>' : '') +
     `<div class="actions wrap">${btn('Activado', 'foSet|on|1', f.on, f.on ? 'check' : 'gauge')}${btn('Desactivado', 'foSet|on|0', !f.on, !f.on ? 'check' : '')}</div>`;
   if (f.on) {
     // (la pantalla admite más hercios de los que lleva puestos -una tele de 120 Hz puesta a 60-: los FPS que se pueden elegir llegan
     // hasta los hercios de ahora, así que se dice dónde subirlos)
     const d = Array.isArray(dispInfo) ? dispInfo.find(x => x.cur[0] === f.screen.w && x.cur[1] === f.screen.h) || dispCur() : null;
     const maxHz = d ? Math.max(0, ...d.modes.filter(m => m[0] === d.cur[0] && m[1] === d.cur[1]).map(m => m[2])) : 0;
-    h += foSec('Objetivo de serie') +
-      '<p class="info muted">Para los juegos que no tienen uno propio. El de cada juego se elige en su ficha: botón FPS objetivo.</p>' +
+    h += foSec('Objetivo predeterminado') +
       '<p class="info foLab">FPS</p>' + foStep('foSet|fpsStep', f.fps + ' FPS', f.fpsSet ? `<span>tu pantalla va a ${f.screen.hz} Hz</span>` : 'Automático: los Hz de tu pantalla') + FO_MAYBE +
       (maxHz >= f.screen.hz + 10 ? `<p class="info muted">Tu pantalla admite ${maxHz} Hz y ahora va a ${f.screen.hz}: súbela en Ajustes › Pantalla para poder elegir más FPS.</p><div class="actions wrap">${btn('Ir a Pantalla', 'foDisp', 0, 'monitor')}</div>` : '') +
       '<p class="info foLab">Resolución</p><p class="info muted">La que tiene puesta el juego: con ella se calcula cuánto escalado hace falta.</p>' + foStep('foSet|resStep', foRes(f.res), f.resSet ? '' : 'La de tu pantalla') +
@@ -245,8 +243,8 @@ function foHtml() {
         ((f.osGames || []).length ? `<p class="info muted">Puesto en:</p><div class="actions wrap">${f.osGames.map(x => btn(`<span>Quitar de</span> <b data-noi18n>${esc(x.title)}</b>`, 'foOsDel|' + x.key, 0, 'trash-2')).join('')}</div>` : '');
     }
   }
-  // RTX HDR (también sin FPS objetivo: va en el mismo perfil del driver de cada juego) y, aparte, en las apps de vídeo. Sin NVIDIA RTX, el
-  // HDR automático de Windows (hdrKind 'auto'), con la misma opción
+  if (!f.on) h += `<div class="actions wrap">${btn('Más opciones','foMore|aj',foMore.aj,'sliders-horizontal')}</div>`;
+  if (foMore.aj) {
   const hk = f.hdrKind, rtx = !!(g && g.vendor === 'nvidia' && /^rtx/.test(g.fam || ''));
   const hb = hk ? `<div class="actions wrap">${btn('En todos los juegos', 'foSet|hdr|1', f.hdr, f.hdr ? 'check' : 'image')}${btn('Solo los que elija', 'foSet|hdr|0', !f.hdr, !f.hdr ? 'check' : '')}</div>`
     : `<p class="info muted">${HDR_NO[f.hdrNo] || HDR_NO[hc.why] || 'No se puede usar en este PC.'}</p>`;
@@ -256,7 +254,7 @@ function foHtml() {
     (hk === 'auto' && rtx && RTX_FALTA[hc.why] ? `<p class="info muted">${RTX_FALTA[hc.why]}</p>` : '') + hb;
   else h += foSec('RTX HDR') + '<p class="info muted">Pasa a HDR los juegos que no lo tienen, con la gráfica NVIDIA. Playnido enciende el HDR de Windows mientras juegas y lo apaga al cerrar. En los juegos con HDR propio, mejor el suyo: quítalo en su ficha.</p>' + hb;
   h += foAppsHtml(f);
-  // (kept: lo que se queda entre partidas -los ajustes del juego, OptiScaler puesto por FPS objetivo-: también se quita con el mismo botón)
+  }
   const kept = (f.kept || []).filter(x => !(f.active || []).some(y => y.key === x.key));
   if ((f.active || []).length || kept.length) h += foSec('En marcha') + ((f.active || []).length ? `<p class="info"><span>Puesto en:</span> ${f.active.map(x => x.app ? '<b>Apps de vídeo (HDR)</b>' : `<b data-noi18n>${esc(x.title)}</b>`).join(', ')}</p>` : '') +
     (kept.length ? `<p class="info"><span>Se queda entre partidas (ajustes del juego u OptiScaler):</span> ${kept.map(x => `<b data-noi18n>${esc(x.title)}</b>`).join(', ')}</p>` : '') +
@@ -492,6 +490,9 @@ function foNowHtml(r) {
   let h = '';
   if (b) h += '<p class="info">Buscando y cambiando sus ajustes…</p>';
   else if (n && !(c && !c.rows.some(x => x.s === 'ok') && (c.e === n.k || c.st === n.k) && n.k !== 'busy' && n.k !== 'nada')) { const t = FO_NOW[n.k] || FO_CFGE[n.k] || FO_CFG[n.k] || 'No se han podido cambiar sus ajustes.', ok = n.k === 'done' || n.k === 'ok' || n.k === 'nada'; h += `<p class="info ${ok ? 'accOk' : 'accWarn'}">${I(ok ? 'circle-check' : 'info')}<span>${t}</span></p>`; }
+  if (c && c.st !== 'comp' && !r.running && (foG?.more || r.selectedCfg || ['no','ro','sin','deaf','err','bin','mirar'].includes(c.st))) {
+    h += `<div class="actions wrap">${btn('Elegir archivo y aplicar ajustes', 'foCfgChoose|' + r.key, 0, 'folder')}${r.selectedCfg ? btn('Volver a detección automática','foCfgReset|' + r.key,0,'rotate-ccw') : ''}</div>`;
+  }
   // (14-12-2026) «Copiar diagnóstico»: lo que ha pasado con sus ajustes en el último arranque -la gráfica, el archivo, cada clave-, para pegarlo donde sea
   h += `<div class="actions wrap" style="margin-bottom:12px">${c && c.st !== 'comp' ? btn('Cambiar ajustes ahora', 'foCfgNow|' + r.key, 0, 'sliders-horizontal') : ''}${btn('Copiar diagnóstico', 'foDiag|' + r.key, 0, 'file-text')}</div>`;
   return h;
@@ -502,11 +503,11 @@ function foCfgHtml(r) {
   const ok = c.rows.filter(x => x.s === 'ok'), seen = new Set(), ask = c.ask.filter(x => { const n = foSetN(x); return !seen.has(n) && seen.add(n); });
   let h = foSec('Ajustes del juego');
   if (ok.length) h += `<p class="info accOk">${I('circle-check')}<span><span>Cambiado por Playnido y comprobado en su archivo:</span> ${ok.map(x => `${foSetN(x)} ${foSetCh(x)}${x.w === 'lim' && r.plan.fg ? ' <span>(antes de la generación de fotogramas)</span>' : ''}`).join(' · ')}</span></p>`;
-  else if (!ask.length || c.st !== 'ok') { const t = c.st === 'err' ? FO_CFGE[c.e] || 'No se han podido cambiar sus ajustes.' : c.st === 'nada' || (r.say && r.say.k === c.st) ? '' : FO_CFG[c.st]; if (t) h += `<p class="info${c.st === 'nada' || c.st === 'mirar' || c.st === 'nuevo' || c.st === 'comp' ? ' muted' : ' accWarn'}">${c.st === 'nada' || c.st === 'mirar' || c.st === 'nuevo' || c.st === 'comp' ? t : I('info') + `<span>${t}</span>`}</p>`; }
+  else if (!ask.length || c.st !== 'ok') { const t = c.st === 'err' ? FO_CFGE[c.e] || 'No se han podido cambiar sus ajustes.' : c.st === 'nada' || (foG?.more && r.say && r.say.k === c.st) ? '' : FO_CFG[c.st]; if (t) h += `<p class="info${c.st === 'nada' || c.st === 'mirar' || c.st === 'nuevo' || c.st === 'comp' ? ' muted' : ' accWarn'}">${c.st === 'nada' || c.st === 'mirar' || c.st === 'nuevo' || c.st === 'comp' ? t : I('info') + `<span>${t}</span>`}</p>`; }
   if (ask.length) h += `<p class="info accWarn">${I('info')}<span><span>El juego los ha vuelto a dejar como estaban. Cámbialos tú en su menú de gráficos:</span> ${ask.map(x => foSetN(x) + (x.v != null ? ' ' + foB(foSetV(x.v, x.w)) : '')).join(' · ')}</span></p>`;
-  if (c.need && ['no', 'ro', 'bin', 'sin', 'comp', 'deaf', 'err'].includes(c.st)) h += '<p class="info">Para llegar al objetivo, baja en su menú las sombras, los reflejos, los efectos y la vegetación a Medio.</p>';
+  if (foG?.more && c.need && !r.plan.cpuLim && ['no', 'ro', 'bin', 'sin', 'comp', 'deaf', 'err'].includes(c.st)) h += '<p class="info">Para llegar al objetivo, baja en su menú las sombras, los reflejos, los efectos y la vegetación a Medio.</p>';
   if (c.out) h += '<p class="info muted">La última vez se abrió fuera de Playnido: así solo valen sus ajustes. Lo del driver y la generación de fotogramas se ponen al abrirlo desde aquí.</p>';
-  if (c.file) h += `<p class="info muted"><span>Archivo:</span> <span data-noi18n style="overflow-wrap:anywhere">${esc(c.file)}${f2 ? ' · ' + esc(f2) : ''}</span></p>`;
+  if (foG?.more && c.file) h += `<p class="info muted" data-noi18n style="overflow-wrap:anywhere">${esc(c.file)}${f2 ? ' · ' + esc(f2) : ''}</p>`;
   return h + foNowHtml(r);
 }
 // (12-12-2026, el usuario: «sigues sin cambiar los settings del juego en mi otro PC, y eso que pone que tengo 80 FPS») siempre, arriba de la ficha, en una
@@ -541,14 +542,20 @@ function foGameHtml(r) {
     `<div class="actions wrap">${btn('Activar FPS objetivo', 'foOnHere', 0, 'gauge')}</div>` + foOsHtml(r);   // (puesto de antes: para poder quitarlo)
   else {
     // (11-12-2026: si el cálculo dice que no llega -un juego con tope de 60, una gráfica justa-, lo que se espera, en vez del aviso general)
-    h += on ? `<p class="foBig" data-noi18n>${p.T} FPS · ${foRes(p.H)}</p>` + (pk.out > 0 && pk.out < p.T * 0.9 ? `<p class="info muted">Según el cálculo, en este juego llegará a unos ${pk.out} FPS.</p>` : FO_MAYBE) + foSay(r) : '<p class="foBig">No se usa en este juego</p>';
+    h += on ? `<p class="foBig" data-noi18n>${p.T} FPS · ${foRes(p.H)}</p>` : '<p class="foBig">Desactivado para este juego</p>';
     if (on) {
       // (con el nombre de su gráfica: DLSS, FSR o XeSS; el del juego, el que hay que elegir en su menú)
       const upT = foUpTxt(p, p.gpu);
       const parts = [p.up === 'res' ? `<span>Escala de resolución del juego:</span> ${foB((p.resPct || 100) + ' %')}` : upT ? `${foB(upT)} <span>${foModeTxt(pk.mode, upT)}</span>` : p.up ? '<span>El escalado que elijas en el juego</span>' : `<span>${FO_MODE.native}</span>`];
       if (pk.fg) parts.push(`${foB(foFgTxt(pk.fg, p))} x${pk.mult}`);
-      if (p.cap) parts.push(`<span>límite</span> ${p.cap} FPS`);
-      h += `<p class="info"><span>Se le pone:</span> <b>${parts.join(' · ')}</b></p>`;
+      if (p.qDrop) parts.push('Calidad −' + p.qDrop);
+      else if (p.qUp) parts.push('Calidad +' + p.qUp);
+      if (p.cpuDrop) parts.push('Carga de CPU −' + p.cpuDrop);
+      h += `<p class="info">${parts.join(' · ')}</p>`;
+      if (!r.meas && pk.out > 0) h += `<p class="info muted">Estimación inicial · unos ${Math.round(pk.out)} FPS${r.req ? ' según los requisitos y tu GPU' : ' según tu equipo'}. Se ajustará tras jugar.</p>`;
+      if (r.meas) h += `<p class="info">Última partida · ${r.meas.out} FPS${r.meas.gpu >= 0 ? ' · GPU ' + r.meas.gpu + ' %' : ''}</p>`;
+      if (foG?.more) {
+      h += foSay(r);
       // (lo que es cada cosa, en una línea: sin palabras raras sin explicar)
       // (la generación del driver -Smooth Motion; AFMF en AMD, 12-12-2026-: el límite va a los FPS del juego y el driver los dobla)
       // (12-12-2026: con Smooth Motion el límite va a lo que sale por pantalla -medido-; los del juego, la mitad: smN)
@@ -559,8 +566,6 @@ function foGameHtml(r) {
         : `<p class="info muted">Con Smooth Motion, el juego va a ${smN} FPS y el driver crea una imagen entre cada dos: ${smN * 2} FPS en pantalla.</p>`;
       // (12-12-2026, el usuario: «con que sean 100 o más la mayoría del tiempo me vale»: lo medido es el tiempo en lo que basta -5/6 del
       // objetivo, lib/fpsobjetivo.js OK_FRAC-, no en el objetivo entero)
-      const okF = Math.round(Math.min(p.T, p.lock ? p.lock * (pk.mult || 1) : p.T) * (p.slow ? 0.97 : 5 / 6));
-      if (r.meas) h += `<p class="info">${r.meas.gpu >= 0 ? `Última partida: ${r.meas.out} FPS, ${Math.round(r.meas.reached * 100)} % del tiempo a ${okF} FPS o más, GPU al ${r.meas.gpu} %` : `Última partida: ${r.meas.out} FPS, ${Math.round(r.meas.reached * 100)} % del tiempo a ${okF} FPS o más`}</p>`;
       // (11-12-2026, juegos con los FPS atados al motor, como Dark Souls III -lib/fpsobjetivo.js, lockOf-: de dónde sale lo que se ve)
       if (p.lock && p.T > p.lock) h += `<p class="info muted">${pk.fg && !sm ? `Este juego no pasa de ${p.lock} FPS (es su propio tope): con generación de fotogramas llega a ${Math.min(p.T, p.lock * pk.mult)} en pantalla.` : `Este juego no pasa de ${p.lock} FPS (es su propio tope).`}</p>`;
       if (r.note && FO_NOTE[r.note] && !(p.lock && /^cap/.test(r.note))) h += `<p class="info muted">${FO_NOTE[r.note]}</p>`;
@@ -581,6 +586,7 @@ function foGameHtml(r) {
       h += (p.hints || []).map(x => x === 'noUp' && pk.fg ? (pk.fg === 'sm' ? 'noUpSm' : pk.fg === 'afmf' ? 'noUpAfmf' : 'noUpFg') : x).filter(x => FO_HINT[x]).map(x => `<p class="info muted">${FO_HINT[x]}</p>`).join('');
       if (r.last && r.last.err && FO_ERR[r.last.err]) h += `<p class="info accWarn">${I('triangle-alert')}<span>${FO_ERR[r.last.err]}</span></p>`;
       if (r.applied && r.running) h += '<p class="info muted">Está abierto: lo puesto vale para esta partida y se quita al cerrarlo.</p>';
+      }
       h += foCfgHtml(r);
     }
     // (11-12-2026, el usuario: «lo de OptiScaler ponlo más arriba») OptiScaler, justo debajo de lo que se le pone y antes de los botones
@@ -590,19 +596,21 @@ function foGameHtml(r) {
     // (12-12-2026, el usuario: «no entiendo qué diferencia hay entre quitar lo aprendido y quitar lo puesto») antes había tres cosas parecidas -no usar,
     // quitar lo puesto y olvidar lo aprendido-. Ahora, una: deja el juego como estaba y no lo vuelve a tocar hasta activarlo aquí. Y para medir de nuevo, otra
     if (off) h += `<p class="info muted">El juego está con sus ajustes de siempre: Playnido no lo toca.</p><div class="actions wrap">${btn('Usar FPS objetivo en este juego', 'foG|mode|' + (r.custom ? 'on' : 'auto'), 1, 'gauge')}</div>`;
-    else h += `<p class="info muted"><span>«Dejar el juego como estaba» quita todo lo que Playnido ha puesto y no lo toca hasta que lo actives aquí.</span>${r.meas || r.set ? ' <span>«Volver a calcular» borra lo medido y lo mide otra vez en la próxima partida.</span>' : ''}</p>` +
+    else h +=
       `<div class="actions wrap">${btn('Dejar el juego como estaba', 'foLeave|' + r.key, 0, 'rotate-ccw')}${r.meas || r.set ? btn('Volver a calcular', 'foReset|' + r.key, 0, 'refresh-cw') : ''}</div>`;
-    h += foOsHtml(r);
+    if (foG?.more || foG?.prog || !on) h += foOsHtml(r);
     if (on) {
       h += foSec('Objetivo en este juego') +
         '<p class="info foLab">FPS</p>' + foStep('foG|fpsStep', p.T + ' FPS', r.fpsSet ? 'Elegido para este juego' : r.fpsAll ? 'Como en Ajustes' : 'Automático: los Hz de tu pantalla') +
-        '<p class="info foLab">Resolución</p><p class="info muted">La que tiene puesta el juego: con ella se calcula cuánto escalado hace falta.</p>' +
+        '<p class="info foLab">Resolución</p>' +
         foStep('foG|resStep', foRes(p.H), r.resSet ? 'Elegida para este juego' : r.resAll ? 'Como en Ajustes' : 'La de tu pantalla');
       // (cambiado con el juego abierto: en NVIDIA, el perfil del driver ya se leyó al abrirlo)
       if (r.running && r.appliedT && r.appliedT !== p.T) h += `<p class="info muted">${r.nv ? `Ahora va a ${r.appliedT} FPS: el driver de NVIDIA solo lo lee al abrir el juego, así que el nuevo objetivo vale desde la próxima vez.` : 'El nuevo objetivo ya vale.'}</p>`;
       if (r.fpsSet || r.resSet) h += `<div class="actions wrap">${btn('Como en Ajustes', 'foG|tgtDef|1', 0, 'rotate-ccw')}</div>`;
     }
   }
+  h += `<div class="actions wrap">${btn(foG?.more ? 'Menos opciones' : 'Más opciones','foMore|game',0,'sliders-horizontal')}</div>`;
+  if (foG?.more) {
   h += foHdrHtml(r);
   if (on) {
     if (!p.comp.v) h += foSec('Generación de fotogramas') + '<p class="info muted">Imágenes que crea la gráfica entre las del juego: más FPS, algo más de retraso. Con un objetivo de más de 60 FPS, siempre; nunca en juegos competitivos u online.</p>' +
@@ -610,6 +618,7 @@ function foGameHtml(r) {
     h += foSec('Competitivo u online') + `<p class="info muted"><span>En ellos, nunca generación de fotogramas ni OptiScaler: solo el escalado, el límite y menos retraso.</span> <span>${FO_SRC[p.src] || ''}</span></p>` +
       (r.req && r.req.gpu ? `<p class="info muted"><span>Requisitos (Steam):</span> <b data-noi18n>${esc(r.req.gpu)}</b></p>` : '') + foCpuHtml(r.cpu) +
       `<div class="actions wrap">${btn('Competitivo: automático', 'foG|comp|auto', p.comp.over === 'auto', p.comp.over === 'auto' ? 'check' : '')}${btn('Es competitivo', 'foG|comp|yes', p.comp.over === 'yes', p.comp.over === 'yes' ? 'check' : 'shield-alert')}${btn('No es competitivo', 'foG|comp|no', p.comp.over === 'no', p.comp.over === 'no' ? 'check' : '')}</div>`;
+  }
   }
   h += `<div class="actions wrap" style="margin-top:2.4vh">${close}</div>`;
   return `<div data-fo class="kicker">FPS objetivo</div><h2 data-noi18n>${esc(r.title)}</h2><div data-foscroll style="${FO_SCROLL}">${h}</div>`;
@@ -692,6 +701,7 @@ async function foAct(k, v, w) {
   // (Ajustes › Pantalla, con el foco ya en los hercios)
   if (k === 'foDisp') { const t = $('rail').querySelector('[data-k="display"]'); if (!t) return; t.focus(); const b = $('hero').querySelector('[data-act^="dispHz|"]'); if (b) { b.focus(); heroReveal(b); } return; }
   // («Más opciones»: abrir o cerrar, con el foco en el mismo botón)
+  if (k === 'foMore' && v === 'game' && foG) { foG.more = !foG.more; sound('toggle'); foOvDraw(false); return; }
   if (k === 'foMore') { foMore[v] = !foMore[v]; sound('toggle'); foRefresh(); return; }
   // (el RTX HDR de la consola, para la imagen mejorada de las apps: el mismo de Ajustes › Capturadora)
   if (k === 'foCeRtx') { const r = await api.ceRtx(v === '1').catch(() => null); if (r) rtxInfo = r; if (r && r.error) { sound('error'); toast(r.error); } else sound('toggle'); foRefresh(); return; }
@@ -719,12 +729,15 @@ async function foAct(k, v, w) {
     if (r && !r.error) { foG.r = r; if (foInfo) { foInfo.gm = Object.assign({}, foInfo.gm, { [v]: 'off' }); foMarks(); } toast(r.running ? 'Al cerrar el juego se queda como estaba' : r.set || r.applied ? 'No se ha podido quitar todo' : 'El juego está como estaba'); } else sound('error');
     foOvDraw(false, 'foG|mode|' + (r && r.custom ? 'on' : 'auto')); foLoad(true); return;
   }
-  if (k === 'foCfgNow') {
+  if (['foCfgNow','foCfgChoose','foCfgReset'].includes(k)) {
     if (foG.cfgBusy) return;
     const key = foG.key; foG.cfgBusy = true; foOvDraw();
-    const r = await api.fpsObj('cfgNow', v).catch(() => null);
+    const op = k === 'foCfgChoose' ? 'cfgChoose' : k === 'foCfgReset' ? 'cfgReset' : 'cfgNow';
+    const r = await api.fpsObj(op, key).catch(() => null);
     if (!foG || foG.key !== key) return;
     foG.cfgBusy = false;
+    if (r?.cancelled || r?.problem) { if (r.problem) toast(r.problem); foOvDraw(); return; }
+    if (op === 'cfgReset' && r && !r.error) { foG.r = r; foOvDraw(); return; }
     if (r && !r.error) { foG.r = r; sound(r.now && (r.now.k === 'done' || r.now.k === 'ok' || r.now.k === 'nada') ? 'toggle' : 'error'); } else foG.r = Object.assign({}, foG.r, { now: { k: 'write' } });
     foOvDraw(); return;
   }
@@ -2300,12 +2313,12 @@ async function mcWarm() {
 (function mcWarmLoop() { setTimeout(() => mcWarm().catch(() => {}).then(() => { if (!mcWarmed) mcWarmLoop(); }), 2500); })();
 // (las condiciones de RAWG: donde sale una nota suya, «Datos de RAWG» con enlace a su web)
 const mcRawg = () => mcShow() && Object.values(MCS).includes('rawg') ? `<button class="chip f" data-act="rawg|">Datos de RAWG</button>` : '';
-const mcSuffix = id => ({ original: ' · Original', 'ref:PC': ' · PC', 'ref:PS': ' · PS', 'ref:Xbox': ' · Xbox', 'ref:Switch': ' · Switch' })[MCS[id]] || '';
+const mcSuffix = id => ({ general: ' · General', original: ' · Original', 'ref:PC': ' · PC', 'ref:PS': ' · PS', 'ref:PS5': ' · PS5', 'ref:Xbox Series X': ' · Xbox Series X', 'ref:Xbox': ' · Xbox', 'ref:Switch': ' · Switch' })[MCS[id]] || ({ps:' · PS', xbox:' · Xbox', switch:' · Switch'})[String(id).split('@').pop()] || ' · PC';
 const mcLabel = x => {
   const score = mcOf(x);
   if (!mcShow()) return null;
   if (!score) return '—';
-  return mcSuffix(mcId(x)) ? score + mcSuffix(mcId(x)) : score;
+  return score + mcSuffix(mcId(x));
 };
 const mcCls = v => v === '—' ? 'unknown' : parseInt(v,10) >= 75 ? 'hi' : parseInt(v,10) >= 50 ? 'mid' : 'lo';
 const mcPillD = x => { const v = mcLabel(x); return v == null ? '' : `<b class="mcs ${mcCls(v)}" data-noi18n>Metacritic ${v}</b>`; };
@@ -2631,7 +2644,7 @@ const R = {
       // (11-12-2026: Instant Gaming, siempre a mano, también mientras se buscaban los precios: un botón «Ver precio en Instant Gaming». 12-12-2026,
       // el usuario: «¿por qué das la opción de ver precio si no hay stock?»: ya no; su precio sale en su tarjeta en cuanto llega, si lo tiene)
       return `<div class="kicker">${x.platform ? esc(x.platform) + (d.genres && d.genres.length ? ' · ' : '') : ''}${d.genres && d.genres.length ? esc(d.genres.slice(0, 3).join(' · ')) : x.platform ? '' : 'Tienda'}${owned.length ? ` · <span class="ok">${I('circle-check')}Ya lo tienes en ${esc(owned.join(', '))}</span>` : ''}</div><h1>${esc(baseTitle(d.title || x.title))}</h1>
-        ${(() => { mcAsk([x], true); const v = d.mc != null ? d.mc : mcOf(x); if (d.mc != null && !x.store) { MC[String(x.id)] = d.mc; MCS[String(x.id)] = 'steam'; } return v != null ? `<p class="info mcline" data-mcid="${esc(mcId(x) || '')}"><span class="mcs ${v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo'}">${v}</span><span>${d.mc == null ? 'Metacritic' + mcSuffix(mcId(x)) : 'Nota en Metacritic'}</span>${d.mc == null && MCS[mcId(x)] === 'rawg' ? `<button class="chip f" data-act="rawg|">Datos de RAWG</button>` : ''}</p>` : `<p class="info mcline" data-mcid="${esc(mcId(x) || '')}"><span class="mcs unknown">—</span><span>Metacritic</span></p>`; })()}
+        ${(() => { mcAsk([x], true); const v = d.mc != null ? d.mc : mcOf(x); if (d.mc != null && !x.store) { MC[String(x.id)] = d.mc; MCS[String(x.id)] = 'steam'; } return v != null ? `<p class="info mcline" data-mcid="${esc(mcId(x) || '')}"><span class="mcs ${v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo'}">${v}</span><span>${d.mc == null ? 'Metacritic' + mcSuffix(mcId(x)) : 'Metacritic · PC'}</span>${d.mc == null && MCS[mcId(x)] === 'rawg' ? `<button class="chip f" data-act="rawg|">Datos de RAWG</button>` : ''}</p>` : `<p class="info mcline" data-mcid="${esc(mcId(x) || '')}"><span class="mcs unknown">—</span><span>Metacritic</span></p>`; })()}
         ${buy.many ? '' : `<p class="info clamp">${p ? `<span class="big">${eur(p.final)}</span>${p.discount ? ` <span class="strike">${eur(p.initial)}</span> (−${p.discount} %)` : ''}<br>` : ''}${esc(d.desc || '')}</p>`}
         <div class="actions buy">${buy.join('')}</div>`;
     },
@@ -2737,7 +2750,7 @@ const R = {
   },
   apps: {
     rail() {
-      if (!appsList) { api.apps().catch(() => null).then(l => { appsList = l || []; if (tab === 'apps') render(); }); return loadingTile('Buscando tus apps…'); }
+      if (!appsList) { preloadApps(); return loadingTile('Tus apps'); }
       const t = a => tile('app:' + a.id, 'openApp|' + a.id, { wide: 1, title: a.n, sub: a.sub, icon: B(a.id) || I(a.id === 'prime' || a.id === 'disney' ? 'film' : a.sc ? 'link' : a.id === 'chrome' ? 'globe' : 'app-window'), grad: a.g });
       // (el usuario: «debajo de Chrome, una pestañita de accesos directos») la pestaña de accesos directos: las webs guardadas como apps
       if (appsView === 'sc') return tile('scBack', 'appsView|main', { wide: 1, title: 'Volver a las apps', icon: I('arrow-back'), grad: 'linear-gradient(135deg,#141822,#2a3142)' }) +
@@ -6963,6 +6976,15 @@ api.on('running', list => {
   }
   playLabels();
 });
+let appsLoading = null;
+function preloadApps() {
+  if (appsList || appsLoading) return;
+  appsLoading = api.apps().then(l => {
+    appsList ||= l;
+    if (tab === 'apps') render();
+  }).catch(() => {}).finally(() => { appsLoading = null; });
+}
+setTimeout(preloadApps, 350);
 api.on('appsChanged', async () => { if (appsList) { appsList = await api.apps(); if (tab === 'apps' && !$('ov').classList.contains('show')) hero(lastKey.apps); } });   // (cambiado desde el menú rápido)
 api.on('ceRunning', on => { if (ceInfo && ceInfo.running !== on) { ceInfo.running = on; if (!on) ceInfo.mode = null; ceButton(); if (tab === 'consola') render(); } });
 api.on('displayReverted', () => { closeOv(); toast('La pantalla ha vuelto a lo de antes'); dispLoad(true); });

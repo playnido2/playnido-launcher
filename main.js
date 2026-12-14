@@ -1614,7 +1614,7 @@ ipcMain.handle('redeemKey', (e, plat, key) => {
 });
 // Categorías (cooperativo / multijugador online): lo que ya se sabe; lo demás se busca detrás y avisa con «catsReady»
 ipcMain.handle('gameCats', (e, items) => { try { return gamecats.get(Array.isArray(items) ? items.slice(0, 3000) : []); } catch { return {}; } });
-ipcMain.handle('apps', () => apps.list());
+ipcMain.handle('apps', () => apps.list(() => send('appsChanged')));
 ipcMain.handle('openApp', (e, id, d) => apps.open(String(id), null, { display: d == null ? null : +d }));
 ipcMain.handle('appWhere', (e, id) => appWhere(String(id)));
 ipcMain.handle('affiliateInfo', () => ({ on: readJ('config.json', {}).affiliate !== false, stores: affiliate.stores(), adj: affiliate.adjust() }));

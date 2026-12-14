@@ -61,3 +61,58 @@ test('discover small quality file before unrelated configuration', async t => {
 
 test('render scale can be adjusted without changing the display mode', t =>
   roundtrip(t, 'graphics.ini', 'ResolutionScale=100\nShadowQuality=3\nVSync=1\n', {resPct:85}, {'ini|ResolutionScale':'85'}));
+
+test('Witcher 3 DX11 and DX12, redirected Documents and restoration', async t => {
+  const d=gc.find({title:'The Witcher 3: Wild Hunt',store:'gog'},[]);
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'pn-docs-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const folder=path.join(root,'The Witcher 3');
+  await fs.mkdir(folder);
+  for(const name of ['user.settings','dx12user.settings']){
+    await fs.writeFile(path.join(folder,name),'[Rendering]');
+    assert.equal(await gc.witcherSettings([root]),path.join(folder,name));
+    await fs.utimes(path.join(folder,name),new Date(1000),new Date(1000));
+    await roundtrip(t,name,'[Rendering]\r\nMaxSpotShadowSize=512\r\nHairWorksLevel=2\r\n[Rendering/SpeedTree]\r\nGrassDistanceScale=1.0\r\n[Engine]\r\nLimitFPS=60\r\n',{T:120,limT:120,qDrop:1},{MaxSpotShadowSize:'256',HairWorksLevel:'1',GrassDistanceScale:'0.75',LimitFPS:'120'},d);
+  }
+});
+test('Crimson Desert inherited quality, XML selection and template roundtrip', async t=>{
+  const d=gc.find({title:'Crimson Desert Enhanced'},[]);
+  await roundtrip(t,'user_engine_option_save.xml',
+    '<EngineOptionGraphics Name="_graphicsOption" Template="/OS_M_Windows::High.engineoptiongraphics">\n<EnumSelectQualityLevel Name="_shadowQualityLevelSelect"/>\n<EnumSelectQualityLevel Name="_lightingQualityLevelSelect" _select="High"/>\n<EnumSelectResolutionScale Name="_upscaleResolution" _select="AA"/>\n</EngineOptionGraphics>',
+    {qDrop:1,mode:'q'},{_shadowQualityLevelSelect:'Medium',_lightingQualityLevelSelect:'Medium',_graphicsOption:'/OS_M_Windows::Custom.engineoptiongraphics',_upscaleResolution:'67%'},d);
+});
+test('GPU effects can rise while CPU distance falls',()=>{
+  const {want}=gc.wantOf({engine:'ue',q:{keys:['ViewDistanceQuality','EffectsQuality'],min:0,max:4}},{ViewDistanceQuality:'2',EffectsQuality:'1'},{cpuDrop:1,qUp:1});
+  assert.deepEqual(want,{ViewDistanceQuality:'1',EffectsQuality:'2'});
+});
+
+for(const [name,text,options,expected] of [
+  ['graphics.json','{"ShadowQuality":{"default":4,"currentValue":3},"ui":{"value":4}}',{qDrop:1},{'jobj|ShadowQuality':'2'}],
+  ['video.json','[{"Key":"ShadowQuality","Value":3},{"Key":"MusicVolume","Value":20}]',{qDrop:1},{'jnv|ShadowQuality':'2'}],
+  ['user.config','<configuration><setting name="ShadowQuality" serializeAs="String"><value>High</value></setting></configuration>',{qDrop:1},{'xsetting|ShadowQuality':'Medium'}],
+  ['graphics.xml','<options><entry key="ShadowQuality"> 3 </entry></options>',{qDrop:1},{'xtext|ShadowQuality':'2'}],
+  ['graphics.yml','graphics:\n  VSync: true\n  MaxFPS: 60\n  RenderScale: 1.0\n',{vsOff:true,T:120,limT:120,resPct:85},{'yml|VSync':'false','yml|MaxFPS':'120','yml|RenderScale':'0.85'}],
+  ['video.prefs','RenderScale=100%\n',{resPct:75},{'ini|RenderScale':'75%'}],
+  ['graphics.options','ResolutionScale=1\n',{resPct:67},{'ini|ResolutionScale':'0.67'}]
+]) test('generic '+name,t=>roundtrip(t,name,text,options,expected));
+
+test('small files in game folder and explicitly linked settings',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'pn-select-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const title='Example Racer',dir=path.join(root,title);
+  await fs.mkdir(dir);
+  const file=path.join(dir,'graphics.ini');
+  await fs.writeFile(file,'RenderScale=100%\n');
+  const r=await cf.locate({title},{roots:[root],reg:false,pcgw:false});
+  assert.equal(r.best?.file,file);
+  const selected=await cf.selected(file);
+  const d=gc.find({title:'The Witcher 3'},[],{...selected,src:'selected'});
+  assert.equal(await d.file(),file);
+  assert.equal(d.res.key,'ini|RenderScale');
+  await fs.writeFile(file,'MusicVolume=85\n');
+  assert.equal(await cf.selected(file),null);
+  await fs.writeFile(file,'ShadowQuality=2\nShadowQuality=3\n');
+  assert.equal(await cf.selected(file),null);
+  await fs.writeFile(file,Buffer.alloc(64));
+  assert.equal(await cf.selected(file),null);
+});

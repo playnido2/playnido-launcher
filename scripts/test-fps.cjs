@@ -96,3 +96,18 @@ test('GPU headroom restores resolution and quality, with rollback on regression'
   play(i=>i<35?98:45);
   assert.ok(!s.gpuTrial);
 });
+
+test('offline pre-launch estimate on different GPUs, storefronts and resolutions',()=>{
+  const {nativeEst,knownRequirements,reqParse}=fps._t;
+  const witcher={key:'gog:witcher',title:'The Witcher 3: Wild Hunt',store:'gog'};
+  const desert={key:'custom:cd',title:'Crimson Desert Enhanced',store:'custom'};
+  const gpu={idx:1,vram:8192};
+  assert.ok(knownRequirements(witcher).idx < knownRequirements(desert).idx);
+  assert.ok(nativeEst(witcher,gpu,1080)>nativeEst(desert,gpu,1080));
+  assert.ok(nativeEst(desert,gpu,1080)>nativeEst(desert,gpu,2160));
+  assert.ok(nativeEst(witcher,gpu,1080)>nativeEst(witcher,{idx:1,vram:4096},1080));
+  const req=reqParse('Memory: 16 GB RAM<br>Graphics: RTX 2060 Super<br>Additional Notes: VRAM 8 GB');
+  assert.equal(req.ram,16);assert.equal(req.vram,8);
+  assert.equal(plan(desert).gcQ,true);
+  assert.equal(plan(witcher).gcQ,true);
+});
