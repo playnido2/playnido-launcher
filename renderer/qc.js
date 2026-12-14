@@ -601,9 +601,12 @@ function spatial(list, from, dir) {
 // corta se veían dos filas cada vez). instant: al redibujar, solo si se ha quedado fuera de la vista
 let revA = null;
 function reveal(el, instant) {
-  const sc = el && el.closest && el.closest('.scroll'); if (!sc) return;
+  // (14-12-2026) lo que de verdad se desplaza: la lista (.scroll) o, en las tarjetas sin ella, su caja (.body); si ninguna, como antes
+  const can = x => x && x.scrollHeight - x.clientHeight > 1;
+  let sc = el && el.closest && el.closest('.scroll'); if (!can(sc)) sc = el && el.closest && el.closest('.body');
+  if (!can(sc)) { if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); return; }
   const r = el.getBoundingClientRect(), sr = sc.getBoundingClientRect();
-  const max = sc.scrollHeight - sc.clientHeight; if (max <= 0) return;
+  const max = sc.scrollHeight - sc.clientHeight;
   if (instant) { if (r.top < sr.top) sc.scrollTop += r.top - sr.top - 8; else if (r.bottom > sr.bottom) sc.scrollTop += r.bottom - sr.bottom + 8; return; }
   const to = Math.max(0, Math.min(max, sc.scrollTop + (r.top + r.height / 2) - (sr.top + sr.height / 2)));
   if (Math.abs(to - sc.scrollTop) < 2) return;

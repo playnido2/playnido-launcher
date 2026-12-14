@@ -64,8 +64,10 @@ body.show #wrap{transform:none;opacity:1}
 .eq i{flex:1;background:var(--good);border-radius:1px;height:30%}
 .eq.on i{animation:qcEq .9s ease-in-out infinite}.eq.on i:nth-child(2){animation-delay:-.3s}.eq.on i:nth-child(3){animation-delay:-.6s}
 @keyframes qcEq{0%,100%{height:25%}50%{height:100%}}
-#panel .body{flex:1;overflow:hidden;position:relative}
-#panel .scroll{max-height:100%;overflow-y:auto;scrollbar-width:none;padding:6px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 14px,#000 calc(100% - 22px),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 14px,#000 calc(100% - 22px),transparent 100%)}
+#panel .body{flex:1;overflow:hidden;position:relative;min-height:0;display:flex;flex-direction:column}
+/* (14-12-2026, el usuario: «no funciona el desplazamiento hacia abajo») sin min-height:0 la lista (.scroll) crecía entera dentro de .body y no se
+   podía desplazar: el deslizamiento suave (qc.js reveal) y el stick derecho la mueven a ella */
+#panel .scroll{max-height:100%;min-height:0;flex:0 1 auto;overflow-y:auto;scrollbar-width:none;padding:6px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 14px,#000 calc(100% - 22px),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 14px,#000 calc(100% - 22px),transparent 100%)}
 /* (13-12-2026) las filas de un ajuste (los de la consola): una fila entera que se elige, ◀ ▶ cambian el valor */
 button.wrow{border:0;color:var(--ink);font-family:inherit;text-align:left;outline:none;cursor:pointer;width:100%;transition:background .14s,box-shadow .14s,transform .14s}
 button.wrow:focus{box-shadow:0 0 0 3px var(--acc);background:rgba(255,255,255,.13);transform:scale(1.01)}
