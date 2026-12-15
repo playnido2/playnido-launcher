@@ -1074,3 +1074,59 @@
 =======
         public const string AppName = "Consolenido";   // (Playnido, 13-12-2026: Consolenido; solo se ve, no es ningún archivo)
 >>>>>>> despues
+
+@@@ src\Lanzador\MenuAjustes.cs | Playnido: captura y ajustes manuales
+<<<<<<< antes
+            FilaAjuste mo = new FilaAjuste { Id = "modo", Nombre = Tx.T("Modo", "Mode") };
+=======
+            FilaAjuste mo = new FilaAjuste { Id = "modo", Nombre = Tx.T("Captura", "Capture") }; // Playnido: fps
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuPestanas.cs | Playnido: captura y ajustes manuales
+<<<<<<< antes
+                FilaAjuste mo = new FilaAjuste { Id = "modo", Nombre = Tx.T("Modo", "Mode") };
+=======
+                FilaAjuste mo = new FilaAjuste { Id = "modo", Nombre = Tx.T("Captura", "Capture") }; // Playnido: fps
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuJuego.cs | Playnido: captura y ajustes manuales
+<<<<<<< antes
+            ToolStripMenuItem modo = new ToolStripMenuItem(Tx.T("Modo", "Mode"));
+=======
+            ToolStripMenuItem modo = new ToolStripMenuItem(Tx.T("Captura", "Capture")); // Playnido: fps
+>>>>>>> despues
+
+@@@ src\Lanzador\XeFgPerfil.cs | Playnido: captura y ajustes manuales
+<<<<<<< antes
+                        FilaAjuste mo = new FilaAjuste { Id = "modo", Nombre = Tx.T("Modo", "Mode") };
+=======
+                        FilaAjuste mo = new FilaAjuste { Id = "modo", Nombre = Tx.T("Captura", "Capture") }; // Playnido: fps
+>>>>>>> despues
+
+@@@ src\Lanzador\FpsBajo.cs | Playnido: captura y ajustes manuales
+<<<<<<< antes
+            if (hecho == null && calPantalla == null)
+=======
+            if (!PnMenuRapido && hecho == null && calPantalla == null) // Playnido: ajustes manuales
+>>>>>>> despues
+
+@@@ src\Lanzador\PantallaCalculo.cs | Playnido: captura y ajustes manuales
+<<<<<<< antes
+                ajFpsBloqueo = noLlega;   // (29-11: el menu no se cierra hasta que se llegue; MenuAjustes.cs)
+=======
+                ajFpsBloqueo = noLlega && !PnMenuRapido; // Playnido: ajustes manuales
+>>>>>>> despues
+
+@@@ src\Lanzador\PantallaCalculo.cs | Playnido: captura y ajustes manuales
+<<<<<<< antes
+                        AjustesPedir(Tx.T("no se llega a los fps", "target fps not reached"));
+=======
+                        if (!PnMenuRapido) AjustesPedir(Tx.T("no se llega a los fps", "target fps not reached")); // Playnido: ajustes manuales
+>>>>>>> despues
+
+@@@ src\Lanzador\PantallaCalculo.cs | Playnido: captura y ajustes manuales
+<<<<<<< antes
+                          (noLlega ? ": no se llega a los fps: se vuelve a abrir el menu de ajustes" : ""));
+=======
+                          (noLlega ? ": no se llega a los fps" : "")); // Playnido: ajustes manuales
+>>>>>>> despues

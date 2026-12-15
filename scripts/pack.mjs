@@ -11,9 +11,16 @@ const paths = await packager({
   arch: 'x64',
   out: process.env.PN_OUT || 'release',
   overwrite: true,
+  electronZipDir: process.env.PN_ELECTRON_ZIP_DIR || undefined,
   icon: 'assets/icon.ico',
   // (rutas desde la carpeta del proyecto, con «/»; las mismas reglas de siempre, ahora con su «^» de verdad)
-  ignore: [/^\/release/, /^\/scripts/, /^\/native\/setup/, /^\/native\/capfix\/fuente-ce/, /^\/server/, /^\/node_modules\/[.]cache/, /[.]bak-/, /[.]antes-/],
+  // Solo incluir los archivos de la aplicación. Los perfiles de prueba y los
+  // volcados de tiendas que haya en la raíz no se distribuyen en el portátil.
+  ignore: [
+    /^\/(?!$|(?:assets|lib|native|node_modules|renderer)(?:\/|$)|(?:browserpad|main|preload|qcpre|storeapi)\.js$|package\.json$|(?:LICENSE|NOTICE|README)(?:[.][^/]+)?$)/,
+    /^\/native\/setup/, /^\/native\/capfix\/fuente-ce/, /^\/node_modules\/[.]cache/,
+    /\/err\.txt$/, /[.]bak-/, /[.]antes-/, /[.]playnido-tmp$/,
+  ],
   asar: { unpack: '**/native/*/bin/*.exe' },
 });
 console.log('Wrote new app to: ' + paths.join(', '));

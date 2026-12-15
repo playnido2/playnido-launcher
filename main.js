@@ -672,6 +672,7 @@ function watchLaunch(key, dir) {
     // (11-12-2026: para saber en otro PC por qué no se abrió a la primera: qué hacía Steam, si había un lanzador escondido, si su proceso estaba)
     if (why !== 'game') { try { logErr(`[juego] ${key}: no se ha visto abrirse (${why}${steamLW && steamLW.task ? ', Steam en ' + steamLW.task : ''}${apWins.size ? ', lanzador escondido' : ''}${tracker && tracker.running.has(key) ? ', su proceso está abierto' : ''})`); } catch {} }
     clearInterval(st.t); launching = null; apStop();
+    if (String(why).startsWith('steamfail:')) fpsobj.cancelLaunch(key,'failed').catch(logErr);
     send('launched', { key, why });
     if (why !== 'game' || !win || win.isDestroyed()) return;
     hiddenFor = key;
@@ -1001,7 +1002,7 @@ app.whenReady().then(() => {
     foCap: key => fpsobj.isActive && fpsobj.isActive(key) ? fpsobj.limitFor(key) : null,
     gen: key => fpsobj.genFor ? fpsobj.genFor(key) : null });   // (Smooth Motion / AFMF puestos en el juego: el contador, con los FPS de la pantalla)
   sbInit();
-  fpsobj.init({ ask: true, readJ, writeJ, perf, send, display, dir: app.getPath('userData'), log: logErr, apps, browser,   // (apps, browser: RTX HDR en las apps de vídeo, qué hay abierto)
+  fpsobj.init({ ask: true, launching: key => launching?.key === key, readJ, writeJ, perf, send, display, dir: app.getPath('userData'), log: logErr, apps, browser,   // (apps, browser: RTX HDR en las apps de vídeo, qué hay abierto)
     running: () => tracker ? [...tracker.running] : [], game: key => (games || []).find(g => g.key === key) || null,
     // (la pantalla de Playnido, que es donde se juega: en píxeles de verdad y sus hercios)
     screen: () => { const d = win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay(); return { w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor), hz: Math.round(d.displayFrequency || 60) }; },
@@ -1061,6 +1062,7 @@ app.whenReady().then(() => {
   // Reposo: al dormirse, Playnido se queda en negro (lo último que se pinta); al despertar, la animación de encendido. Si Windows
   // pide la contraseña al volver, la animación espera a que se desbloquee (si no, se vería detrás de la pantalla de bloqueo)
   let locked = false, asleep = false;
+  for (const ev of ['on-battery','on-ac']) powerMonitor.on(ev,()=>send('foNote',{k:'power'}));
   powerMonitor.on('suspend', () => { asleep = true; send('sleep'); preStop(); });
   powerMonitor.on('lock-screen', () => { locked = true; });
   powerMonitor.on('unlock-screen', () => { locked = false; if (asleep) { asleep = false; send('wake'); } });
@@ -1159,8 +1161,8 @@ ipcMain.handle('launch', async (e, key) => {
   if (fpsobj.wants(g)) {
     // (mientras, el tiempo para verlo abrirse -watchLaunch, 90 s- no corre: cuenta desde que se abre de verdad)
     const t0 = Date.now(), keep = setInterval(() => { if (launching && launching.key === key) launching.t0 = Date.now(); }, 3000);
-    try { await Promise.race([fpsobj.beforeLaunch(g), sleep(FO_WAIT)]); } catch (err) { logErr(err); } finally { clearInterval(keep); }
-    if (launchCancelAt > t0) return 'cancel';
+    try { await fpsobj.beforeLaunch(g,FO_WAIT); } catch (err) { logErr(err); } finally { clearInterval(keep); }
+    if (launchCancelAt > t0) { await fpsobj.cancelLaunch(key); return 'cancel'; }
     if (launching && launching.key === key) launching.t0 = Date.now();
   }
   sinbordes.before(g);   // (los que solo tienen pantalla completa exclusiva: sin bordes mientras se juegan)
@@ -1177,14 +1179,14 @@ ipcMain.handle('launch', async (e, key) => {
     else if (l.shell) launchDetached('explorer.exe', [l.shell]);
   } catch (err) { logErr(err); ok = false; }
   // (no se ha podido abrir -su tienda ya no está, se ha dicho que no al permiso-: se dice ya, sin esperar el minuto y medio de «Abriendo…»)
-  if (!ok) { logErr(`[juego] ${key}: no se ha podido abrir`); if (launching && launching.key === key) { clearInterval(launching.t); launching = null; apStop(); if (steamLW) steamLW.stop(); } }
+  if (!ok) { await fpsobj.cancelLaunch(key,'failed'); logErr(`[juego] ${key}: no se ha podido abrir`); if (launching && launching.key === key) { clearInterval(launching.t); launching = null; apStop(); if (steamLW) steamLW.stop(); } }
   return ok;
 });
 ipcMain.handle('fpsObj', (e, op, a) => fpsobj.ipc(String(op || ''), a));   // (Ajustes › FPS objetivo y la ficha del juego: lib/fpsobjetivo.js)
 // (FO_WAIT: lo más que se espera a FPS objetivo antes de abrir el juego; launchCancelAt: cuándo se canceló con B -para no abrirlo después-)
 const FO_WAIT = 240000;
 let launchCancelAt = 0;
-ipcMain.handle('cancelLaunch', () => { launchCancelAt = Date.now(); if (launching) { clearInterval(launching.t); launching = null; } apStop(); if (steamLW) steamLW.stop(); return true; });
+ipcMain.handle('cancelLaunch', () => { launchCancelAt = Date.now(); if (launching) { fpsobj.cancelLaunch(launching.key).catch(logErr); clearInterval(launching.t); launching = null; } apStop(); if (steamLW) steamLW.stop(); return true; });
 
 // Instalar de Steam con el mando: se abre su diálogo de instalar, se acepta solo (Intro) y se vuelve a Playnido.
 // Si el diálogo sigue abierto (o sale otro), el mando lo maneja desde Playnido: A = aceptar, B = cancelar, cruceta = moverse.
@@ -3147,7 +3149,7 @@ ipcMain.handle('customGameDel', (e, key) => {
 const lista = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [];   // (algo que no sea una lista en config.json: como vacía)
 function customGames() {
   return lista(readJ('config.json', {}).customGames).filter(g => g.file && fs.existsSync(g.file)).map(g => ({
-    key: 'custom:' + g.id, store: 'custom', id: g.id, title: g.n, installed: true, custom: true, noCount: true,
+    key: 'custom:' + g.id, store: 'custom', id: g.id, title: g.n, installed: true, custom: true, noCount: true, fpsEligible: perf.pcExecutable(g.file),
     dir: /\.(exe)$/i.test(g.file) ? path.dirname(g.file) : '',
     launch: /\.exe$/i.test(g.file) ? { exe: g.file, cwd: g.cwd || path.dirname(g.file), args: String(g.args || '').match(/"[^"]*"|\S+/g)?.map(a => a.replace(/^"|"$/g, '')) || [] } : { uri: g.file },
   }));

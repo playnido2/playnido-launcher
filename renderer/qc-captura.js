@@ -102,7 +102,7 @@
     const sub = [f.nota, f.linea, bq].filter(Boolean).map(esc).join(' · ');
     // (13-12-2026, el usuario: «mejora la manera de desplazarse en los ajustes de consola del menú rápido») cada ajuste es UNA fila: ▲ ▼ de
     // una a otra, ◀ ▶ cambian su valor (renderer/qc.js move, data-stp), Ⓐ el siguiente. Antes cada fila tenía dos botones y se iba de botón en botón
-    const t = `<span class="t"><span class="n">${esc(f.nombre)}</span>${sub ? `<span class="s">${sub}</span>` : ''}</span>`;
+    const t = `<span class="t"><span class="n">${esc(f.id === 'modo' && f.nombre === 'Modo' ? 'Captura' : f.nombre)}</span>${sub ? `<span class="s">${sub}</span>` : ''}</span>`;
     if (f.activa === false) return `<div class="wrow">${t}<span class="wb"><span class="pfv"><b>${esc(v)}</b></span></span></div>`;
     return `<button class="wrow f stp${cambiada ? ' chg' : ''}" data-a="${esc(act + '|' + f.id + '|1')}" data-stp="${esc(act + '|' + f.id)}">${t}<span class="wb">` +
       `<span class="chev" data-d="-1">${I('chevron-left')}</span><span class="pfv"><b>${esc(v)}</b>${cambiada ? ' •' : ''}</span><span class="chev" data-d="1">${I('chevron-right')}</span></span></button>`;

@@ -1,0 +1,55 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+
+test('La captura solo abre ajustes por petición manual', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pn-menu-'));
+  t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+  process.env.CE_PC_DIR = dir;
+  const ce = require('../lib/ce');
+  fs.mkdirSync(path.join(dir, 'settings'));
+  const file = path.join(dir,'settings','playnido_pide.txt');
+  let stamp = 1700000000;
+  function request(from) {
+    fs.writeFileSync(file, 't=1\r\ndesde=' + from + '\r\n');
+    fs.utimesSync(file,stamp,stamp++);
+    return ce.pide();
+  }
+  assert.equal(request('Ctrl+O'),false);
+  for (const from of ['no se llega a los fps','target fps not reached','boton central',''])
+    assert.equal(request(from),false);
+  for (const from of ['Ctrl+O','Esc','bandeja','boton GameChat']) {
+    assert.equal(request(from),true);
+    assert.equal(ce.pide(),false);
+  }
+});
+
+const vm = require('node:vm');
+test('La fila de FPS de versiones anteriores se presenta como Captura', async () => {
+  const fila = {id:'modo',nombre:'Modo',txts:['30 fps'],vals:['30'],sel:0};
+  const window = {qc:{call:async()=>({e:{fuente:'cap', filas:[fila]}})}};
+  vm.runInNewContext(fs.readFileSync(require.resolve('../renderer/qc-captura.js'),'utf8'),{window});
+  await window.QCAP.load();
+  const html = window.QCAP.body();
+  assert.match(html,/>Captura<.*>30 fps</);
+  assert.match(html,/capF\|modo\|1/);
+});
+
+test('El aviso solo acompaña a enlaces activos de Key4Games', () => {
+  const src = fs.readFileSync(require.resolve('../renderer/app.js'),'utf8');
+  const functions = ['const keyDelivery =','function keyCard(','function giftCard('].map(start=>{
+    const i=src.indexOf(start);
+    return src.slice(i,src.indexOf('\n}',i)+2);
+  });
+  const noop=()=>'';
+  const ctx = {B:noop,SHOP_BRAND:{},I:noop,esc:String,offerPrice:noop,igTag:noop,
+    giftAsk:noop,k4gAsk:noop,giftKey:String,igG:{steam:{v:{}}},k4gOf:()=>[{a:20,p:18}],
+    payPrice:(_,p)=>p,GIFT:{steam:[]},moneyFmt:String};
+  vm.runInNewContext(functions.join('\n'),ctx);
+  const offer={id:'key4games',name:'Key4Games',act:'buy',eur:18};
+  for (const html of [ctx.keyCard([offer],18),ctx.offerRows([offer]),ctx.giftCard('steam')])
+    assert.match(html,/9:00 CET/);
+  assert.doesNotMatch(ctx.offerRows([{...offer,id:'ig'},{...offer,act:'',gone:true}]),/9:00 CET/);
+});

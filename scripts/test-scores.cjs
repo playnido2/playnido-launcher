@@ -175,3 +175,38 @@ test('a console score can be used without a bundled Wikipedia article',()=>{
   assert.equal(r[id],95);
   assert.equal(r.__f[id],'ref:PS');
 });
+
+test('Ediciones de tienda, nombres traducidos y títulos codificados', () => {
+  const cases = {
+    't:Mount &amp; Blade II: Bannerlord':77,
+    't:F.E.A.R. Platinum':88,
+    't:Fallout 4 GOTY Edition':84,
+    't:Fallout 4 Edición de lujo digital':84,
+    't:Skyrim Special Edition':74,
+    't:Pokémon Espada@switch':80,
+    't:Final Fantasy VII Remake Intergrade@switch':89,
+    't:Divinity: Original Sin II':93,
+    't:Divinity: Original Sin 2 - Definitive Edition':95,
+    't:Grand Theft Auto V (PlayStation®5)@ps':81,
+    't:Grand Theft Auto V@xbox':79,
+    't:Grand Theft Auto V Enhanced':96,
+    't:Red Dead Redemption 2':93
+  };
+  const r = require('../lib/storeapi').mcScores(Object.keys(cases), false);
+  for (const [id,s] of Object.entries(cases)) assert.equal(r[id],s,id);
+  assert.equal(r.__f['t:Grand Theft Auto V Enhanced'],'original');
+  assert.equal(r.__f['t:F.E.A.R. Platinum'],'original');
+  assert.equal(wp.stripEd('Fallout 4 DLC Deluxe'),'fallout 4 dlc deluxe');
+});
+
+test('El año y el AppID separan remakes y originales', () => {
+  const api = require('../lib/storeapi');
+  const r = api.mcScores(['254700','2050650','t:Resident Evil 4','t:Resident Evil 4 (2023)',
+    't:Resident Evil 4 (2005)',{id:'t:Overwatch@ps', y:2016}],false);
+  assert.equal(r['254700'],79);
+  assert.equal(r['2050650'],91);
+  assert.ok(!r['t:Resident Evil 4']);
+  assert.equal(r['t:Resident Evil 4 (2005)'],79);
+  assert.equal(r['t:Resident Evil 4 (2023)'],91);
+  assert.equal(r['t:Overwatch@ps'],90);
+});

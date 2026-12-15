@@ -1,0 +1,732 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const fps = require('../lib/fpsobjetivo');
+const cf = require('../lib/cfgfind');
+const gc = require('../lib/gamecfg');
+const model = require('../lib/fpsmodel');
+require.cache[require.resolve('electron')] = {loaded:true,exports:{app:null,powerMonitor:{isOnBatteryPower:()=>false}}};
+const cp = {name:'AMD Ryzen 5 3600',cores:6,threads:12,ramMB:16384};
+const devices = {
+  nvidia:{name:'RTX 4060 Ti',idx:1.2,vendor:'nvidia',fam:'rtx40',vram:8192},
+  amd:{name:'RX 6600',idx:.8,vendor:'amd',fam:'rdna2',vram:8192},
+  intel:{name:'Arc A750',idx:.8,vendor:'intel',fam:'arc',vram:8192},
+  basic:{name:'Intel HD',idx:.12,vendor:'intel',fam:'intel',vram:512},
+};
+const state = {v:6,games:{},journal:{},gcfg:{}};
+let seq=0;
+async function setup(t,device,source,opt={}) {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'playnido-launch-'));
+  const root=path.join(dir,'install');
+  const data=path.join(dir,'data');
+  const title='Example Racer '+(++seq), key='custom:test'+seq;
+  const g={key,title,store:'custom'};
+  if (!opt.noDir) g.launch={exe:path.join(root,'ExampleRacer.exe')};
+  const notes=[],errors=[],logs=[];
+  const file=path.join(root, opt.file || 'graphics.json');
+  const config={fpsObj:{v:99,on:true,ack:true,fps:120,fg:true,os:false,games:{[key]:{mode:'on',...opt.settings}}}};
+  state.caps={at:Date.now(),gpuSrc:'test',gpu:devices[device],cpu:cp,amd:{},...opt.caps};
+  delete state.afmfBroken;
+  delete state.smBroken;
+  t.after(async()=>{
+    fps._t.guards.delete(key);
+    delete state.journal[key]; delete state.gcfg[key];
+    cf._t.setRoots(null);
+    cf._t.setReg(null);
+    await fs.rm(dir,{recursive:true,force:true});
+  });
+  await fs.mkdir(root);
+  await fs.mkdir(data);
+  await fs.writeFile(file,source);
+  cf._t.setRoots([dir]);
+  cf._t.setReg(async()=>[]);
+  const s=state.games[key]={cfgAuto:{...await cf.selected(file),src:'selected',file}};
+  const deps={dir:data,ask:true,game:k=>k===key?g:null,running:()=>[],
+    screen:()=>opt.screen || {w:3840,h:2160,hz:120},
+    readJ:(k,b)=>k==='config.json'?config:k==='fpsobj.json'?state:b, writeJ(){},
+    log:e=>{if(e instanceof Error) errors.push(e);else logs.push(e);},
+    send:(event,x)=>{if(event==='launchNote') notes.push(x);},
+    perf:{setAuto(){},preLimit:async()=>opt.limit || {r:'ok'}}};
+  fps.init(deps);
+  const run=async()=>{
+    const j=await fps.beforeLaunch(g);
+    assert.deepEqual(errors,[]);
+    assert.ok(j?.plan,JSON.stringify(notes));
+    assert.deepEqual(notes.slice(-3).map(n=>n.note),['fo','foPlan','foDone']);
+    assert.ok(j.plan.forecast.low>0 && j.plan.forecast.low<=j.plan.forecast.high && j.plan.forecast.high<=j.plan.T);
+    return j.plan;
+  };
+  const undo=async()=>{
+    const r=await fps._t.unsetGame(key,'test');
+    assert.equal(r.ok,true);
+    assert.equal(await fs.readFile(file,'utf8'),source);
+  };
+  return {file,g,key,s,notes,run,undo,config,deps,root,dir,errors,read:async()=>JSON.parse(await fs.readFile(file,'utf8'))};
+}
+const option = (value,values)=>({currentIndex:values.indexOf(value),value,values});
+const graphics = {
+  Upscaler:option('Off',['Off','DLSS','FSR3','XeSS']),
+  FrameGeneration:option('Off',['Off','DLSS','FSR3','XeSS']),
+  UpscalingQuality:option('Quality',['Quality','Balanced','Performance','Ultra Performance']),
+  ShadowQuality:'Ultra',TextureQuality:'Ultra',RayTracing:true,MaxFPS:30,VSync:true,
+  VolumetricFog:true,AmbientOcclusion:true,Tessellation:true,MusicVolume:75,
+  FrameGenerationSupported:false,MaxFPSInMenu:30,ScreenWidth:3840,ScreenHeight:2160
+};
+for (const [device,up,fg] of [['nvidia','DLSS','dlssg'],['amd','FSR3','fsrfg'],['intel','XeSS','xefg']]) {
+  test('prelaunch selects actual options and verifies both indexes on '+device, async t=>{
+    const f=await setup(t,device,JSON.stringify(graphics));
+    const p=await f.run(), current=await f.read();
+    assert.equal(p.pick.fg,fg);
+    for(const k of ['Upscaler','FrameGeneration','UpscalingQuality']) {
+      const o=current[k];
+      assert.equal(o.values[o.currentIndex],o.value);
+      if (k!=='UpscalingQuality') assert.equal(o.value,up);
+    }
+    assert.equal(current.FrameGenerationSupported,false);
+    assert.equal(current.MaxFPSInMenu,30);
+    assert.equal(current.MaxFPS,60);
+    assert.equal(current.VSync,false);
+    assert.equal(current.MusicVolume,75);
+    assert.equal(f.notes.at(-1).status,'done');
+    assert.ok(f.s.cfgRes.rows.every(r=>r.s==='ok'));
+    assert.equal(p.forecast.generated,true);
+    assert.ok(p.forecast.base<=60);
+    await f.undo();
+  });
+}
+for (const [device,fg,caps] of [['nvidia','sm',{nv:{ex:true,driver:60000,settings:[]}}],['amd','afmf',{amd:{ok:true,afmf:{sup:true}}}]]) {
+  test('driver unavailable on '+device+' removes half-rate cap before launch',async t=>{
+    const f=await setup(t,device,'{"MaxFPS":30,"ShadowQuality":"High","RenderScale":100}',{caps,screen:{w:1920,h:1080,hz:120}});
+    const p=await f.run();
+    assert.equal(f.notes.find(x=>x.note==='foPlan').forecast.generated,true,fg);
+    assert.equal(p.pick.fg,null);
+    assert.equal(p.gLim,120);
+    assert.equal((await f.read()).MaxFPS,120);
+    assert.equal(f.notes.at(-1).forecast.generated,false);
+    assert.equal(f.s.last.did.some(x=>x.k===fg || x.what==='lim' && x.n===60),false);
+    await f.undo();
+  });
+}
+test('without an install folder or driver a linked file still works and switches off FG',async t=>{
+  const f=await setup(t,'basic','{"MaxFPS":0,"FrameGeneration":true,"VSync":true,"ScreenWidth":3840,"ScreenHeight":2160}',{noDir:true,settings:{fg:'no'}});
+  const p=await f.run(), current=await f.read();
+  assert.equal(p.pick.fg,null);
+  assert.equal(current.FrameGeneration,false);
+  assert.equal(current.MaxFPS,120);
+  assert.equal(current.ScreenHeight,p.H);
+  assert.ok(p.H<2160);
+  assert.equal(current.ScreenWidth/current.ScreenHeight,16/9);
+  await f.undo();
+});
+
+test('split settings are discovered before launch and both are restored',async t=>{
+  const source='ShadowQuality=Ultra\nVolumetricFog=1\nTessellation=1\nAmbientOcclusion=1\n';
+  const display='[Screen]\nMaxFPS=30\nEnableFPSLimit=false\nVSync=true\nScreenWidth=3840\nScreenHeight=2160\n';
+  const f=await setup(t,'basic',source,{file:'graphics.ini'});
+  const file2=path.join(f.root,'Display.ini');
+  await fs.writeFile(file2,display);
+  await fs.writeFile(path.join(f.root,'Display.backup.ini'),display);
+  const detected=await cf.locate(f.g,{dir:f.root,roots:[f.dir],reg:false,pcgw:false});
+  assert.equal(detected.best?.file,f.file);
+  assert.equal(detected.best.second?.file,file2);
+  assert.equal(detected.best.second.fields.lim,'ini|MaxFPS');
+  t.mock.method(require('../lib/pcgw'),'get',async()=>null);
+  delete f.s.cfgAuto;
+  const p=await f.run();
+  assert.ok(p.qDrop>0);
+  assert.equal(p.gLim,120);
+  assert.equal(p.H,720);
+  const got=await fs.readFile(f.file,'utf8');
+  assert.match(got,/VolumetricFog=0/);
+  assert.match(got,/Tessellation=0/);
+  assert.match(got,/AmbientOcclusion=0/);
+  const actual=await fs.readFile(file2,'utf8');
+  assert.match(actual,/MaxFPS=120/);
+  assert.match(actual,/ScreenWidth=1280/);
+  assert.match(actual,/ScreenHeight=720/);
+  assert.match(actual,/EnableFPSLimit=true/);
+  assert.equal(f.s.cfgRes.file2,file2);
+  assert.equal(await fs.readFile(path.join(f.root,'Display.backup.ini'),'utf8'),display);
+  await fps._t.cfgLocate(f.g,null,[]);
+  assert.equal(f.s.cfgAuto.second.file,file2);
+  await f.undo();
+  assert.equal(await fs.readFile(file2,'utf8'),display);
+  await fs.writeFile(path.join(f.root,'Video.json'),'{"MaxFPS":60,"VSync":false}');
+  const ambiguous=await cf.locate(f.g,{dir:f.root,roots:[f.dir],reg:false,pcgw:false});
+  assert.equal(ambiguous.best.second,undefined);
+});
+
+test('second writer during preflight is preserved and its edits are never rolled back',async t=>{
+  const f=await setup(t,'amd','{"MaxFPS":30,"ShadowQuality":"Ultra","Music":9}');
+  const d=fps._t.gcOf(f.g,[],f.s), cur=await gc.read(d);
+  const external='{"MaxFPS":60,"ShadowQuality":"Low","Music":7}';
+  const r=await gc.apply(d,{'json|MaxFPS':'120'},null,f.dir,async()=>fs.writeFile(f.file,external),cur.vals);
+  assert.equal(r.error,'changed');
+  assert.equal(await fs.readFile(f.file,'utf8'),external);
+  const r2=await gc.apply(d,{'json|MaxFPS':'120'},null,null,null,cur.vals);
+  assert.equal(r2.error,'changed');
+  const r3=await gc.apply(d,{'json|MaxFPS':'120'},null);
+  assert.equal((await f.read()).MaxFPS,120);
+  await fs.writeFile(f.file,'{"MaxFPS":90,"ShadowQuality":"Medium","Music":5}');
+  assert.deepEqual((await gc.restore(d,r3)).left,['json|MaxFPS']);
+  assert.deepEqual(await f.read(),{MaxFPS:90,ShadowQuality:'Medium',Music:5});
+});
+
+test('manual setting, conflicting driver and unknown numeric selectors are not counted as applied',async t=>{
+  const f=await setup(t,'basic','{"FrameGenerationMode":7,"Upscaler":2,"DLSSQuality":4,"MusicVolume":100,"ShadowQuality":"Low"}',{limit:{r:'unsupported'}});
+  const p=await f.run();
+  assert.equal(p.pick.fg,null);
+  assert.equal(p.pick.mode,'native');
+  assert.equal(f.notes.at(-1).limitMissing,true);
+  assert.equal(f.notes.at(-1).did.some(x=>x.k==='cap'),false);
+  assert.equal((await f.read()).FrameGenerationMode,7);
+  assert.equal((await f.read()).Upscaler,2);
+  await f.undo();
+});
+
+test('closed game with only non-graphics sections and ambiguous switches',async t=>{
+  const text='[Audio]\nQuality=High\nVSync=true\nMaxFPS=60\n[Capture]\nShadowQuality=3\n[Graphics]\nMaxFPSInMenu=30\nFrameGenerationSupported=1\n';
+  assert.deepEqual(cf.analyzeText(text,'graphics.ini').fields,{});
+  const f=await setup(t,'basic','{"MaxFPS":30,"ShadowQuality":"High","FrameGeneration":false}');
+  f.deps.running=()=>[f.key];
+  const r=await fps._t.prepare(f.key);
+  assert.equal(r,null);
+  assert.equal((await f.read()).MaxFPS,30);
+  f.deps.running=()=>[];
+  f.config.fpsObj.ack=false;
+  assert.equal(await fps.beforeLaunch(f.g),null);
+  assert.equal((await f.read()).MaxFPS,30);
+});
+
+test('adaptive resolution targets rendered frames and leaves other rates alone',async t=>{
+  const ini='[Video]\nbUseDynamicResolution=False\nDynamicResolutionTargetFPS=45.000\nRenderScale=100\nMaxFPS=30\nFrameGeneration=On\n[Capture]\nCaptureFPS=24\n[Menu]\nMenuFPS=60\n';
+  const f=await setup(t,'amd',ini,{file:'Video.ini'});
+  const p=await f.run();
+  assert.equal(p.up,'dyn');
+  assert.equal(p.pick.fg,'nativefg');
+  assert.equal(p.dynamicTarget,60);
+  assert.equal((await fs.readFile(f.file,'utf8')),ini.replace('False','True').replace('45.000','60.000').replace('MaxFPS=30','MaxFPS=60'));
+  assert.equal(await fps._t.prepare(f.key),null);
+  await f.undo();
+});
+
+test('disabled dynamic selector with no meaningful target is never guessed',async t=>{
+  for(const data of ['DRS_TargetFPS=0\nbUseDynamicResolution=False','DRS_TargetFPS=60','DynamicResolutionEnabled=0\nDRS_TargetFPS=30\nDynResTargetFPS=60']){
+    const fields=cf.analyzeText(data,'graphics.ini').fields;
+    assert.equal(fields.dynTarget,undefined);
+    assert.equal(fields.lim,undefined);
+  }
+});
+test('inactive settings, anti-cheat and preferences',async t=>{
+  const f=await setup(t,'nvidia',JSON.stringify(graphics),{settings:{comp:'yes'}});
+  const p=await f.run();
+  assert.equal(p.qDrop,0);
+  assert.equal(p.pick.fg,null);
+  assert.deepEqual(p.size,null);
+  const c=await f.read();
+  assert.equal(c.ShadowQuality,'Ultra');
+  assert.equal(c.VolumetricFog,true);
+  assert.equal(c.RayTracing,true);
+  assert.equal(c.AmbientOcclusion,true);
+  await f.undo();
+});
+test('cross-store requirements only for an unambiguous principal ID',async t=>{
+  const wiki=require('../lib/pcgw');
+  const {primaryApp,setDisk}=wiki._t;
+  assert.equal(primaryApp('|steam appid = 1890\n|steam appid side = 87'), '1890');
+  for(const text of ['|steam appid side = 89','|steam appid = 89, 90','|steam appid = 1\n|steam appid = 42']) assert.equal(primaryApp(text),null);
+  const f=await setup(t,'intel','{"MaxFPS":60}');
+  const cached={page:f.g.title,app:'3210',at:Date.now(),cfg:[]};
+  const id='t:'+f.g.title.toLowerCase();
+  setDisk({g:{[id]:cached}});
+  t.after(()=>setDisk({g:{}}));
+  let hits=0;
+  t.mock.method(global,'fetch',async url=>{
+    hits++;
+    assert.match(url,/appids=3210&/);
+    const pr={recommended:'Processor: Intel Core i7-10700K<br>Memory: 16 GB RAM<br>Graphics: RTX 3080<br>1440p 60 FPS'};
+    return {ok:true,json:async()=>({3210:{success:true,data:{pc_requirements:pr}}})};
+  });
+  const a={...f.g,key:'epic:test',store:'epic'};
+  const [steam,epic]=await Promise.all([fps._t.steamInfo(f.g),fps._t.steamInfo(a)]);
+  assert.equal(hits,1);
+  assert.equal(steam.req.res,1440);
+  assert.equal(epic.req.idx,1.5);
+  assert.equal(state.games[a.key].steam.req.gpu,'RTX 3080');
+  assert.equal(fps._t.plan(f.g).src,'est');
+  cached.page='Another title';
+  assert.equal(wiki.cachedApp(f.g.title),null);
+});
+test('FPS estimate displayed at launch distinguishes base from generated frames',async t=>{
+  const js=await fs.readFile(path.join(__dirname,'../renderer/app.js'),'utf8');
+  const menu=js.slice(js.indexOf('let foInfo ='),js.indexOf('async function foAct('));
+  const launch=js.slice(js.indexOf("api.on('launchNote', d =>"),js.indexOf("api.on('launched', d =>"));
+  let handler;
+  const note={};
+  vm.runInNewContext(menu+'\n'+launch,{api:{on:(k,f)=>{handler=f;}},launchingNow:'test',esc:String,I:()=>'',setTimeout,clearTimeout,
+    $:()=>({querySelector:()=>({querySelector:()=>note})})});
+  const forecast={low:80,high:92,generated:true,base:44,mult:2};
+  handler({key:'test',note:'foPlan',T:120,forecast});
+  assert.match(note.textContent,/80–92 FPS estimados/);
+  assert.match(note.textContent,/44 FPS de base/);
+  handler({key:'test',note:'foDone',T:120,forecast,status:'changed',limitMissing:true});
+  assert.match(note.innerHTML,/archivo ha cambiado/);
+  assert.match(note.innerHTML,/Límite de FPS sin confirmar/);
+});
+
+for (const zero of [false,true]) test('Unreal '+(zero?'zero scale':'missing scale and cap')+' and exact restoration',async t=>{
+  const ini='[/Script/Engine.GameUserSettings]\r\nbUseVSync=True\r\nResolutionSizeX=3840\r\nResolutionSizeY=2160\r\n[ScalabilityGroups]\r\nsg.ShadowQuality=3\r\n'+(zero?'sg.ResolutionQuality=0.000000\r\n':'');
+  const f=await setup(t,'basic',ini,{file:'GameUserSettings.ini'});
+  const engine=path.join(f.root,'Engine.ini');
+  const original='[Core.System]\r\nPaths=../../../Engine/Content\r\n';
+  await fs.writeFile(engine,original);
+  f.s.cfgAuto={ue:'ExampleRacer',file:f.file,fields:{}};
+  const p=await f.run();
+  assert.equal(p.up,'res');
+  assert.equal(p.gLim,120);
+  const a=await fs.readFile(f.file,'utf8'), b=await fs.readFile(engine,'utf8');
+  assert.match(b,/t\.MaxFPS=120/);
+  if(zero) {
+    assert.match(a,/sg.ResolutionQuality=[1-9]\d\.000000/);
+    assert.doesNotMatch(b,/r\.ScreenPercentage/);
+  } else assert.match(b,/r\.ScreenPercentage=[1-9]\d/);
+  assert.match(b,/Paths=\.\.\/\.\.\/\.\.\/Engine\/Content/);
+  await f.undo();
+  assert.equal(await fs.readFile(engine,'utf8'),original);
+});
+test('hybrid PC, battery, CPU and different display modes',()=>{
+  const nv={name:'NVIDIA GeForce GTX 1050',vram:2048},amd={name:'AMD Radeon RX 7900 XT',vram:16384};
+  assert.equal(model.chooseAdapter([nv,amd],fps._t.idxOf),amd);
+  assert.equal(model.chooseAdapter([amd,nv],fps._t.idxOf),amd);
+  assert.equal(model.chooseAdapter([{name:'Microsoft Basic Render Driver',vram:32000}],fps._t.idxOf),null);
+  const screen={w:3440,h:1440,hz:120};
+  assert.deepEqual(model.dimensions(screen,1080,[[1920,1080,120],[2580,1080,120]]),[2580,1080]);
+  assert.equal(model.dimensions(screen,1080,[[1920,1080,120],[2580,1080,60]]),null);
+  assert.equal(model.dimensions(screen,1080,null),null);
+  assert.ok(model.cpuBudget(cp,null,true)<model.cpuBudget(cp,null,false));
+  assert.ok(model.cpuBudget({name:'Intel Core i3-6100',cores:2},null,false)<model.cpuBudget(cp,null,false));
+  assert.equal(model.cpuBudget({},null,false),null);
+});
+
+test('user-selected resolution takes precedence, unknown width and height in UI remain intact',async t=>{
+  const f=await setup(t,'basic','[Video]\nScreenWidth=3840\nScreenHeight=2160\n[UI]\nDisplayWidth=1200\nDisplayHeight=800\n',{file:'display.ini',settings:{res:1440}});
+  const p=await f.run();
+  assert.equal(p.H,1440);
+  assert.equal(p.forecast.short,true);
+  assert.match(await fs.readFile(f.file,'utf8'),/ScreenWidth=2560\nScreenHeight=1440\n\[UI\]\nDisplayWidth=1200\nDisplayHeight=800/);
+  await f.undo();
+});
+
+test('invalid enum, duplicate selector and unavailable values do not break a valid cap',async t=>{
+  const ini=JSON.stringify({
+    ShadowQuality:{value:'High',values:['Low','Medium','High'],index:1},
+    Upscaler:{value:'Off',values:['Off','XeSS'],index:0},
+    MaxFPS:30,MusicVolume:99
+  });
+  const f=await setup(t,'amd',ini);
+  const d=fps._t.gcOf(f.g,[],f.s);
+  const r=await gc.apply(d,{'jobj|Upscaler':'DLSS','json|MaxFPS':'120'},null);
+  assert.deepEqual(r.bad,['jobj|Upscaler']);
+  assert.equal(r.sets.length,1);
+  assert.equal((await f.read()).MaxFPS,120);
+  assert.equal((await f.read()).Upscaler.value,'Off');
+  assert.equal((await f.read()).ShadowQuality.value,'High');
+  assert.equal((await gc.restore(d,r)).ok,true);
+  assert.equal(await fs.readFile(f.file,'utf8'),ini);
+  assert.equal(cf.analyzeText('FrameGeneration=true\nFrameGeneration=false\n','video.ini').fields.fg,undefined);
+});
+
+test('manually added games inherit global choice and explicit off survives subsequent preference changes',async t=>{
+  const f=await setup(t,'intel','{"MaxFPS":30,"ShadowQuality":"Ultra"}');
+  f.g.custom=true;
+  f.g.fpsEligible=true;
+  delete f.config.fpsObj.games[f.key];
+  assert.ok(fps.wants(f.g));
+  assert.equal((await f.run()).gLim,120);
+  assert.equal((await f.read()).MaxFPS,120);
+  const info=await fps.ipc('gameSet',{mode:'off',key:f.key});
+  assert.equal(info.mode,'off');
+  assert.equal((await f.read()).MaxFPS,30);
+  assert.equal(f.config.fpsObj.games[f.key].mode,'off');
+  await fps.ipc('gameSet',{fps:90,key:f.key});
+  assert.equal(fps.wants(f.g),false);
+  await fps.ipc('gameSet',{mode:'auto',key:f.key});
+  assert.ok(fps.wants(f.g));
+  assert.equal((await f.run()).gLim,90);
+  await f.undo();
+  f.g.fpsEligible=false;
+  assert.equal(fps.wants(f.g),false);
+  assert.equal(require('../lib/perf').pcExecutable('C:\\Program Files\\Discord\\Discord.exe'),false);
+});
+
+test('preflight uses existing 1080p coordinates on a 4K monitor and respects participant changes',async t=>{
+  const f=await setup(t,'nvidia','{"ScreenWidth":1920,"ScreenHeight":1080,"MaxFPS":30,"ShadowQuality":2}',{settings:{fg:'no'}});
+  const p=await f.run();
+  assert.ok(p.H<=1080);
+  assert.equal(p.H,(await f.read()).ScreenHeight);
+  assert.ok((await f.read()).ScreenWidth<=1920);
+  assert.equal(model.savedSize({w:'x',h:'y'},{x:'1280',y:'720'},{sets:[{k:'x',prev:'1920',v:'1280'},{k:'y',prev:'1080',v:'720'}]}).h,1080);
+  assert.equal(model.savedSize({w:'x',h:'y'},{x:'1440',y:'810'},{sets:[{k:'x',prev:'1920',v:'1280'},{k:'y',prev:'1080',v:'720'}]}).h,810);
+  await f.undo();
+});
+
+test('unsupported upscaler falls back to local render scale without inflating the estimate',async t=>{
+  const f=await setup(t,'amd','{"Upscaler":"Off","FSRQuality":"Quality","RenderScale":100,"MaxFPS":30}');
+  const original=gc.apply;
+  t.mock.method(gc,'apply',async(d,want,...args)=>{
+    const entries=Object.entries(want).filter(([k])=>!k.endsWith('|Upscaler'));
+    return original(d,Object.fromEntries(entries),...args);
+  });
+  const p=await f.run();
+  assert.equal(p.up,'res');
+  assert.equal((await f.read()).Upscaler,'Off');
+  assert.equal((await f.read()).RenderScale,p.resPct);
+  assert.ok(p.resPct<100);
+  assert.equal((await f.read()).MaxFPS,120);
+  await f.undo();
+});
+test('unwritable game profile falls back without claiming FG or quality gains',async t=>{
+  const f=await setup(t,'nvidia',JSON.stringify(graphics),{noDir:true,limit:{r:'none'}});
+  const apply=t.mock.method(gc,'apply',async()=>({error:'perm',file:f.file}));
+  const p=await f.run();
+  assert.equal(apply.mock.callCount(),1);
+  assert.equal(p.pick.fg,null);
+  assert.equal(p.qDrop,0);
+  assert.equal(p.pick.mode,'native');
+  assert.equal(p.forecast.generated,false);
+  assert.equal(f.notes.at(-1).status,'perm');
+  assert.equal(f.notes.at(-1).limitMissing,true);
+  assert.equal(f.notes.at(-1).did.length,0);
+  await f.undo();
+});
+test('single FSR switch without associated presets selects engine default, not an invented ratio',async t=>{
+  const f=await setup(t,'amd','{"EnableFSR":false,"MaxFPS":30}');
+  const p=await f.run();
+  assert.equal(p.pick.mode,'auto');
+  assert.equal((await f.read()).EnableFSR,true);
+  await f.undo();
+});
+test('monitor limit, controller permission and previous measurement shown on the first screen',async t=>{
+  const f=await setup(t,'amd','{"MaxFPS":30}',{screen:{w:1920,h:1080,hz:60}});
+  f.s.noMeas={denied:true};
+  f.s.meas={native:{sig:'120|2160|RX 6600||',base:80,out:80,at:Date.now(),gpu:99}};
+  const info=await fps.ipc('game',f.key);
+  const js=await fs.readFile(path.join(__dirname,'../renderer/app.js'),'utf8');
+  const menu=js.slice(js.indexOf('let foInfo ='),js.indexOf('async function foAct('));
+  const html=vm.runInNewContext(menu+'\nfoGameHtml(info)',{
+    info,esc:String,btn:(label,action)=>label+' '+action,I:()=>'',setTimeout,clearTimeout
+  });
+  assert.match(html,/120 FPS\. La pantalla está a 60 Hz/);
+  assert.match(html,/80 FPS a 4K/);
+  assert.match(html,/Permitir contar FPS/);
+});
+
+test('index-only graphic menus update declared choices and restore their original bytes',async t=>{
+  const choices=['Off','DLSS','FSR3','XeSS'];
+  const f=await setup(t,'amd',JSON.stringify({
+    Upscaler:{currentIndex:0,options:choices},
+    opts:[{name:'FrameGeneration',currentIndex:0,values:choices}],
+    ShadowQuality:{currentIndex:3,choices:['Low','Medium','High','Ultra']},
+    MaxFPS:{currentIndex:0,values:[30,60,90,120]},
+    MusicVolume:{currentIndex:1,choices:['Off','High']}
+  },null,2));
+  const p=await f.run(), current=await f.read();
+  assert.equal(p.pick.fg,'fsrfg');
+  assert.equal(current.Upscaler.currentIndex,2);
+  assert.equal(current.opts[0].currentIndex,2);
+  assert.equal(current.MaxFPS.currentIndex,1);
+  assert.equal(current.MusicVolume.currentIndex,1);
+  assert.ok(current.ShadowQuality.currentIndex<3);
+  assert.equal('value' in current.Upscaler,false);
+  await f.undo();
+});
+
+test('out-of-range or ambiguous menu indexes cannot drive the plan',()=>{
+  const vals={values:['Off','FSR3','DLSS']};
+  for (const o of [{index:1},{currentIndex:3},{currentIndex:0,value:null},
+    {currentIndex:1,options:['A','B']},{currentIndex:0,values:['Off','Off']},
+    {currentIndex:1,index:0},{currentIndex:0,value:'DLSS'}]) {
+    const txt=JSON.stringify({FrameGeneration:{...vals,...o}});
+    assert.equal(gc.auto.get(txt,'jobj|FrameGeneration'),null,txt);
+    assert.equal(cf.analyzeText(txt,'video.json').fields.fg,undefined);
+  }
+});
+
+test('forecast distinguishes a recent exact measurement from an extrapolation',()=>{
+  const base={src:'meas',T:120,pick:{out:100,base:100,mult:1}};
+  const same=model.forecast({...base,sameMeasurement:true}), projected=model.forecast(base);
+  assert.equal(same.projected,false);
+  assert.equal(projected.projected,true);
+  assert.ok(projected.low<same.low && projected.high>same.high);
+});
+
+test('common folders are not treated as one installation',()=>{
+  for (const dir of [os.homedir(),os.tmpdir(),path.parse(os.homedir()).root,
+    path.join(os.homedir(),'Downloads'),path.join(os.homedir(),'Desktop'),
+    path.join(os.homedir(),'Games','steamapps','common'),'../']) {
+    assert.equal(model.installFolder(dir),null,dir);
+  }
+  const game=path.join(os.homedir(),'Downloads','Example Racer');
+  assert.equal(model.installFolder(game),game);
+});
+
+test('a late scan updates its own preview only while the same untouched game is visible',async()=>{
+  const js=await fs.readFile(path.join(__dirname,'../renderer/app.js'),'utf8');
+  const menu=js.slice(js.indexOf('async function foGame(key)'),js.indexOf('function foOsRiskShow('));
+  for (const action of ['stay','edit','switch','reopen']) {
+    const calls=[],drawn=[];
+    const ui={overlay(){},btn(){},foG:null,foOvDraw(){drawn.push(ui.foG.r.fps);}};
+    ui.api={fpsObj:async op=>{
+      calls.push(op);
+      if(op==='game') return {scanning:true,fps:90};
+      if(action==='edit') ui.foG.seq=1;
+      if(action==='switch') ui.foG={key:'b'};
+      if(action==='reopen') ui.foG={key:'a'};
+      return {fps:120};
+    }};
+    await vm.runInNewContext(menu+"\nfoGame('a')",ui);
+    assert.deepEqual(calls,['game','gameReady']);
+    assert.deepEqual(drawn,action==='stay'?[90,120]:[90]);
+  }
+});
+
+test('a slow search is shared with the final preview and reads the game only once',async t=>{
+  const f=await setup(t,'amd',JSON.stringify(graphics));
+  let release,started;
+  const wait=new Promise(resolve=>{release=resolve;});
+  const ready=new Promise(resolve=>{started=resolve;});
+  const selected=cf.selected;
+  const spy=t.mock.method(cf,'selected',async file=>{started();await wait;return selected(file);});
+  const early=fps.ipc('game',f.key);
+  await ready;
+  t.mock.timers.tick(2500);
+  const a=await early;
+  assert.equal(a.scanning,true);
+  const late=fps.ipc('gameReady',f.key);
+  release();
+  const b=await late;
+  assert.equal(b.scanning,false);
+  assert.equal(b.plan.pick.fg,'fsrfg');
+  assert.equal(spy.mock.callCount(),1);
+});
+
+test('FPS menus choose the next supported step above the cap',async t=>{
+  const f=await setup(t,'amd',JSON.stringify({MaxFPS:option(30,[30,60,144,240]),EnableFPSLimit:false,VSync:true}));
+  const p=await f.run(),cur=await f.read();
+  assert.equal(cur.MaxFPS.value,144);
+  assert.equal(cur.MaxFPS.currentIndex,2);
+  assert.equal(cur.EnableFPSLimit,true);
+  assert.equal(p.cap,120);
+  assert.equal(f.notes.at(-1).limitMissing,false);
+  await f.undo();
+});
+
+test('a lower-only FPS menu does not activate the old limiter',async t=>{
+  const f=await setup(t,'amd',JSON.stringify({MaxFPS:option(30,[30,60]),EnableFPSLimit:true,ShadowQuality:'High'}));
+  await f.run();
+  const cur=await f.read();
+  assert.equal(cur.EnableFPSLimit,false);
+  assert.equal(cur.MaxFPS.value,30);
+  await f.undo();
+});
+
+test('a display menu never applies half a size pair, and render scale follows advertised steps',async t=>{
+  const f=await setup(t,'basic',JSON.stringify({
+    ScreenWidth:option(3840,[1920,3840]),ScreenHeight:option(2160,[1440,2160]),
+    MaxFPS:30,RenderScale:option('100%',['60%','80%','100%'])
+  }),{settings:{res:1440}});
+  const plan=await f.run(),cur=await f.read();
+  assert.equal(cur.ScreenWidth.value,3840);
+  assert.equal(cur.ScreenHeight.value,2160);
+  assert.equal(plan.resPct,60);
+  assert.equal(cur.RenderScale.value,'60%');
+  assert.equal(cur.RenderScale.currentIndex,0);
+  await f.undo();
+});
+
+test('unavailable dynamic target prefers a valid scale over an unsuitable rate',async t=>{
+  const f=await setup(t,'basic',JSON.stringify({MaxFPS:30,RenderScale:100,DynamicResolution:false,
+    DynamicResolutionTargetFPS:option(30,[30,60])}));
+  const p=await f.run(),cur=await f.read();
+  assert.equal(cur.DynamicResolution,false);
+  assert.equal(cur.DynamicResolutionTargetFPS.value,30);
+  assert.equal(p.up,'res');
+  assert.ok(cur.RenderScale < 100);
+  await f.undo();
+});
+
+test('a hard menu limit also constrains the displayed forecast',async t=>{
+  const f=await setup(t,'amd',JSON.stringify({MaxFPS:option(30,[30,60]),VSync:true}));
+  const preview=await fps.ipc('game',f.key);
+  assert.equal(preview.plan.forecast.gameMax,60);
+  const p=await f.run();
+  assert.equal((await f.read()).MaxFPS.value,60);
+  assert.ok(p.forecast.high<=60);
+  assert.ok(f.notes.at(-1).did.some(x=>x.what==='lim' && x.n===60));
+  await f.undo();
+});
+
+test('boot recovery preserves newly prepared sessions; cancellation releases a temporary limit',async t=>{
+  const f=await setup(t,'amd','{"MaxFPS":30,"ShadowQuality":"Ultra"}');
+  const cancel=t.mock.fn(async()=>({r:'ok'}));
+  f.deps.perf.cancelPreLimit=cancel;
+  const p=await f.run();
+  assert.equal(fps.autoCap(f.key),p.cap);
+  await fps.restoreAll('boot');
+  assert.equal(fps.autoCap(f.key),p.cap);
+  assert.equal(cancel.mock.callCount(),0);
+  await fps.cancelLaunch(f.key);
+  assert.equal(fps.autoCap(f.key),0);
+  assert.equal(cancel.mock.callCount(),1);
+  assert.deepEqual(cancel.mock.calls[0].arguments,[f.key]);
+  await f.undo();
+});
+
+test('a cancelled or timed-out search does not edit after launch',async t=>{
+  const source='{"MaxFPS":30,"VSync":true}';
+  const f=await setup(t,'amd',source);
+  let release,started;
+  const wait=new Promise(resolve=>{release=resolve;});
+  const ready=new Promise(resolve=>{started=resolve;});
+  const selected=cf.selected;
+  t.mock.method(cf,'selected',async file=>{started();await wait;return selected(file);});
+  const run=fps.beforeLaunch(f.g,5000);
+  assert.equal(fps.beforeLaunch(f.g),run);
+  await ready;
+  t.mock.timers.tick(5000);
+  assert.equal(await run,null);
+  assert.equal(f.notes.at(-1).note,'foSkipped');
+  release();
+  await fps._t.cfgLocate(f.g,f.s.tech,[]);
+  assert.equal(await fs.readFile(f.file,'utf8'),source);
+  assert.equal(fps.autoCap(f.key),0);
+  assert.deepEqual(f.errors,[]);
+});
+
+test('cancel while the limiter is working waits for it and cleans up',async t=>{
+  const f=await setup(t,'amd','{"MaxFPS":30,"VSync":true}');
+  let release,started;
+  const limiter=new Promise(resolve=>{release=resolve;});
+  const ready=new Promise(resolve=>{started=resolve;});
+  const order=[];
+  f.deps.perf.preLimit=async()=>{started();await limiter;order.push('applied');return {r:'ok'};};
+  f.deps.perf.cancelPreLimit=async()=>{order.push('cleared');};
+  const run=fps.beforeLaunch(f.g);
+  await ready;
+  const done=fps.cancelLaunch(f.key);
+  release();
+  await done;
+  assert.equal(await run,null);
+  assert.deepEqual(order,['applied','cleared']);
+  assert.equal(fps.autoCap(f.key),0);
+  assert.equal(state.journal[f.key],undefined);
+  await f.undo();
+});
+
+
+test('legacy requested quality never counts nonexistent steps when predicting a lower resolution',async t=>{
+  const f=await setup(t,'amd','{"ScreenWidth":3840,"ScreenHeight":2160,"ShadowQuality":"Medium","MaxFPS":30}');
+  const sig='120|2160|RX 6600||';
+  f.s.q={sig:'120|2160|RX 6600',drop:3};
+  f.s.meas={native:{sig,base:86,out:86,at:Date.now(),gpu:93,n:66,reached:.09,q:3}};
+  f.s.step='native';f.s.stepSig=sig;
+  await fps._t.cfgLocate(f.g,null,[]);
+  assert.equal(f.s.qRoom,1);
+  f.config.fpsObj.res=2160;
+  const fixed=fps._t.plan(f.g);
+  assert.equal(fixed.qDrop,1);
+  assert.equal(fixed.pick.out,86);
+  delete f.config.fpsObj.res;
+  const p=await f.run();
+  assert.equal(p.H,1440);
+  assert.equal(p.forecast.projected,true);
+  assert.equal(f.s.meas.native.q,3);
+  assert.equal((await f.read()).ScreenHeight,1440);
+  await f.undo();
+});
+
+test('a prepared profile that never started releases the global limit',async t=>{
+  const f=await setup(t,'amd','{"MaxFPS":30}');
+  const p=await f.run();
+  assert.equal(fps.autoCap(f.key),p.cap);
+  t.mock.timers.tick(186000);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(fps.autoCap(f.key),0);
+  await f.undo();
+});
+
+test('handheld family and APU estimates leave external desktop GPUs alone',()=>{
+  for (const [device,cpu,label] of [['ASUSTeK ROG Ally X RC72LA','','ROG Ally'],['Valve Galileo','','Steam Deck'],
+    ['','AMD Custom APU 0405','Steam Deck'],['Lenovo Legion Go S','','Legion Go'],['MSI Claw A1M','','MSI Claw'],
+    ['AYANEO 2','','AYANEO'],['GPD WIN 4','','GPD Win'],['','AMD Ryzen Z1 Extreme','Ryzen Z']])
+    assert.equal(model.handheld(device,cpu),label);
+  assert.equal(model.handheld('ROG Strix','AMD Ryzen 7 7800X3D'),null);
+  assert.equal(model.apuIndex('Steam Deck','',{vendor:'amd',name:'AMD Radeon Graphics'}),.16);
+  assert.equal(model.apuIndex('ROG Ally','AMD Ryzen Z1 Extreme',{vendor:'amd',name:'Radeon RX 7900 XT'}),null);
+  assert.deepEqual([60,90,120,144].map(hz=>model.portableTarget(hz,true)),[30,45,40,48]);
+  assert.deepEqual(model.dimensions({w:2560,h:1600,hz:144},800),[1280,800]);
+  assert.deepEqual(model.dimensions({w:1920,h:1080,hz:120},900),[1600,900]);
+});
+test('profiles follow power at launch, with independent resolution and game overrides',async t=>{
+  const f=await setup(t,'amd','{"ScreenWidth":2560,"ScreenHeight":1600,"MaxFPS":30,"ShadowQuality":"High"}',
+    {screen:{w:2560,h:1600,hz:144},caps:{handheld:'Legion Go'}});
+  f.config.fpsObj.fps=0;
+  let battery=false;
+  t.mock.method(require('electron').powerMonitor,'isOnBatteryPower',()=>battery);
+  assert.equal(fps.targetFor(f.key),60);
+  await fps.ipc('set',{batteryFpsStep:-1,batteryResStep:-1,pluggedFpsStep:1});
+  assert.equal(fps.targetFor(f.key),72);
+  battery=true;
+  const r=await fps.ipc('game',f.key);
+  assert.equal(r.portable.battery,true);
+  assert.equal(r.plan.T,45);
+  assert.equal(r.plan.requestedH,1200);
+  const a=await f.run();
+  assert.equal(a.T,45);
+  assert.deepEqual(a.size,[1920,1200]);
+  assert.equal((await f.read()).ScreenHeight,1200);
+  await fps.cancelLaunch(f.key);
+  battery=false;
+  assert.equal(fps.targetFor(f.key),72);
+  f.config.fpsObj.games[f.key].fps=90;
+  battery=true;
+  assert.equal(fps.targetFor(f.key),90);
+  delete f.config.fpsObj.games[f.key].fps;
+  await fps.ipc('set',{batteryReset:true});
+  assert.equal(fps.targetFor(f.key),48);
+  await fps.ipc('set',{portable:'off'});
+  assert.equal(fps.targetFor(f.key),144);
+  await f.undo();
+});
+test('unknown handheld can be enabled manually and renders real controls',async t=>{
+  const f=await setup(t,'intel','{"MaxFPS":30}');
+  f.config.fpsObj.fps=0;
+  assert.equal(fps.targetFor(f.key),120);
+  const info=await fps.ipc('set',{portable:'on'});
+  assert.equal(info.fps,60);
+  const js=await fs.readFile(path.join(__dirname,'../renderer/app.js'),'utf8');
+  const menu=js.slice(js.indexOf('let foInfo ='),js.indexOf('async function foAct('));
+  const html=vm.runInNewContext(menu+'\nfoPortable(info)',{info:{...info,panel:{percent:64,brightness:70}},esc:String,btn:(label,act)=>act,I:()=>''});
+  for (const token of ['64 %','70 %','foSet|brightness|1','foSet|batteryFpsStep|-1','foSet|pluggedResStep|1']) assert.ok(html.includes(token));
+  assert.equal(await fps.ipc('brightness',9),null);
+});
+
+test('power modes retain separate measured forecasts when using the same game preset',async t=>{
+  const f=await setup(t,'amd','{"MaxFPS":60}',{screen:{w:1920,h:1080,hz:120},caps:{handheld:'ROG Ally'}});
+  let bat=false;
+  t.mock.method(require('electron').powerMonitor,'isOnBatteryPower',()=>bat);
+  const a=fps._t.plan(f.g);
+  bat=true;
+  const b=fps._t.plan(f.g);
+  const m=(sig,out)=>({sig,out,base:out,gpu:98,at:Date.now(),q:0,n:80});
+  f.s.meas={[a.pick.key]:m(a.sig,94)};
+  f.s.otherPower={[b.pick.key]:m(b.sig,55)};
+  assert.equal((await fps.ipc('game',f.key)).plan.pick.out,55);
+  bat=false;
+  assert.equal((await fps.ipc('game',f.key)).plan.pick.out,94);
+});

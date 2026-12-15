@@ -645,6 +645,7 @@ body:is([data-tab=tienda],[data-tab=juegos]) .sub .chipGrp.end{margin-right:.2vw
 .actions.buy .btn.offer{width:100%;justify-content:flex-start;gap:.7em;border-radius:14px;padding:1vh .9vw;background:rgba(255,255,255,.07);font-size:.74em;min-height:0}
 .btn.offer .ob{flex:none;width:1.5em;height:1.5em;display:grid;place-items:center;opacity:.92}
 .btn.offer .ob svg{width:1.25em;height:1.25em}
+.keyDelivery{display:block;font-size:.78em;line-height:1.2;font-weight:500;opacity:.82;white-space:normal}
 .btn.offer .on{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .btn.offer .op{flex:none;font-weight:800;font-variant-numeric:tabular-nums;font-size:1.08em}
 .btn.offer .op.na{font-weight:600;font-size:.95em;opacity:.72}   /* (sin precio: «Ver precio», «Próximamente»…) */

@@ -14,5 +14,69 @@
         "source": "https://www.metacritic.com/game/phasmophobia/critic-reviews/?platform=xbox-series-x"
       }
     }
+  },
+  {
+    "title": "Grand Theft Auto V",
+    "steam": "271590",
+    "scores": {
+      "pc": {
+        "score": 96,
+        "platform": "PC",
+        "source": "https://en.wikipedia.org/wiki/Grand_Theft_Auto_V#Reception"
+      },
+      "ps": {
+        "score": 81,
+        "platform": "PS5",
+        "source": "https://en.wikipedia.org/wiki/Grand_Theft_Auto_V#Reception"
+      },
+      "xbox": {
+        "score": 79,
+        "platform": "Xbox Series X",
+        "source": "https://www.metacritic.com/game/grand-theft-auto-v/critic-reviews/?platform=xbox-series-x"
+      }
+    }
+  },
+  {
+    "title": "Red Dead Redemption 2",
+    "steam": "1174180",
+    "scores": {
+      "pc": {
+        "score": 93,
+        "platform": "PC",
+        "source": "https://en.wikipedia.org/wiki/Red_Dead_Redemption_2#Reception"
+      }
+    }
+  },
+  {
+    "title": "Divinity: Original Sin II",
+    "steam": "435150",
+    "scores": {
+      "pc": {
+        "score": 93,
+        "platform": "PC",
+        "source": "https://www.metacritic.com/game/divinity-original-sin-ii/"
+      }
+    }
+  },
+  {
+    "title": "Divinity: Original Sin II - Definitive Edition",
+    "scores": {
+      "pc": {
+        "score": 95,
+        "platform": "PC",
+        "source": "https://www.metacritic.com/game/divinity-original-sin-ii-definitive-edition/"
+      }
+    }
+  },
+  {
+    "title": "Resident Evil 4 (2005)",
+    "steam": "254700",
+    "scores": {
+      "pc": {
+        "score": 79,
+        "platform": "PC",
+        "source": "https://store.steampowered.com/app/254700/"
+      }
+    }
   }
 ]
