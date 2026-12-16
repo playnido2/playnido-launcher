@@ -207,12 +207,12 @@ namespace ConsoleEnhancer.Motor
                 qd.Priority = 100;   // HIGH
                 object o;
                 Guid iid = typeof(ID3D12CommandQueue).GUID;
-                Hr.Check(dev.CreateCommandQueue(ref qd, ref iid, out o), "CreateCommandQueue (Enhanced FG)");
+                Hr.Check(dev.CreateCommandQueue(ref qd, ref iid, out o), "CreateCommandQueue (Nido FG)");
                 efgQueue = (ID3D12CommandQueue)o;
-                Log.Write("Enhanced FG: cola propia de presentacion (prioridad alta; la cadena se crea en ella)");
+                Log.Write("Nido FG: cola propia de presentacion (prioridad alta; la cadena se crea en ella)");
                 return efgQueue;
             }
-            catch (Exception ex) { Log.Write("Enhanced FG: sin cola propia (" + ex.Message + "): con la del motor"); efgQueue = null; return queue; }
+            catch (Exception ex) { Log.Write("Nido FG: sin cola propia (" + ex.Message + "): con la del motor"); efgQueue = null; return queue; }
         }
 
         // Prioridad de la cola del motor (InitDevice): con la cola propia de Enhanced FG, normal, para que la de presentacion pase delante
@@ -247,22 +247,22 @@ namespace ConsoleEnhancer.Motor
             const D3D12_RESOURCE_STATES NP = D3D12_RESOURCE_STATES.NON_PIXEL_SHADER_RESOURCE;
             for (int c = 0; c < EfgSets; c++)
             {
-                efgRing[c] = Tex(ColorFmt, W, H, false, D3D12_RESOURCE_STATES.COMMON, "Enhanced FG: real " + c);
+                efgRing[c] = Tex(ColorFmt, W, H, false, D3D12_RESOURCE_STATES.COMMON, "Nido FG: real " + c);
                 for (int l = 0; l < efgLv; l++)
                 {
-                    efgL[c, l] = Tex(DXGI_FORMAT.R16_FLOAT, efgLw[l], efgLh[l], true, NP, "Enhanced FG: luma " + c + "/" + l);
-                    for (int d = 0; d < 2; d++) efgF[c, d, l] = Tex(DXGI_FORMAT.R16G16B16A16_FLOAT, efgBx[l], efgBy[l], true, NP, "Enhanced FG: flujo " + c + "/" + d + "/" + l);
+                    efgL[c, l] = Tex(DXGI_FORMAT.R16_FLOAT, efgLw[l], efgLh[l], true, NP, "Nido FG: luma " + c + "/" + l);
+                    for (int d = 0; d < 2; d++) efgF[c, d, l] = Tex(DXGI_FORMAT.R16G16B16A16_FLOAT, efgBx[l], efgBy[l], true, NP, "Nido FG: flujo " + c + "/" + d + "/" + l);
                 }
-                for (int d = 0; d < 2; d++) efgFRaw[c, d] = Tex(DXGI_FORMAT.R16G16B16A16_FLOAT, efgBx[0], efgBy[0], true, NP, "Enhanced FG: flujo sin apoyo " + c + "/" + d);
-                efgSt[c] = Tex(DXGI_FORMAT.R16G16_FLOAT, efgLw[0], efgLh[0], true, NP, "Enhanced FG: quieto " + c);
-                efgCut[c] = Tex(DXGI_FORMAT.R32_FLOAT, 1, 1, true, NP, "Enhanced FG: corte " + c);
+                for (int d = 0; d < 2; d++) efgFRaw[c, d] = Tex(DXGI_FORMAT.R16G16B16A16_FLOAT, efgBx[0], efgBy[0], true, NP, "Nido FG: flujo sin apoyo " + c + "/" + d);
+                efgSt[c] = Tex(DXGI_FORMAT.R16G16_FLOAT, efgLw[0], efgLh[0], true, NP, "Nido FG: quieto " + c);
+                efgCut[c] = Tex(DXGI_FORMAT.R32_FLOAT, 1, 1, true, NP, "Nido FG: corte " + c);
             }
             efgPropAll = s.EfgPropAll;
             if (efgPropAll)
                 for (int d = 0; d < 2; d++)
-                    for (int l = 1; l < efgLv; l++) efgFRawL[d, l] = Tex(DXGI_FORMAT.R16G16B16A16_FLOAT, efgBx[l], efgBy[l], true, NP, "Enhanced FG: flujo sin apoyo " + d + "/" + l);
-            efgSel = Tex(DXGI_FORMAT.R16G16B16A16_FLOAT, efgQw, efgQh, true, NP, "Enhanced FG: eleccion");
-            efgGen = Tex(ColorFmt, W, H, true, D3D12_RESOURCE_STATES.UNORDERED_ACCESS, "Enhanced FG: inventada");
+                    for (int l = 1; l < efgLv; l++) efgFRawL[d, l] = Tex(DXGI_FORMAT.R16G16B16A16_FLOAT, efgBx[l], efgBy[l], true, NP, "Nido FG: flujo sin apoyo " + d + "/" + l);
+            efgSel = Tex(DXGI_FORMAT.R16G16B16A16_FLOAT, efgQw, efgQh, true, NP, "Nido FG: eleccion");
+            efgGen = Tex(ColorFmt, W, H, true, D3D12_RESOURCE_STATES.UNORDERED_ACCESS, "Nido FG: inventada");
             // tablas de descriptores propias (EfgTabs por juego)
             D3D12_DESCRIPTOR_HEAP_DESC hd = new D3D12_DESCRIPTOR_HEAP_DESC();
             hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE.CBV_SRV_UAV;
@@ -270,7 +270,7 @@ namespace ConsoleEnhancer.Motor
             hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAGS.SHADER_VISIBLE;
             object o;
             Guid iid = typeof(ID3D12DescriptorHeap).GUID;
-            Hr.Check(dev.CreateDescriptorHeap(ref hd, ref iid, out o), "CreateDescriptorHeap (Enhanced FG)");
+            Hr.Check(dev.CreateDescriptorHeap(ref hd, ref iid, out o), "CreateDescriptorHeap (Nido FG)");
             efgHeap = (ID3D12DescriptorHeap)o;
             efgHeapPtr = Com.BorrowPtr(efgHeap, typeof(ID3D12DescriptorHeap));
             efgHeap.GetCPUDescriptorHandleForHeapStart(out efgCpu0);
@@ -329,12 +329,12 @@ namespace ConsoleEnhancer.Motor
             EfgGiroEnsure();   // (1.3.2, EFGGIRO: el movimiento global de la camara, EngineFgEnhancedGiro.cs)
             EfgNvEnsure();   // (1.3.3, EFGCAL: el flujo de NVIDIA por hardware, EngineFgEnhancedNvof.cs)
             iid = typeof(ID3D12Fence).GUID;
-            Hr.Check(dev.CreateFence(0, D3D12_FENCE_FLAGS.NONE, ref iid, out o), "CreateFence (Enhanced FG)");
+            Hr.Check(dev.CreateFence(0, D3D12_FENCE_FLAGS.NONE, ref iid, out o), "CreateFence (Nido FG)");
             efgFence = (ID3D12Fence)o;
             EfgThreadStart();
             efgReady = true;
             long mb = ((long)W * H * 4 * (EfgSets + 1) + (long)efgLw[0] * efgLh[0] * (2 + 4) * EfgSets * 4 / 3) >> 20;
-            Log.Write("Enhanced FG si (x" + s.Efg + ", " + EfgModeName() + "; flujo optico propio en los dos sentidos a " + efgLw[0] + "x" + efgLh[0] +
+            Log.Write("Nido FG si (x" + s.Efg + ", " + EfgModeName() + "; flujo optico propio en los dos sentidos a " + efgLw[0] + "x" + efgLh[0] +
                       ", eleccion a " + efgQw + "x" + efgQh + ", " + (efgQueue != null ? "cola propia de presentacion" : "con la cola del motor") +
                       "; ~" + mb + " MB; listo en " + Clock.SinceMs(t0).ToString("0", IC) + " ms)");
         }
@@ -352,10 +352,10 @@ namespace ConsoleEnhancer.Motor
             byte[][] cs = new byte[nm.Length][];
             System.Threading.Tasks.Parallel.For(0, nm.Length, delegate (int i) { if (src[i] != null) cs[i] = CompileCs(nm[i], src[i]); });
             psoEfgLuma = Pso(cs[0]); psoEfgDown = Pso(cs[1]); psoEfgFlow = Pso(cs[2]); psoEfgProp = Pso(cs[3]);
-            psoEfgStill = Pso(cs[4]); psoEfgCut = Pso(cs[5]); psoEfgSel = Pso(cs[6]); psoEfgFin = Pso(cs[7]); if (cs[8] != null) { psoEfgFinDsf = Pso(cs[8]); Log.Write("Enhanced FG calidad: sin Neural Rendering va con el desenfoque donde casa mal (efg_cal_desenfoque_sin_dlss5=" + s.EfgCalDesenfoqueSinD5.ToString("0.###", IC) + "; con Neural Rendering, sin el)"); }
+            psoEfgStill = Pso(cs[4]); psoEfgCut = Pso(cs[5]); psoEfgSel = Pso(cs[6]); psoEfgFin = Pso(cs[7]); if (cs[8] != null) { psoEfgFinDsf = Pso(cs[8]); Log.Write("Nido FG calidad: sin Neural Rendering va con el desenfoque donde casa mal (efg_cal_desenfoque_sin_dlss5=" + s.EfgCalDesenfoqueSinD5.ToString("0.###", IC) + "; con Neural Rendering, sin el)"); }
             EfgLatPsos();   // (1.3.1, EFGLAT)
             EfgGiroPsos();   // (1.3.2, EFGGIRO)
-            Log.Write("Enhanced FG: shaders (" + Clock.SinceMs(t0).ToString("0", IC) + " ms)");
+            Log.Write("Nido FG: shaders (" + Clock.SinceMs(t0).ToString("0", IC) + " ms)");
         }
 
         // (1.2.4 ronda 7, EFGFIX) Los 8 sombreadores de Enhanced FG a la cache de fondo, en cualquier motor que se abra sin Enhanced FG (el de delante,
@@ -380,13 +380,13 @@ namespace ConsoleEnhancer.Motor
                         if (!CsCached(nm[i], src[i])) { CompileCs(nm[i], src[i]); hechos++; }
                     if (!Program.Quit) hechos += EfgLatPrecompile();   // (1.3.1, EFGLAT)
                     if (!Program.Quit) hechos += EfgGiroPrecompile();   // (1.3.2, EFGGIRO)
-                    if (hechos > 0) Log.Write("Enhanced FG: " + hechos + " sombreadores a la cache de fondo (" + Clock.SinceMs(t0).ToString("0", IC) + " ms): elegirla luego no espera a compilarlos");
+                    if (hechos > 0) Log.Write("Nido FG: " + hechos + " sombreadores a la cache de fondo (" + Clock.SinceMs(t0).ToString("0", IC) + " ms): elegirla luego no espera a compilarlos");
                 }
-                catch (Exception ex) { Log.Write("Enhanced FG: sombreadores de fondo: " + ex.Message); }
+                catch (Exception ex) { Log.Write("Nido FG: sombreadores de fondo: " + ex.Message); }
             });
             t.IsBackground = true;
             t.Priority = ThreadPriority.Lowest;
-            t.Name = "Enhanced FG (sombreadores de fondo)";
+            t.Name = "Nido FG (sombreadores de fondo)";
             t.Start();
         }
 
@@ -421,7 +421,7 @@ namespace ConsoleEnhancer.Motor
             try { EfgEnsure(); }
             catch (Exception ex)
             {
-                efgBroken = true; Log.Write("Enhanced FG no disponible: " + ex.Message + " (se sigue sin ella)");
+                efgBroken = true; Log.Write("Nido FG no disponible: " + ex.Message + " (se sigue sin ella)");
                 if (efgQueue == null) return false;
                 EfgRotaSuelta();
                 return EfgRotaToma(show);   // (1.3.13: la cadena es de la cola propia)
@@ -461,7 +461,7 @@ namespace ConsoleEnhancer.Motor
             EfgJob c = efgCur;
             if (c != null && !c.Show && (c.W == w || (c.W + EfgSets - 1) % EfgSets == w)) mal = true;
             lock (efgJobs) foreach (EfgJob x in efgJobs) if (!x.Show && (x.W == w || (x.W + EfgSets - 1) % EfgSets == w)) mal = true;
-            if (mal && (efgPisadas++ % 50) == 0) Log.Write("Enhanced FG: ranura " + w + " reescrita con un trabajo que aun la lee (" + efgPisadas + " en total, " + EfgSets + " ranuras)");
+            if (mal && (efgPisadas++ % 50) == 0) Log.Write("Nido FG: ranura " + w + " reescrita con un trabajo que aun la lee (" + efgPisadas + " en total, " + EfgSets + " ranuras)");
         }
 
         // (1.3.13) Enhanced FG no se ha podido crear (sin memoria de la grafica: el motor de antes aun abierto) con la cadena YA creada en su cola:
@@ -490,14 +490,14 @@ namespace ConsoleEnhancer.Motor
             {
                 object o;
                 Guid iid = typeof(ID3D12CommandAllocator).GUID;
-                Hr.Check(dev.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE.DIRECT, ref iid, out o), "CreateCommandAllocator (Enhanced FG, sin ella)");
+                Hr.Check(dev.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE.DIRECT, ref iid, out o), "CreateCommandAllocator (Nido FG, sin ella)");
                 efgRotaAlloc = (ID3D12CommandAllocator)o;
                 iid = typeof(ID3D12GraphicsCommandList).GUID;
-                Hr.Check(dev.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE.DIRECT, efgRotaAlloc, null, ref iid, out o), "CreateCommandList (Enhanced FG, sin ella)");
+                Hr.Check(dev.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE.DIRECT, efgRotaAlloc, null, ref iid, out o), "CreateCommandList (Nido FG, sin ella)");
                 efgRotaList = (ID3D12GraphicsCommandList)o;
                 Hr.Check(efgRotaList.Close(), "Close");
                 iid = typeof(ID3D12Fence).GUID;
-                Hr.Check(dev.CreateFence(0, D3D12_FENCE_FLAGS.NONE, ref iid, out o), "CreateFence (Enhanced FG, sin ella)");
+                Hr.Check(dev.CreateFence(0, D3D12_FENCE_FLAGS.NONE, ref iid, out o), "CreateFence (Nido FG, sin ella)");
                 efgRotaFence = (ID3D12Fence)o;
             }
             efgRotaDe = show; efgRota = true; efgHold = true;
@@ -515,15 +515,15 @@ namespace ConsoleEnhancer.Motor
                 efgRotaFence.SetEventOnCompletion(efgRotaV, efgRotaEv.SafeWaitHandle.DangerousGetHandle());
                 FenceReached(efgRotaEv, efgRotaFence, efgRotaV, 1000);
             }
-            Hr.Check(efgRotaAlloc.Reset(), "Allocator.Reset (Enhanced FG, sin ella)");
-            Hr.Check(efgRotaList.Reset(efgRotaAlloc, null), "List.Reset (Enhanced FG, sin ella)");
+            Hr.Check(efgRotaAlloc.Reset(), "Allocator.Reset (Nido FG, sin ella)");
+            Hr.Check(efgRotaList.Reset(efgRotaAlloc, null), "List.Reset (Nido FG, sin ella)");
             ID3D12Resource bb = backbuf[swap.GetCurrentBackBufferIndex()];
             D3D12_RESOURCE_BARRIER x = D3D12_RESOURCE_BARRIER.CreateTransition(bb, D3D12_RESOURCE_STATES.PRESENT, D3D12_RESOURCE_STATES.COPY_DEST);
             efgRotaList.ResourceBarrier(1, ref x);
             efgRotaList.CopyResource(bb, efgRotaDe);
             x = D3D12_RESOURCE_BARRIER.CreateTransition(bb, D3D12_RESOURCE_STATES.COPY_DEST, D3D12_RESOURCE_STATES.PRESENT);
             efgRotaList.ResourceBarrier(1, ref x);
-            Hr.Check(efgRotaList.Close(), "Close (Enhanced FG, sin ella)");
+            Hr.Check(efgRotaList.Close(), "Close (Nido FG, sin ella)");
             IntPtr lp = Com.BorrowPtr(efgRotaList, typeof(ID3D12CommandList));
             efgQueue.ExecuteCommandLists(1, ref lp);
             efgRotaV++;

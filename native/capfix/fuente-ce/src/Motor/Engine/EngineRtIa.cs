@@ -73,7 +73,7 @@ namespace ConsoleEnhancer.Motor
                 if (File.Exists(IaTopeFichero))
                     foreach (string l in File.ReadAllLines(IaTopeFichero)) { string[] p = l.Split('='); int n; if (p.Length == 2 && p[0] == m && int.TryParse(p[1], out n)) iaTecho = n; }
             }
-            catch (Exception ex) { Log.Write("Enhanced RT avanzado: no se pudo leer el tope (" + ex.Message + ")"); }
+            catch (Exception ex) { Log.Write("Nido RT avanzado: no se pudo leer el tope (" + ex.Message + ")"); }
             iaNivel = Math.Min(s.Nr || s.VfgMult >= 3 ? 0 : 1, IaNivelMax);
         }
         bool IaLigeroQuerido { get { return s.RtIaLigero >= 0 ? s.RtIaLigero == 1 : iaNivel == 0 || iaNivel == 2; } }
@@ -81,7 +81,7 @@ namespace ConsoleEnhancer.Motor
         string IaNombre(int n) { return (n >= 2 ? "100 %" : "50 %") + (n == 0 || n == 2 ? " ligero" : ""); }
         void IaPonNivel(int n, string por)
         {
-            Log.Write("Enhanced RT avanzado: " + IaNombre(iaNivel) + " -> " + IaNombre(n) + " (" + por + ")");
+            Log.Write("Nido RT avanzado: " + IaNombre(iaNivel) + " -> " + IaNombre(n) + " (" + por + ")");
             iaNivel = n; iaBien = iaMal = 0; iaCambioAt = Clock.Now;
         }
 
@@ -100,7 +100,7 @@ namespace ConsoleEnhancer.Motor
             else if (iaMal >= 10 && iaNivel == 0 && !iaAvisado)
             {
                 iaAvisado = true;
-                Log.Write("Enhanced RT avanzado: no llega ni al 50 % ligero (" + g + ")");
+                Log.Write("Nido RT avanzado: no llega ni al 50 % ligero (" + g + ")");
                 if (s.TextosAviso) osd.Show("El RT completo no cabe junto a lo demás: prueba el básico o baja VFG", 6000, null);   // (Playnido: sin «Neural Rendering»)
             }
         }
@@ -112,7 +112,7 @@ namespace ConsoleEnhancer.Motor
             if (f > iaVgFallos && s.VfgMult > 0 && iaNivel > 0 && s.RtIaLigero < 0)
             {
                 iaTecho = 0; IaPonNivel(0, "NVIDIA VFG ha fallado");
-                try { File.AppendAllText(IaTopeFichero, iaModo + "=0\r\n"); } catch (Exception ex) { Log.Write("Enhanced RT avanzado: no se pudo apuntar el tope (" + ex.Message + ")"); }
+                try { File.AppendAllText(IaTopeFichero, iaModo + "=0\r\n"); } catch (Exception ex) { Log.Write("Nido RT avanzado: no se pudo apuntar el tope (" + ex.Message + ")"); }
             }
             iaVgFallos = f;
         }
@@ -229,14 +229,14 @@ namespace ConsoleEnhancer.Motor
                     if (iaSoltar)
                     {
                         iaSoltar = false;
-                        if (iaIniciada) { iaIniciada = false; lock (CalculoTurno) CeProfApi.PROF_Close(); Log.Write("Enhanced RT con IA: soltada (en espera)"); }
+                        if (iaIniciada) { iaIniciada = false; lock (CalculoTurno) CeProfApi.PROF_Close(); Log.Write("Nido RT con IA: soltada (en espera)"); }
                     }
                     if (iaPedir && !iaIniciada && !inStandby)
                     {
                         long t = Clock.Now;
                         lock (CalculoTurno) bien = CeProfApi.PROF_Init(Path.Combine(d, "profundidad.onnx"), gpu != null && gpu.Found ? gpu.Luid : 0, IaPW, IaPH);
                         if (bien == 0) { IaFalla(Marshal.PtrToStringAnsi(CeProfApi.PROF_LastError())); return; }
-                        Log.Write(string.Format(IC, "Enhanced RT con IA: lista en {0:0} ms ({1}x{2}, DirectML)", Clock.SinceMs(t), IaPW, IaPH));
+                        Log.Write(string.Format(IC, "Nido RT con IA: lista en {0:0} ms ({1}x{2}, DirectML)", Clock.SinceMs(t), IaPW, IaPH));
                         iaParaIa = -1; iaPedir = false; iaIniciada = true;
                     }
                     if (!iaTrabajo.WaitOne(200) || !iaIniciada) continue;
@@ -276,12 +276,12 @@ namespace ConsoleEnhancer.Motor
                     }
                     iaListo = u;
                     iaMs += Clock.SinceMs(t0); iaRuns++;
-                    if (iaRuns % 300 == 0 || iaRuns == 60) { float[] pl = iaPlano; Log.Write(string.Format(IC, "Enhanced RT con IA: {0:0.0} ms por profundidad ({1} hechas, {2} imagenes); suelo {3:0.00} {4:0.00} {5:0.00} fiabilidad {6:0.00}", iaMs / (iaRuns == 60 ? 60 : iaRuns % 300 == 0 && iaRuns == 300 ? 240 : 300), iaRuns, iaFrames, pl[0], pl[1], pl[2], pl[3])); iaMs = 0; }
+                    if (iaRuns % 300 == 0 || iaRuns == 60) { float[] pl = iaPlano; Log.Write(string.Format(IC, "Nido RT con IA: {0:0.0} ms por profundidad ({1} hechas, {2} imagenes); suelo {3:0.00} {4:0.00} {5:0.00} fiabilidad {6:0.00}", iaMs / (iaRuns == 60 ? 60 : iaRuns % 300 == 0 && iaRuns == 300 ? 240 : 300), iaRuns, iaFrames, pl[0], pl[1], pl[2], pl[3])); iaMs = 0; }
                 }
             }
             catch (Exception ex) { IaFalla(ex.Message); }
         }
-        void IaFalla(string por) { iaRota = true; Log.Write("Enhanced RT con IA: no va (" + por + "): sin ella"); }
+        void IaFalla(string por) { iaRota = true; Log.Write("Nido RT con IA: no va (" + por + "): sin ella"); }
 
         // (RenderFrame, tras mandar la lista del motor) la copia reducida de esta imagen, ya enviada: a la IA cuando la grafica la termine
         void IaTrasEnviar()
@@ -354,7 +354,7 @@ namespace ConsoleEnhancer.Motor
             iaLigero = IaLigeroQuerido; iaEscala = IaEscalaQuerida;
             double tope = Math.Min(1.0, Math.Min(1920.0 / inW, 1080.0 / inH)) * iaEscala / 100.0;
             IaWW = Math.Max(320, (int)(inW * tope + 0.5)) & ~1; IaWH = Math.Max(180, (int)(inH * tope + 0.5)) & ~1;
-            Log.Write("Enhanced RT con IA: al " + iaEscala + " % (" + IaWW + "x" + IaWH + ")" + (iaLigero ? ", modo ligero (menos rayos, profundidad cada 3 imagenes)" : "") + "; pedido " + s.RtIaEscala + " %");
+            Log.Write("Nido RT con IA: al " + iaEscala + " % (" + IaWW + "x" + IaWH + ")" + (iaLigero ? ", modo ligero (menos rayos, profundidad cada 3 imagenes)" : "") + "; pedido " + s.RtIaEscala + " %");
             iaIn = IaTex(ColorFmt, IaPW, IaPH, "entrada de la IA");
             iaRaw = IaTex(DXGI_FORMAT.R32_FLOAT, IaPW, IaPH, "profundidad de la IA");
             for (int i = 0; i < 2; i++)
@@ -431,7 +431,7 @@ namespace ConsoleEnhancer.Motor
         long iaEsperaDesde;
         void RecordRtIa(bool newFrame)
         {
-            if (s.RtIa && iaRota && !iaDicho) { iaDicho = true; if (s.TextosAviso) osd.Show("Enhanced RT avanzado no puede arrancar en este equipo (elige otro nivel)", 6000, null); }
+            if (s.RtIa && iaRota && !iaDicho) { iaDicho = true; if (s.TextosAviso) osd.Show("Nido RT avanzado no puede arrancar en este equipo (elige otro nivel)", 6000, null); }
             if (!s.RtIa || iaRota) { if (iaIn != null && newFrame) IaSuelta(); return; }
             if (!newFrame || inColor == null || mvec == null || noSignalScreen) return;
             // con VFG, primero ella: arrancando las dos a la vez, VFG se caia (NvVFX_Run) y se llevaba CUDA por delante (visto 3 veces, 27-11)

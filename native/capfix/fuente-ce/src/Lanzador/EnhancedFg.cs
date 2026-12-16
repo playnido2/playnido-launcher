@@ -53,7 +53,7 @@ namespace ConsoleEnhancer
                 EfgLoad();
                 efgMult = Math.Max(2, Math.Min(4, mult)); efgLow = low;
                 try { Directory.CreateDirectory(Path.GetDirectoryName(EfgFile)); Guardado.Escribir(EfgFile, efgMult.ToString(CultureInfo.InvariantCulture) + ";" + (efgLow ? "1" : "0")); }
-                catch (Exception ex) { Log.Error("Enhanced FG: guardando lo elegido", ex); }
+                catch (Exception ex) { Log.Error("Nido FG: guardando lo elegido", ex); }
             }
         }
 
@@ -118,7 +118,7 @@ namespace ConsoleEnhancer
         {
             if (!EfgCaido) return;
             motorGenCaida = motorGenCaida.Replace(" efg", "");
-            Log.Write("Enhanced FG: elegido otra vez tras la caida de las " + EfgCaidoAt.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " (" + desde + "): se vuelve a intentar");
+            Log.Write("Nido FG: elegido otra vez tras la caida de las " + EfgCaidoAt.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " (" + desde + "): se vuelve a intentar");
         }
         public static string EfgCaidoTexto(bool corto)
         {
@@ -140,7 +140,7 @@ namespace ConsoleEnhancer
 
         public static string EfgLabel(bool conMult)
         {
-            string s = "Enhanced FG";
+            string s = "Nido FG";
             if (!conMult) return s;
             int m = EfgMult;
             return s + (m > 2 ? " x" + m.ToString(CultureInfo.InvariantCulture) : "") + (EfgLow ? Tx.T(" · latencia baja", " · low latency") : "");
@@ -155,7 +155,7 @@ namespace ConsoleEnhancer
             string m = Config.EfgMult.ToString(CultureInfo.InvariantCulture);
             mul.Poner(new List<string> { "2", "3", "4" }, new List<string> { "x2", "x3", "x4" }, m, m);
             // (1.3.13) dos modos con su nombre: Calidad / Latencia baja (antes una fila "baja latencia" Si / No)
-            FilaAjuste lat = new FilaAjuste { Id = "efglat", Nombre = Tx.T("Modo de Enhanced FG", "Enhanced FG mode") };
+            FilaAjuste lat = new FilaAjuste { Id = "efglat", Nombre = Tx.T("Modo de Nido FG", "Nido FG mode") };
             string l = Config.EfgLow ? "1" : "0";
             lat.Poner(new List<string> { "0", "1" }, new List<string> { Tx.T("Calidad", "Quality"), Tx.T("Latencia baja", "Low latency") }, l, l);
             // (2.1.0) sin la pestañita Ultra Low Latency: necesitaba un puente de mando (Remote Play), quitado
@@ -222,7 +222,7 @@ namespace ConsoleEnhancer
                 if (int.TryParse(a, NumberStyles.Integer, CultureInfo.InvariantCulture, out n40) && Math.Min(3, n40) != Config.EfgMult40)
                 {
                     Config.EfgSet40(n40);
-                    Log.Write("Enhanced FG del modo 40: x" + Config.EfgMult40.ToString(CultureInfo.InvariantCulture));
+                    Log.Write("Nido FG del modo 40: x" + Config.EfgMult40.ToString(CultureInfo.InvariantCulture));
                 }
                 a = null;
                 if (b == null) return;
@@ -233,7 +233,7 @@ namespace ConsoleEnhancer
             if (b != null) low = b == "1";
             if (m == Config.EfgMult && low == Config.EfgLow) return;
             Config.EfgSet(m, low);
-            Log.Write("Enhanced FG: x" + Config.EfgMult.ToString(CultureInfo.InvariantCulture) + (Config.EfgLow ? ", baja latencia (hacia delante)" : ", calidad (interpolacion)"));
+            Log.Write("Nido FG: x" + Config.EfgMult.ToString(CultureInfo.InvariantCulture) + (Config.EfgLow ? ", baja latencia (hacia delante)" : ", calidad (interpolacion)"));
         }
 
         // RunMpv, el motor se ha cerrado solo con la grafica perdida (3) o parado (5) con Enhanced FG en el: el resto de la sesion otro tipo
@@ -242,7 +242,7 @@ namespace ConsoleEnhancer
             if ((code != 3 && code != 5) || !Config.EfgChain(Config.EngineFfxOf(p))) return false;
             Config.MotorGenCaidaAnota("efg");
             Config.EfgCaidoAt = DateTime.Now;   // (1.2.4 ronda 7, EFGFIX: el menu dice cuando y deja reintentar)
-            Log.Write("Motor: la grafica se ha " + (code == 3 ? "perdido" : "parado") + " con Enhanced FG (codigo " + code.ToString(CultureInfo.InvariantCulture) +
+            Log.Write("Motor: la grafica se ha " + (code == 3 ? "perdido" : "parado") + " con Nido FG (codigo " + code.ToString(CultureInfo.InvariantCulture) +
                       "): va otro tipo de generacion (el mas parecido) hasta que se vuelva a elegir en el menu o con L3");
             return true;
         }

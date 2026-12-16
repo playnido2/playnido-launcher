@@ -413,6 +413,29 @@ float MotionBoundary(float2 a, float2 b, float2 c, float2 d)
     return smoothstep(2.0, 7.0, max(span.x, span.y));
 }
 // El desenfoque no debe arrastrar color del fondo sobre el primer plano.
+// Follow a contour, not just the colour in its centre. Flat texture on a moving
+// surface often matches both paths. A consistent *signed* step identifies its motion.
+float EdgeScore(Texture2D<float4> curTex, Texture2D<float4> prevTex, SamplerState smp,
+                float2 current, float2 previous, float2 span, float2 inv,float3 center, float err)
+{
+    float3 c0 = curTex.SampleLevel(smp, (current - span) * inv, 0).rgb;
+    float3 c1 = curTex.SampleLevel(smp, (current + span) * inv, 0).rgb;
+    float3 p0 = prevTex.SampleLevel(smp, (previous - span) * inv, 0).rgb;
+    float3 p1 = prevTex.SampleLevel(smp, (previous + span) * inv, 0).rgb;
+    float3 dc = c1 - c0, dp = p1 - p0;
+    float strength = min(dot(dc,dc), dot(dp,dp));
+    float sameSide = min(ColorGap(c0,p0),ColorGap(c1,p1));
+    float cosine = dot(dc,dp) * rsqrt(max(1e-6,dot(dc,dc)*dot(dp,dp)));
+    float agreement = saturate(1.0 - dot(dc-dp,dc-dp) / (strength + 0.025));
+    // A thin limb may fit between both taps. Its two sides must stand out
+    // against the centre with the same orientation in both real images.
+    float e0=min(ColorGap(c0,center),ColorGap(p0,center));
+    float e1=min(ColorGap(c1,center),ColorGap(p1,center));
+    float coh=min(dot(c0-center,c1-center),dot(p0-center,p1-center));
+    float thin=smoothstep(.11,.24,min(e0,e1))*smoothstep(.056,.18,coh)*(1-smoothstep(.02,.13,err));
+    return max(0.94*thin,smoothstep(0.018,0.16,strength) * smoothstep(0.42,0.94,cosine)
+        * (0.50 + 0.50 * agreement) * (1.0 - smoothstep(0.08,0.24,sameSide)));
+}
 float4 EdgeTap(float3 center, float3 tap)
 {
     float w = 1.0 - smoothstep(0.06, 0.22, ColorGap(center, tap));
@@ -568,7 +591,7 @@ void main(uint3 id : SV_DispatchThreadID)
     float2 qf = X * 0.25 - 0.5;
     int2 q0 = int2(floor(qf));
     float2 fr = qf - float2(q0);
-    float3 o[5]; float e[5]; float bw[5]; float2 Mk[4]; float Wk[4];
+    float3 o[5]; float e[5]; float bw[5]; float2 Mk[4]; float Wk[4], tracked[4];
     // (1.3.5, EFG, FOpts 8) una muestra que cae en la interfaz quieta no vale para un punto que no lo es (ver EngineFgEnhancedHud.cs)
     // (1.3.5, EFG, FOpts 16) igual con una muestra fuera de la imagen (lo que entra por el borde en un giro: sin estelas del borde)
     bool hudOn = (FOpts & 8) && Extrap == 0, hudX = hudOn && HudAt(X), fixOn = (FOpts & 24) && Extrap == 0;
@@ -641,7 +664,7 @@ void main(uint3 id : SV_DispatchThreadID)
             mixSide = lerp(s.z, cur ? 1.0 : 0.0, ko);
             o[i] = lerp(cp, cc, mixSide);
         }
-        Mk[i] = M; Wk[i] = mixSide;
+        Mk[i] = M; Wk[i] = mixSide; tracked[i] = ColorGap(cp,cc);
         bw[i] = ((i & 1) ? fr.x : 1 - fr.x) * ((i >> 1) ? fr.y : 1 - fr.y);
     }
     float3 zp = Prev.Load(P).rgb, zc = Cur.Load(P).rgb;
@@ -797,6 +820,55 @@ void main(uint3 id : SV_DispatchThreadID)
             float3 fb = useP ? Cr(Prev, pp, sz) : Cr(Cur, pc, sz);
             if (hudD || lkD) { fb = nearP ? zp : zc; k = kc; }
             res = lerp(res, saturate(fb), k * (1.0 - stable));
+        }
+    }
+    // Do not average unrelated layers at a crossing. Use the same edge test in
+    // interpolation and extrapolation, and keep the HUD out of the reconstruction.
+    [branch] if (boundary > 0.01 && !hudX && st.x < StillN)
+    {
+        float2 ma = Mk[0], mb = ma;
+        float3 ca = o[0], cb = ca;
+        float ea = tracked[0], eb = ea;
+        float d2 = 0;
+        [unroll] for (int jx=1; jx<4; jx++)
+        {
+            float2 dm = Mk[jx] - ma;
+            if (dot(dm,dm)>d2 && hk[jx]==0) { d2 = dot(dm,dm); mb=Mk[jx]; cb=o[jx]; eb=tracked[jx]; }
+        }
+        float2 pcA = X + (1-T)*ma + Acel(ma,X), pcB = X + (1-T)*mb + Acel(mb,X);
+        float2 ppA = pcA-ma, ppB = pcB-mb;
+        float gap = ColorGap(ca,cb);
+        [branch] if (hk[0]==0 && gap > 0.06 && d2 > 4 && all(min(min(pcA,pcB),min(ppA,ppB)) > 1)
+            && all(max(max(pcA,pcB),max(ppA,ppB)) < szF))
+        {
+            float2 span = (mb-ma) * min(0.8, 3.25 * rsqrt(d2));
+            float a = EdgeScore(Cur, Prev, Lin, pcA, ppA, span, inv,ca,ea);
+            float b = EdgeScore(Cur, Prev, Lin, pcB, ppB, span, inv,cb,eb);
+            float w = smoothstep(0.055,0.43,abs(a-b))*smoothstep(0.06,0.19,gap);
+            bool preferA = a>b;
+            if ((preferA ? ea : eb) > 0.033 && gap < 0.30)
+            {
+                preferA = ea<eb;
+                w = max(w,smoothstep(0.01,0.12,abs(ea-eb))*smoothstep(0.045,0.15,gap));
+            }
+            float3 layer = preferA ? ca : cb;
+            float diff = preferA ? ea : eb;
+            float opposed = preferA ? eb : ea;
+            [branch] if (diff>.017 && opposed>.070 && w>.06)
+            {
+                float3 old = Prev.SampleLevel(Lin,(preferA?ppB:ppA)*inv,0).rgb;
+                float3 now = Cur.SampleLevel(Lin,(preferA?pcB:pcA)*inv,0).rgb;
+                float ep = ColorGap(layer,old), ec = ColorGap(layer,now);
+                float best = min(ep,ec);
+                float ready = smoothstep(.030,.120,abs(ep-ec)) * (1-smoothstep(.20,.35,best))
+                    * smoothstep(.017,.046,diff);
+                // Reconstruct from the clearer side of an occlusion, never
+                // pulling a HUD or text pixel into the character outline.
+                float2 sampleAt = ep<ec ? (preferA?ppB:ppA) : (preferA?pcB:pcA);
+                if (ready>0 && ((hudOn && HudAt(sampleAt)) || (txtOn && Fijo(int2(sampleAt))))) ready=0;
+                layer = lerp(layer, ep<ec ? old : now,ready);
+            }
+            res = lerp(res,saturate(layer),w);
         }
     }
     if (softOn)

@@ -72,6 +72,22 @@ namespace ConsoleEnhancer
                 t.AjRecoge(out e, out changed, out desc);
                 t.RtAplicar(e);
                 Verify(!Config.RtOffSesion && cfg.EnhancedRtOn, "Explicit retry");
+                Verify(Config.GenNombre("efg")=="Nido FG" && RtNombre.Contains("Nido RT"), "New display names");
+                Environment.SetEnvironmentVariable("CE_MENU_PLAYNIDO","1");
+                t.CalPantallaSiToca(e, new HashSet<string>{"rtref"}, desc);
+                int request=t.pnPerfilPendiente;
+                Verify(request>0 && t.calPantalla==null && t.calTimer==null,"Live background verification");
+                t.PnAvisaPerfil(request+1,19);
+                Verify(!File.Exists(PnPideArchivo), "Unrelated measurement ignored");
+                t.PnAvisaPerfil(request,19);
+                Verify(File.Exists(PnPideArchivo) && File.ReadAllText(PnPideArchivo).Contains("desde=perfil-fps "), "FPS request");
+                File.Delete(PnPideArchivo);
+                t.PnAvisaPerfil(request,19);
+                Verify(!File.Exists(PnPideArchivo),"Only once per application");
+                t.CalPantallaSiToca(e, new HashSet<string>{"efglat"}, desc);
+                t.curGame = "PS5: Otro";
+                t.PnAvisaPerfil(t.pnPerfilPendiente,19);
+                Verify(!File.Exists(PnPideArchivo),"Different game ignored");
                 return 0;
             }
             catch(Exception e) { Console.Error.WriteLine(e); return 1; }

@@ -398,8 +398,7 @@ function foBody(key) {
   const notes = [a ? `<span>Puesto ahora:</span> ${a.T} FPS${parts.length ? ' · ' + parts.join(' · ') : ''}` : '<span>Se pone al abrir el juego desde Playnido.</span>',
     ...gdid.map(x => `<span>${x}</span>`), ...(f.todo || []).slice(0, 2).map(foTodoQ).filter(Boolean),
     a && f.nv && f.T !== a.T ? '<span>El driver de NVIDIA solo lo lee al abrir el juego: el nuevo objetivo vale desde la próxima vez.</span>' : '',
-    f.lock && f.T > f.lock*(a?.pick?.mult||1) ? `<span>El motor del juego tiene un límite de ${f.lock} FPS.</span>` : '',
-    f.priority==='response' ? 'Respuesta · sin generación' : f.priority==='stable' ? 'Prioridad de estabilidad' : ''];
+    f.lock && f.T > f.lock*(a?.pick?.mult||1) ? `<span>El motor del juego tiene un límite de ${f.lock} FPS.</span>` : ''];
   return `<div class="sub" style="margin-top:2.2vh">FPS objetivo</div><div class="row">` +
     btn('', 'foFps|' + key + '|-1', 'round', 'minus') + `<span class="pfv"><span>Objetivo:</span> <b>${f.T} FPS</b>${f.auto ? ' · <span>automático</span>' : ''}</span>` + btn('', 'foFps|' + key + '|1', 'round', 'plus') +
     btn('No usarlo en este juego', 'foOff|' + key, '', 'x') + '</div>' +
@@ -427,7 +426,14 @@ function needFor(c) {
   if (c.kind === 'sound') once('vol', async () => { const r = await call('vol'); if (r) { vol = r; redraw('sound'); } });
   if (c.kind === 'sound') once('mix', async () => { mix = await call('mixer') || []; redraw('sound'); });
   if (c.kind === 'wifi') once('wifi', loadWifi);
-  if (c.kind === 'ce' && ctx.ceMode !== 'web' && window.QCAP) once('cap', QCAP.load);
+  if (c.kind === 'ce' && ctx.ceMode !== 'web' && window.QCAP) once('cap', async () => {
+    const current = ctx;
+    await QCAP.load(current.capNotice);
+    if (open && current === ctx && current.capNotice && cards[cur]?.kind === 'ce' && !inPanel) {
+      const row = $('panel').querySelector('[data-stp="capF|rtq"]') || $('panel').querySelector('[data-stp="capF|efgmul"]');
+      if (row) { inPanel = true; row.focus(); } else enterFirst();
+    }
+  });
   // (13-12-2026: lo que hay en la consola -juego o su menú de inicio-, al momento mientras se mira la tarjeta: QCAP.vivo)
   if (c.kind === 'ce' && ctx.ceMode !== 'web' && window.QCAP && QCAP.vivo) pfT = setInterval(() => { if (open && cards[cur] === c && !osk) QCAP.vivo(); }, 2000);   // (los ajustes de la consola: renderer/qc-captura.js)
 }
@@ -790,5 +796,10 @@ qc.on('qc:hide', () => {
   open = false; clearInterval(pfT); pfT = null;
   document.body.classList.remove('show');
   if (btOn) { btOn = false; call('bt', 'stop'); }
+});
+window.qc.on('qc:capNotice', data => {
+  if (!open || !ctx.ce || !data?.target) return;
+  ctx.capNotice = data;
+  if (asked.has('cap')) window.QCAP?.notice(data);
 });
 window.qc.on('qc:friends', l => { if (l) { ctx.friends = l; redraw('friends'); } });

@@ -81,9 +81,9 @@ namespace ConsoleEnhancer.Motor
                 psoEfgGiroCost = Pso(cs[0]); psoEfgGiroGlobal = Pso(cs[1]);
                 EfgPlanoPsos();   // (1.3.3, EFGMAPA: el paneo plano, EngineFgEnhancedPlano.cs)
                 EfgCercaPsos();   // (1.3.4, CERCA: el giro imposible, EngineFgEnhancedCerca.cs)
-                Log.Write("Enhanced FG giro: shaders (" + Clock.SinceMs(t0).ToString("0", CultureInfo.InvariantCulture) + " ms)");
+                Log.Write("Nido FG giro: shaders (" + Clock.SinceMs(t0).ToString("0", CultureInfo.InvariantCulture) + " ms)");
             }
-            catch (Exception ex) { efgGiroBroken = true; Log.Write("Enhanced FG giro: sin el movimiento global (" + ex.Message + ")"); }
+            catch (Exception ex) { efgGiroBroken = true; Log.Write("Nido FG giro: sin el movimiento global (" + ex.Message + ")"); }
         }
 
         int EfgGiroPrecompile()
@@ -108,15 +108,15 @@ namespace ConsoleEnhancer.Motor
                 efgGiroLv = efgLv - 1;
                 efgGiroR = Math.Max(4, Math.Min(32, (int)Math.Ceiling(s.EfgGiroRadio * efgLw[efgGiroLv])));
                 efgGiroN = 2 * efgGiroR + 1;
-                efgGiroCost = Tex(DXGI_FORMAT.R32_FLOAT, efgGiroN, efgGiroN, true, D3D12_RESOURCE_STATES.UNORDERED_ACCESS, "Enhanced FG: giro, coste");
-                for (int c = 0; c < EfgSets; c++) efgGiroG[c] = Tex(DXGI_FORMAT.R32_FLOAT, 32, 1, true, D3D12_RESOURCE_STATES.UNORDERED_ACCESS, "Enhanced FG: giro " + c);   // (1.3.3, EFGMAPA: 8 -> 32, [8]-[16] del paneo plano)
+                efgGiroCost = Tex(DXGI_FORMAT.R32_FLOAT, efgGiroN, efgGiroN, true, D3D12_RESOURCE_STATES.UNORDERED_ACCESS, "Nido FG: giro, coste");
+                for (int c = 0; c < EfgSets; c++) efgGiroG[c] = Tex(DXGI_FORMAT.R32_FLOAT, 32, 1, true, D3D12_RESOURCE_STATES.UNORDERED_ACCESS, "Nido FG: giro " + c);   // (1.3.3, EFGMAPA: 8 -> 32, [8]-[16] del paneo plano)
                 D3D12_DESCRIPTOR_HEAP_DESC hd = new D3D12_DESCRIPTOR_HEAP_DESC();
                 hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE.CBV_SRV_UAV;
                 hd.NumDescriptors = (uint)(EfgSets * EfgGiroTabs * Shaders.TableSize);
                 hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAGS.SHADER_VISIBLE;
                 object o;
                 Guid iid = typeof(ID3D12DescriptorHeap).GUID;
-                Hr.Check(dev.CreateDescriptorHeap(ref hd, ref iid, out o), "CreateDescriptorHeap (Enhanced FG giro)");
+                Hr.Check(dev.CreateDescriptorHeap(ref hd, ref iid, out o), "CreateDescriptorHeap (Nido FG giro)");
                 efgGiroHeap = (ID3D12DescriptorHeap)o;
                 efgGiroHeapPtr = Com.BorrowPtr(efgGiroHeap, typeof(ID3D12DescriptorHeap));
                 efgGiroHeap.GetCPUDescriptorHandleForHeapStart(out efgGiroCpu0);
@@ -150,15 +150,15 @@ namespace ConsoleEnhancer.Motor
                     D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp; uint rows; ulong rowSize, total;
                     dev.GetCopyableFootprints(ref rd, 0, 1, 0, &fp, &rows, &rowSize, &total);
                     efgGiroFoot = fp;
-                    efgGiroRead = MakeBuffer(D3D12_HEAP_TYPE.READBACK, (long)Math.Max(256, total), D3D12_RESOURCE_STATES.COPY_DEST, "Enhanced FG: giro (registro)");
-                    Hr.Check(efgGiroRead.Map(0, null, out efgGiroReadPtr), "Map (Enhanced FG giro)");
+                    efgGiroRead = MakeBuffer(D3D12_HEAP_TYPE.READBACK, (long)Math.Max(256, total), D3D12_RESOURCE_STATES.COPY_DEST, "Nido FG: giro (registro)");
+                    Hr.Check(efgGiroRead.Map(0, null, out efgGiroReadPtr), "Map (Nido FG giro)");
                 }
                 efgGiroReady = true;
-                Log.Write("Enhanced FG giro: movimiento global de la camara (efg_giro=" + s.EfgGiro + ": " + ((s.EfgGiro & 1) != 0 ? "flujo " : "") +
+                Log.Write("Nido FG giro: movimiento global de la camara (efg_giro=" + s.EfgGiro + ": " + ((s.EfgGiro & 1) != 0 ? "flujo " : "") +
                           ((s.EfgGiro & 2) != 0 ? "eleccion " : "") + ((s.EfgGiro & 4) != 0 ? "liso " : "") + ((s.EfgGiro & 8) != 0 ? "suave " : "") +
                           "; busqueda +-" + efgGiroR + " del nivel " + lg + " = +-" + (efgGiroR << lg) + " de L0)");
             }
-            catch (Exception ex) { efgGiroBroken = true; Log.Write("Enhanced FG giro: sin el movimiento global (" + ex.Message + ")"); }
+            catch (Exception ex) { efgGiroBroken = true; Log.Write("Nido FG giro: sin el movimiento global (" + ex.Message + ")"); }
         }
 
         D3D12_CPU_DESCRIPTOR_HANDLE EfgGiroCpu(int set, int tab, int slot) { return efgGiroCpu0.Offset((set * EfgGiroTabs + tab) * Shaders.TableSize + slot, inc); }
@@ -220,7 +220,7 @@ namespace ConsoleEnhancer.Motor
             if (efgGiroLogAt == 0 || Clock.SinceMs(efgGiroLogAt) > 10000)
             {
                 efgGiroLogAt = Clock.Now;
-                Log.Write("Enhanced FG giro: global de la ultima pareja (" + rb[0].ToString("0", CultureInfo.InvariantCulture) + ", " + rb[1].ToString("0", CultureInfo.InvariantCulture) +
+                Log.Write("Nido FG giro: global de la ultima pareja (" + rb[0].ToString("0", CultureInfo.InvariantCulture) + ", " + rb[1].ToString("0", CultureInfo.InvariantCulture) +
                           ") puntos de L0, coste " + rb[2].ToString("0.000", CultureInfo.InvariantCulture) + " (0: " + rb[3].ToString("0.000", CultureInfo.InvariantCulture) + "); mayor " +
                           efgGiroMax.ToString("0", CultureInfo.InvariantCulture) + ", " + efgGiroLejos + " de " + efgGiroPairs + " parejas lejos (> 3/4 del alcance por bloques)" + EfgPlanoLog(rb) + EfgCercaLog(rb));
                 efgGiroMax = 0;

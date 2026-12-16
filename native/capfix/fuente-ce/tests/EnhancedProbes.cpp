@@ -38,6 +38,7 @@ enum Case
     LowContrast
 };
 int pattern = 0;
+float instant = 0;
 bool body(int x, int y, int shift)
 {
     x -= 117 + shift;
@@ -103,9 +104,67 @@ ComPtr<ID3D11ComputeShader> compile(const char *name)
 }
 // Vectores conocidos por bloques de 4 x 4. La prueba aísla la reconstrucción final.
 // Comparar el RGB con la referencia en una franja de tres píxeles a cada lado.
+// Starting with block motion for the two real frames, exercise prediction,
+ // forward/backward selection, and both refinement passes before synthesis.
+ID3D11ComputeShader *selectMotion = nullptr, *refineMotion = nullptr;
+void predict(const Img& a,const Img& b,Img& p,Img& q,Img& m,float t,int bg)
+{
+    const int w=W/2,h=H/2;
+    vector<float> lp(w*h),lc(w*h),still(w*h*2);
+    auto luma = [](P v) { return .2126f*v.r+.7152f*v.g+.0722f*v.b; };
+    for(int y=0;y<H;y++) for(int x=0;x<W;x++) {
+        lp[y/2*w+x/2] += luma(a[y*W+x])*.25f;
+        lc[y/2*w+x/2] += luma(b[y*W+x])*.25f;
+    }
+    auto bind = [&](int slot,int width,int height,const void* ptr,DXGI_FORMAT fmt=DXGI_FORMAT_R32G32B32A32_FLOAT,int bytes=16) {
+        auto image=tex(width,height,fmt,bytes,D3D11_BIND_SHADER_RESOURCE,const_cast<void*>(ptr));
+        ComPtr<ID3D11ShaderResourceView> srv;
+        ck(d->CreateShaderResourceView(image.Get(),nullptr,&srv));
+        c->CSSetShaderResources(slot,1,srv.GetAddressOf());
+    };
+    bind(0,w,h,lp.data(),DXGI_FORMAT_R32_FLOAT,4);bind(1,w,h,lc.data(),DXGI_FORMAT_R32_FLOAT,4);
+    bind(2,w/8,h/8,p.data());bind(3,w/8,h/8,q.data());
+    bind(4,w,h,still.data(),DXGI_FORMAT_R32G32_FLOAT,8);
+    int h1=(h+15)/16, h3=(h+63)/64;
+    Img p1(w/16*h1,{bg*.25f,0,0,0}),q1(w/16*h1,{-bg*.25f,0,0,0}),q3(w/64*h3,{-bg*.0625f,0,0,0});
+    bind(5,w/16,h1,p1.data());bind(6,w/16,h1,q1.data());bind(7,w/64,h3,q3.data());
+    Img gm(64*4);
+    gm[0].r=bg*.5f;gm[3].r=1;
+    auto model=tex(64,4,DXGI_FORMAT_R32G32B32A32_FLOAT,16,D3D11_BIND_UNORDERED_ACCESS,gm.data());
+    auto dst=tex(w/2,h/2,DXGI_FORMAT_R32G32B32A32_FLOAT,16,D3D11_BIND_UNORDERED_ACCESS);
+    auto cpu=tex(w/2,h/2,DXGI_FORMAT_R32G32B32A32_FLOAT,16,0);
+    ComPtr<ID3D11UnorderedAccessView> ov,gv;
+    ck(d->CreateUnorderedAccessView(dst.Get(),nullptr,&ov));
+    ck(d->CreateUnorderedAccessView(model.Get(),nullptr,&gv));
+    ID3D11UnorderedAccessView* u[]={ov.Get(),gv.Get()};
+    c->CSSetUnorderedAccessViews(0,2,u,nullptr);
+    D3D11_SAMPLER_DESC samp={};
+    samp.AddressU=samp.AddressV=samp.AddressW=D3D11_TEXTURE_ADDRESS_CLAMP;
+    samp.Filter=D3D11_FILTER_MIN_MAG_MIP_LINEAR;samp.MaxLOD=D3D11_FLOAT32_MAX;
+    ComPtr<ID3D11SamplerState> sampler;
+    ck(d->CreateSamplerState(&samp,&sampler));c->CSSetSamplers(0,1,sampler.GetAddressOf());
+    for(int pass=0;pass<3;pass++) {
+        if(pass) bind(5,w/2,h/2,m.data());
+        struct Constants {
+            unsigned width,height,bx,by;float t,k,tau,still;
+            unsigned w,h,flags; float zd,lam,hole;unsigned pad;float zp;
+        } cb{w/2,h/2,w/8,h/8,t,.01f,.08f,3,w,h,2|16|64|128,pass?.01f:.25f,.01f,.005f,0,0};
+        D3D11_BUFFER_DESC def={};def.ByteWidth=sizeof(cb);def.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
+        D3D11_SUBRESOURCE_DATA init={&cb};ComPtr<ID3D11Buffer> buffer;
+        ck(d->CreateBuffer(&def,&init,&buffer));c->CSSetConstantBuffers(0,1,buffer.GetAddressOf());
+        c->CSSetShader(pass?refineMotion:selectMotion,nullptr,0);
+        c->Dispatch((w/2+15)/16,(h/2+7)/8,1);
+        c->CopyResource(cpu.Get(),dst.Get());
+        D3D11_MAPPED_SUBRESOURCE map;
+        ck(c->Map(cpu.Get(),0,D3D11_MAP_READ,0,&map));
+        for(int y=0;y<h/2;y++) memcpy(m.data()+y*w/2,(char*)map.pData+y*map.RowPitch,w/2*sizeof(P));
+        c->Unmap(cpu.Get(),0);
+    }
+    c->ClearState();
+}
 double render(ID3D11ComputeShader *cs, bool lat, int fg, int bg, int phase, bool cut = false)
 {
-    float t = lat ? (pattern == LongerPrediction ? 1.75f : 1.5f) : .5f;
+    float t = instant > 0 ? instant : lat ? (pattern == LongerPrediction ? 1.75f : 1.5f) : .5f;
     int tx = phase + int(fg * t);
     Img a(W * H), b(W * H), m(W * H / 16), p(W * H / 256), q(W * H / 256);
     for (int y = 0; y < H; ++y)
@@ -133,6 +192,7 @@ double render(ID3D11ComputeShader *cs, bool lat, int fg, int bg, int phase, bool
             p[y * W / 16 + x] = {(body(x * 16 + 8, y * 16 + 8, phase) ? fg : bg) * .5f, 0, 0, 0};
             q[y * W / 16 + x] = {(body(x * 16 + 8, y * 16 + 8, phase + fg) ? fg : bg) * -.5f, 0, 0, 0};
         }
+    if(selectMotion) predict(a,b,p,q,m,t,bg);
     auto out = tex(W, H, DXGI_FORMAT_R8G8B8A8_UNORM, 4, D3D11_BIND_UNORDERED_ACCESS);
     auto read = tex(W, H, DXGI_FORMAT_R8G8B8A8_UNORM, 4, 0);
     auto global =
@@ -239,9 +299,11 @@ double render(ID3D11ComputeShader *cs, bool lat, int fg, int bg, int phase, bool
     c->ClearState();
     return err / count;
 }
-float renderRT(ID3D11ComputeShader *cs, int test)
+float renderRT(ID3D11ComputeShader *cs, int test, const Img* prior=nullptr, Img* save=nullptr, bool cut=false)
 {
-    Img col(W * H), mask(W * H), nil(W * H);
+    const bool trace=test>=20;
+    const bool shade=(test>=9 && test<=13) || test==17 || test==18;
+    Img col(W * H), mask(W * H), nil(W * H), relief(W * H), motion(W * H);
     for (int y = 0; y < H; ++y)
         for (int x = 0; x < W; ++x)
         {
@@ -251,8 +313,25 @@ float renderRT(ID3D11ComputeShader *cs, int test)
                 l = 0;
             if (test == 7 && top && x != 128)
                 l = .26;
+            if (trace) {
+                l=.36f;
+                relief[y*W+x]={x>=130 && test!=22 ? .32f : 0.f,.02f,test==20 ? .60f : -.60f,0};
+            }
+            if (test == 14 && top) l = .726f;
+            if (test == 15 && top) l = .494f;
+            if (test == 16) motion[y*W+x] = { top ? -8.f : 8.f,0,0,0 };
+            if (shade) {
+                l = .32f + .11f * sinf(x*.16f) + .09f * sinf(y*.25f);
+                if (test==12) l=0;
+                if (test==13) l=.50f;
+                if (test<=11) relief[y*W+x] = {(l-.32f)*.65f,.02f,0,.015f};
+                if (test==17 || test==18) {
+                    l=.4f;
+                    relief[y*W+x]={.021f*clamp(x-128,-5,5),.02f,test==17?.65f:-.65f,0};
+                }
+            }
             col[y * W + x] = {powf(l, 2.2f), powf(l, 2.2f), powf(l, 2.2f), l};
-            mask[y * W + x] = {float((test == 2 && top) || (test == 3 && !top)), 6.f, (test == 4 && top) ? 20.f : 0.f,
+            mask[y * W + x] = {float(test == 11 || (test == 2 && top) || (test == 3 && !top)), 6.f, (test == 4 && top) ? 20.f : 0.f,
                                0};
         }
     auto out = tex(W, H, DXGI_FORMAT_R32G32B32A32_FLOAT, 16, D3D11_BIND_UNORDERED_ACCESS);
@@ -269,23 +348,31 @@ float renderRT(ID3D11ComputeShader *cs, int test)
         ck(d->CreateShaderResourceView(input.Get(), nullptr, &v));
         c->CSSetShaderResources(i, 1, v.GetAddressOf());
     };
-    bind(0, nil.data());
-    bind(1, nil.data());
+    bind(0, trace ? relief.data() : nil.data());
+    bind(1, trace ? col.data() : relief.data());
     bind(2, col.data());
     bind(3, mask.data());
     bind(4, col.data());
-    bind(5, nil.data());
+    bind(5, motion.data());
+    bind(7, prior ? const_cast<P*>(prior->data()) : nil.data());
     vector<float> dil(W * H, 1.f);
     bind(6, dil.data(), DXGI_FORMAT_R32_FLOAT, 4);
     struct C
     {
         unsigned w, h, dbg;
         float tope, ao, gi, str, hud, refl, range, tint, giro, edge, step, borde, giroV;
-    } cb{W, H, 512, .6, 2.6, .85, 1, 1, test == 6 ? 0.f : test == 8 ? .12f : .36f, .3, .3, 0, 1, 3, 1, 4};
+    } cb{W, H, 512, .6, 2.6, .85, 1, 1, test == 6 || shade ? 0.f : test == 8 ? .12f : .36f, .3, .3, 0, 1, 3, 1, 4};
+    if(prior && !cut) cb.dbg |= 4;
+    if (shade) { float level=test==9?1.1f:2.8f; cb.ao*=level; cb.gi*=level; }
     D3D11_BUFFER_DESC def = {};
     def.ByteWidth = 64;
     def.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     D3D11_SUBRESOURCE_DATA init = {&cb};
+    struct TraceCB {
+        unsigned w,h,frame,dirs,steps;
+        float rad,hpx,bias,start,shd,farR,up,icw,ich,thick,cont;
+    } traceCB{W,H,0,4u|(150u<<8),6,12,12,.05f,2,.8f,16,0,1.f/W,1.f/H,1.3f,0};
+    if(trace) init.pSysMem=&traceCB;
     ComPtr<ID3D11Buffer> buffer;
     ck(d->CreateBuffer(&def, &init, &buffer));
     c->CSSetConstantBuffers(0, 1, buffer.GetAddressOf());
@@ -298,32 +385,81 @@ float renderRT(ID3D11ComputeShader *cs, int test)
     c->CSSetSamplers(0, 1, sampler.GetAddressOf());
     c->CSSetShader(cs, nullptr, 0);
     c->Dispatch(W / 8, H / 8, 1);
-    c->CopyResource(read.Get(), ref.Get());
+    c->CopyResource(read.Get(), trace || shade ? out.Get() : ref.Get());
     D3D11_MAPPED_SUBRESOURCE map;
     ck(c->Map(read.Get(), 0, D3D11_MAP_READ, 0, &map));
     auto at = [&](int x, int y) { return ((P *)((char *)map.pData + y * map.RowPitch))[x]; };
+    if(trace) {
+        double occ=0;
+        for(int y=32;y<112;y++) for(int x=124;x<128;x++) {
+            P k=at(x,y);
+            if(!isfinite(k.r+k.g+k.b+k.a) || k.a<0 || k.a>1) exit(16);
+            occ+=k.a;
+        }
+        c->Unmap(read.Get(),0);
+        c->ClearState();
+        return float(occ/(80*4));
+    }
+    if(shade) {
+        float centerShade=at(128,72).r;
+        double error=0;
+        for(int y=0;y<H;y++) for(int x=0;x<W;x++) {
+            P k=at(x,y);
+            if(!isfinite(k.r+k.g+k.b) || k.r<.65f || k.r>1.3f) exit(9);
+            error+=abs(k.r-1)*col[y*W+x].a*255;
+        }
+        c->Unmap(read.Get(),0);
+        c->ClearState();
+        return (test==17 || test==18) ? centerShade : float(error/(W*H));
+    }
     P floor = at(128, 92);
     printf("test %d, alpha %.4f, energy %.4f\n", test, floor.a, floor.r);
     for (int y = 0; y < H; y++)
         for (int x = 0; x < W; x++)
         {
             P v = at(x, y);
+            if(save) (*save)[y*W+x]=v;
             if (!isfinite(v.r + v.g + v.b + v.a) || v.a < 0 || v.a > .361f || v.r > v.a + .0001f ||
                 (y < 66 && v.a != 0))
                 exit(4);
         }
     c->Unmap(read.Get(), 0);
     c->ClearState();
-    return floor.a;
+    return test==14 || test==15 ? floor.r : floor.a;
 }
 
-int main()
+int main(int argc, char** argv)
 {
     ck(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &d, nullptr, &c));
+    if(argc>1) {
+        double totals[2]={};
+        for(int next=0;next<2;next++) {
+            auto sel=compile(next?"current-sel.hlsl":"base-sel.hlsl");
+            auto ref=compile(next?"current-ref.hlsl":"base-ref.hlsl");
+            auto fin=compile(next?"current-lat.hlsl":"base-lat.hlsl");
+            selectMotion=sel.Get();refineMotion=ref.Get();
+            int n=0;
+            for(int scene:{Standard,ThinLimbs,Turning,LowContrast}) {
+                pattern=scene;double mae=0;
+                for(float t:{1.25f,1.50f,1.75f}) {
+                    instant=t;
+                    for(int fg:{0,4,-8,12}) for(int bg:{-16,8,20}) {
+                        mae+=render(fin.Get(),true,fg,bg,1);
+                        n++;
+                    }
+                }
+                printf("model %d case %d MAE %.3f\n",next,scene,mae/36.);
+                totals[next]+=mae;
+            }
+            printf("model %d mean, %d predictions %.3f\n",next,n,totals[next]/n);
+        }
+        return totals[1]>totals[0]?11:0;
+    }
     auto f = compile("rt-filter.hlsl");
     // 0 suelo liso, 1 sin borde, 2 HUD en origen, 3 HUD en destino, 4 movimiento
     // independiente, 5 banda negra, 6 efecto desactivado, 7 línea fina, 8 reflejo suave.
-    float strong = renderRT(f.Get(), 0);
+    Img prior(W*H);
+    float strong = renderRT(f.Get(), 0, nullptr, &prior);
     if (!(strong > 0))
         return 1;
     for (int k = 1; k <= 7; k++)
@@ -333,6 +469,29 @@ int main()
     if (!(soft > 0 && soft < strong))
         return 6;
 
+    float lowRT=renderRT(f.Get(),9), highRT=renderRT(f.Get(),10);
+    printf("RT relative to off, synthetic scene mean change (0-255) low %.2f high %.2f\n", lowRT,highRT);
+    if(!(highRT>lowRT && highRT>2.0))return 8;
+    for(int test:{11,12,13}) if(renderRT(f.Get(),test)>.01)return 9;
+    // Real hit history is accepted only when the surface, motion and lighting
+    // agree. Absent contact, HUD, motion in the opposite direction and cuts reset it.
+    float lit=renderRT(f.Get(),17), back=renderRT(f.Get(),18);
+    printf("Directional response %.4f, %.4f\n",lit,back);
+    if(!(lit<.985f && back>1.015f)) return 12;
+    float raw=renderRT(f.Get(),14), stable=renderRT(f.Get(),14,&prior);
+    float before=prior[92*W+128].r;
+    printf("Reflection energy %.5f, next %.5f, stabilized %.5f\n",before,raw,stable);
+    if(!(before>stable && stable>raw) || abs(raw-renderRT(f.Get(),14,&prior,nullptr,true))>.0001f) return 13;
+    if(abs(renderRT(f.Get(),15)-renderRT(f.Get(),15,&prior))>.0001f) return 14;
+    for(int k: {1,2,3,4,5,6,7,16}) if(renderRT(f.Get(),k,&prior)>.0001f) return 15;
+    // Sobresaliente a la derecha, con luz a la derecha o a la izquierda.
+    // Muestreamos ciclos completos del patrón de trazado y también un plano sin oclusores.
+    for(const char* variant:{"base-rt-Trace.hlsl","current-rt-Trace.hlsl"}) {
+        auto trace=compile(variant);
+        float forward=renderRT(trace.Get(),20), reverse=renderRT(trace.Get(),21), flat=renderRT(trace.Get(),22);
+        printf("%s contact %.4f, reverse %.4f, flat %.4f\n",variant,forward,reverse,flat);
+        if(variant[0]=='c' && (!(forward>reverse+.015f) || flat>.001f)) return 16;
+    }
     for (bool lat : {false, true})
     {
         auto prev = compile(lat ? "base-lat.hlsl" : "base-fg.hlsl");
@@ -358,6 +517,22 @@ int main()
                    after / n);
             if (!(after <= before))
                 return 7;
+        }
+        if (lat) for(float t : {1.25f,1.50f,1.75f}) {
+            instant=t;
+            double before=0,after=0;
+            int n=0;
+            for(int scene:{Standard,ThinLimbs,Turning,Noisy,LowContrast}) {
+                pattern=scene;
+                for(int fg:{0,4,-8,12}) for(int bg:{-16,8,20}) for(int shift:{0,2}) {
+                    before+=render(prev.Get(),lat,fg,bg,shift);
+                    after+=render(next.Get(),lat,fg,bg,shift);
+                    n++;
+                }
+            }
+            printf("x4 t=%.2f n=%d contour MAE %.3f -> %.3f\n",t,n,before/n,after/n);
+            if(!(after<=before)) return 10;
+            instant=0;
         }
         pattern = Standard;
         auto ae = render(next.Get(), lat, 6, -14, 2, true);

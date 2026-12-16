@@ -106,7 +106,7 @@ namespace ConsoleEnhancer
                 caidaSeguraAt = now;
                 string quitado = null;
                 if (cfg.EngineDlss5Now) { cfg.Dlss5Off = true; quitado = "Neural Rendering"; }
-                else if (cfg.EnhancedRtOn && !Config.RtOffSesion) { Config.RtOffSesion = true; quitado = "Enhanced RT"; }
+                else if (cfg.EnhancedRtOn && !Config.RtOffSesion) { Config.RtOffSesion = true; quitado = "Nido RT"; }
                 Log.Write("Motor: la grafica se ha " + (code == 3 ? "colgado" : "parado") + " (" + caidasSeguidas.ToString(CultureInfo.InvariantCulture) +
                           " en 10 min)" + (quitado != null ? ": se quita " + quitado + " en esta partida para que no vuelva a pasar" : ": no queda nada pesado que quitar"));
                 // (29-11, el usuario: "quita tambien el aviso rojo del cuelgue") solo al registro

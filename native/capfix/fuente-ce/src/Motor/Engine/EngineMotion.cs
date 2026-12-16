@@ -307,7 +307,7 @@ namespace ConsoleEnhancer.Motor
             // generacion (4K nativo, catrom / FSR 1) nadie los calculaba y la historia iba a 0 -la de antes en el mismo punto-: velo y estela al
             // mover la camara (medido con video 4K reducido a 1080p: nivel 3 -1,3 dB y nitidez 0,74 -> 0,67 frente a sin historia). sierra_vectores=0 = como antes
             bool sierraMv = s.Sierra > 0 && !sierraRota && s.SierraVectores && !noSignalScreen;
-            sierraMv = sierraMv || (s.Rt && !rtBroken && s.RtVecMotor >= 2 && !noSignalScreen);   // (2.1.3, rt_vectores_motor: tambien para Enhanced RT, por bloque)
+            sierraMv = sierraMv || (s.Rt && !rtBroken && s.RtVecMotor >= 2 && !noSignalScreen);   // (2.1.3, rt_vectores_motor: tambien para Nido RT, por bloque)
             bool on = s.Motion && newFrame && (srTemporal || fgApplied || (s.MvXessFfx && ExtFgOn) || (s.MvNativeNr && s.Nr && ModoLento) || (s.RtIaVectores && s.RtIa && !iaRota) || sierraMv);   // (1.2.4 ronda 6, QUITAFG: fuera la generacion propia, EngineFgPropia.cs)   // (1.0.5: mv_nativo_dlss5, DLSS 5 a 4K nativo sin FG)
             // 22-11 (1.2.1): si solo los usa la generacion con el vector de la camara (fg_global, EngineFgGlobal.cs) y nadie mas los vectores
             // por bloque (4K nativo sin DLSS 5, o un escalador espacial), sin la busqueda por bloques: solo la piramide de luma. Medido a 4K,
@@ -316,7 +316,7 @@ namespace ConsoleEnhancer.Motor
             // fg_solo_camara=0 = como antes
             // (1.2.4 ronda 5, INTEGRA5: dlss5_vec_camara=1) con DLSS 5 y DLSS-G a entrada = salida, DLSS 5 con los vectores de la generacion (el de la
             // camara y lo quieto a 0) en vez de la busqueda por bloques: con ella encendida salian inventadas malas sueltas de DLSS-G (FGCAL)
-            if (newFrame) mvHechos = on;   // (2.1.3: si mvec es de esta imagen, para Enhanced RT)
+            if (newFrame) mvHechos = on;   // (2.1.3: si mvec es de esta imagen, para Nido RT)
             bool d5Cam = s.D5CamVec && s.Nr && fgApplied && FgOnlyCamNow && !srTemporal;
             bool onlyCam = on && FgOnlyCamNow && !srTemporal && !sierraMv && (!(s.MvNativeNr && s.Nr && ModoLento) || d5Cam);   // (2.1.2: Enhanced Aliasing quiere los de cada bloque)
             bool quality = on && QualityMotion && !onlyCam;

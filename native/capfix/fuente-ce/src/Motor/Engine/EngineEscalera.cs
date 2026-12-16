@@ -192,13 +192,67 @@ namespace ConsoleEnhancer.Motor
             osd.Hide();
         }
 
+        // Dos muestras consecutivas tras Aplicar. Las imágenes repetidas no cuentan como generadas.
+        internal sealed class PerfilFps
+        {
+            double segundos, prev, tiempo;
+            int pres, generadas, fuente, perdidas, modo, k;
+            public void Reset()
+            {
+                segundos = tiempo = prev = 0;
+                pres = generadas = fuente = perdidas = 0;
+            }
+            public bool Muestra(double dt, int dist, int reales, int gen, int saltos, int late, int baseFps, int mult, out int fps)
+            {
+                fps = 0;
+                if (modo != baseFps || k != mult) { Reset(); modo = baseFps; k = mult; }
+                if (dt <= 0 || dt > 750 || dist < 1 || modo <= 0) { Reset(); return false; }
+                segundos += dt / 1000;
+                fuente += dist; pres += reales; generadas += gen; perdidas += saltos + late;
+                if (segundos < 2) return false;
+                double n = modo * segundos, emitidas = pres + (k > 1 ? generadas : 0);
+                // Una escena quieta o una fuente lenta por sí solas no implican sobrecarga.
+                bool entrada = fuente >= n * .94 || (perdidas >= 3 && fuente >= n * .78);
+                bool mal = entrada && pres > 0 && (emitidas < n * k * .96 || pres < n * .95);
+                bool confirma = mal && tiempo > 0;
+                if (confirma) fps = (int)Math.Round((emitidas + prev) / (segundos + tiempo));
+                prev = emitidas; tiempo = mal ? segundos : 0;
+                segundos = 0; pres = generadas = fuente = perdidas = 0;
+                return confirma;
+            }
+        }
+        readonly PerfilFps pnFps = new PerfilFps();
+        readonly bool pnIntegrado = Environment.GetEnvironmentVariable("CE_MENU_PLAYNIDO") == "1";
+        int pnMedicion;
+        long pnInicio;
+        void PnMide(long now, double dt, int dist, int pres, int late, int sk, int gn)
+        {
+            if (!pnIntegrado) return;
+            if (s.AdRecalcula > 0 && s.AdRecalcula != pnMedicion)
+            {
+                pnMedicion = s.AdRecalcula; pnInicio = now; pnFps.Reset(); escRtPasos = 0;
+            }
+            if (pnInicio == 0) return;
+            double ms = Clock.Ms(pnInicio, now);
+            if (ms > 85000) { pnInicio = 0; return; }
+            if (ms < 3000 || inStandby || noSignalScreen || nosigSilencio || MenuSucio ||
+                Program.MedidaSucia || !Program.HasFocus() || lastCapture == 0 || Clock.SinceMs(lastCapture) > 500 ||
+                (nrCreatedAt != 0 && Clock.SinceMs(nrCreatedAt) < 1500) || (presetSetAt != 0 && Clock.SinceMs(presetSetAt) < 2000))
+            { pnFps.Reset(); return; }
+            int k = s.Efg >= 2 && EfgWanted() ? s.Efg : 1, fps;
+            if (!pnFps.Muestra(dt, dist, pres, gn, k > 1 ? sk : 0, late, s.Mode, k, out fps)) return;
+            pnInicio = 0;
+            // Solo Nido FG expone los fotogramas realmente presentados. No estimar los del driver.
+            Ev("switch2-d5cal", "perfil", pnMedicion.ToString(IC), (s.Fg && k == 1 ? 0 : fps).ToString(IC));
+            Log.Write("Perfil: rendimiento insuficiente tras dos muestras, se piden ajustes (" + fps + " fps medidos)");
+        }
         void EscCuarto()
         {
             long now = Clock.Now;
             // (29-11) el modelo de DLSS SR que va, al lanzador (con DLSS automatico se ve en el menu)
             if (dlssOk && scalerNow == "dlss" && s.Preset != escModeloDicho) { escModeloDicho = s.Preset; Ev("switch2-modelo", s.Preset); }
             if (calActivo && Clock.Ms(calTickAt, now) >= 1000) { calTickAt = now; CalTick(now); }   // (28-11: el calculo tras Aplicar, tambien sin DLSS 5)
-            if (!EscActiva) return;
+            if (!EscActiva && !pnIntegrado) return;
             // (29-11, el usuario: "sigue apareciendo un texto de que no se llega a 60 fps cuando no deberian salir textos ya y encima me estaba
             // saliendo en el menu de la consola") el aviso fijo ya no se pinta: solo cuenta para el veredicto de la pantalla de carga (CalTick)
             if (escCuartoAt == 0) { escCuartoAt = now; GpuUsoArranca(); return; }   // (1.3.2, FPS: la grafica entera, EngineGpuUso.cs)
@@ -210,6 +264,8 @@ namespace ConsoleEnhancer.Motor
             long sk = efgSkipped, gn = efgGens;
             int dSk = escSk0 < 0 || sk < escSk0 ? 0 : (int)(sk - escSk0), dGn = escGn0 < 0 || gn < escGn0 ? 0 : (int)(gn - escGn0);
             escSk0 = sk; escGn0 = gn;
+            PnMide(now, dt, cap - dup, pres, late, dSk, dGn);
+            if (!EscActiva) return;
             escRxMs = escRxMs * 0.85 + latSleepMs * 0.15;   // (1.3.2, FPS: lo que duerme Reflex, para decir por que)
             try { EscJuzga(now, dt, cap - dup, pres, late, dSk, dGn); }
             catch (Exception ex) { Log.Error("Escalera", ex); s.Escalera = false; }
@@ -302,7 +358,7 @@ namespace ConsoleEnhancer.Motor
                 Log.Write(string.Format(CultureInfo.InvariantCulture, "Escalera: bajar Neural Rendering no ha ayudado (grafica del motor {0:0.0} -> {1:0.0} ms, perdidas {2:0.0} -> {3:0.0}/s): no se baja mas Neural Rendering con esta clave",
                     escUltP95, p95, escUltMal, malS));
             }
-            escVistas = efg && v.Segs > 0 ? (v.Pres + v.Inv) / v.Segs : 0;   // (las que se ven: con Enhanced FG, reales + inventadas no saltadas)
+            escVistas = efg && v.Segs > 0 ? (v.Pres + v.Inv) / v.Segs : 0;   // (las que se ven: con Nido FG, reales + inventadas no saltadas)
             // (1.3.2, FPS) solo si es la grafica: con la grafica entera sin llenarse (NVML) es el ritmo (Enhanced FG, la cola de la tele, el tope
             // de Reflex) o la fuente, y bajar DLSS 5, el reescalado o el multiplicador no lo arregla: no se toca nada y se dice (EscNoEsGrafica)
             if (EscNoEsGrafica(now, por, reales, v, efg)) { EscAvisoFijoPon(); return; }
@@ -317,7 +373,7 @@ namespace ConsoleEnhancer.Motor
         // nada: si la grafica ENTERA (EngineGpuUso.cs) no ha pasado de escalera_grafica_llena (90 %) en las ultimas 2,5 s y el motor cabe en su
         // tope, no es la grafica: nada se baja, se apunta (una vez cada 30 s por clave) y el lanzador lo dice en pantalla una vez ("switch2-fps"
         // "ritmo"). Sin NVML (otra grafica), como la 1.3.1
-        int escRtPasos; bool escRtListo;   // (2.1.6) pasos de Enhanced RT bajados; DLSS 5 fijo ya puede bajar
+        int escRtPasos; bool escRtListo;   // (2.1.6) pasos de Nido RT bajados; DLSS 5 fijo ya puede bajar
         long escRitmoAt;
         string escRitmoClave = "";
         int escRitmoN;
@@ -353,7 +409,7 @@ namespace ConsoleEnhancer.Motor
             double vistas = efg && v.Segs > 0 ? (v.Pres + v.Inv) / v.Segs : reales * (s.SmoothMode > 0 ? 2 : 1);
             Log.Write(string.Format(CultureInfo.InvariantCulture, "Escalera: no se llega ({0}) pero la grafica entera no va llena ({1} en 2,5 s; llena = {2} %{3}): no se baja nada ({4}){5}",
                 por, GpuUsoTxt(2500), s.EscGpuLlena, s.SmoothMode > 0 ? ", Reflex duerme " + escRxMs.ToString("0.0", IC) + " ms por imagen" : "",
-                causa == "efg" ? "el ritmo de Enhanced FG" : causa == "reflex" ? "el tope de 116 imagenes por segundo con VRR y Smooth Motion (Reflex / el driver)" : "el ritmo de la presentacion o la fuente",
+                causa == "efg" ? "el ritmo de Nido FG" : causa == "reflex" ? "el tope de 116 imagenes por segundo con VRR y Smooth Motion (Reflex / el driver)" : "el ritmo de la presentacion o la fuente",
                 escRitmoN > 1 && escRitmoClave == escClave ? " [" + escRitmoN + " veces con esta clave]" : ""));
             escRitmoClave = escClave; escRitmoAt = now;
             Ev("switch2-fps", "ritmo", reales.ToString("0.0", IC), EscObjetivo.ToString("0.00", IC), p95.ToString("0.0", IC), Math.Max(0, max).ToString(IC), vistas.ToString("0.0", IC), causa);
@@ -466,14 +522,12 @@ namespace ConsoleEnhancer.Motor
             // bajar, DLSS 5 baja aunque este fijo (la fluidez antes que la calidad)
             if (s.EscRtAntes && s.Rt && !rtBroken && rtReady && escRtPasos < 2 && (D5FijoAhora || s.NrPct <= suelo || !AdNrActivo))
             {
-                escUltPaso = "rt";
-                int sc0 = s.RtScale > 0 ? s.RtScale : Math.Max(1, Math.Min(4, (inH + 799) / 800));
-                int sc1 = Math.Min(4, sc0 + 1);
+                int sc0 = s.RtGrid(inH, escRtPasos);
+                int sc1 = s.RtGrid(inH, escRtPasos + 1);
                 if (sc1 > sc0)
                 {
-                    escRtPasos++;
-                    Log.Write("Escalera: no se llega (" + por + "): Enhanced RT mas ligero (trabajo / " + sc0 + " -> / " + sc1 + ", " + (inW / sc1) + "x" + (inH / sc1) + ")" + EtapasTexto());
-                    s.RtScale = sc1;
+                    escUltPaso = "rt"; escRtPasos++;
+                    Log.Write("Escalera: no se llega (" + por + "): Nido RT mas ligero (trabajo / " + sc0 + " -> / " + sc1 + ", " + (inW / sc1) + "x" + (inH / sc1) + ")" + EtapasTexto());
                     overSecs = 0; EscCalma(3000); escBajadaAt = now; escBajo = true; escDicho = "";
                     return;
                 }
@@ -515,7 +569,7 @@ namespace ConsoleEnhancer.Motor
             {
                 escUltPaso = "efgvec";
                 mvSrLight.Add(MvSrKey);
-                Log.Write("Escalera: no se llega (" + por + ") con Enhanced FG: vectores ligeros para DLSS SR (" + MvSrKey + "), menos grafica para la generacion" + EtapasTexto());
+                Log.Write("Escalera: no se llega (" + por + ") con Nido FG: vectores ligeros para DLSS SR (" + MvSrKey + "), menos grafica para la generacion" + EtapasTexto());
                 overSecs = 0;
                 EscCalma(3000); escBajadaAt = now; escBajo = true; escDicho = "";
                 return;

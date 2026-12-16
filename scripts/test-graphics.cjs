@@ -41,6 +41,44 @@ for (const [ext, content, key, value] of [
 
 test('CPU', t => roundtrip(t, 'graphics.ini', 'ShadowQuality=Ultra\nLightingQuality=High\n', { cpuDrop: 1 }, { 'ini|ShadowQuality':'High' }));
 test('KCD2', t => roundtrip(t, 'attributes.xml', '<Attributes>\n<Attr name="sys_spec_ObjectDetail" value="2" />\n<Attr name="res_quality" value="3" />\n</Attributes>', { cpuDrop: 1 }, { sys_spec_ObjectDetail:'1', res_quality:'0' }, gc.byId('kcd2')));
+
+test('JSONC, JSON5 and INI preserve menus, comments, quoting and inactive duplicates',async t=>{
+  for (const [file,source,syn] of [
+    ['graphics.jsonc',`{"Menu":{"MaxFPS":24},"Video":{"MaxFPS":60,/*"MaxFPS":13*/"VSync":true},"Capture":{"VSync":false}}`,'json'],
+    ['graphics.json5',`{ Menu: {MaxFPS:30}, Video: {MaxFPS:'60', // MaxFPS: 15
+       VSync: true,},Audio:{Volume: 11}}`,'json'],
+    ['graphics.ini','[Menu]\r\nMaxFPS=24\r\n[Video]\r\nMaxFPS="60" ; during gameplay\r\nVSync=true\r\n[Capture]\r\nVSync=false\r\n','ini']
+  ]) await roundtrip(t,file,source,{T:120,limT:120,vsOff:true},{[syn+'|MaxFPS']:'120',[syn+'|VSync']:'false'});
+  for(const text of ['{"Video":{"MaxFPS":60},"Graphics":{"MaxFPS":30}}','{"Menu":{"MaxFPS":60}}','{"Capture":[{"MaxFPS":45}]}','{ // "MaxFPS":60\n "Audio":{"MaxFPS":60} }']) {
+    assert.equal(cf.analyzeText(text,'graphics.json').fields.lim,undefined);
+  }
+});
+test('Named config over half a megabyte, with UTF-16 and inline comments',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'pn-user-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const file=path.join(root,'user.settings');
+  const source=Buffer.from('\ufeff[Rendering]\r\nLimitFPS="30" ; cap\r\n'+';other=0\r\n'.repeat(32000),'utf16le');
+  await fs.writeFile(file,source);
+  const detected=await cf.selected(file);
+  assert.equal(detected.fields.lim,'ini|LimitFPS');
+  const profile=gc.withProfile(gc.byId('witcher3'),file);
+  const {vals}=await gc.read(profile);
+  const {want}=gc.wantOf(profile,vals,{T:90,limT:90});
+  const rec=await gc.apply(profile,want,null,root,null,vals);
+  assert.match((await fs.readFile(file)).toString('utf16le'),/LimitFPS="90" ; cap/);
+  assert.equal((await gc.restore(profile,rec)).ok,true);
+  assert.deepEqual(await fs.readFile(file),source);
+});
+test('Crimson Desert alternate XML forms retain single quotes, disabled values and comments',async t=>{
+  const d=gc.byId('cdesert');
+  await roundtrip(t,'user_engine_option_save.xml',
+    `<EngineOptionSave _selectPreset='Maximum'><!-- <EnumSelectQualityLevel Name='_modelQualityLevelSelect' _select='Low'/> -->
+     <EngineOptionGraphics Name='_graphicsOption' Template='/OS_M_Windows::Default.engineoptiongraphics'>
+     <EnumSelectQualityLevel Name='_modelQualityLevelSelect' _select='Maximum'/>
+     <OptionBool Name='_enableFrameGeneration' _localStr='NVIDIA DLSS Frame Generation'/>
+     </EngineOptionGraphics></EngineOptionSave>`,{qDrop:1,fg:true,fgName:'dlssg',fgOn:true},
+    {_selectPreset:'Custom',_modelQualityLevelSelect:'Cinematic',_graphicsOption:'/OS_M_Windows::Custom.engineoptiongraphics',_enableFrameGeneration:'True'},d);
+});
 test('ambiguous and unrelated values', () => {
   for (const text of ['ShadowQuality=3\nShadowQuality=2','AudioQuality=High\nTextureQuality=3','ShadowQuality=999']) assert.equal(cf.analyzeText(text, 'graphics.ini').fields.ql, undefined);
 });

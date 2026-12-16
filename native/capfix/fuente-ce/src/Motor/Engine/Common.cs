@@ -352,7 +352,7 @@ namespace ConsoleEnhancer.Motor
                 case "sierra_movil": SierraMovil = B(val); break;
                 case "sierra_rejas_giro": SierraRejasGiro = B(val); break;   // (2.1.4, EngineSierra.cs)   // (2.1.2, EngineSierra.cs)
                 case "sierra_vectores": SierraVectores = B(val); break;   // (2.1.2, EngineMotion.cs)
-                case "rtia": RtIa = val.Trim() == "1"; break;   // (1.3.13: Enhanced RT con IA, EngineRtIa.cs)
+                case "rtia": RtIa = val.Trim() == "1"; break;   // (1.3.13: Nido RT con IA, EngineRtIa.cs)
                 case "rtia_dir": RtIaDir = val.Trim(); break;
                 case "rtia_vectores": RtIaVectores = val.Trim() != "0"; break;   // (29-11, agente 2002)
                 case "rtia_escala": RtIaEscala = I(val) >= 100 ? 100 : 50; break;

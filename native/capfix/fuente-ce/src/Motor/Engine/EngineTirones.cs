@@ -320,7 +320,7 @@ namespace ConsoleEnhancer.Motor
                 if (m >= 0.05) sb.AppendFormat(IC, "{0}{1} {2:0.0} (peor {3:0.0})", sb.Length > 0 ? ", " : "", eNames[k], m, eMax[k]);
             }
             etapasUlt = string.Format(IC, "{0:0.0} ms por real: {1}", tot, sb);
-            string efg = s.Efg >= 2 ? string.Format(IC, "; Enhanced FG aparte: flujo {0:0.0}, inventada {1:0.0} x {2}, copia {3:0.0}", efgFlowGpu, efgGenGpu, Math.Max(1, s.Efg - 1), efgCopyMs) : "";
+            string efg = s.Efg >= 2 ? string.Format(IC, "; Nido FG aparte: flujo {0:0.0}, inventada {1:0.0} x {2}, copia {3:0.0}", efgFlowGpu, efgGenGpu, Math.Max(1, s.Efg - 1), efgCopyMs) : "";
             Log.Write("Grafica por etapas (media de " + eN + " reales): " + etapasUlt + efg);
             eN = 0; for (int k = 0; k < eSum.Length; k++) eSum[k] = eMax[k] = 0;
         }

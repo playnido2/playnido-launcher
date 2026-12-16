@@ -243,16 +243,16 @@ void main(uint3 id : SV_DispatchThreadID)
                 efgNvLv = s.EfgNvofNivel;
                 int W = efgLw[efgNvLv], H = efgLh[efgNvLv];
                 efgNvFw = (W + 3) / 4; efgNvFh = (H + 3) / 4;
-                efgNvY = Tex(DXGI_FORMAT.R8_UNORM, W, H, true, D3D12_RESOURCE_STATES.UNORDERED_ACCESS, "Enhanced FG: NVOF luma");
-                efgNvF = Tex(DXGI_FORMAT.R16G16_SINT, efgNvFw, efgNvFh * 2, false, D3D12_RESOURCE_STATES.NON_PIXEL_SHADER_RESOURCE, "Enhanced FG: NVOF vectores");
+                efgNvY = Tex(DXGI_FORMAT.R8_UNORM, W, H, true, D3D12_RESOURCE_STATES.UNORDERED_ACCESS, "Nido FG: NVOF luma");
+                efgNvF = Tex(DXGI_FORMAT.R16G16_SINT, efgNvFw, efgNvFh * 2, false, D3D12_RESOURCE_STATES.NON_PIXEL_SHADER_RESOURCE, "Nido FG: NVOF vectores");
                 D3D12_RESOURCE_DESC rd; uint rows; ulong rowSize, total;
                 efgNvY.GetDesc(out rd);
                 fixed (D3D12_PLACED_SUBRESOURCE_FOOTPRINT* fp = &efgNvRbFoot) dev.GetCopyableFootprints(ref rd, 0, 1, 0, fp, &rows, &rowSize, &total);
-                efgNvRb = MakeBuffer(D3D12_HEAP_TYPE.READBACK, (long)total, D3D12_RESOURCE_STATES.COPY_DEST, "Enhanced FG: NVOF lectura");
+                efgNvRb = MakeBuffer(D3D12_HEAP_TYPE.READBACK, (long)total, D3D12_RESOURCE_STATES.COPY_DEST, "Nido FG: NVOF lectura");
                 Hr.Check(efgNvRb.Map(0, null, out efgNvRbPtr), "Map (NVOF lectura)");
                 efgNvF.GetDesc(out rd);
                 fixed (D3D12_PLACED_SUBRESOURCE_FOOTPRINT* fp = &efgNvUpFoot) dev.GetCopyableFootprints(ref rd, 0, 1, 0, fp, &rows, &rowSize, &total);
-                efgNvUp = MakeBuffer(D3D12_HEAP_TYPE.UPLOAD, (long)total, D3D12_RESOURCE_STATES.GENERIC_READ, "Enhanced FG: NVOF subida");
+                efgNvUp = MakeBuffer(D3D12_HEAP_TYPE.UPLOAD, (long)total, D3D12_RESOURCE_STATES.GENERIC_READ, "Nido FG: NVOF subida");
                 D3D12_RANGE none = new D3D12_RANGE();
                 Hr.Check(efgNvUp.Map(0, &none, out efgNvUpPtr), "Map (NVOF subida)");
                 D3D12_DESCRIPTOR_HEAP_DESC hd = new D3D12_DESCRIPTOR_HEAP_DESC();
@@ -282,13 +282,13 @@ void main(uint3 id : SV_DispatchThreadID)
                     EfgNvSrv(c, EfgNvTabInject, 3, efgSt[p], DXGI_FORMAT.R16G16_FLOAT);
                     EfgNvUav(c, EfgNvTabInject, 0, efgF[c, 0, 0], F4); EfgNvUav(c, EfgNvTabInject, 1, efgF[c, 1, 0], F4);
                 }
-                efgNvThread = new Thread(EfgNvLoop) { IsBackground = true, Name = "Enhanced FG NVOF", Priority = ThreadPriority.AboveNormal };
+                efgNvThread = new Thread(EfgNvLoop) { IsBackground = true, Name = "Nido FG NVOF", Priority = ThreadPriority.AboveNormal };
                 efgNvThread.Start();
                 efgNvReady = true;
-                Log.Write("Enhanced FG NVOF: flujo de NVIDIA por hardware (CUDA) a " + W + "x" + H + " (L" + efgNvLv + (s.EfgNvofTodo == 2 ? ", x2-x4, base 30-60" : s.EfgNvofTodo != 0 ? ", x2-x4, base 30-40" : ", solo x2 base 30") + "), rejilla 4 (" + efgNvFw + "x" + efgNvFh + "), nivel " + s.EfgNvofPerf +
+                Log.Write("Nido FG NVOF: flujo de NVIDIA por hardware (CUDA) a " + W + "x" + H + " (L" + efgNvLv + (s.EfgNvofTodo == 2 ? ", x2-x4, base 30-60" : s.EfgNvofTodo != 0 ? ", x2-x4, base 30-40" : ", solo x2 base 30") + "), rejilla 4 (" + efgNvFw + "x" + efgNvFh + "), nivel " + s.EfgNvofPerf +
                           ", espera hasta " + s.EfgNvofMs.ToString("0", IC) + " ms, interfaz " + s.EfgNvofHud + " (efg_nvof=" + s.EfgNvof + "; " + Clock.SinceMs(t0).ToString("0", IC) + " ms; CUDA en su hilo)");
             }
-            catch (Exception ex) { efgNvBroken = true; Log.Write("Enhanced FG NVOF: sin el flujo de NVIDIA (" + ex.Message + ")"); }
+            catch (Exception ex) { efgNvBroken = true; Log.Write("Nido FG NVOF: sin el flujo de NVIDIA (" + ex.Message + ")"); }
         }
 
         // EfgFlowList, con la piramide de la actual hecha: su luma a 8 bits al buffer de lectura, se manda y el hilo de NVOF se pone
@@ -360,7 +360,7 @@ void main(uint3 id : SV_DispatchThreadID)
             if (efgNvLogAt != 0 && Clock.SinceMs(efgNvLogAt) < 10000) return;
             efgNvLogAt = Clock.Now;
             if (efgNvPairs == 0) return;
-            Log.Write("Enhanced FG NVOF: " + efgNvUsed + " de " + efgNvPairs + " parejas con el flujo de NVIDIA (" + efgNvLate + " tarde); NVIDIA " +
+            Log.Write("Nido FG NVOF: " + efgNvUsed + " de " + efgNvPairs + " parejas con el flujo de NVIDIA (" + efgNvLate + " tarde); NVIDIA " +
                       (efgNvMsSum / efgNvPairs).ToString("0.0", IC) + " ms de media (mayor " + efgNvMsMax.ToString("0.0", IC) + "), espera del hilo " +
                       (efgNvWaitSum / efgNvPairs).ToString("0.0", IC) + " ms de media" +
                       (efgNvFaseN > 0 ? "; valla " + (efgNvFenceSum / efgNvFaseN).ToString("0.00", IC) + (s.EfgNvofFases != 0 ? ", subida " + (efgNvUpSum / efgNvFaseN).ToString("0.00", IC) +
@@ -375,7 +375,7 @@ void main(uint3 id : SV_DispatchThreadID)
         void EfgNvLoop()
         {
             try { EfgNvOpen(); }
-            catch (Exception ex) { efgNvBroken = true; Log.Write("Enhanced FG NVOF: sin el flujo de NVIDIA (" + ex.Message + ")"); efgNvBusy = false; efgNvDoneEv.Set(); return; }
+            catch (Exception ex) { efgNvBroken = true; Log.Write("Nido FG NVOF: sin el flujo de NVIDIA (" + ex.Message + ")"); efgNvBusy = false; efgNvDoneEv.Set(); return; }
             while (!Program.Quit && !efgNvBroken)
             {
                 if (!efgNvJobEv.WaitOne(500)) continue;
@@ -434,7 +434,7 @@ void main(uint3 id : SV_DispatchThreadID)
                         efgNvOk = true;
                     }
                 }
-                catch (Exception ex) { efgNvBroken = true; Log.Write("Enhanced FG NVOF: error, sin el flujo de NVIDIA (" + ex.Message + ")"); }
+                catch (Exception ex) { efgNvBroken = true; Log.Write("Nido FG NVOF: error, sin el flujo de NVIDIA (" + ex.Message + ")"); }
                 efgNvBusy = false;
                 efgNvDoneEv.Set();
             }
@@ -474,7 +474,7 @@ void main(uint3 id : SV_DispatchThreadID)
                 efgNvRbPin = NvCu.cuMemHostRegister_v2(efgNvRbPtr, (UIntPtr)(ulong)(efgNvRbFoot.Offset + efgNvRbFoot.Footprint.RowPitch * (ulong)H), 0) == 0;
                 efgNvUpPin = NvCu.cuMemHostRegister_v2(efgNvUpPtr, (UIntPtr)(ulong)(efgNvUpFoot.Offset + efgNvUpFoot.Footprint.RowPitch * (ulong)efgNvFh * 2), 0) == 0;
             }
-            Log.Write("Enhanced FG NVOF: CUDA y NVOF abiertos (dispositivo " + dv + " de " + n + "; prioridad " + (s.EfgNvofPrio != 0 && greatest != least ? "alta (" + greatest + ")" : "normal") + "; memoria fijada: lectura " + (efgNvRbPin ? "si" : "no") + ", subida " + (efgNvUpPin ? "si" : "no") + ")");
+            Log.Write("Nido FG NVOF: CUDA y NVOF abiertos (dispositivo " + dv + " de " + n + "; prioridad " + (s.EfgNvofPrio != 0 && greatest != least ? "alta (" + greatest + ")" : "normal") + "; memoria fijada: lectura " + (efgNvRbPin ? "si" : "no") + ", subida " + (efgNvUpPin ? "si" : "no") + ")");
         }
 
         EfgNvSession NvOpenSession(int w, int h)

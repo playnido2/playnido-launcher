@@ -76,22 +76,22 @@ namespace ConsoleEnhancer.Motor
                 qd.Priority = s.EfgComputePrio;
                 object o;
                 Guid iid = typeof(ID3D12CommandQueue).GUID;
-                Hr.Check(dev.CreateCommandQueue(ref qd, ref iid, out o), "CreateCommandQueue (Enhanced FG, computo)");
+                Hr.Check(dev.CreateCommandQueue(ref qd, ref iid, out o), "CreateCommandQueue (Nido FG, computo)");
                 ID3D12CommandQueue q = (ID3D12CommandQueue)o;
                 iid = typeof(ID3D12CommandAllocator).GUID;
                 for (int i = 0; i < efgCAlloc.Length; i++)
                 {
-                    Hr.Check(dev.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE.COMPUTE, ref iid, out o), "CreateCommandAllocator (Enhanced FG, computo)");
+                    Hr.Check(dev.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE.COMPUTE, ref iid, out o), "CreateCommandAllocator (Nido FG, computo)");
                     efgCAlloc[i] = (ID3D12CommandAllocator)o; efgCAllocFence[i] = 0;
                 }
                 iid = typeof(ID3D12GraphicsCommandList).GUID;
-                Hr.Check(dev.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE.COMPUTE, efgCAlloc[0], null, ref iid, out o), "CreateCommandList (Enhanced FG, computo)");
+                Hr.Check(dev.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE.COMPUTE, efgCAlloc[0], null, ref iid, out o), "CreateCommandList (Nido FG, computo)");
                 efgCList = (ID3D12GraphicsCommandList)o;
                 Hr.Check(efgCList.Close(), "Close");
                 efgCq = q;
-                Log.Write("Enhanced FG: el flujo y las inventadas por una cola de computo propia (efg_computo=1, prioridad " + s.EfgComputePrio + ")");
+                Log.Write("Nido FG: el flujo y las inventadas por una cola de computo propia (efg_computo=1, prioridad " + s.EfgComputePrio + ")");
             }
-            catch (Exception ex) { efgCq = null; Log.Write("Enhanced FG: sin cola de computo (" + ex.Message + "): todo por la de presentacion"); }
+            catch (Exception ex) { efgCq = null; Log.Write("Nido FG: sin cola de computo (" + ex.Message + "): todo por la de presentacion"); }
         }
 
         void EfgThreadStart()
@@ -101,11 +101,11 @@ namespace ConsoleEnhancer.Motor
             Guid iid = typeof(ID3D12CommandAllocator).GUID;
             for (int i = 0; i < efgAlloc.Length; i++)
             {
-                Hr.Check(dev.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE.DIRECT, ref iid, out o), "CreateCommandAllocator (Enhanced FG)");
+                Hr.Check(dev.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE.DIRECT, ref iid, out o), "CreateCommandAllocator (Nido FG)");
                 efgAlloc[i] = (ID3D12CommandAllocator)o;
             }
             iid = typeof(ID3D12GraphicsCommandList).GUID;
-            Hr.Check(dev.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE.DIRECT, efgAlloc[0], null, ref iid, out o), "CreateCommandList (Enhanced FG)");
+            Hr.Check(dev.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE.DIRECT, efgAlloc[0], null, ref iid, out o), "CreateCommandList (Nido FG)");
             efgDList = efgList = (ID3D12GraphicsCommandList)o;
             Hr.Check(efgList.Close(), "Close");
             EfgComputeStart();
@@ -113,19 +113,19 @@ namespace ConsoleEnhancer.Motor
             qhd.Type = D3D12_QUERY_HEAP_TYPE.TIMESTAMP;
             qhd.Count = 12;   // (2.2.1 r3: 4-6 = las etapas de la inventada hacia delante con efg_perfil=1)
             iid = typeof(ID3D12QueryHeap).GUID;
-            Hr.Check(dev.CreateQueryHeap(ref qhd, ref iid, out o), "CreateQueryHeap (Enhanced FG)");
+            Hr.Check(dev.CreateQueryHeap(ref qhd, ref iid, out o), "CreateQueryHeap (Nido FG)");
             efgQheap = (ID3D12QueryHeap)o;
-            efgTsBuf = MakeBuffer(D3D12_HEAP_TYPE.READBACK, 8 * 12, D3D12_RESOURCE_STATES.COPY_DEST, "Enhanced FG: tiempos");
-            Hr.Check(efgTsBuf.Map(0, null, out efgTsPtr), "Map (Enhanced FG)");
+            efgTsBuf = MakeBuffer(D3D12_HEAP_TYPE.READBACK, 8 * 12, D3D12_RESOURCE_STATES.COPY_DEST, "Nido FG: tiempos");
+            Hr.Check(efgTsBuf.Map(0, null, out efgTsPtr), "Map (Nido FG)");
             ulong tf; efgTsFreq = (efgCq ?? EfgPq).GetTimestampFrequency(out tf) >= 0 && tf > 0 ? tf : 1e7;
             efgWatch = new Thread(EfgWatchLoop);
             efgWatch.IsBackground = true;
-            efgWatch.Name = "Enhanced FG (vigilante)";
+            efgWatch.Name = "Nido FG (vigilante)";
             efgWatch.Priority = ThreadPriority.Highest;
             efgWatch.Start();
             efgThread = new Thread(EfgLoop);
             efgThread.IsBackground = true;
-            efgThread.Name = "Enhanced FG";
+            efgThread.Name = "Nido FG";
             efgThread.Priority = ThreadPriority.Highest;
             efgThread.Start();
         }
@@ -134,7 +134,7 @@ namespace ConsoleEnhancer.Motor
         void EfgDrain()
         {
             if (efgThread == null) return;
-            if (!efgIdle.WaitOne(600)) Log.Write("Enhanced FG: el hilo de presentacion no acaba (600 ms)");
+            if (!efgIdle.WaitOne(600)) Log.Write("Nido FG: el hilo de presentacion no acaba (600 ms)");
             if (efgFence != null && efgFenceValue > 0) EfgFenceWait(efgFenceValue, 1000, efgDrainEv);   // (EFGFIX: su evento)
         }
 
@@ -152,16 +152,16 @@ namespace ConsoleEnhancer.Motor
             // (EFGFIX) la lista de esta ranura tiene que estar ACABADA de verdad antes de Reset (antes, con la señal perdida o vieja, se podia
             // seguir con la grafica aun leyendola: memoria de la lista pisada). Hasta 3 s; si no, la grafica esta parada: fuera
             if (v != 0 && !EfgFenceWait(v, 3000, efgOwnEv))
-                throw new Exception("la grafica no acaba la lista de hace " + al.Length + " (Enhanced FG, 3 s)");
-            Hr.Check(al[efgCurAi].Reset(), "Allocator.Reset (Enhanced FG)");
-            Hr.Check(efgList.Reset(al[efgCurAi], null), "List.Reset (Enhanced FG)");
+                throw new Exception("la grafica no acaba la lista de hace " + al.Length + " (Nido FG, 3 s)");
+            Hr.Check(al[efgCurAi].Reset(), "Allocator.Reset (Nido FG)");
+            Hr.Check(efgList.Reset(al[efgCurAi], null), "List.Reset (Nido FG)");
             efgList.SetDescriptorHeaps(1, ref efgHeapPtr);
             efgList.SetComputeRootSignature(rootSig);
         }
 
         ulong EfgSubmit()
         {
-            Hr.Check(efgList.Close(), "Close (Enhanced FG)");
+            Hr.Check(efgList.Close(), "Close (Nido FG)");
             IntPtr lp = Com.BorrowPtr(efgList, typeof(ID3D12CommandList));
             ID3D12CommandQueue q = efgListC ? efgCq : EfgPq;
             if (efgCq != null && efgFenceValue > 0) q.Wait(efgFence, efgFenceValue);   // (dos colas: en orden)
@@ -338,9 +338,9 @@ namespace ConsoleEnhancer.Motor
                 if (left <= 0) break;
                 efgFence.SetEventOnCompletion(v, ev.SafeWaitHandle.DangerousGetHandle());
                 ev.WaitOne((int)Math.Max(1, Math.Ceiling(left)));
-                if (efgFence.GetCompletedValue() >= v) { EfgEsperaLarga("la grafica (Enhanced FG)", Clock.SinceMs(t0)); return true; }
+                if (efgFence.GetCompletedValue() >= v) { EfgEsperaLarga("la grafica (Nido FG)", Clock.SinceMs(t0)); return true; }
             }
-            EfgEsperaLarga("la grafica (Enhanced FG), vencida", Clock.SinceMs(t0));
+            EfgEsperaLarga("la grafica (Nido FG), vencida", Clock.SinceMs(t0));
             return efgFence.GetCompletedValue() >= v;
         }
 
@@ -350,7 +350,7 @@ namespace ConsoleEnhancer.Motor
         {
             if (ms < 150 || (efgLargaAt != 0 && Clock.SinceMs(efgLargaAt) < 2000)) return;
             efgLargaAt = Clock.Now;
-            Log.Write("Enhanced FG: espera larga de " + ms.ToString("0", IC) + " ms (" + que + ")");
+            Log.Write("Nido FG: espera larga de " + ms.ToString("0", IC) + " ms (" + que + ")");
         }
 
         static void EfgWaitUntil(long at)
@@ -419,7 +419,7 @@ namespace ConsoleEnhancer.Motor
                     efgPf[5] += (t[7] - t[0]) * f; efgPf[6] += (t[8] - t[7]) * f; efgPf[7] += (t[9] - t[8]) * f; efgPf[8] += (t[10] - t[9]) * f; efgPf[9] += (t[1] - t[10]) * f;
                 }
                 if (efgPfN % 120 == 0)
-                    Log.Write(string.Format(IC, "Enhanced FG perfil (media de {0}): eleccion {1:0.00} ms, revision {2:0.00}, imposible {3:0.00}, final {4:0.00}; flujo {5:0.00} ({6}: piramide {7:0.00}, flujo y apoyo {8:0.00}, camara y corte {9:0.00}, quieto {10:0.00}, modelo {11:0.00}); todas {12:0.00} ({13}, peor {14:0.0}, sin etapas {15})", efgPfN, efgPf[0] / efgPfN, efgPf[1] / efgPfN, efgPf[2] / efgPfN, efgPf[3] / efgPfN, efgPfFlujoN > 0 ? efgPf[4] / efgPfFlujoN : 0, efgPfFlujoN, efgPf[5] / Math.Max(1, efgPfFlujoN), efgPf[6] / Math.Max(1, efgPfFlujoN), efgPf[7] / Math.Max(1, efgPfFlujoN), efgPf[8] / Math.Max(1, efgPfFlujoN), efgPf[9] / Math.Max(1, efgPfFlujoN), efgPfTodo / Math.Max(1, efgPfTodoN), efgPfTodoN, efgPfPeor, efgPfMal));
+                    Log.Write(string.Format(IC, "Nido FG perfil (media de {0}): eleccion {1:0.00} ms, revision {2:0.00}, imposible {3:0.00}, final {4:0.00}; flujo {5:0.00} ({6}: piramide {7:0.00}, flujo y apoyo {8:0.00}, camara y corte {9:0.00}, quieto {10:0.00}, modelo {11:0.00}); todas {12:0.00} ({13}, peor {14:0.0}, sin etapas {15})", efgPfN, efgPf[0] / efgPfN, efgPf[1] / efgPfN, efgPf[2] / efgPfN, efgPf[3] / efgPfN, efgPfFlujoN > 0 ? efgPf[4] / efgPfFlujoN : 0, efgPfFlujoN, efgPf[5] / Math.Max(1, efgPfFlujoN), efgPf[6] / Math.Max(1, efgPfFlujoN), efgPf[7] / Math.Max(1, efgPfFlujoN), efgPf[8] / Math.Max(1, efgPfFlujoN), efgPf[9] / Math.Max(1, efgPfFlujoN), efgPfTodo / Math.Max(1, efgPfTodoN), efgPfTodoN, efgPfPeor, efgPfMal));
             }
         }
         readonly double[] efgPf = new double[10]; double efgPfTodo, efgPfPeor; int efgPfTodoN, efgPfMal; int efgPfN, efgPfFlujoN; ulong efgPfFlujoT;
@@ -428,7 +428,7 @@ namespace ConsoleEnhancer.Motor
         int efgFallos;
         void EfgLoop()
         {
-            IntPtr mm = MmcssOn("Games", "Enhanced FG", true);
+            IntPtr mm = MmcssOn("Games", "Nido FG", true);
             try
             {
                 while (!Program.Quit)
@@ -447,9 +447,9 @@ namespace ConsoleEnhancer.Motor
                     catch (Exception ex)
                     {
                         efgFallos++;
-                        if (efgFallos <= 3 || efgFallos % 200 == 0) Log.Write("Enhanced FG: hilo de presentacion: " + ex.Message + (efgFallos > 3 ? " (" + efgFallos + " seguidos)" : ""));
+                        if (efgFallos <= 3 || efgFallos % 200 == 0) Log.Write("Nido FG: hilo de presentacion: " + ex.Message + (efgFallos > 3 ? " (" + efgFallos + " seguidos)" : ""));
                         if (Hr.IsDeviceLost(ex.HResult)) efgHr = ex.HResult;
-                        else if (efgFallos >= 8) MotorSinRemedio("la presentacion de Enhanced FG falla sin parar: " + ex.Message);
+                        else if (efgFallos >= 8) MotorSinRemedio("la presentacion de Nido FG falla sin parar: " + ex.Message);
                     }
                     efgCur = null;
                 }
@@ -467,14 +467,14 @@ namespace ConsoleEnhancer.Motor
         {
             try
             {
-                if (!j.Ready.WaitOne(1000)) Log.Write("Enhanced FG: la grafica no acaba la imagen a enseñar (1 s)");
+                if (!j.Ready.WaitOne(1000)) Log.Write("Nido FG: la grafica no acaba la imagen a enseñar (1 s)");
                 if (efgQueue != null) efgQueue.Wait(fence, j.Fence);
                 ulong v = EfgCopyList(j.W, false);
                 EfgWaitOwn(v, 100);
                 int hr = swap.Present(j.Sync, (DXGI_PRESENT)j.Flags);
                 efgLastPresent = Clock.Now;
                 efgShows++;
-                if (hr < 0) { Log.Write("Enhanced FG: Present (enseñar): " + Hr.Format(hr)); if (Hr.IsDeviceLost(hr)) efgHr = hr; }
+                if (hr < 0) { Log.Write("Nido FG: Present (enseñar): " + Hr.Format(hr)); if (Hr.IsDeviceLost(hr)) efgHr = hr; }
             }
             finally { Interlocked.Decrement(ref efgShowPend); }
         }
@@ -484,7 +484,7 @@ namespace ConsoleEnhancer.Motor
             if (j.Show) { efgPrevSeq = -10; EfgDoShow(j); return; }
             // 1. la real en su ranura: la hora a la que la grafica la acabo (el vigilante)
             long tw = Clock.Now;
-            if (!j.Ready.WaitOne(1000)) Log.Write("Enhanced FG: la grafica no acaba la real (1 s)");
+            if (!j.Ready.WaitOne(1000)) Log.Write("Nido FG: la grafica no acaba la real (1 s)");
             EfgEsperaLarga("la real del motor", Clock.SinceMs(tw));
             long tReady = j.ReadyAt != 0 ? j.ReadyAt : Clock.Now;
             if (efgQueue != null) efgQueue.Wait(fence, j.Fence);
@@ -505,6 +505,11 @@ namespace ConsoleEnhancer.Motor
             int k = j.K;
             efgColaK = k;   // (1.3.12, EfgColaTele)
             double step = j.RealMs / k;
+            // Do not turn a missed capture into a sudden jump. Flow is displacement
+            // over the measured interval, not necessarily one display period.
+            long contentNow = EfgJobContent(j, hasPrev);
+            double contentMs = flow && efgPrevContent != 0 ? Clock.Ms(efgPrevContent, contentNow) : j.RealMs;
+            double prediction = s.EfgMode == 1 && j.Phase == 0 ? EfgPredictionScale(j.RealMs, contentMs) : 1.0;
             int nReal = (int)Math.Round(j.Phase * k);
             nReal = soloReal ? 0 : Math.Max(0, Math.Min(k - 1, nReal));
             // sincronizacion: si k x las reales no caben con margen bajo el refresco; con VRR, cada una a su hora
@@ -540,7 +545,7 @@ namespace ConsoleEnhancer.Motor
                     return;
                 }
             }
-            else efgPrevContent = j.Content != 0 ? j.Content : j.Arrival;
+            else efgPrevContent = contentNow;
             // 3. por delante: con la real detras (calidad), el flujo y la primera inventada ya (la de cada siguiente, tras presentar la anterior)
             bool flowSent = false, genReady = false;
             long efgRitmoSaltaAntes = efgRitmoSalta;   // (2.1.3: si alguna cedio a la real siguiente, no hay relleno)
@@ -556,7 +561,7 @@ namespace ConsoleEnhancer.Motor
             for (int i = 0; i < k; i++)
             {
                 bool real = i == nReal;
-                float t = (float)(1.0 + (i - nReal) / (double)k);
+                float t = (float)(1.0 + prediction * (i - nReal) / (double)k);
                 bool dup = !flow;
                 bool skip = !real && !genReady, cede = false, pre = false;
                 long ti = EfgAt(B, i * step);
@@ -582,7 +587,7 @@ namespace ConsoleEnhancer.Motor
                     {
                         if (!flowSent) { EfgFlowList(c, flow); flowSent = true; }
                         bool first;
-                        if (i + 1 < k && i + 1 != nReal && !EfgCede(EfgAt(B, (i + 1) * step), step, out first)) { EfgGenList(c, (float)(1.0 + (i + 1 - nReal) / (double)k), !flow, hasPrev, j.Reset); pre = true; }
+                        if (i + 1 < k && i + 1 != nReal && !EfgCede(EfgAt(B, (i + 1) * step), step, out first)) { EfgGenList(c, (float)(1.0 + prediction * (i + 1 - nReal) / (double)k), !flow, hasPrev, j.Reset); pre = true; }
                     }
                     EfgWaitUntil(ti);
                     if (!real && EfgColaTele(sy)) genReady = false;   // (1.3.2, EFGRITMO: la tele va una imagen atrasada: esta no, para alcanzarla)
@@ -591,7 +596,7 @@ namespace ConsoleEnhancer.Motor
                     long call = Clock.Now;
                     int hr = swap.Present(sy, (DXGI_PRESENT)fl);
                     efgLastPresent = Clock.Now; efgLastCall = call;
-                    if (hr < 0) { Log.Write("Enhanced FG: Present: " + Hr.Format(hr)); if (Hr.IsDeviceLost(hr)) { efgHr = hr; return; } }
+                    if (hr < 0) { Log.Write("Nido FG: Present: " + Hr.Format(hr)); if (Hr.IsDeviceLost(hr)) { efgHr = hr; return; } }
                     if (real) { efgReals++; efgPrevRealAt = call; } else if (dup) efgDups++; else efgGens++;
                     EfgCsvRow(j, i, real ? 'r' : dup ? 'd' : 'g', t, call, readyMs);
                     genReady = false;
@@ -607,7 +612,7 @@ namespace ConsoleEnhancer.Motor
                         if (cede) { efgRitmoSalta += k - i - 1; break; }
                         continue;
                     }
-                    if (!pre) EfgGenList(c, (float)(1.0 + (i + 1 - nReal) / (double)k), !flow, hasPrev, j.Reset);
+                    if (!pre) EfgGenList(c, (float)(1.0 + prediction * (i + 1 - nReal) / (double)k), !flow, hasPrev, j.Reset);
                     genReady = true;
                 }
             }
@@ -615,7 +620,7 @@ namespace ConsoleEnhancer.Motor
             // (2.1.3, efg_lat_relleno en x3 / x4 baja latencia) si la real siguiente llega tarde, una inventada mas en el hueco (EngineFgEnhancedRitmo.cs)
             bool cedio = efgRitmoSalta != efgRitmoSaltaAntes;
             if (s.EfgLatRelleno34 && s.EfgMode == 1 && k > 2 && flow && !stale && !cedio && !EfgNvOn())
-                if (!EfgRellenoLat(j, c, k, EfgAt(B, nReal * step), EfgAt(B, k * step), j.RealMs, step, hasPrev, sy, fl, readyMs)) return;
+                if (!EfgRellenoLat(j, c, k, EfgAt(B, nReal * step), EfgAt(B, k * step), j.RealMs / prediction, step, hasPrev, sy, fl, readyMs)) return;
             efgPrevSeq = j.Seq;
             EfgTick(j, k, nReal, vs);
         }
@@ -640,7 +645,7 @@ namespace ConsoleEnhancer.Motor
             if (efgLastLog == 0) efgLastLog = Clock.Now;
             if (Clock.SinceMs(efgLastLog) < 10000) return;
             efgLastLog = Clock.Now;
-            Log.Write("Enhanced FG x" + k + " (" + EfgModeName() + ", la real en la " + (nReal + 1) + "a de " + k + (vs ? ", con sincronizacion" : ", sin sincronizacion") + "): reales " + efgReals +
+            Log.Write("Nido FG x" + k + " (" + EfgModeName() + ", la real en la " + (nReal + 1) + "a de " + k + (vs ? ", con sincronizacion" : ", sin sincronizacion") + "): reales " + efgReals +
                       ", inventadas " + efgGens + ", repetidas " + efgDups + ", saltadas " + efgSkipped + ", tarde " + efgLate + "; L " + efgLcur.ToString("0.0", IC) +
                       " ms (lista p90 " + EfgReadyP90().ToString("0.0", IC) + "), grafica: flujo " + efgFlowGpu.ToString("0.00", IC) + " ms, inventada " + efgGenGpu.ToString("0.00", IC) + " ms, copia " + efgCopyMs.ToString("0.00", IC) + " ms" + EfgRitmoTxt());
         }

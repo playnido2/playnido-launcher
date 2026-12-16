@@ -167,7 +167,7 @@ void main(uint3 id : SV_DispatchThreadID)
                 System.Threading.Tasks.Parallel.For(0, 3, delegate (int i) { cs[i] = CompileCs(EfgLatImpNames[i], src[i]); });
                 psoEfgLatEst = Pso(cs[0]); psoEfgLatFix = Pso(cs[1]); psoEfgLatApl = Pso(cs[2]);
             }
-            catch (Exception ex) { psoEfgLatApl = null; Log.Write("Enhanced FG baja latencia: sin la extrapolacion imposible (" + ex.Message + ")"); }
+            catch (Exception ex) { psoEfgLatApl = null; Log.Write("Nido FG baja latencia: sin la extrapolacion imposible (" + ex.Message + ")"); }
         }
 
         int EfgLatImpPrecompile()

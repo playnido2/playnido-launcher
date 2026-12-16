@@ -233,9 +233,9 @@ namespace ConsoleEnhancer.Motor
                 psoEfgLatFit = Pso(cs[0]); psoEfgLatSel = Pso(cs[1]); psoEfgLatFin = Pso(cs[2]); psoEfgLatRef = Pso(cs[3]);
                 if (s.EfgLatSalpica > 0) psoEfgLatSpl = Pso(CompileCs("efg_lat_salpica", EfgLatShaders.Splat));   // (2.1.6)
                 EfgLatImpPsos();   // (1.3.5, EFGLAT r12: la extrapolacion imposible, EngineFgEnhancedLatImp.cs)
-                Log.Write("Enhanced FG baja latencia: shaders (" + Clock.SinceMs(t0).ToString("0", CultureInfo.InvariantCulture) + " ms)");
+                Log.Write("Nido FG baja latencia: shaders (" + Clock.SinceMs(t0).ToString("0", CultureInfo.InvariantCulture) + " ms)");
             }
-            catch (Exception ex) { efgLatBroken = true; Log.Write("Enhanced FG baja latencia: sin el camino nuevo (" + ex.Message + "): la extrapolacion de antes"); }
+            catch (Exception ex) { efgLatBroken = true; Log.Write("Nido FG baja latencia: sin el camino nuevo (" + ex.Message + "): la extrapolacion de antes"); }
         }
 
         // EfgPrecompilar: los mios tambien a la cache de fondo
@@ -257,16 +257,16 @@ namespace ConsoleEnhancer.Motor
                 EfgLatPsos();
                 if (efgLatBroken) return;
                 efgGm = Tex(DXGI_FORMAT.R32G32B32A32_FLOAT, 4, 3, true,   // (1.3.5, EFGLAT r12: fila 2 = la extrapolacion imposible)
-                             D3D12_RESOURCE_STATES.UNORDERED_ACCESS, "Enhanced FG: modelo global");
-                efgLatSel2 = Tex(DXGI_FORMAT.R16G16B16A16_FLOAT, efgQw, efgQh, true, D3D12_RESOURCE_STATES.NON_PIXEL_SHADER_RESOURCE, "Enhanced FG: eleccion revisada");
-                if (s.EfgLatSalpica > 0) efgSplK = Tex(DXGI_FORMAT.R32_UINT, (outW + 1) / 2, (outH + 1) / 2, true, D3D12_RESOURCE_STATES.UNORDERED_ACCESS, "Enhanced FG: lo llevado hacia delante");
+                             D3D12_RESOURCE_STATES.UNORDERED_ACCESS, "Nido FG: modelo global");
+                efgLatSel2 = Tex(DXGI_FORMAT.R16G16B16A16_FLOAT, efgQw, efgQh, true, D3D12_RESOURCE_STATES.NON_PIXEL_SHADER_RESOURCE, "Nido FG: eleccion revisada");
+                if (s.EfgLatSalpica > 0) efgSplK = Tex(DXGI_FORMAT.R32_UINT, (outW + 1) / 2, (outH + 1) / 2, true, D3D12_RESOURCE_STATES.UNORDERED_ACCESS, "Nido FG: lo llevado hacia delante");
                 D3D12_DESCRIPTOR_HEAP_DESC hd = new D3D12_DESCRIPTOR_HEAP_DESC();
                 hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE.CBV_SRV_UAV;
                 hd.NumDescriptors = (uint)(EfgSets * EfgLatTabs * Shaders.TableSize);
                 hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAGS.SHADER_VISIBLE;
                 object o;
                 Guid iid = typeof(ID3D12DescriptorHeap).GUID;
-                Hr.Check(dev.CreateDescriptorHeap(ref hd, ref iid, out o), "CreateDescriptorHeap (Enhanced FG baja latencia)");
+                Hr.Check(dev.CreateDescriptorHeap(ref hd, ref iid, out o), "CreateDescriptorHeap (Nido FG baja latencia)");
                 efgLatHeap = (ID3D12DescriptorHeap)o;
                 efgLatHeapPtr = Com.BorrowPtr(efgLatHeap, typeof(ID3D12DescriptorHeap));
                 efgLatHeap.GetCPUDescriptorHandleForHeapStart(out efgLatCpu0);
@@ -311,12 +311,12 @@ namespace ConsoleEnhancer.Motor
                     }
                 }
                 efgLatReady = true;
-                Log.Write("Enhanced FG baja latencia: camino propio (modelo global de grado " + s.EfgLatOrder + (s.EfgLatGlobal ? ", candidato global" : "") +
+                Log.Write("Nido FG baja latencia: camino propio (modelo global de grado " + s.EfgLatOrder + (s.EfgLatGlobal ? ", candidato global" : "") +
                           (s.EfgLatBorder ? ", bordes" : "") + ", estira " + s.EfgLatStretch.ToString("0.#", CultureInfo.InvariantCulture) +
                           ", delante " + s.EfgLatZ + " (" + s.EfgLatZLam.ToString("0.###", CultureInfo.InvariantCulture) + ", hueco " + s.EfgLatZHole.ToString("0.###", CultureInfo.InvariantCulture) +
                           ", anterior " + s.EfgLatZD.ToString("0.##", CultureInfo.InvariantCulture) + ", liso " + s.EfgLatZP.ToString("0.###", CultureInfo.InvariantCulture) + "), inventada " + s.EfgLatFin + ", destapado " + (s.EfgLatRev ? 1 : 0) + ", revisa " + s.EfgLatRef + " (" + s.EfgLatRefLam.ToString("0.###", CultureInfo.InvariantCulture) + "), nitido " + (s.EfgLatNitido ? 1 : 0) + ", imposible " + (s.EfgLatImp && psoEfgLatApl != null ? 1 : 0) + ")");
             }
-            catch (Exception ex) { efgLatBroken = true; Log.Write("Enhanced FG baja latencia: sin el camino nuevo (" + ex.Message + "): la extrapolacion de antes"); }
+            catch (Exception ex) { efgLatBroken = true; Log.Write("Nido FG baja latencia: sin el camino nuevo (" + ex.Message + "): la extrapolacion de antes"); }
         }
 
         D3D12_CPU_DESCRIPTOR_HANDLE EfgLatCpu(int set, int tab, int slot) { return efgLatCpu0.Offset((set * EfgLatTabs + tab) * Shaders.TableSize + slot, inc); }

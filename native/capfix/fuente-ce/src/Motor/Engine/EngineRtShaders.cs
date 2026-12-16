@@ -83,6 +83,8 @@ void main(uint3 id : SV_DispatchThreadID)
     // (suavizado de radio ~2: el grano de las texturas -grava, hierba- no es relieve; si no, oscurece un poco TODO lo texturado)
     float sm = 0.25 * c + 0.125 * (l + r + u + d) + 0.0625 * (Ld(p + int2(-2, -2)) + Ld(p + int2(2, -2)) + Ld(p + int2(-2, 2)) + Ld(p + int2(2, 2)))
              + 0.0625 * (Ld(p + int2(-2, 0)) + Ld(p + int2(2, 0)) + Ld(p + int2(0, -2)) + Ld(p + int2(0, 2)));
+    // The thirteen taps above sum to 1.25. A flat patch must have zero relief.
+    sm *= 0.8;
     float2 uv = (float2(p) + 0.5) * 0.25 * float2(ICW, ICH);
     // (1.3.4) aun mas suave (hacia la luma gruesa, ~4x4 px): con la fuerza de ahora el grano fino daba un moteado sucio en suelos y chapas
     // (25-11: la gruesa sola aun dejaba la grava / piedras sueltas como manchas negras: se desenfoca otra vez, ~1,5 px gruesos = ~6 de trabajo;
@@ -312,6 +314,14 @@ void main(uint3 id : SV_DispatchThreadID)
     static const float bay[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
     float n1 = frac(((q.x * 4 + ((q.y * 3 + q.x) & 3)) + 0.5) / 16.0 + Frame * 0.618034);
     float n2 = Frame == 0 ? (bay[q.y * 4 + q.x] + 0.5) / 16.0 : frac(Hash(id.xy, Frame) + Frame * 0.754878);
+    // He.zw stores luminance gradients at two radii. Use the same light
+    // direction for contact, visibility and bounce. Keep a uniform hemisphere
+    // when the scene supplies no directional evidence.
+    float2 gl = he.zw;
+    float2 ld = float2(0, -Up) + gl * 1.5;
+    float lg = length(ld);
+    float2 sun = ld / max(lg,1e-4);
+    float sideLight = smoothstep(.055,.48,length(gl))*saturate(Shd);
     float occ = 0; float3 irr = 0; float wir = 0;
     for (uint k = 0; k < nD; k++)
     {
@@ -341,9 +351,11 @@ void main(uint3 id : SV_DispatchThreadID)
             }
             if (sn > maxS) { o += (sn - maxS) * lerp(1.0 - t * t, (1.0 - t) * (1.0 - t) * 1.6, Cont); maxS = sn; }
         }
-        occ += o;
+        float directional = nD>1 ? sideLight*dot(d,sun) : 0;
+        occ += o*(1.0+.68*directional);
+        float skyView = 1.0-.65*saturate(maxS-Bias);
         // luz que llega de lejos por este lado (color grueso, ya desenfocado), si la superficie mira hacia alli
-        float face = saturate(0.55 - dot(gh, d) * 1.5);
+        float face = saturate(0.55 - dot(gh, d) * 1.5)*skyView*(1.0+.42*directional);
         [unroll] for (int j = 0; j < 2; j++)
         {
             float dist = FarR * (0.3 + 0.7 * (j + n2) * 0.5);
@@ -364,18 +376,13 @@ void main(uint3 id : SV_DispatchThreadID)
     if (Sil > 0) { irr += 0.3 * cl.rgb; wir += 0.3; }   // (1.3.13: con pocas tomas validas la luz rebotada tiende a nada, no a la unica que quede)
     float3 gi = wir > 1e-3 ? clamp((irr / wir - cl.rgb) / max(yl, y0 * 0.5), -0.5, 2.0) : float3(0, 0, 0);
     // la sombra con direccion
-    float2 gl = he.zw;
-    // (1.3.5) la luz casi siempre de arriba y el gradiente grande solo la inclina (antes x4: la direccion cambiaba con lo que entraba en
-    // pantalla al girar y la sombra saltaba de lado)
-    float2 ld = float2(0, -Up) + gl * 1.5;
-    float lg = length(ld);
     float sh = 0;
     if (Shd > 0 && lg > 1e-3)
     {
         ld /= lg;
         float2 jit = float2(-ld.y, ld.x) * (n1 - 0.5) * 0.35;           // (un poco de penumbra: la luz no es un punto)
         float2 dd = normalize(ld + jit);
-        const float tanE = 0.7;
+        float tanE = lerp(.70,.40,sideLight);
         [unroll] for (int s2 = 0; s2 < 6; s2++)
         {
             float t = (s2 + n2) / 6.0;
@@ -794,6 +801,7 @@ Texture2D<float4> Hud : register(t3);
 Texture2D<float4> CCol : register(t4);
 Texture2D<float4> Mv : register(t5);
 Texture2D<float> Dil : register(t6);
+Texture2D<float4> PrevR : register(t7);
 SamplerState L : register(s0);
 RWTexture2D<float4> Out : register(u0);
 RWTexture2D<float4> OutR : register(u1);
@@ -802,7 +810,7 @@ void main(uint3 id : SV_DispatchThreadID)
 {
     if (id.x >= WW || id.y >= WH) return;
     int2 p = int2(id.xy);
-    uint Dbg = DbgF & 15; bool HaloOn = (DbgF & 256) != 0, Halo2 = (DbgF & 32) != 0;   // (29-11, agente 2002: bit 32 = rt_halo=2)   // (2.1.2: & 15, sin rt_rodilla_media -16- ni los bits 6-7 de rt_oscuro_auto)
+    uint Dbg = DbgF & 3; bool HaloOn = (DbgF & 256) != 0, Halo2 = (DbgF & 32) != 0;   // (29-11, agente 2002: bit 32 = rt_halo=2)   // (2.1.2: & 15, sin rt_rodilla_media -16- ni los bits 6-7 de rt_oscuro_auto)
     float4 he0 = He.Load(int3(p, 0));
     float4 c0 = Col.Load(int3(p, 0));
     float h0 = he0.x, l0 = c0.a;
@@ -837,7 +845,8 @@ void main(uint3 id : SV_DispatchThreadID)
         int2 o = k == 0 ? int2(0, 0) : int2(k & 1 ? 2 : -2, k & 2 ? 2 : -2);
         hud = max(hud, Hud.Load(int3(clamp(p + o, int2(0, 0), int2(WW - 1, WH - 1)), 0)).x);
     }
-    float prot = (1 - HudOn * smoothstep(0.25, 0.6, hud)) * (1 - 0.7 * smoothstep(0.22, 0.45, he0.y));
+    float scene = 1 - HudOn * smoothstep(0.20,0.54,hud);
+    float prot = scene * (1 - 0.7 * smoothstep(0.22, 0.45, he0.y));
     // (1.3.5: muchos fallos al mover la camara) Al girar / panear rapido el relieve estimado cambia de una imagen a otra (paralaje, lo que
     // entra en pantalla) y el efecto fuerte se ve temblar y arrastrarse: se baja con la velocidad local suavizada en el tiempo (paso 7, px
     // de trabajo por imagen; 6 = ~18 px a 4K: nada; 30 = ~90 px a 4K, giro normal a 30/s: -Giro). Quieto o andando despacio queda entero.
@@ -963,7 +972,50 @@ void main(uint3 id : SV_DispatchThreadID)
         em = max(em, max(He.Load(int3(clamp(p + int2(0, 1), int2(0, 0), mx2), 0)).y, He.Load(int3(clamp(p - int2(0, 1), int2(0, 0), mx2), 0)).y));
         k3 = lerp(k3, max(k3, 1.0), ctk * smoothstep(0.12, 0.28, em));
     }
+    // Broad relief follows the light field instead of the dilation of very fine
+    // edges. Keep this term independent of that mask on dark, smooth surfaces.
+    float2 uvLight = (float2(p)+0.5) / float2(WW,WH);
+    float2 delta = max(3.0, WH*0.022) / float2(WW,WH);
+    float4 wide = 0;
+    float4 slopes = 0;
+    float env = 0, contactShadow = 0;
+    [unroll] for (int j=0; j<4; ++j)
+    {
+        float2 offset = float2(j<2 ? (j==0 ? 1 : -1) : 0, j>=2 ? (j==2 ? 1 : -1) : 0) * delta;
+        float4 tap = CCol.SampleLevel(L,uvLight+offset,0);
+        float diff = tap.a-l0;
+        float local = 1.0-smoothstep(0.14,0.37,abs(diff));
+        float wLight = local * (j==3 ? 1.35 : j==2 ? 0.65 : 1.0);
+        // Use the short-range relief to estimate a local normal. Weight
+        // samples by material continuity to prevent rims on sky silhouettes.
+        float4 nearH = He.SampleLevel(L, uvLight + offset*0.52, 0);
+        slopes[j] = clamp(nearH.x-h0,-.16,.16)*local*(1.0-smoothstep(.12,.32,nearH.y));
+        env += wLight;
+        wide += tap*wLight;
+        contactShadow += max(0.0,diff-0.012)*wLight;
+    }
+    wide = (wide + c0) / (env+1.0);
+    float lbase = 0.65*wide.a+0.35*(lsum/9.0);
+    float relief = clamp(he0.x * 2.45 + (l0-lbase) * 0.85, -0.22,0.22);
+    // The local light direction comes from two large luminance gradients.
+    // Sides facing a light receive diffuse energy, recesses retain contact shadow.
+    float2 dz = slopes.yw-slopes.xz;
+    float3 normal = normalize(float3(dz,.22));
+    float3 light = normalize(float3(he0.zw + float2(0,-.085),.33));
+    float slope = clamp(dot(normal,light)-light.z,-.5,.5);
+    float cavity = max(0.0,dot(slopes,0.25));
+    float3 yWeights = float3(0.2126,0.7152,0.0722);
+    float wideY = dot(wide.rgb,yWeights);
+    float3 reflected = clamp(((wide.rgb-wideY)-(c0.rgb-yl))/(0.10+wideY),-0.42,0.42);
+    float shadows = min(0.20,contactShadow*0.37 + 0.15*sqrt(saturate(f.a)) + .70*cavity);
+    float3 fill = (0.32*max(wide.a-l0,0.0) + 0.22*min(giL,0.6)) + Tint*0.46*reflected;
+    float3 bounce = fill * (1.0-smoothstep(0.30,0.86,l0)) * (1.0-sil);
+    float depth = smoothstep(0.025,0.13,l0)*(1.0-smoothstep(0.72,0.97,l0));
+    float material = scene * depth * (1.0-0.82*smoothstep(0.11,0.36,he0.y)) * (1.0-lado);
+    material *= 1.0-0.38*smoothstep(6.0,28.0,Hud.Load(int3(p,0)).z);
+    float3 sculpt = (relief + slope*0.42 - shadows)*min(Ao*0.135,1.15) + bounce*min(Gi*0.52,1.28);
     float3 kk = lerp(1, k3, saturate(Str * prot));
+    kk = clamp(kk + saturate(Str*material)*clamp(sculpt,-0.30,0.32),max(0.46,1.0-Tope),1.42);
     float3 r = pow(kk, 1.0 / 2.2);
     // Reflejo de pantalla. Sólo proyectar un borde horizontal sobre una zona
     // uniforme inferior. La interfaz, las bandas negras y la geometría con
@@ -972,12 +1024,12 @@ void main(uint3 id : SV_DispatchThreadID)
     float2 isz = 1.0 / float2(WW, WH);
     float2 center = float2(p) + 0.5;
     float v = center.y * isz.y;
-    [branch] if (Refl > 0 && Dbg == 0 && v > 0.46 && l0 > 0.035 && l0 < 0.82 && prot > 0.05)
+    [branch] if (Refl > 0 && Dbg == 0 && v > 0.43 && l0 > 0.035 && l0 < 0.82 && scene > 0.05)
     {
         float speed = Hud.Load(int3(p, 0)).z;
-        float flat = (1.0 - smoothstep(0.018, 0.062, abs(lsum / 9.0 - l0))) *
-                     (1.0 - smoothstep(0.025, 0.105, max(he0.y, sg * 0.5)));
-        float surface = flat * smoothstep(0.46, 0.63, v) * smoothstep(0.035, 0.095, l0)
+        float flat = (1.0 - smoothstep(0.025, 0.075, abs(lsum / 9.0 - l0))) *
+                     (1.0 - smoothstep(0.038, 0.13, max(he0.y, sg * 0.45)));
+        float surface = flat * smoothstep(0.43, 0.61, v) * smoothstep(0.035, 0.095, l0)
                         * (1.0 - smoothstep(0.66, 0.82, l0)) * (1.0 - smoothstep(6.0, 27.0, speed));
         [branch] if (surface > 0.03)
         {
@@ -991,7 +1043,7 @@ void main(uint3 id : SV_DispatchThreadID)
                 float y = center.y - j * rise;
                 if (y < 0.36 * WH) break;
                 float lq = Col.SampleLevel(L, float2(center.x,y) * isz, 0).a;
-                if (abs(lq - l0) > 0.095) { hit = y; break; }
+                if (abs(lq - l0) > 0.08) { hit = y; break; }
             }
             if (hit > 0)
             {
@@ -1000,7 +1052,7 @@ void main(uint3 id : SV_DispatchThreadID)
                 {
                     float mid = 0.5 * (hit + bottom);
                     float lq = Col.SampleLevel(L, float2(center.x,mid) * isz, 0).a;
-                    if (abs(lq - l0) > 0.095) hit = mid; else bottom = mid;
+                    if (abs(lq - l0) > 0.08) hit = mid; else bottom = mid;
                 }
                 float dd = center.y - (hit + bottom) * 0.5;
                 float dn = saturate(dd / rangePx);
@@ -1010,13 +1062,23 @@ void main(uint3 id : SV_DispatchThreadID)
                 float left = Col.SampleLevel(L, contact - side, 0).a;
                 float right = Col.SampleLevel(L, contact + side, 0).a;
                 // Un solo trazo vertical o una letra no forman una superficie.
-                float support = smoothstep(0.045, 0.105, min(abs(left - l0), abs(right - l0)));
+                float support = smoothstep(0.04, 0.095, min(abs(left - l0), abs(right - l0)));
+                support *= (left-l0)*(right-l0)>0 ? 1.0 : 0.0;
                 float4 sourceMask = Hud.SampleLevel(L, mirror, 0);
                 float4 lineMask = Hud.SampleLevel(L, contact, 0);
                 float visible = 1.0 - smoothstep(0.15, 0.55, max(sourceMask.x, lineMask.x));
                 visible *= 1.0 - smoothstep(2.0, 9.0, abs(sourceMask.z - speed));
+                // Speed alone cannot distinguish an object travelling in the
+                // opposite direction at the same speed as the camera.
+                float2 flowSize = 8.0 * ceil(float2(WW,WH)/8.0);
+                float3 floorMv = Mv.SampleLevel(L,center/flowSize,0).xyz;
+                float3 sourceMv = Mv.SampleLevel(L,mirror*float2(WW,WH)/flowSize,0).xyz;
+                float diffMv = length(floorMv.xy-sourceMv.xy);
+                visible *= 1.0-smoothstep(3.0,11.0,diffMv);
                 visible *= smoothstep(0.025, 0.085, mirror.y) * (1.0 - smoothstep(0.68, 1.0, dn));
-                float amount = saturate(Refl) * surface * prot * visible * support * (0.18 + 0.82 * (1-dn) * (1-dn));
+                // The flat surface itself is the evidence. Applying the detail mask
+                // here again erased reflections precisely on smooth floors.
+                float amount = saturate(Refl) * surface * scene * visible * support * (0.38 + 0.62 * (1-dn));
                 [branch] if (amount > 0.002)
                 {
                     float2 spread = float2(0, (1.0 + 5.0 * dn) * isz.y);
@@ -1025,6 +1087,24 @@ void main(uint3 id : SV_DispatchThreadID)
                         (CCol.SampleLevel(L, mirror + spread, 0).rgb + CCol.SampleLevel(L, mirror - spread, 0).rgb) * 0.25;
                     float3 rc = lerp(sharp, soft, saturate(0.24 + 1.45 * dn));
                     rf = float4(rc * amount, amount);
+                    // Reproject only current valid hits. The mask is never held
+                    // across a missing contact, exposed surface, text or a cut.
+                    float2 lastUV = (center+floorMv.xy)*isz;
+                    [branch] if ((DbgF & 4) != 0 && all(lastUV>0) && all(lastUV<1))
+                    {
+                        float4 old = PrevR.SampleLevel(L,lastUV,0);
+                        float3 prior = old.rgb / max(.002,old.a);
+                        float3 dcol = abs(prior-rc);
+                        float err = max(dcol.x,max(dcol.y,dcol.z));
+                        float stable = (1-smoothstep(.055,.185,err))
+                            * (1-smoothstep(.015,.09,max(floorMv.z,sourceMv.z)))
+                            * (1-smoothstep(1.0,5.0,diffMv))
+                            * (1-smoothstep(.18,.67,abs(old.a-amount)/amount));
+                        float3 nearColor = clamp(prior,min(sharp,soft)-.042,max(sharp,soft)+.042);
+                        rc = lerp(rc,nearColor,.68*stable);
+                        amount = lerp(amount,clamp(old.a,amount*.82,amount*1.14),.52*stable);
+                        rf = float4(rc*amount,amount);
+                    }
                 }
             }
         }
@@ -1053,12 +1133,14 @@ void main(uint3 id : SV_DispatchThreadID)
     // los bordes de verdad (diferencia > 0,12). Antes, 4 muestras elegidas punto a punto por su luma: dentro de una textura cada punto cogia
     // un factor distinto y salian contornos escalonados y manchas (como pintado, a baja resolucion)
     // (rt2) pesos B-spline cuadratica: continuos al cambiar de muestra central (la gaussiana recortada daba un escalon cada punto de trabajo)
-    float2 w = (float2(id.xy) + 0.5) / Sf - 0.5;
+    float2 w = (float2(id.xy) + 0.5) * float2(WWf,WHf) / float2(FW,FH) - 0.5;
     int2 b = int2(floor(w + 0.5));
     float2 t = w - b;
     int2 mx = int2(WWf - 1, WHf - 1);
     float ly = dot(c.rgb, float3(0.2126, 0.7152, 0.0722));
     float3 acc = 0; float4 accR = 0; float ws = 0;
+    // No source reflection exists above the horizon, including the 3x3 footprint.
+    bool hasRefl = RefOn != 0 && b.y+1.5 > WHf*.43;
     [unroll] for (int y = -1; y <= 1; y++)
         [unroll] for (int x = -1; x <= 1; x++)
         {
@@ -1067,7 +1149,7 @@ void main(uint3 id : SV_DispatchThreadID)
             float2 bs = float2(x == 0 ? 0.75 - t.x * t.x : 0.5 * (0.5 + x * t.x) * (0.5 + x * t.x), y == 0 ? 0.75 - t.y * t.y : 0.5 * (0.5 + y * t.y) * (0.5 + y * t.y));
             float k0 = bs.x * bs.y * (exp(-max(0, abs(f.a - ly) - 0.12) * 12.0) + 2e-3) + 1e-7;
             acc += f.rgb * k0; ws += k0;
-            if (RefOn != 0)
+            [branch] if (hasRefl)
             {
                 float rangeWeight = 1.0 - smoothstep(0.045, 0.16, abs(f.a - ly));
                 accR += Ref.Load(q) * (k0 * rangeWeight);
@@ -1094,7 +1176,7 @@ void main(uint3 id : SV_DispatchThreadID)
         float yr = dot(r, float3(0.2126, 0.7152, 0.0722));
         r = yr + (r - yr) * (1.0 + SatUp * up);
     }
-    if (RefOn != 0)
+    if (hasRefl)
     {
         float4 rr = accR / ws;
         // Color premultiplicado para no oscurecer los límites de la máscara.

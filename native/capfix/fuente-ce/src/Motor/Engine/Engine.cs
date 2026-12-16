@@ -204,7 +204,7 @@ namespace ConsoleEnhancer.Motor
             }
             D3D12_COMMAND_QUEUE_DESC qd = new D3D12_COMMAND_QUEUE_DESC();
             qd.Type = D3D12_COMMAND_LIST_TYPE.DIRECT;
-            qd.Priority = EfgMainQueuePriority(FgXe && !s.XeHighPrio && !(s.SmoothMode == 3 && s.XeHighPrioSm4 && s.Nr) ? 0 : 100); // HIGH (1.2.4 ronda 7, EFGFIX: y con Smooth Motion x4 + DLSS 5 al abrir, sm=3, EngineX4D5.cs) (1.2.4 ronda 6, ENHANCED: con la cola propia de Enhanced FG, normal) (1.2.4 MOTORFG: con XeSS FG la normal, como la que espera XeSS FG; xefg_prioridad=1 = alta)
+            qd.Priority = EfgMainQueuePriority(FgXe && !s.XeHighPrio && !(s.SmoothMode == 3 && s.XeHighPrioSm4 && s.Nr) ? 0 : 100); // HIGH (1.2.4 ronda 7, EFGFIX: y con Smooth Motion x4 + DLSS 5 al abrir, sm=3, EngineX4D5.cs) (1.2.4 ronda 6, ENHANCED: con la cola propia de Nido FG, normal) (1.2.4 MOTORFG: con XeSS FG la normal, como la que espera XeSS FG; xefg_prioridad=1 = alta)
             iid = typeof(ID3D12CommandQueue).GUID;
             Hr.Check(dev.CreateCommandQueue(ref qd, ref iid, out o), "CreateCommandQueue");
             queue = (ID3D12CommandQueue)o;
@@ -242,7 +242,7 @@ namespace ConsoleEnhancer.Motor
             // 21-11 (EngineFgFfx.cs): con fg_tipo=fsr3 la cadena la crea FidelityFX (intercala las imagenes generadas)
             // 22-11 (1.2.4 MOTORFG, EngineFgXe.cs): con fg_tipo=xess la crea XeSS FG
             if (!((FgFfx && FfxFgCreateSwapChain(ref scd, out sc1)) || (FgXe && XeFgCreateSwapChain(ref scd, out sc1))))
-                Hr.Check(factory.CreateSwapChainForHwnd(s.Efg >= 2 ? EfgSwapQueue() : FmScQueueFor(), hwnd, ref scd, null, null, out sc1), "CreateSwapChainForHwnd");   // (23-11, FGMULTI: con FSR FG x3 / x4, su cola de presentacion, EngineFsrMulti.cs; ENHANCED: con efg, la cola propia de Enhanced FG, EngineFgEnhanced.cs)
+                Hr.Check(factory.CreateSwapChainForHwnd(s.Efg >= 2 ? EfgSwapQueue() : FmScQueueFor(), hwnd, ref scd, null, null, out sc1), "CreateSwapChainForHwnd");   // (23-11, FGMULTI: con FSR FG x3 / x4, su cola de presentacion, EngineFsrMulti.cs; ENHANCED: con efg, la cola propia de Nido FG, EngineFgEnhanced.cs)
             factory.MakeWindowAssociation(hwnd, DXGI_MWA.NO_ALT_ENTER | DXGI_MWA.NO_WINDOW_CHANGES);
             swap = (IDXGISwapChain3)sc1;
             LatQueueInit();
@@ -338,7 +338,7 @@ namespace ConsoleEnhancer.Motor
             // 17-11 (rejas): los de calidad ya al arrancar (antes al entrar en el juego: si tardaban, la app creia la consola apagada)
             if (s.MvPx || s.MvMask > 0 || s.MvCapas) EnsureQualityPsos();
             if (s.MvCons > 0 || s.MvCapas || s.MvTruth > 0 || s.MvApert > 0 || s.MvEns > 0 || s.FgVec >= 2) EnsureRejasPsos();   // 17-11 (REJAS): tambien al arrancar
-            if (s.Efg >= 2) EfgPsos();   // (1.2.4 ronda 6, ENHANCED: Enhanced FG, EngineFgEnhanced.cs)
+            if (s.Efg >= 2) EfgPsos();   // (1.2.4 ronda 6, ENHANCED: Nido FG, EngineFgEnhanced.cs)
             else EfgPrecompilar();       // (1.2.4 ronda 7, EFGFIX: si no, a la cache de fondo para cuando se elija)
         }
 
@@ -497,7 +497,7 @@ namespace ConsoleEnhancer.Motor
             if (queue == null) return;
             FmhDrain();   // (23-11, FGMULTI: el hilo de presentacion de FSR FG x2 / x3 / x4 acaba lo suyo, EngineFsrMultiHilo.cs)
             FmScIdle();   // (y su cola de presentacion)
-            EfgDrain();   // (1.2.4 ronda 6, ENHANCED: el hilo de presentacion de Enhanced FG acaba lo suyo, EngineFgEnhancedHilo.cs)
+            EfgDrain();   // (1.2.4 ronda 6, ENHANCED: el hilo de presentacion de Nido FG acaba lo suyo, EngineFgEnhancedHilo.cs)
             fenceValue++;
             queue.Signal(fence, fenceValue);
             WaitFence(fenceValue);
@@ -656,9 +656,9 @@ namespace ConsoleEnhancer.Motor
             {
                 bool isNew = !IsDuplicate(src, pitch, rowBytes, h);
                 long since = capN - lastPassed;
-                bool pass = s.Mode == 40 ? Pass40(isNew, since, arrival) : s.Mode == 30 ? (s.Dedupe30 >= 2 ? Pass30(isNew, since) : (isNew && since >= 2) || since >= 3) : isNew || since >= DedupeSinceFg;   // (1.3.7) con generacion, una repetida solo pasa tras DedupeSinceFg seguidas sin pasar (antes 2: VFG / Enhanced FG procesaban dos veces la misma imagen)
+                bool pass = s.Mode == 40 ? Pass40(isNew, since, arrival) : s.Mode == 30 ? (s.Dedupe30 >= 2 ? Pass30(isNew, since) : (isNew && since >= 2) || since >= 3) : isNew || since >= DedupeSinceFg;   // (1.3.7) con generacion, una repetida solo pasa tras DedupeSinceFg seguidas sin pasar (antes 2: VFG / Nido FG procesaban dos veces la misma imagen)
                 if (pass && s.Mode == 40) { arrival = M40Hora(arrival, since, isNew); m40d = m40LastDelay; }   // (1.3.2, MODO40: la cadencia 2-1 pareja, EngineModo40.cs)
-                EfgNoteCapture(seq, arrival, isNew, pass);   // (1.3.1, EFGCAL: la hora del contenido para el ritmo de Enhanced FG)
+                EfgNoteCapture(seq, arrival, isNew, pass);   // (1.3.1, EFGCAL: la hora del contenido para el ritmo de Nido FG)
                 if (!pass) { stats.Captured(true); return; }
                 lastPassedNew = isNew;
                 TirPass(since);     // (16-11 tirones: saltos de cadencia del juego)
@@ -1073,7 +1073,7 @@ namespace ConsoleEnhancer.Motor
             DredMark("dlss5"); RecordDlss5(slot >= 0);   // 20-11 (DLSS 5 EN EL MOTOR, EngineDlss5.cs): DLSSNR sobre inColor antes de DLSS SR
             DredMark("dvc"); RecordDvc(slot >= 0, token);   // 22-11 (1.2.4, DLSS5LEGAL: EngineDvc.cs): Vibrancia RTX (oficial de NVIDIA) en el mismo sitio, si no va DLSS 5
             PassMark(5);
-            DredMark("rt"); RecordRtIa(slot >= 0); RecordRt(slot);   // (1.3.3 RTX: Enhanced RT, experimental, EngineRt.cs) sobre la captura ya con DLSS 5 / vibrancia, antes del reescalado y la generacion
+            DredMark("rt"); RecordRtIa(slot >= 0); RecordRt(slot);   // (1.3.3 RTX: Nido RT, experimental, EngineRt.cs) sobre la captura ya con DLSS 5 / vibrancia, antes del reescalado y la generacion
             D5qMeasure(slot >= 0, 1);   // (DLSS5Q) y despues
             CpuMark(2);
             PassMark(6); DredMark("escalador");
@@ -1125,7 +1125,7 @@ namespace ConsoleEnhancer.Motor
                 UavBarrier(outColor);
             }
             if (!native && CeNow) { RecordCeOut(c); UavBarrier(outColor); }   // (1.3.11, ce_bordes: EngineSrVec.cs) antes del enfoque
-            if (!native) RecordRtPost();   // (1.3.12, rt_post: EngineRt.cs) Enhanced RT fuera de la historia del escalador
+            if (!native) RecordRtPost();   // (1.3.12, rt_post: EngineRt.cs) Nido RT fuera de la historia del escalador
             PassMark(7); DredMark("enfoque");
             CpuMark(3);
 
@@ -1208,7 +1208,7 @@ namespace ConsoleEnhancer.Motor
             CopyWait();   // (16-11: la copia de la captura de esta imagen, en su cola, antes que esta lista)
             VgSerie();    // (1.3.13, dlss5_serie, EngineFgVfgPres.cs)
             queue.ExecuteCommandLists(1, ref lp);
-            IaTrasEnviar();   // (1.3.13, Enhanced RT con IA: EngineRtIa.cs)
+            IaTrasEnviar();   // (1.3.13, Nido RT con IA: EngineRtIa.cs)
             CpuEnd();
         }
         int evalFails;
@@ -1417,7 +1417,7 @@ namespace ConsoleEnhancer.Motor
             TirSecond();    // (16-11 tirones: una linea cada ~20 s si ha pasado algo)
             LatSecond();    // (18-11 LATENCIA: lat_csv al fichero)
             AdaptaTick();   // (ConsoleEnhancer: escalas que se adaptan, EngineAdapta.cs)
-            IaSegundo();    // (1.3.13: Enhanced RT avanzado, lo que quepa; EngineRtIa.cs)
+            IaSegundo();    // (1.3.13: Nido RT avanzado, lo que quepa; EngineRtIa.cs)
             X4D5Tick();     // (1.2.4 ronda 7, EFGFIX: x4 con DLSS 5, que quepa; EngineX4D5.cs)
             FpsVigila();    // (21-11: si no se llega a los fps del modo por el PC, aviso al lanzador, EngineFps.cs)
             AutoPresetTick();

@@ -74,7 +74,7 @@ namespace ConsoleEnhancer.Motor
                 System.Threading.Tasks.Parallel.For(0, src.Length, delegate (int i) { cs[i] = CompileCs(EfgCercaNames[i], src[i]); });
                 psoEfgCercaDet = Pso(cs[0]); psoEfgCercaSel = Pso(cs[1]);
             }
-            catch (Exception ex) { psoEfgCercaSel = null; Log.Write("Enhanced FG cerca: sin la caida del giro imposible (" + ex.Message + ")"); }
+            catch (Exception ex) { psoEfgCercaSel = null; Log.Write("Nido FG cerca: sin la caida del giro imposible (" + ex.Message + ")"); }
         }
 
         int EfgCercaPrecompile()
@@ -98,7 +98,7 @@ namespace ConsoleEnhancer.Motor
             if (c == EfgSets - 1)
             {
                 efgCercaReady = true;
-                Log.Write("Enhanced FG cerca: giro imposible (la inventada que se romperia pasa a ser la real mas cercana llevada con la camara; efg_cerca=" + s.EfgCerca +
+                Log.Write("Nido FG cerca: giro imposible (la inventada que se romperia pasa a ser la real mas cercana llevada con la camara; efg_cerca=" + s.EfgCerca +
                           ", parte " + s.EfgCercaFa.ToString("0.##", IC) + "-" + s.EfgCercaFb.ToString("0.##", IC) + ", mov " + s.EfgCercaVa.ToString("0.###", IC) + "-" +
                           s.EfgCercaVb.ToString("0.###", IC) + ", coste " + s.EfgCercaCoste.ToString("0.###", IC) + ")");
             }

@@ -309,7 +309,7 @@ namespace ConsoleEnhancer
     partial class TrayApp
     {
         // Las filas del menu que cambian lo que gasta la grafica
-        static readonly string[] CalFilas = { "cap", "modo", "fg", "tipo", "efgmul", "fsrmul", "smx4", "efglat", "d5", "nivel", "pasadas", "esc", "dlssq", "fsr4v", "rt", "rtq", "sierra", "xeperf" };
+        static readonly string[] CalFilas = { "cap", "modo", "fg", "tipo", "efgmul", "fsrmul", "smx4", "efglat", "d5", "nivel", "pasadas", "esc", "dlssq", "fsr4v", "rt", "rtq", "rtref", "sierra", "xeperf" };
         const double CalMaxSecs = 48;   // (2.2.0: el motor mide 12 s como poco y hasta 40 s; antes 25)
 
         PantallaCarga calPantalla;
@@ -320,6 +320,19 @@ namespace ConsoleEnhancer
         string calDetalle = "";
 
         // Desde AjustesAplicar (hilo de la interfaz), antes de aplicar
+        int pnPerfilPendiente;
+        string pnPerfilJuego;
+        void PnAvisaPerfil(int id, int fps)
+        {
+            if (!PnMenuRapido || id <= 0 || id != pnPerfilPendiente || id != recalcN) return;
+            pnPerfilPendiente = 0;
+            if (Ps5EnHome() || curGame != pnPerfilJuego || (DateTime.Now - recalcAt).TotalSeconds > 110) return;
+            PrepareCfg();
+            int objetivo = cfg.ModoFps * (cfg.Mode120 || cfg.FgOff ? 1 : cfg.FgMultNow);
+            if (objetivo < 1 || fps >= objetivo) return;
+            PnMenuDePlaynido("perfil-fps " + objetivo.ToString(CultureInfo.InvariantCulture) + " " + fps.ToString(CultureInfo.InvariantCulture));
+        }
+
         void CalPantallaSiToca(Dictionary<string, string> e, HashSet<string> cambiadas, List<string> que)
         {
             try
@@ -329,6 +342,12 @@ namespace ConsoleEnhancer
                 if (!img) return;   // (con o sin DLSS 5: el motor mide tambien si se llega a los fps)
                 calDetalle = que != null ? string.Join(" · ", que.ToArray()) : "";
                 RecalculaPide();
+                if (PnMenuRapido)
+                {
+                    pnPerfilPendiente = recalcN; pnPerfilJuego = curGame;
+                    Log.Write("Perfil: comprobando los fps sobre la partida");
+                    return;
+                }
                 CalPantallaAbre();
             }
             catch (Exception ex) { Log.Error("Pantalla de carga", ex); }
@@ -370,6 +389,14 @@ namespace ConsoleEnhancer
         {
             if (!line.Contains("\"args\":[\"switch2-d5cal\"")) return false;
             if (readerMpv != null && readerMpv != mpv) return true;
+            Match dato = Regex.Match(line, "\"switch2-d5cal\",\"perfil\",\"([0-9]+)\",\"([0-9]+)\"");
+            if (dato.Success)
+            {
+                int id, fps;
+                if (int.TryParse(dato.Groups[1].Value, out id) && int.TryParse(dato.Groups[2].Value, out fps))
+                    OnUi(delegate { PnAvisaPerfil(id, fps); });
+                return true;
+            }
             Match m = Regex.Match(line, "\"switch2-d5cal\",\"fin\"(?:,\"([0-9]+)\",\"([0-9]+)\")?(?:,\"([a-z]+)\")?");
             if (m.Success)
             {

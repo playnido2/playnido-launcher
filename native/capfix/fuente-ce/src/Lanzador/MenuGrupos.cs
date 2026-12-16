@@ -162,8 +162,8 @@ namespace ConsoleEnhancer
                                                               "Estimates soft shadows, bounced light and reflections from the console image. This effect is experimental.");
                     return Tx.T("Añade sombras y luz rebotada calculadas sobre la imagen. Básico: ligero. Completo: sombras que siguen la forma de las cosas y reflejos suaves en el suelo, usando bastante más gráfica. Experimental.", "Adds shadows and bounced light computed from the picture. Basic: light. Full: shadows that follow the shape of things and soft floor reflections, using much more GPU. Experimental.");
                 case "rtref": return Tx.T("Refleja lo que se ve en pantalla sobre suelos lisos. En Auto se activa con intensidad media o alta.", "Reflects visible objects on smooth floors. Auto is active at medium and high strength.");
-                case "rtq": if (!Config.RtCompletoVer) return Tx.T("Cuánto se notan las sombras y la luz de Enhanced RT: baja (sutil), media o alta (muy marcada).",
-                                                               "How strong Enhanced RT's shadows and light are: low (subtle), medium or high (very marked).");
+                case "rtq": if (!Config.RtCompletoVer) return Tx.T("Cuánto se notan las sombras y la luz de Nido RT: baja (sutil), media o alta (muy marcada).",
+                                                               "How strong Nido RT's shadows and light are: low (subtle), medium or high (very marked).");
                     return Tx.T("Con el básico, cuánto se nota. Con el completo, a qué resolución se calcula: 50 % es la recomendada; 100 % es más fina y pide mucha más gráfica. El motor mira lo que cabe en tu equipo: usa el 100 % si hay hueco y baja si no llega.", "With Basic, how strong it is. With Full, the calculation resolution: 50% is recommended; 100% is sharper and needs far more GPU. The engine checks what your PC can take: it uses 100% when there is headroom and drops if it cannot keep up.");
                 // (Playnido: cada juego recuerda el suyo, AjustesPorJuego.cs)
                 case "de_vignette": return Tx.T("Para qué sirve: algunos juegos oscurecen las esquinas de la pantalla a propósito (viñeta). Esto las aclara para que veas toda la imagen igual de bien. Solo para este juego.",
@@ -171,8 +171,8 @@ namespace ConsoleEnhancer
                 // (Playnido: lo unico de esta lista que es igual en todos los juegos)
                 case "vol": return Tx.T("El volumen del sonido de la consola que sale por el PC (0 % = silencio, 100 % = tal cual llega, hasta 150 %). Se aplica al momento y es el mismo para todos los juegos.",
                                         "The volume of the console sound played by the PC (0% = mute, 100% = as it arrives, up to 150%). Applied right away and the same for all games.");
-                case "textos": return Tx.T("Los avisos que salen en la tele al cambiar algo (por ejemplo «Enhanced FG x2 · 30 → 60 fps»). Con «No» no sale ninguno, salvo los errores importantes en rojo. Se aplica al momento.",
-                                           "The notices shown on the TV when you change something (for example \"Enhanced FG x2 · 30 → 60 fps\"). With \"Off\" none appear, except important errors in red. Applied right away.");
+                case "textos": return Tx.T("Los avisos que salen en la tele al cambiar algo (por ejemplo «Nido FG x2 · 30 → 60 fps»). Con «No» no sale ninguno, salvo los errores importantes en rojo. Se aplica al momento.",
+                                           "The notices shown on the TV when you change something (for example \"Nido FG x2 · 30 → 60 fps\"). With \"Off\" none appear, except important errors in red. Applied right away.");
                 case "pantalla_inicio": return Tx.T("La pantalla de carga con el logo y el nombre grande de ConsoleEnhancer al abrirse. «No»: en su lugar, fondo negro limpio con solo una barra fina de progreso. Se guarda al momento, sin Aplicar.", "The loading screen with the big ConsoleEnhancer logo and name when it opens. \"Off\": a clean black screen with just a thin progress bar instead. Saved right away, no Apply needed.");
                 default:
                     if (!string.IsNullOrEmpty(f.Guia)) return f.Guia;

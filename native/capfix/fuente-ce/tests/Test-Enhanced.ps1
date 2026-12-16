@@ -1,7 +1,7 @@
 ﻿# Windows x64 con .NET Framework 4.8 y, para las pruebas WARP, cl.exe y Windows SDK.
 # Trabaja con copias locales de confianza y un perfil aislado.
 param(
-    [string]$ReferenceEngine = (Join-Path $PSScriptRoot '..\..\bin\ConsoleEnhancerEngine.exe.antes-nexo'),
+    [string]$ReferenceEngine = (Join-Path $PSScriptRoot '..\..\bin\ConsoleEnhancerEngine.exe.antes-nido2'),
     [string]$Engine = (Join-Path $PSScriptRoot '..\..\bin\ConsoleEnhancerEngine.exe'),
     [switch]$SkipWarp
 )
@@ -39,7 +39,11 @@ function Export-EnhancedShader([string] $exe, [string] $tag) {
  $engine=[Activator]::CreateInstance($asm.GetType('ConsoleEnhancer.Motor.Engine'),@($s,[IntPtr]::Zero,256,144))
  $flags=[Reflection.BindingFlags]'NonPublic,Instance'
  $fg=$engine.GetType().GetMethod('EfgFinSrc',$flags,$null,[type[]]@([bool]),$null).Invoke($engine,@($true))
- $lat=$engine.GetType().GetMethod('EfgLatSources',$flags).Invoke($engine,$null)[2]
+ $sources=$engine.GetType().GetMethod('EfgLatSources',$flags).Invoke($engine,$null)
+ $lat=$sources[2]
+ [IO.File]::WriteAllText("$out\$tag-rt-Trace.hlsl",$asm.GetType('ConsoleEnhancer.Motor.RtShaders').GetField('Trace').GetRawConstantValue(),[Text.UTF8Encoding]::new($false))
+ [IO.File]::WriteAllText("$out\$tag-sel.hlsl",$sources[1],[Text.UTF8Encoding]::new($false))
+ [IO.File]::WriteAllText("$out\$tag-ref.hlsl",$sources[3],[Text.UTF8Encoding]::new($false))
  [IO.File]::WriteAllText("$out\$tag-fg.hlsl",$fg,[Text.UTF8Encoding]::new($false))
  [IO.File]::WriteAllText("$out\$tag-lat.hlsl",$lat,[Text.UTF8Encoding]::new($false))
 }
@@ -53,4 +57,6 @@ try {
     if ($LASTEXITCODE) { throw 'No se pudieron compilar las pruebas WARP' }
     & .\EnhancedProbes.exe
     if ($LASTEXITCODE) { throw "Fallo en WARP ($LASTEXITCODE)" }
+    & .\EnhancedProbes.exe full
+    if ($LASTEXITCODE) { throw "Fallo de seleccion de movimiento ($LASTEXITCODE)" }
 } finally { Pop-Location }

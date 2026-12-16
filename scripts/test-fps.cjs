@@ -202,7 +202,7 @@ test('FPS stability keeps sustained drops, ignores isolated loading and an initi
   assert.ok(m.forecast({...p,sameMeasurement:false}).projected);
   assert.equal(m.sessionStats(Array(100).fill({base:103,out:103}),120).reached,0);
 });
-test('Stability prioritises repeat dips even with a 120 FPS median and isolates preferences', t=>{
+test('One FPS target compensates for sustained lows even with a 120 FPS median', t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   const {runs,learn}=fps._t;
   screen={w:2560,h:1440,hz:120};
@@ -219,11 +219,10 @@ test('Stability prioritises repeat dips even with a 120 FPS median and isolates 
   assert.equal(s.meas.native.out,120);
   assert.equal(s.meas.native.low,91);
   assert.ok(plan(game).resPct<100);
-  gs.priority='response';config.fpsObj.fg=true;
-  assert.notEqual(plan(game).sig,p.sig);
-  assert.equal(plan(game).fgWant,false);
-  gs.priority='bogus';
-  assert.equal(plan(game).priority,'balanced');
+  gs.priority='response';
+  assert.equal(plan(game).sig,p.sig);
+  config.fpsObj.fg=true;
+  assert.equal(plan(game).priority,undefined);
   delete gs.priority;
 });
 

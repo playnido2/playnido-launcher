@@ -460,7 +460,7 @@ namespace ConsoleEnhancer.Motor
                     int ini = Math.Min(adPedidoPct, 60);
                     // (28-11: una combinacion nueva empieza prudente, al 60 % como mucho; adapta sube si sobra)
                     int vec = AdPctVecina(k);   // (2.1.3: la misma combinacion con / sin RT ya se sabe: de ahi, no del 60 %)
-                    if (vec >= 30) { ini = Math.Min(adPedidoPct, vec); Log.Write("Adapta: " + k + " sin fila, pero la misma con otro Enhanced RT cupo al " + vec + " %: se empieza ahi"); }
+                    if (vec >= 30) { ini = Math.Min(adPedidoPct, vec); Log.Write("Adapta: " + k + " sin fila, pero la misma con otro Nido RT cupo al " + vec + " %: se empieza ahi"); }
                     { int techoM = AdTechoMonotono(k, adPedidoPasadas >= 1 ? adPedidoPasadas : s.NrPasses); if (techoM < ini) ini = Math.Max(25, techoM); }   // (2.2.1: nunca mas que con menos trabajo)
                     if (adPedidoPct >= 30 && s.NrPct != ini) { Log.Write("Adapta: combinacion nueva: Neural Rendering " + s.NrPct + " -> " + ini + " % (prudente; lo pedido " + adPedidoPct + " %)"); s.NrPct = ini; adCambioAt = Clock.Now; }
                     if (adPedidoPasadas >= 1 && s.NrPasses < adPedidoPasadas) { s.NrPasses = adPedidoPasadas; adCambioAt = Clock.Now; }

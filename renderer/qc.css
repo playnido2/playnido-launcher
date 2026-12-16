@@ -113,3 +113,8 @@ body{font-size:clamp(13px,1.08vw,22px)}
 @media(max-width:680px){#hints .guide{display:none}}
 @media(prefers-reduced-motion:reduce){#wrap,#veil,#top,#panel *,#dock *{animation:none!important;transition:none!important}}
 
+
+#panel .capNotice{display:flex;align-items:center;gap:1.6vh;padding:1.25vh 1.65vh;margin:.9vh 0 .45vh;border:1px solid #ffc3794a;border-radius:1.65vh;background:linear-gradient(112deg,#9b531633,#ffc37909);color:#ffc580;line-height:1.25}
+.capNotice svg{width:2.9vh;height:2.9vh;flex:none}
+.capNotice b{font-size:2.06vh;font-weight:650;font-variant-numeric:tabular-nums}
+.capNotice span{display:block;color:#f7ecdf;font-size:1.68vh;margin-top:.3vh}

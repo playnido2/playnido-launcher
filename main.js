@@ -1018,6 +1018,7 @@ app.whenReady().then(() => {
     gen: key => fpsobj.genFor ? fpsobj.genFor(key) : null });   // (Smooth Motion / AFMF puestos en el juego: el contador, con los FPS de la pantalla)
   sbInit();
   fpsobj.init({ ask: true, launching: key => launching?.key === key, readJ, writeJ, perf, send, display, dir: app.getPath('userData'), log: logErr, apps, browser,   // (apps, browser: RTX HDR en las apps de vídeo, qué hay abierto)
+    installed: () => (games || []).filter(g => g.installed === true && g.fpsEligible !== false),
     running: () => tracker ? [...tracker.running] : [], game: key => (games || []).find(g => g.key === key) || null,
     // (la pantalla de Playnido, que es donde se juega: en píxeles de verdad y sus hercios)
     screen: () => { const d = win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay(); return { w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor), hz: Math.round(d.displayFrequency || 60) }; },
@@ -2188,7 +2189,12 @@ function watchCe() {
     send('ceRunning', on);
     if (on && !seen) { seen = true; if (ceMode !== 'web') dormantOn('consola'); }   // (con una app de navegador, Playnido no se duerme: vigila la app)
     // (13-12-2026) lo que abría el menú de la consola -Ctrl+O, «no se llega a los fps»…- abre el menú rápido, en su tarjeta (lib/ce.js pide)
-    if (on && ce.pide() && ceMode !== 'web' && !qcOpen) qcShow('ce').catch(logErr);
+    const request = on && ce.pide();
+    if (request && ceMode !== 'web') {
+      const notice = request === true ? null : request;
+      if (qcOpen) { if (notice) qcSend('qc:capNotice', notice); }
+      else qcShow('ce', notice).catch(logErr);
+    }
     else if (!on && (seen || ++tries > 60)) { if (seen) ceClosed(gen); else { clearInterval(t); ceWatch = null; } }
   }, 1000);
 }
@@ -3381,7 +3387,7 @@ function qcAsk(q) {
 let qcKeepUntil = 0;   // (hasta cuándo el menú no se cierra al perder el foco: lo ha quitado él mismo)
 let qcBg = null;   // (un juego a pantalla completa exclusiva que no se deja pasar a sin bordes: su imagen, detrás del menú)
 function qcRefocus() { try { if (qcOpen && !qcPaint && qcWin && !qcWin.isDestroyed() && qcWin.isVisible()) { qcWin.moveTop(); padSend('fronth ' + qcHwnd()); qcWin.focus(); } } catch {} }
-async function qcShow(card) {
+async function qcShow(card, capNotice = null) {
   const seq = ++qcSeq;
   qcCard = card || null;
   clearTimeout(qcKillT);
@@ -3396,6 +3402,7 @@ async function qcShow(card) {
   const front = win && !win.isDestroyed() && win.isFocused() && win.isVisible() && !win.isMinimized();
   // (lo que había delante, para crear un acceso directo de esa página: sin esperar más de un momento)
   qcPrevFg = null; if (!front) qcPrevFg = await Promise.race([ww.fg().catch(() => null), sleep(400).then(() => null)]);
+  if (capNotice?.target && (front || !/\\ConsoleEnhancer(Engine)?\.exe$/i.test(qcPrevFg?.path || ''))) return;
   qcFrom = front ? 'playnido' : 'other'; qcBackH = null;
   // (13-12-2026, el usuario: «pasa todos los ajustes de la app de la capturadora al menú rápido, al apartado de la aplicación») con la consola
   // delante, el menú rápido sale en su tarjeta, con sus ajustes (como un juego: en el suyo)
@@ -3430,6 +3437,7 @@ async function qcShow(card) {
       sleep(5000).then(() => { throw new Error('El menú rápido no terminó de cargar'); })
     ]);
     if (!alive()) return;
+    if (capNotice) context.capNotice = capNotice;
     if (!await qcFirstFrame(seq, context)) throw new Error('El menú rápido no llegó a dibujarse');
   } catch (err) {
     if (!alive()) return;
@@ -3446,9 +3454,31 @@ async function qcShow(card) {
 // (13-12-2026, el usuario: «Integrar los menus de la app de la capturadora y remoteplay a menu rapido del launcher») Menú rápido › Consola: el
 // estado de la consola abierta y sus ajustes (lib/ce.js orden / espera; la consola los aplica ella, OrdenesPlaynido.cs). op: estado | probar
 // (cómo quedaría, sin aplicar) | set (aplicar: hecho, a la imagen) | global (RTX HDR y nitidez, en el .ini: desde la próxima vez)
+// The native bridge has a single command file. A quick reopening must
+// wait for the pending profile, otherwise its status request replaces Apply.
+let qcProfileWrite = null;
 async function qcCap(a) {
-  if (!(await ceRunning()) || ceMode === 'web') return { e: null, off: true };
+  const gen = ceGen;
+  while (qcProfileWrite) await qcProfileWrite.catch(() => {});
+  if (gen !== ceGen) return { e: null, off: true };
+  const task = qcCapRequest(a);
+  if (a.op === 'set') qcProfileWrite = task;
+  try { return await task; }
+  finally { if (qcProfileWrite === task) qcProfileWrite = null; }
+}
+async function qcCapRequest(a) {
+  const applying = a.op === 'set' && Array.isArray(a.pares) && a.pares.length > 0;
+  if (applying && qcOpen) {
+    qcClose(true, true);
+    if (qcWin && !qcWin.isDestroyed()) qcWin.hide();
+  }
+  const seq = qcSeq, session = ceGen;
+  function failed(reason) {
+    if (applying && seq === qcSeq && !qcOpen && session === ceGen && ceMode && ceMode !== 'web')
+      qcShow('ce', { error: reason, retry: a.pares.slice(0, 40) }).catch(logErr);
+  }
   try {
+    if (!(await ceRunning()) || ceMode === 'web' || session !== ceGen) return { e: null, off: true };
     if (a.op === 'global') return { globales: ce.globalSet(String(a.id), String(a.v)) };
     // (el botón PS de la PS5 -Inicio, Centro de control-: lo manda la consola; el menú se cierra y vuelve la imagen)
     if (a.op === 'boton') {
@@ -3458,10 +3488,11 @@ async function qcCap(a) {
     }
     const pares = (a.op === 'set' || a.op === 'probar') && Array.isArray(a.pares) ? a.pares.slice(0, 40).map(p => [String(p[0]), String(p[1])]) : [];
     const n = ce.orden(pares, a.op === 'probar');
-    const e = await ce.espera(n, a.op === 'set' ? 2500 : 1600);
-    if (a.op === 'set' && e && /^ok/.test(e.res)) setTimeout(() => { if (qcOpen) qcClose(true); }, 700);   // (aplicado: a la imagen, que se reabre si hace falta)
+    const e = await ce.espera(n, applying ? 6000 : 1600);
+    if (applying && !/^(?:ok|sin cambios)/.test(e?.res || ''))
+      failed(e?.res?.replace(/^(no|espera):\s*/, '') || 'La consola no ha confirmado los cambios. Revisa el perfil.');
     return { e, globales: ce.globales() };
-  } catch (err) { logErr(err); return { error: String(err && err.message || err) }; }
+  } catch (err) { logErr(err); failed(String(err?.message || err)); return { error: String(err && err.message || err) }; }
 }
 function qcClose(back, fast) {
   if (!qcOpen) return;

@@ -116,7 +116,7 @@ namespace ConsoleEnhancer.Motor
                 System.Threading.Tasks.Parallel.For(0, src.Length, delegate (int i) { cs[i] = CompileCs(EfgPlanoNames[i], src[i]); });
                 psoEfgPlanoFit = Pso(cs[0]); psoEfgPlanoCost = Pso(cs[1]); psoEfgPlanoFin = Pso(cs[2]);
             }
-            catch (Exception ex) { psoEfgPlanoFin = null; Log.Write("Enhanced FG plano: sin el paneo plano (" + ex.Message + ")"); }
+            catch (Exception ex) { psoEfgPlanoFin = null; Log.Write("Nido FG plano: sin el paneo plano (" + ex.Message + ")"); }
         }
 
         int EfgPlanoPrecompile()
@@ -133,7 +133,7 @@ namespace ConsoleEnhancer.Motor
         {
             if (s.EfgPlano == 0 || psoEfgPlanoFin == null) return;
             const DXGI_FORMAT R = DXGI_FORMAT.R32_FLOAT;
-            if (efgPlanoCost == null) efgPlanoCost = Tex(R, 72, 1, true, D3D12_RESOURCE_STATES.UNORDERED_ACCESS, "Enhanced FG: plano, coste");
+            if (efgPlanoCost == null) efgPlanoCost = Tex(R, 72, 1, true, D3D12_RESOURCE_STATES.UNORDERED_ACCESS, "Nido FG: plano, coste");
             EfgGiroSrv(c, EfgGiroTabPlanoFit, 0, efgF[c, 0, 0], DXGI_FORMAT.R16G16B16A16_FLOAT); EfgGiroUav(c, EfgGiroTabPlanoFit, 0, efgGiroG[c], R);
             EfgGiroSrv(c, EfgGiroTabPlanoCost, 0, efgL[c, 0], DXGI_FORMAT.R16_FLOAT); EfgGiroSrv(c, EfgGiroTabPlanoCost, 1, efgL[p, 0], DXGI_FORMAT.R16_FLOAT);
             EfgGiroUav(c, EfgGiroTabPlanoCost, 0, efgGiroG[c], R); EfgGiroUav(c, EfgGiroTabPlanoCost, 1, efgPlanoCost, R);
@@ -144,7 +144,7 @@ namespace ConsoleEnhancer.Motor
             if (c == EfgSets - 1)
             {
                 efgPlanoReady = true;
-                Log.Write("Enhanced FG plano: paneo plano (mapas / menus que se desplazan: el global preciso en la eleccion y sin el 0 fuera de la interfaz; efg_plano=" + s.EfgPlano +
+                Log.Write("Nido FG plano: paneo plano (mapas / menus que se desplazan: el global preciso en la eleccion y sin el 0 fuera de la interfaz; efg_plano=" + s.EfgPlano +
                           ", peso " + s.EfgPlanoPeso.ToString("0.###", IC) + ", 0 " + s.EfgPlanoCero.ToString("0.###", IC) + ", parte " + s.EfgPlanoParte.ToString("0.##", IC) + ")");
             }
         }

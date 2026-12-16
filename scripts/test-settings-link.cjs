@@ -44,7 +44,12 @@ test('choose, apply, verify and unlink settings outside the install directory', 
   const html=require('node:vm').runInNewContext(menu+'\nfoGameHtml(info)',{
     info:enabled,esc:String,btn:(label,action)=>label+' '+action,I:()=>'',setTimeout,clearTimeout
   });
-  assert.match(html,/Aplicar ahora/);
+  assert.doesNotMatch(html,/Prioridad|Equilibrio|Respuesta|Estabilidad|foG\|resStep|Aplicar ahora/);
+  assert.match(html,/foG\|fpsStep/);
+  const expanded=require('node:vm').runInNewContext(menu+'\nfoG={more:true};foGameHtml(info)',{
+    info:enabled,esc:String,btn:(label,action)=>label+' '+action,I:()=>'',setTimeout,clearTimeout
+  });
+  assert.match(expanded,/Aplicar ahora/);
   assert.match(html,/Generación de fotogramas del juego/);
   assert.doesNotMatch(html,/foDiag|foReset|foLeave|foCfgChoose|Smooth Motion|AFMF|Copiar diagnóstico/);
   const native=JSON.parse(await fs.readFile(file,'utf8'));

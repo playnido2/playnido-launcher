@@ -16,6 +16,24 @@ namespace ConsoleEnhancer.Motor
         }
         void CheckFrames()
         {
+            Check(s.RtGrid(1080, 0) == 2 && s.RtGrid(1080, 2) == 2, "RT 1080p maintains 540p");
+            Check(s.RtGrid(2160, 2) == 4 && s.RtGrid(720, 1) == 1, "RT automatic grid");
+            s.RtScale = 3; Check(s.RtGrid(1080, 2) == 3, "RT manual grid"); s.RtScale = 0;
+            Check(EfgPredictionScale(33, 66) == .5 && EfgPredictionScale(33, 34) == 1, "Elapsed motion after missed input");
+            PerfilFps m = new PerfilFps();
+            int fps = 0;
+            bool fired = false;
+            for (int i=0;i<16;i++) fired |= m.Muestra(250,8,i%2==0?7:8,22,0,0,30,4,out fps);
+            Check(!fired, "120 fps stable");
+            for (int i=0;i<16;i++) fired |= m.Muestra(250,8,i%2==0?7:8,i<8?13:23,0,0,30,4,out fps);
+            Check(!fired, "Single dip does not reopen");
+            for (int i=0;i<16;i++) fired |= m.Muestra(250,3,3,7,0,0,30,4,out fps);
+            Check(!fired, "Static source is not GPU pressure");
+            for (int i=0;i<16;i++) fired |= m.Muestra(250,8,i%2==0?7:8,19,0,0,30,4,out fps);
+            Check(fired && fps==106, "30 real plus 76 generated with no explicit skips");
+            fired = false;
+            for (int i=0;i<16;i++) fired |= m.Muestra(250,15,12,0,0,3,60,1,out fps);
+            Check(fired && fps==48, "60 Hz profile without FG");
             long at = Clock.Now;
             long ms = (long)Math.Round(1.0 / Clock.TickMs);
             Check(CaptureHistory.Interrupted(0, at, 16.67), "First frame");

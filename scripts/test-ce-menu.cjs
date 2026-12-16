@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 
-test('La captura solo abre ajustes por petición manual', t => {
+test('La captura acepta peticiones manuales y medidas recientes de un perfil', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pn-menu-'));
   t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
   process.env.CE_PC_DIR = dir;
@@ -24,6 +24,13 @@ test('La captura solo abre ajustes por petición manual', t => {
     assert.equal(request(from),true);
     assert.equal(ce.pide(),false);
   }
+  assert.equal(request('perfil-fps 120 90'),false, 'medida caducada');
+  stamp = Math.floor(Date.now()/1000);
+  for (const reason of ['perfil-fps 120 130','perfil-fps -1 3','perfil-fps 120 120','perfil-fps 0 0','perfil-fps 120 90x'])
+    assert.equal(request(reason), false);
+  assert.deepEqual(request('perfil-fps 120 106'), {target:120,fps:106});
+  assert.equal(ce.pide(),false);
+  assert.deepEqual(request('perfil-fps 60 0'), {target:60,fps:0});
 });
 
 const vm = require('node:vm');

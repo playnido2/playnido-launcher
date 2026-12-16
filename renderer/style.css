@@ -160,6 +160,9 @@ body.trview #bgVid{object-fit:contain;object-position:center;background:#000}
 body.trview #bgImg{background-image:none!important;background:#000}
 #trHint{position:fixed;right:3vw;bottom:3.4vh;z-index:5;font-weight:700;font-size:clamp(13px,1vw,18px);color:rgba(235,240,250,.8);text-shadow:0 1px 6px #000;opacity:0;transition:opacity .4s;pointer-events:none}
 body.trview #trHint{opacity:1;animation:trHintOut .6s 3.5s forwards}
+#trHint .trWait{display:none}
+body.trLoading #trHint{opacity:1;bottom:9vh;padding:.65em 1em;border-radius:1em;background:rgba(5,7,11,.88)}
+body.trLoading #trHint .trWait{display:inline;margin-right:1em}
 /* (12-12-2026, revisión legal) el de YouTube, solo aquí: entero (sin el zoom que recorta los de fondo), sin nada delante -tampoco la
    ayuda de abajo- y con sus enlaces (título, logotipo) usables, como piden sus condiciones (ver ytShow en app.js) */
 body.trview #bgYt{width:min(100vw,177.78vh);height:min(56.25vw,100vh);transform:translate(-50%,-50%);pointer-events:auto;transition:opacity .3s}
@@ -1097,8 +1100,6 @@ body.noTr .glyphs .trG{display:none!important}
 .foReport meter{width:93%}
 .foReport meter::-webkit-meter-bar{background:#818cb641;border:0}
 .foReport meter::-webkit-meter-optimum-value{background:#38cda9}
-.actions.foPriority{margin:0 0 .45vh;gap:.55vw}
-.foPriority .btn{font-size:clamp(14px,1vw,22px);padding:1.2vh 1vw}
 
 /* Navegación con mando */
 :root{--font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--fontD:"Saira",var(--fontWin);--dW:680;--dS:97%;--dLs:-.036em;--acc:#81acff;--mute:#c1cada;--uW:550;--bW:620}
@@ -1178,9 +1179,11 @@ body.lowfx #appTransition,body.lowfx #launch .lbox,body.lowfx .rail>.tile,body.l
 
 .panel:has(.foGoals){width:min(920px,92vw);background:linear-gradient(140deg,#192435,#101622 74%)}
 .panel:has(.foGoals)>h2{font-size:clamp(23px,2.4vw,47px);margin-bottom:1.55vh}
-.foGoals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1vw;margin:0 0 1.8vh}
+.foGoals{display:grid;grid-template-columns:minmax(0,1fr);margin:0 0 1.8vh}
 .foGoals .foStep{display:flex;justify-content:space-between;margin:0;background:#9cbeee12;border:1px solid #9fb8d52b;padding:1.2vh .85vw;border-radius:1vw;gap:.45vw}
 .foGoals .foVal{min-width:0;gap:.32vh}
+.panel [data-foscroll] .actions.foTools{display:flex;flex-flow:row wrap;gap:clamp(7px,.65vw,14px);margin-top:2vh}
+.panel [data-foscroll] .foTools .btn{font-size:clamp(13px,1vw,21px);padding:1.28vh 1.24vw}
 .foGoals .foVal b{font-size:clamp(20px,1.88vw,38px);font-variant-numeric:tabular-nums}
 .foGoals .btn{border-radius:29%;padding:0;width:clamp(38px,3.2vw,64px);aspect-ratio:1;min-height:0;justify-content:center;flex:none}
 .foSuggest{display:flex;gap:1vw;align-items:center;margin-bottom:1.3vh;font-size:clamp(13px,1vw,20px)}
@@ -1953,4 +1956,24 @@ body[data-tab=amigos] #hero{
   .friendLabel small{font-size:12px}
   .friendCount{font-size:11px}
 }
+
+
+
+#launch:has(.capBoot)::before{display:none}
+.capBoot{position:absolute;inset:0;overflow:hidden;text-align:center;background:radial-gradient(ellipse 52vw 60vh at 50% 40%,#12335a 0%,transparent 100%),radial-gradient(ellipse 64vw 62vh at 92% 93%,#103255,transparent 100%),#060b15;color:#f5f9ff;font-family:"Segoe UI",sans-serif}
+.capBoot .capTraces{position:absolute;inset:0;width:100%;height:100%;mask-image:radial-gradient(ellipse 37% 30% at center,transparent 12%,#000 100%)}
+.capSignature{position:absolute;top:5.5vh;left:5vw;display:flex;align-items:center;font-size:3.05vh;font-weight:720;line-height:1;letter-spacing:-.05em}
+.capSignature i{height:.81em;width:.8em;margin-right:.32em;clip-path:polygon(0 1%,100% 50%,0 99%,0 72%,48% 50%,0 28%);background:#78bbff}
+.capSignature b{color:#78bbff;font-weight:inherit}
+.capBoot .capSymbol{position:absolute;left:50%;top:36.4%;width:13.33vh;height:13.33vh;transform:translate(-50%,-50%);filter:drop-shadow(0 1.6vh 3vh #01051966)}
+.capTag,#launch .capBoot h1,.capTrack{position:absolute;left:50%;transform:translate(-50%,-50%);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90vw}
+.capTag{top:48.6%;font-size:2.4vh;color:#91cbff;font-weight:600;line-height:1.28}
+#launch .capBoot h1{top:54.3%;font:650 min(5.5vh,6vw)/1.2 "Segoe UI",sans-serif;letter-spacing:-.025em}
+.capTrack{top:62%;width:min(36vh,60vw);height:max(3px,.49vh);border-radius:99px;background:#a5d6ff30}
+.capTrack i{display:block;width:40%;height:100%;background:linear-gradient(90deg,transparent,#6bbaff,#ddf8ff);border-radius:inherit;animation:capLight 1.55s cubic-bezier(.44,.07,.5,.93) infinite}
+@keyframes capLight{from{transform:translateX(-104%)}to{transform:translateX(265%)}}
+.capReturn{position:absolute;bottom:5.8vh;right:5vw;display:flex;align-items:center;gap:.8vh;font-size:1.95vh;color:#c0d0e7}
+.capReturn b{border-radius:50%;width:2.6vh;line-height:2.6vh;background:#d9ecff;color:#081833;font-weight:700;font-size:1.65vh}
+body.lowfx .capTrack i{animation:none}
+@media(prefers-reduced-motion:reduce){.capTrack i{animation:none}}
 

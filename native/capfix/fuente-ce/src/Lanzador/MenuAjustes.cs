@@ -872,7 +872,7 @@ namespace ConsoleEnhancer
             }
             XeFgPerfilDepende(modoSel);   // (1.3.5 ronda 13, XEFG: Calidad de XeFG, XeFgPerfil.cs)
             FsrMulDepende(modoSel);   // (1.2.4 ronda 6, FGMULTI: la fila del multiplicador de FSR 3 FG, MultiFsr.cs)
-            EfgDepende(modoSel);   // (1.2.4 ronda 6, ENHANCED: las filas de Enhanced FG, EnhancedFg.cs)
+            EfgDepende(modoSel);   // (1.2.4 ronda 6, ENHANCED: las filas de Nido FG, EnhancedFg.cs)
             SmoothX4Depende(modoSel);   // (1.2.4 ronda 6, INTEGRA6: x2 / x4 de Smooth Motion, SmoothX4.cs)
             bool d5si = d5 == null || d5.Val == "1";
             foreach (string id in new[] { "nivel", "pasadas" })
@@ -1026,7 +1026,7 @@ namespace ConsoleEnhancer
             FilaAjuste antes = f;
             float altasAntes = AjAltas(ajFilas);
             SmoothX4Tocada(f);   // (1.2.4 ronda 7, FGREAL: lo elegido en la fila x2 / x4 de Smooth Motion, SmoothX4.cs)
-            EfgTocada(f);   // (1.2.4 ronda 7, INTEGRA7: y en la de Enhanced FG, EnhancedFg.cs)
+            EfgTocada(f);   // (1.2.4 ronda 7, INTEGRA7: y en la de Nido FG, EnhancedFg.cs)
             ConTocada(f);   // (1.3.7: lo de la pestaña Bluetooth y la pantalla de inicio, al instante; MenuBluetooth.cs)
             AjustesDepende(false);
             // (si una fila deja de ser navegable, el foco sigue en la misma)
@@ -1065,7 +1065,7 @@ namespace ConsoleEnhancer
             if (XeFgPerfilSoloEsto(e, cambiadas)) return;   // (1.3.5 ronda 13, XEFG: solo la calidad de XeFG, en marcha; XeFgPerfil.cs)
             if (TextosSoloEsto(e, cambiadas)) return;   // (1.3.13: AvisosAjustes.cs)
             if (SierraSoloEsto(e, cambiadas)) return;   // (1.3.13: en marcha; AntiSierra.cs)
-            if (RtSoloEsto(e, cambiadas)) return;   // (1.3.3 RTX: solo Enhanced RT: en marcha, sin reabrir la imagen; EnhancedRt.cs)
+            if (RtSoloEsto(e, cambiadas)) return;   // (1.3.3 RTX: solo Nido RT: en marcha, sin reabrir la imagen; EnhancedRt.cs)
             if (VolSoloEsto(cambiadas)) return;   // (2.2.0: el volumen, en marcha; MenuPestanas.cs)
             if (DvSoloEsto(cambiadas)) return;   // (De-Vignette solo: en marcha; MenuPestanas.cs)
             ThreadPool.QueueUserWorkItem(delegate { try { AjustesPonerTodo(e, cambiadas); } catch (Exception ex) { Log.Error("Menu de ajustes: aplicando", ex); } });
@@ -1143,7 +1143,7 @@ namespace ConsoleEnhancer
             SmoothX4Aplicar(e);   // (1.2.4 ronda 6, INTEGRA6: SmoothX4.cs)
             XeFgPerfilAplicar(e);   // (1.3.5 ronda 13, XEFG: XeFgPerfil.cs)
             Fsr4Aplicar(e);   // (2.2.1, FSR4Fast: Fsr4Rapido.cs)
-            RtAplicar(e);   // (1.3.3 RTX: Enhanced RT, EnhancedRt.cs)
+            RtAplicar(e);   // (1.3.3 RTX: Nido RT, EnhancedRt.cs)
             SierraAplicar(e);   // (1.3.13, AntiSierra.cs)
             TextosAplicar(e);   // (1.3.13, AvisosAjustes.cs)
             DvAplicar();   // (De-Vignette; MenuPestanas.cs)

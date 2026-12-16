@@ -272,13 +272,18 @@ namespace ConsoleEnhancer.Motor
                 return realFirst;
             }
         }
+        internal static double EfgPredictionScale(double nominal, double elapsed)
+        {
+            if (nominal <= 0 || elapsed <= nominal * 1.08) return 1.0;
+            return Math.Max(1.0 / 3.0, nominal / elapsed);
+        }
         bool EfgDoJobRitmoLatencia(EfgJob j, int c, bool flow, bool hasPrev, int k, double step, double readyMs, bool vs, uint sy, uint fl, long B)
         {
             long tc = EfgJobContent(j, hasPrev);
             double ic = hasPrev && efgPrevContent != 0 ? Clock.Ms(efgPrevContent, tc) : j.RealMs;
             efgPrevContent = tc;
             if (!flow) return false;
-            double icUse = Math.Max(j.RealMs, Math.Min(j.RealMs * 3, ic));
+            double icUse = j.RealMs / EfgPredictionScale(j.RealMs, ic);
             if (icUse > j.RealMs * 1.15) efgRitmoGap++;
             efgRitmoN++;
             // la real ya (B, lo de antes). (efg_lat_pronto) con su copia ya hecha, el flujo y la primera inventada se mandan sin esperar a su hora
@@ -328,6 +333,7 @@ namespace ConsoleEnhancer.Motor
         bool EfgRellenoLat(EfgJob j, int c, int k, long tReal, long tNext, double interval, double step, bool hasPrev, uint sy, uint fl, double readyMs)
         {
             if (!s.EfgLatRelleno || !hasPrev || k < 2 || Program.Quit) return true;
+            if (Clock.Ms(tReal,tNext) > 0.80 * interval) return true;
             long tw = EfgAt(tNext, s.EfgLatRellenoMs);
             bool llega = false;
             while (true)
@@ -344,6 +350,7 @@ namespace ConsoleEnhancer.Motor
             // No extrapolar más de un periodo ni ocupar la cola si la señal se ha parado.
             if (Clock.Ms(tNext, tiE) > step || EfgNextRealFirst(tiE, step)) return true;
             float tE = (float)Math.Min(2.0, 1.0 + Clock.Ms(tReal, tiE) / Math.Max(1.0, interval));
+            if (tE > 1.80f) return true; // Nothing supports a second full frame of motion.
             EfgGenList(c, tE, false, hasPrev, j.Reset);
             efgRelleno++;
             return EfgShowAt(j, c, false, tiE, sy, fl, false, tE, readyMs, k, step);
@@ -390,7 +397,7 @@ namespace ConsoleEnhancer.Motor
             long call = Clock.Now;
             int hr = swap.Present(sy, (DXGI_PRESENT)fl);
             efgLastPresent = Clock.Now; efgLastCall = call;
-            if (hr < 0) { Log.Write("Enhanced FG: Present: " + Hr.Format(hr)); if (Hr.IsDeviceLost(hr)) { efgHr = hr; return false; } }
+            if (hr < 0) { Log.Write("Nido FG: Present: " + Hr.Format(hr)); if (Hr.IsDeviceLost(hr)) { efgHr = hr; return false; } }
             if (real) { efgReals++; efgPrevRealAt = call; } else efgGens++;
             EfgCsvRow(j, idx, real ? 'r' : 'g', t, call, readyMs);
             return true;
@@ -437,7 +444,7 @@ namespace ConsoleEnhancer.Motor
             if (s.EfgLNuevo && (hueco || cambio) && efgUltK >= 0)
             {
                 efgReadyN = 0; efgLcur = 0;
-                if (efgLNuevoLog == 0 || Clock.SinceMs(efgLNuevoLog) > 5000) { efgLNuevoLog = Clock.Now; Log.Write("Enhanced FG: L de nuevo (" + (hueco ? "hueco de " + Clock.Ms(efgUltJob, j.Arrival).ToString("0", IC) + " ms" : "x" + efgUltK + " -> x" + j.K + ", la real en la " + (fase + 1) + "a") + ")"); }
+                if (efgLNuevoLog == 0 || Clock.SinceMs(efgLNuevoLog) > 5000) { efgLNuevoLog = Clock.Now; Log.Write("Nido FG: L de nuevo (" + (hueco ? "hueco de " + Clock.Ms(efgUltJob, j.Arrival).ToString("0", IC) + " ms" : "x" + efgUltK + " -> x" + j.K + ", la real en la " + (fase + 1) + "a") + ")"); }
             }
             efgUltJob = j.Arrival; efgUltK = j.K; efgUltFase = fase; efgUltPeriodo = j.RealMs;
         }

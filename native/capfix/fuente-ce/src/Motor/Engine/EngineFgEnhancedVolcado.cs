@@ -79,20 +79,20 @@ namespace ConsoleEnhancer.Motor
                         {
                             for (int i = 0; i < EvRing; i++)
                             {
-                                evRb[i] = MakeBuffer(D3D12_HEAP_TYPE.READBACK, total, D3D12_RESOURCE_STATES.COPY_DEST, "Enhanced FG: volcado " + i);
-                                Hr.Check(evRb[i].Map(0, null, out evPtr[i]), "Map (Enhanced FG, volcado)");
+                                evRb[i] = MakeBuffer(D3D12_HEAP_TYPE.READBACK, total, D3D12_RESOURCE_STATES.COPY_DEST, "Nido FG: volcado " + i);
+                                Hr.Check(evRb[i].Map(0, null, out evPtr[i]), "Map (Nido FG, volcado)");
                             }
                             Directory.CreateDirectory(dir);
                             File.WriteAllText(Path.Combine(dir, "meta.txt"), "n;tipo;c;t;contenido_c;contenido_p;dup\r\n");
                             evThread = new Thread(EfgVolWriter);
-                            evThread.IsBackground = true; evThread.Name = "volcado de Enhanced FG";
+                            evThread.IsBackground = true; evThread.Name = "volcado de Nido FG";
                             evThread.Start();
-                            Log.Write("Enhanced FG: volcado de lo que se copia a la cadena a " + dir + " (pruebas, " + ow + "x" + oh + " a la mitad; memoria reservada aparte)");
+                            Log.Write("Nido FG: volcado de lo que se copia a la cadena a " + dir + " (pruebas, " + ow + "x" + oh + " a la mitad; memoria reservada aparte)");
                             evReady = true;
                         }
-                        catch (Exception ex) { Log.Error("Enhanced FG: volcado", ex); }
+                        catch (Exception ex) { Log.Error("Nido FG: volcado", ex); }
                     });
-                    prep.IsBackground = true; prep.Name = "volcado de Enhanced FG (memoria)"; prep.Start();
+                    prep.IsBackground = true; prep.Name = "volcado de Nido FG (memoria)"; prep.Start();
                 }
                 return;
             }
@@ -149,9 +149,9 @@ namespace ConsoleEnhancer.Motor
                     }
                     File.AppendAllText(Path.Combine(s.EfgDump, "meta.txt"), best.ToString("00000") + ";" + evMeta[e] + "\r\n");
                 }
-                catch (Exception ex) { Log.Error("Enhanced FG: volcado", ex); }
+                catch (Exception ex) { Log.Error("Nido FG: volcado", ex); }
                 lock (evLock) { evUsed[e] = false; evFence[e] = 0; }
-                if (best == s.EfgDumpN) Log.Write("Enhanced FG: volcado hecho (" + best + " imagenes, " + evLost + " perdidas por la memoria de lectura llena)");
+                if (best == s.EfgDumpN) Log.Write("Nido FG: volcado hecho (" + best + " imagenes, " + evLost + " perdidas por la memoria de lectura llena)");
             }
         }
     }

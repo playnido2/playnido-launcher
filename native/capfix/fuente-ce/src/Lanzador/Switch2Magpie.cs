@@ -742,7 +742,7 @@ namespace ConsoleEnhancer
         public string FgTypeNow { get { return FgTypeFor(CapMode, VideoSize); } }
         public bool SmoothNow { get { return !FgOff && FgTypeNow == "smooth"; } }
         // (1.2.4 ronda 6, QUITAFG: sin multiplicadores -x3 / x4 fuera-: cada real, una inventada. Se queda el nombre para las cuentas de fps)
-        public int FgMultNow { get { if (FgOff) return 2; string t = FgTypeNow; return t == "fsr3" ? FsrMultNow : t == "vfg" ? VfgMultNow : t == "efg" ? EfgMultNow : t == "smooth" && SmoothX4Now ? 4 : 2; } }   // (1.2.4 ronda 6, FGMULTI: FSR 3 FG x3 / x4, MultiFsr.cs; INTEGRA6: y Enhanced FG xN, Smooth Motion x4)
+        public int FgMultNow { get { if (FgOff) return 2; string t = FgTypeNow; return t == "fsr3" ? FsrMultNow : t == "vfg" ? VfgMultNow : t == "efg" ? EfgMultNow : t == "smooth" && SmoothX4Now ? 4 : 2; } }   // (1.2.4 ronda 6, FGMULTI: FSR 3 FG x3 / x4, MultiFsr.cs; INTEGRA6: y Nido FG xN, Smooth Motion x4)
 
         // ---- Lo demas de Magpie ----
         public bool MagpieVrr = false;              // VRR experimental de Magpie (magpie_vrr)
@@ -1207,7 +1207,7 @@ namespace ConsoleEnhancer
 
         public string FgName
         {
-            get { return GenNombre(FgTypeNow); }   // (1.2.4 ronda 7, TEXTOS: con Enhanced FG decia "XeSS FG")
+            get { return GenNombre(FgTypeNow); }   // (1.2.4 ronda 7, TEXTOS: con Nido FG decia "XeSS FG")
         }
 
         // Lo que se aplica, para el log
@@ -5613,60 +5613,97 @@ namespace ConsoleEnhancer
         // Playnido enseña al pulsar: asi el paso de uno a otro no se nota). Debajo, la barra fina y el aviso, como siempre
         public static string PnTitulo = (Environment.GetEnvironmentVariable("CE_TITULO") ?? "").Trim();   // (precarga: los pone CePrecarga.LeerTextos al enseñarse)
         public static string PnKicker = (Environment.GetEnvironmentVariable("CE_KICKER") ?? "").Trim();
+        // Same geometry as .capBoot in the launcher. Draw the static layers only once.
+        static void PnFondo(Graphics g, int w, int h)
+        {
+            float u = h/1080f, sx = w/1920f;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            g.Clear(Color.FromArgb(6,11,21));
+            Glow(g, new RectangleF(.28f*w,.31f*h,1.28f*w,1.24f*h), Color.FromArgb(16,50,85), 255);
+            Glow(g, new RectangleF(-.02f*w,-.2f*h,1.04f*w,1.20f*h), Color.FromArgb(18,51,90), 255);
+            using (LinearGradientBrush wave = new LinearGradientBrush(new RectangleF(0,0,w,h),Color.White,Color.White,0f))
+            {
+                for (int i=0;i<28;i++)
+                {
+                    Color edge = Color.FromArgb((int)(255*(.28-i*.007)),98,186,255);
+                    wave.InterpolationColors = new ColorBlend(5) {
+                        Colors = new Color[] {edge,edge,Color.FromArgb(0,edge),edge,edge},
+                        Positions = new float[] {0,.18f,.54f,.85f,1}
+                    };
+                    using (Pen pen = new Pen(wave,1.25f*u))
+                        g.DrawBezier(pen,-30*sx,(682+i*13)*u,660*sx,(1340-i*7)*u,1360*sx,(210+i*27)*u,1950*sx,(475+i*15)*u);
+                }
+            }
+            GraphicsState state = g.Save();
+            g.TranslateTransform(w*.05f, h*.055f);
+            g.ScaleTransform(u,u);
+            using (SolidBrush blue = new SolidBrush(Color.FromArgb(120,187,255)))
+            using (Font font = new Font("Segoe UI", 32, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (StringFormat fmt = (StringFormat)StringFormat.GenericTypographic.Clone())
+            {
+                g.FillPolygon(blue,new PointF[] {new PointF(0,4),new PointF(26,17),new PointF(0,30),new PointF(0,23),new PointF(12,17),new PointF(0,11)});
+                g.DrawString("Play",font,Brushes.White,36,-5,fmt);
+                g.DrawString("nido",font,blue,36+g.MeasureString("Play",font,512,fmt).Width,-5,fmt);
+            }
+            g.Restore(state);
+            state = g.Save();
+            g.TranslateTransform(w*.5f-72*u,h*.364f-72*u);
+            g.ScaleTransform(u,u);
+            RectangleF bounds = new RectangleF(1,1,142,142);
+            using (LinearGradientBrush glass = new LinearGradientBrush(bounds,Color.FromArgb(33,88,149),Color.FromArgb(12,30,57),71f))
+            using (GraphicsPath icon = RoundRect(bounds,39))
+            using (Pen rim = new Pen(Color.FromArgb(104,181,255),2))
+            using (GraphicsPath screen = RoundRect(new RectangleF(26,34,92,65),12))
+            using (Pen white = new Pen(Color.FromArgb(237,247,255),6))
+            using (SolidBrush sky = new SolidBrush(Color.FromArgb(128,209,255)))
+            using (Pen stand = new Pen(sky,6) {StartCap=LineCap.Round,EndCap=LineCap.Round})
+            {
+                g.FillPath(glass,icon); g.DrawPath(rim,icon); g.DrawPath(white,screen);
+                g.FillPolygon(sky,new PointF[] {new PointF(61,49),new PointF(95,66.5f),new PointF(61,84),new PointF(61,75),new PointF(78,66.5f),new PointF(61,58)});
+                g.DrawLine(stand,55,112,89,112);
+            }
+            g.Restore(state);
+        }
         void PintaPlaynido(Graphics g, int W, int H, double t)
         {
-            float u = H / 1080f;
+            float u = H/1080f;
             if (background == null || background.Width != W || background.Height != H)
             {
                 if (background != null) background.Dispose();
-                background = new Bitmap(W, H, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-                using (Graphics bg = Graphics.FromImage(background))
-                {
-                    bg.SmoothingMode = SmoothingMode.AntiAlias;
-                    bg.Clear(Color.FromArgb(5, 7, 11));
-                    Glow(bg, new RectangleF(-W * 0.3f, -H * 0.45f, W * 1.0f, H * 1.1f), Color.FromArgb(122, 162, 255), 30);
-                    Glow(bg, new RectangleF(W * 0.25f, H * 0.2f, W * 0.5f, H * 0.6f), Color.FromArgb(30, 40, 60), 60);
-                }
+                background = new Bitmap(W,H,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                using (Graphics bg = Graphics.FromImage(background)) PnFondo(bg,W,H);
             }
             g.CompositingMode = CompositingMode.SourceCopy;
-            g.DrawImageUnscaled(background, 0, 0);
+            g.DrawImageUnscaled(background,0,0);
             g.CompositingMode = CompositingMode.SourceOver;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            float cx = W / 2f, cy = H * 0.42f;
-            // el anillo (como #launch .lring de Playnido): pista tenue y un arco blanco que gira
-            float rr = 34 * u, aw = 4.2f * u;
-            using (Pen pt = new Pen(Color.FromArgb(38, 255, 255, 255), aw)) g.DrawEllipse(pt, cx - rr, cy - rr, 2 * rr, 2 * rr);
-            using (Pen pa = new Pen(Color.FromArgb(243, 246, 251), aw) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                g.DrawArc(pa, cx - rr, cy - rr, 2 * rr, 2 * rr, (float)((t * 360) % 360), 90);
-            float y = cy + rr + 34 * u;
-            if (PnKicker.Length > 0)
-                using (Font fk = PrismaUi.TitleFont(22 * u))
-                using (SolidBrush bk = new SolidBrush(Color.FromArgb(178, 235, 240, 250)))
-                using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Near, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
-                { g.DrawString(PnKicker, fk, bk, new RectangleF(0, y, W, 34 * u), sf); y += 40 * u; }
-            string titulo = PnTitulo.Length > 0 ? PnTitulo : ConsoleEnhancer.Deteccion.Tx.T("Abriendo la consola…", "Opening the console…");
-            using (Font ft = PrismaUi.TitleFont(64 * u))
-            using (SolidBrush bt = new SolidBrush(Color.FromArgb(243, 246, 251)))
-            using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Near, Trimming = StringTrimming.EllipsisWord })
-                g.DrawString(titulo, ft, bt, new RectangleF(W * 0.1f, y, W * 0.8f, 170 * u), sf);
-            // la barra fina (blanca sobre la pista) y el aviso
-            float bw = 300 * u, bh = 4 * u, bx = cx - bw / 2, by = H * 0.74f;
-            int barAlpha = (int)(255 * Ease((t - 0.4) / 0.5));
-            using (GraphicsPath track = RoundRect(new RectangleF(bx, by, bw, bh), bh / 2))
-            using (SolidBrush tb = new SolidBrush(Color.FromArgb(barAlpha / 7, 255, 255, 255))) g.FillPath(tb, track);
-            float fillW = (float)(Math.Max(0, Math.Min(1, shown)) * bw);
-            if (fillW > bh && barAlpha > 0)
-                using (GraphicsPath fp = RoundRect(new RectangleF(bx, by, fillW, bh), bh / 2))
-                using (LinearGradientBrush fb = new LinearGradientBrush(new RectangleF(bx - 1, by, bw + 2, bh), Color.FromArgb(barAlpha, 122, 162, 255), Color.FromArgb(barAlpha, 243, 246, 251), 0f))
-                    g.FillPath(fb, fp);
-            double sk = (DateTime.Now - statusChanged).TotalSeconds / 0.3;
-            string txt = sk < 0.5 ? shownStatus : status;
-            if (txt != null)
+            string titulo = PnTitulo.Length > 0 ? PnTitulo : ConsoleEnhancer.Deteccion.Tx.T("Abriendo la consola…","Opening the console…");
+            using (StringFormat center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags=StringFormatFlags.NoWrap })
+            using (Font tag = new Font("Segoe UI",26*u,FontStyle.Bold,GraphicsUnit.Pixel))
+            using (Font titleFont = new Font("Segoe UI",Math.Min(57*u,W*.06f),FontStyle.Bold,GraphicsUnit.Pixel))
+            using (SolidBrush tagInk = new SolidBrush(Color.FromArgb(145,203,255)))
             {
-                float alpha = sk >= 1 ? 1f : (float)Math.Abs(1 - sk * 2);
-                string line = hint != null && txt == status ? txt + " · " + hint : txt;
-                PrismaUi.DrawPillCentered(g, line, u * 1.1f, cx, by + 60 * u, PrismaUi.Accent, alpha);
+                g.DrawString(PnKicker,tag,tagInk,new RectangleF(.04f*W,H*.486f-20*u,.92f*W,40*u),center);
+                g.DrawString(titulo,titleFont,Brushes.White,new RectangleF(.04f*W,H*.543f-44*u,.92f*W,88*u),center);
+            }
+            float bw=Math.Min(H*.36f,W*.60f), bh=Math.Max(3,H*.0049f), bx=(W-bw)*.5f, by=H*.62f-bh*.5f;
+            using (GraphicsPath track=RoundRect(new RectangleF(bx,by,bw,bh),bh/2))
+            using (SolidBrush rail=new SolidBrush(Color.FromArgb(48,165,214,255))) g.FillPath(rail,track);
+            float fillW=(float)Math.Max(bh,Math.Min(1,shown)*bw);
+            using (GraphicsPath bar=RoundRect(new RectangleF(bx,by,fillW,bh),bh/2))
+            using (LinearGradientBrush ink=new LinearGradientBrush(new RectangleF(bx-1,by,bw+2,bh),Color.FromArgb(107,186,255),Color.FromArgb(221,248,255),0f)) g.FillPath(ink,bar);
+            double sk=(DateTime.Now-statusChanged).TotalSeconds/.3;
+            string txt=sk<.5 ? shownStatus : status;
+            if (!string.IsNullOrEmpty(txt))
+            {
+                float alpha=sk>=1 ? 1f : (float)Math.Min(1,Math.Abs(1-sk*2));
+                string line=string.IsNullOrEmpty(hint) || txt!=status ? txt : txt+" · "+hint;
+                using (Font caption = new Font("Segoe UI",23*u,FontStyle.Regular,GraphicsUnit.Pixel))
+                using (SolidBrush ink = new SolidBrush(Color.FromArgb((int)(255*alpha),194,215,240)))
+                using (StringFormat sf = new StringFormat {Alignment=StringAlignment.Center,Trimming=StringTrimming.EllipsisWord})
+                    g.DrawString(line,caption,ink,new RectangleF(.12f*W,by+34*u,.76f*W,112*u),sf);
             }
         }
 
@@ -11337,7 +11374,7 @@ namespace ConsoleEnhancer
                    // 16-11 noche: la captura reducida antes de DLSS (motor_entrada_<modo>_<captura>=WxH; 0 = tal cual)
                    " entrada=" + cfg.EngineInNow + EngineDlss5Args(cfg) + (fsrMulCadena ? cfg.FsrMulLiveArgs(fsrMulOn && !cfg.HomeNative) : " fsrfg_multi=0 vfg_mult=0") +   // (1.3.13) lo que no toca se apaga: el motor conserva la clave que no le llega
                    (efgCadena ? cfg.EfgLiveArgs(efgOn && !cfg.HomeNative) : " efg=0") +
-                   cfg.EnhancedRtLiveArgs() + cfg.SierraLiveArgs() + (Config.DlssPick.Length > 0 ? " modelo_fijo=1" : " modelo_fijo=0") + (Config.TextosAjustes ? " textos=1" : " textos=0") + cfg.XeFgPerfilLiveArgs() + DeVignette.LiveArgs() + cfg.VfgSrArgs();   // (1.3.11, agente A: VfgUpscaling.cs; 2.1.0: sin PrediccionCamara.cs, De-Vignette en MenuPestanas.cs)   // (1.3.3 RTX: Enhanced RT, experimental; EnhancedRt.cs) (1.3.5 ronda 13, MANDO: timewarp, de_vignette, efg_lat_puente; PuentePs5.cs)
+                   cfg.EnhancedRtLiveArgs() + cfg.SierraLiveArgs() + (Config.DlssPick.Length > 0 ? " modelo_fijo=1" : " modelo_fijo=0") + (Config.TextosAjustes ? " textos=1" : " textos=0") + cfg.XeFgPerfilLiveArgs() + DeVignette.LiveArgs() + cfg.VfgSrArgs();   // (1.3.11, agente A: VfgUpscaling.cs; 2.1.0: sin PrediccionCamara.cs, De-Vignette en MenuPestanas.cs)   // (1.3.3 RTX: Nido RT, experimental; EnhancedRt.cs) (1.3.5 ronda 13, MANDO: timewarp, de_vignette, efg_lat_puente; PuentePs5.cs)
             // (28-11) tras Aplicar en el menu de ajustes (RecalculaPide, PantallaCalculo.cs) el motor vuelve a medir desde lo pedido:
             // adapta_recalcula=<n> nuevo durante 20 s (lo cogen el motor que arranca y el "set" en marcha; EngineAdapta.cs AdRecalcular). Al
             // entrar en un juego con su perfil, no ("dejalo como estaba")
@@ -13097,7 +13134,7 @@ namespace ConsoleEnhancer
                     Thread guard = new Thread(delegate () { LsFocusGuard(started); });
                     guard.IsBackground = true;
                     guard.Start();
-                    if (WaitForSignal(p, woke != null ? 4 : eng ? 60 : 30, woke != null))   // (1.2.4 ronda 6, INTEGRA6: el motor, 60 s: la primera vez, sin la cache de shaders y con Enhanced FG, pasa de 30 -sesion c1 del 23-11-)
+                    if (WaitForSignal(p, woke != null ? 4 : eng ? 60 : 30, woke != null))   // (1.2.4 ronda 6, INTEGRA6: el motor, 60 s: la primera vez, sin la cache de shaders y con Nido FG, pasa de 30 -sesion c1 del 23-11-)
                     {
                         if (eng) engineFails = 0;
                         if (wakeSw != null) Log.Write("Motor en espera: despierto en " + wakeSw.ElapsedMilliseconds + " ms (pid " + p.Id + ")");

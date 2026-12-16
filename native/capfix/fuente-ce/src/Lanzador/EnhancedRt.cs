@@ -69,7 +69,7 @@ namespace ConsoleEnhancer
             {
                 rtPick = Math.Max(0, Math.Min(5, nivel));
                 try { Directory.CreateDirectory(Path.GetDirectoryName(RtFile)); Guardado.Escribir(RtFile, rtPick.ToString()); }
-                catch (Exception ex) { Log.Error("Enhanced RT: guardando lo elegido", ex); }
+                catch (Exception ex) { Log.Error("Nido RT: guardando lo elegido", ex); }
             }
         }
         // (ini) false = no es de aqui
@@ -104,7 +104,7 @@ namespace ConsoleEnhancer
                             if (File.Exists(ReflectionFile) && int.TryParse(File.ReadAllText(ReflectionFile), out value) && value >= 0 && value <= 3)
                                 reflection = value;
                         }
-                        catch (Exception ex) { Log.Error("Leyendo los reflejos de Enhanced RT", ex); }
+                        catch (Exception ex) { Log.Error("Leyendo los reflejos de Nido RT", ex); }
                     }
                     return reflection;
                 }
@@ -116,7 +116,7 @@ namespace ConsoleEnhancer
                 {
                     reflection = value;
                     try { Directory.CreateDirectory(Path.GetDirectoryName(ReflectionFile)); Guardado.Escribir(ReflectionFile, value.ToString()); }
-                    catch (Exception ex) { Log.Error("Guardando los reflejos de Enhanced RT", ex); }
+                    catch (Exception ex) { Log.Error("Guardando los reflejos de Nido RT", ex); }
                 }
             }
         }
@@ -135,7 +135,7 @@ namespace ConsoleEnhancer
 
     partial class TrayApp
     {
-        public static string RtNombre { get { return Tx.T("Enhanced RT (experimental)", "Enhanced RT (Experimental)"); } }
+        public static string RtNombre { get { return Tx.T("Nido RT (experimental)", "Nido RT (Experimental)"); } }
 
         // (1.3.13, "no me gustan esos nombres, es lioso, separalo mejor") Dos filas: cual (No / Basico / Completo) y, debajo, lo suyo: con el basico
         // la intensidad (niveles 1..3) y con el completo la resolucion (niveles 4 = 50 % y 5 = 100 %).
@@ -201,7 +201,7 @@ namespace ConsoleEnhancer
             if (n == ahora && !(Config.RtOffSesion && n > 0)) return;
             Config.RtOffSesion = false;   // (28-11: elegido a mano, vuelve aunque se quitara tras una caida)
             Config.EnhancedRtSet(n);
-            Log.Write("Enhanced RT (experimental): " + (n == 0 ? "apagado" : n >= 4 ? "completo al " + (n == 5 ? "100" : "50") + " %" : "encendido, nivel " + n) + " (menu de ajustes)");
+            Log.Write("Nido RT (experimental): " + (n == 0 ? "apagado" : n >= 4 ? "completo al " + (n == 5 ? "100" : "50") + " %" : "encendido, nivel " + n) + " (menu de ajustes)");
         }
 
         // (AjustesAplicar) solo han cambiado estas filas: sin reabrir la imagen, el motor lo cambia en marcha
@@ -210,7 +210,7 @@ namespace ConsoleEnhancer
             if (cambiadas.Count == 0) return false;
             foreach (string c in cambiadas) if (c != "rt" && c != "rtq" && c != "rtref") return false;
             RtAplicar(e);
-            ThreadPool.QueueUserWorkItem(delegate { try { SyncEngine(); } catch (Exception ex) { Log.Error("Enhanced RT: al motor", ex); } });
+            ThreadPool.QueueUserWorkItem(delegate { try { SyncEngine(); } catch (Exception ex) { Log.Error("Nido RT: al motor", ex); } });
             return true;
         }
     }

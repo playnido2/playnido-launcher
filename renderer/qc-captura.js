@@ -26,12 +26,19 @@
     if (r.e) st = r.e;
     if (r.globales) glob = r.globales;
   }
-  async function load() {
+  let alert = null;
+  function notice(data) { alert = data; redraw(); }
+  async function load(data = null) {
+    alert = data;
     const g = ++gen;
     st = null; glob = null; cambios = []; busy = false; msg = null; gNota = false;
-    const r = await pide({ op: 'estado' });
+    const retry = data?.retry;
+    const r = await pide(retry?.length ? { op: 'probar', pares: retry } : { op: 'estado' });
     if (g !== gen) return;
     toma(r); if (!r.e) st = false;
+    if (retry && st?.filas && r.e?.res === 'probado') {
+      cambios = retry.filter(([key, val]) => st.filas.some(f => f.id === key && f.activa !== false && f.sel !== f.orig && f.vals[f.sel] === val));
+    }
     redraw();
   }
   // (13-12-2026, el usuario: «estando en el GTA 6 he abierto el menú y al volver al menú de la PS5 seguía sin cambiarse al modo menú home hasta
@@ -47,7 +54,7 @@
       const key = e => JSON.stringify([e.enMenu, e.juego, e.fuente, e.filas, e.botones, e.puede, e.porque]);
       const changed = !st || key(st) !== key(r.e) || (r.globales && JSON.stringify(glob) !== JSON.stringify(r.globales));
       if (r.globales) glob = r.globales;
-      if (changed) { st = r.e; msg = null; redraw(); }
+      if (changed) { if (st?.juego !== r.e.juego || r.e.enMenu) alert = null; st = r.e; msg = null; redraw(); }
     } catch {} finally { vivoBusy = false; }
   }
   // Un paso a la izquierda o a la derecha en una fila (salta lo que la consola no deja elegir)
@@ -126,6 +133,20 @@
     return `<button class="wrow f stp${cambiada ? ' chg' : ''}" data-a="${esc(act + '|' + f.id + '|1')}" data-stp="${esc(act + '|' + f.id)}">${t}<span class="wb">` +
       `<span class="chev" data-d="-1">${I('chevron-left')}</span><span class="pfv"><b>${esc(v)}</b>${cambiada ? ' •' : ''}</span><span class="chev" data-d="1">${I('chevron-right')}</span></span></button>`;
   }
+
+  function warning() {
+    if (!alert || st.enMenu) return '';
+    const mul = st.filas?.find(f => f.id === 'efgmul' && f.activa !== false);
+    const rt = st.filas?.find(f => f.id === 'rtq' && f.activa !== false);
+    const title = alert.error ? 'No se pudo aplicar el perfil' :
+      alert.fps > 0 ? `${alert.fps} de ${alert.target} FPS` : `No se alcanzan los ${alert.target} FPS`;
+    const tip = alert.error || (rt
+      ? 'Baja la intensidad de Nido RT o desactiva los reflejos. Pulsa Aplicar para volver a medir.'
+      : mul && Number(mul.vals[mul.orig ?? mul.sel]) > 2
+        ? 'Reduce los efectos para mantener el objetivo. Si prefieres menos FPS, baja el multiplicador de Nido FG. Pulsa Aplicar para volver a medir.'
+        : 'Reduce la resolución o los efectos y pulsa Aplicar para volver a medir.');
+    return `<div class="capNotice" role="alert">${I('alert-triangle') || I('activity')}<div><b>${esc(title)}</b><span>${esc(tip)}</span></div></div>`;
+  }
   function body() {
     if (st === null) return '<p class="muted">Mirando los ajustes de la consola…</p>';
     if (st === false) return `<p class="muted">${msg ? msg.map(esc).join(' ') : 'Esperando los ajustes de la consola…'}</p><div class="row">${btn('Reintentar', 'capUndo', '', 'refresh-cw')}</div>`;
@@ -142,7 +163,7 @@
     const why = st.enMenu ? '<span>Los ajustes de imagen se cambian dentro de cada juego.</span>' : st.puede === 'si' ? '' : st.porque ? '<span>Ahora no se puede aplicar:</span> <span>' + esc(st.porque) + '</span>' : '';
     const bts = (st.botones || []).length ? `<div class="row" style="margin-top:1vh">${st.botones.map(b => btn(esc(b.nombre), 'capB|' + b.id, '', 'gamepad-2')).join('')}</div>` : '';
     const pie = cambios.length ? `<div class="row" style="margin-top:1vh">${btn(busy ? msg?.[0] || 'Comprobando…' : 'Aplicar', 'capApply', 'p', 'check')}${btn('Descartar', 'capUndo', '', 'x')}</div>` : '';
-    return head + (why ? `<p class="muted">${why}</p>` : '') + (msg ? `<p class="muted">${msg.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '') + pie + bts +
+    return head + warning() + (why ? `<p class="muted">${why}</p>` : '') + (msg ? `<p class="muted">${msg.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '') + pie + bts +
       `<div class="body"><div class="scroll"><div class="list">${h || '<span class="muted">Nada que ajustar ahora.</span>'}</div></div></div>`;
   }
   // true si el botón era suyo
@@ -154,5 +175,5 @@
     if (k === 'capB') { boton(v); return true; }
     return false;
   }
-  window.QCAP = { load, body, act, vivo };
+  window.QCAP = { load, body, act, vivo, notice };
 })();

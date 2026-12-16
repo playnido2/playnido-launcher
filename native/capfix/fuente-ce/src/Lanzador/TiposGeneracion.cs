@@ -72,7 +72,7 @@ namespace ConsoleEnhancer
                    Array.IndexOf(ClavesRetiradasPuente, k) >= 0;
         }
 
-        public static readonly string[] TiposGen = { "smooth", "xess", "fsr3", "efg", "vfg" };   // (1.2.4 ronda 6, ENHANCED: + Enhanced FG, EnhancedFg.cs)
+        public static readonly string[] TiposGen = { "smooth", "xess", "fsr3", "efg", "vfg" };   // (1.2.4 ronda 6, ENHANCED: + Nido FG, EnhancedFg.cs)
         public static bool TipoGen(string t) { return t == "smooth" || t == "xess" || t == "fsr3" || t == "efg" || t == "vfg"; }
 
         // Lo que va en lugar de DLSS FG / NVIDIA VFG en lo guardado (ParsePick); "" = lo del ini (hasta que Config.Load lo calcula)
@@ -141,7 +141,7 @@ namespace ConsoleEnhancer
                 case "generacion_vfg": VfgOfrecer = val.Trim() != "0"; return true;   // (1.3.5, FG: de serie 1, pero solo con las DLL del SDK y el motor listo)
                 case "vfg_fallo_aviso": VfgFalloAviso = val.Trim() != "0"; return true;   // (29-11, MotorFg.cs)
                 case "vfx_dir": VfgDirIni = val.Trim(); return true;   // (1.3.5, FG: la carpeta del SDK de NVIDIA Video Effects)
-                case "efg_multi_dlss5": EfgMultiDlss5 = val.Trim() != "0"; return true;   // (1.2.4 ronda 7, EFGFIX: de serie 1)   // (1.2.4 ronda 7, INTEGRA7: Enhanced FG x3 / x4 tambien con DLSS 5, EnhancedFg.cs)
+                case "efg_multi_dlss5": EfgMultiDlss5 = val.Trim() != "0"; return true;   // (1.2.4 ronda 7, EFGFIX: de serie 1)   // (1.2.4 ronda 7, INTEGRA7: Nido FG x3 / x4 tambien con DLSS 5, EnhancedFg.cs)
             }
             return CeParseXefgm(key, val) || CeParseMultiFsr(key, val) || CeParseBateria(key, val);   // (29-11: aviso_bateria*, BateriaMandos.cs)   // (1.2.4 ronda 6, FGMULTI: motor_fsr_multi*, MultiFsr.cs)   // (motor_xefg_dlss5: XefgMotor.cs. 1.2.4 ronda 6: proteccion* -Proteccion.cs, la de Magpie- fuera, ClavesRetiradas)
         }

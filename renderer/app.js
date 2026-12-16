@@ -188,7 +188,6 @@ document.addEventListener('focusin', e => {
 // foG: la ficha FPS objetivo de un juego abierta encima ({ key, r, prog, osErr })
 let foInfo = null, foBusy = false, foG = null;
 const FO_MODE = { auto:'Modo elegido por el juego', r85: '85 %', r75: '75 %', native: 'Sin escalado', dlaa: 'DLAA', q: 'Calidad', b: 'Equilibrado', p: 'Rendimiento', up: 'Ultra rendimiento' };
-const foApplyTimers = new Map();
 const FO_FG = { nativefg: 'Generación de fotogramas del juego', sm: 'Smooth Motion', afmf: 'AFMF', dlssg: 'DLSS Frame Generation', fsrfg: 'FSR Frame Generation', xefg: 'XeSS Frame Generation', os: 'OptiScaler' };
 // (11-12-2026, el usuario: «pone dlss pero hay gente que usará amd e intel») cada cosa con su nombre en esa gráfica: DLSS, FSR o XeSS (y
 // sin saberlo, «escalado»). p.up: 'dlss' -el del driver de NVIDIA-, 'os' -OptiScaler, que pone DLSS en NVIDIA RTX, XeSS en Intel y FSR en
@@ -200,7 +199,7 @@ const foUpTxt = (p, g) => p.up === 'dlss' ? 'DLSS' : p.up === 'os' ? `OptiScaler
 const foModeTxt = (m, up) => m === 'dlaa' && !/DLSS/.test(up || '') ? 'AA nativo' : FO_MODE[m] || m;
 const foFgTxt = (fg, p) => fg === 'os' ? `OptiScaler (${p && p.osOut === 'xefg' ? FO_FG.xefg : FO_FG.fsrfg})` : FO_FG[fg] || fg;
 // (11-12-2026, el usuario: «pon aun así entre paréntesis que puede ser que no se puedan conseguir los fps objetivo») junto a cada objetivo
-const FO_MAYBE = '<p class="info muted"><span>(puede que no se llegue a esos FPS en todos los juegos o equipos)</span></p>';
+const FO_MAYBE = '<p class="info muted">Playnido prepara los ajustes compatibles y los revisa al abrir cada juego. El rendimiento depende de tu equipo.</p>';
 const FO_ACTS = new Set(['foSet', 'foAck', 'foLink', 'foOsDel', 'foGame', 'foG', 'foOs', 'foDisp', 'foMore', 'foCeRtx', 'foOnHere', 'foCfgNow', 'foCfgChoose', 'foCfgReset', 'foOsRisk']);
 const foRes = h => (h >= 2160 ? '4K' : h + 'p');
 function foSub() { return !foInfo ? 'Los juegos a los FPS que elijas' : foInfo.on ? `${foInfo.fps} FPS · ${foRes(foInfo.res)}` : foInfo.ask ? 'Sin activar en este PC' : 'Desactivado'; }
@@ -254,14 +253,14 @@ const HDR_NO = { nonv: 'Solo con gráficas NVIDIA RTX.', nortx: 'Solo con gráfi
 // (en las apps de vídeo: con AMD o Intel no hay nada que pase a HDR el vídeo del navegador)
 const APP_NO = { nonv: 'En las apps de vídeo, solo con gráficas NVIDIA RTX: con AMD o Intel no hay forma de pasar a HDR el vídeo de las apps.', driver: 'Actualiza el driver de NVIDIA (551.23 o posterior) para usarlo.' };
 function foHtml() {
-  const head = '<div class="kicker">Ajustes · FPS objetivo</div><h1 class="sm">FPS objetivo</h1>';
+  const head = '<div class="kicker">Ajustes · Rendimiento</div><h1 class="sm">FPS objetivo</h1>';
   if (!foInfo) { foLoad(); return head + '<p class="info">Mirando la gráfica…</p>'; }
   const f = foInfo, ft = f.feats || {}, g = f.gpu, hc = f.hdrCan || {};
   // (lo que hay con esta gráfica, con sus nombres: NVIDIA, DLSS; AMD, FSR; Intel, XeSS. OptiScaler, en los juegos que no traen generación)
   const gv = g && g.vendor;
   const can = [...(gv === 'nvidia' ? [ft.dlss && 'DLSS', ft.dlssg && 'DLSS Frame Generation', ft.sm && 'Smooth Motion', ft.mfg && 'Multigeneración'] : gv === 'amd' ? ['FSR', 'FSR Frame Generation', ft.afmf && 'AFMF'] : gv === 'intel' ? ['XeSS', 'XeSS Frame Generation'] : []),
     ft.os && f.os && 'OptiScaler', (ft.frl || ft.capGlobal) && 'Límite de FPS'].filter(Boolean);
-  let h = head + (f.on ? `<p class="foBig" data-noi18n>${f.fps} FPS · ${foRes(f.res)}</p>` : '') +
+  let h = head +
     (foMore.aj ? `<p class="info muted">${g ? esc(g.name) : 'GPU pendiente'} · ${can.join(' · ')}</p>` + foCpuHtml(f.cpu) : '') +
     (f.ask ? '<p class="info accWarn">Activa FPS objetivo para permitir cambios en este PC.</p>' : '') +
     `<div class="actions wrap">${btn('Activado', 'foSet|on|1', f.on, f.on ? 'check' : 'gauge')}${btn('Desactivado', 'foSet|on|0', !f.on, !f.on ? 'check' : '')}</div>`;
@@ -270,17 +269,18 @@ function foHtml() {
     // hasta los hercios de ahora, así que se dice dónde subirlos)
     const d = Array.isArray(dispInfo) ? dispInfo.find(x => x.cur[0] === f.screen.w && x.cur[1] === f.screen.h) || dispCur() : null;
     const maxHz = d ? Math.max(0, ...d.modes.filter(m => m[0] === d.cur[0] && m[1] === d.cur[1]).map(m => m[2])) : 0;
-    h += foPortable(f);
-    h += foPriority(f.priority,'foSet');
-    if (!f.portable?.on) h += foSec('Objetivo predeterminado') +
-      '<p class="info foLab">FPS</p>' + foStep('foSet|fpsStep', f.fps + ' FPS', f.fpsSet ? `<span>tu pantalla va a ${f.screen.hz} Hz</span>` : 'Automático: los Hz de tu pantalla') + FO_MAYBE +
-      (maxHz >= f.screen.hz + 10 ? `<p class="info muted">Tu pantalla admite ${maxHz} Hz y ahora va a ${f.screen.hz}: súbela en Ajustes › Pantalla para poder elegir más FPS.</p><div class="actions wrap">${btn('Ir a Pantalla', 'foDisp', 0, 'monitor')}</div>` : '') +
-      '<p class="info foLab">Resolución</p><p class="info muted">En automático, Playnido intenta conservar la resolución de tu pantalla. Puede reducirla en el juego si hace falta.</p>' + foStep('foSet|resStep', foRes(f.res), f.resSet ? '' : 'La de tu pantalla');
+    const mobile = f.portable?.on, battery = f.portable?.battery;
+    const goal = mobile ? 'foSet|' + (battery ? 'battery' : 'plugged') + 'FpsStep' : 'foSet|fpsStep';
+    h += foSec('Objetivo general') + '<div class="foGoals">' +
+      foStep(goal, f.fps + ' FPS', mobile ? (battery ? 'Con batería' : 'Con corriente') : 'Pantalla · ' + f.screen.hz + ' Hz') + '</div>' + FO_MAYBE +
+      (maxHz >= f.screen.hz + 10 ? `<p class="info muted">Tu pantalla admite ${maxHz} Hz y ahora va a ${f.screen.hz}: súbela en Ajustes › Pantalla para poder elegir más FPS.</p><div class="actions wrap">${btn('Ir a Pantalla', 'foDisp', 0, 'monitor')}</div>` : '');
+    if (foMore.aj) h += foPortable(f);
+    if (foMore.aj && !mobile) h += '<p class="info foLab">Resolución</p><p class="info muted">En automático, Playnido intenta conservar la resolución de tu pantalla. Puede reducirla en el juego si hace falta.</p>' + foStep('foSet|resStep', foRes(f.res), f.resSet ? '' : 'La de tu pantalla');
     h +=
       `<div class="actions wrap">${btn(foMore.aj ? 'Menos opciones' : 'Más opciones', 'foMore|aj', 0, 'sliders-horizontal')}</div>`;
     if (foMore.aj) {
       h += foSec('Generación de fotogramas') +
-        '<p class="info muted">Puede subir los FPS visibles a cambio de algo de retardo. Se desactiva en el modo Respuesta y en juegos competitivos o con antitrampas detectados.</p>' +
+        '<p class="info muted">Puede subir los FPS visibles a cambio de algo de retardo. Se desactiva en juegos competitivos o con antitrampas detectados.</p>' +
         `<div class="actions wrap">${btn('Por encima de 60 FPS', 'foSet|fg|1', f.fg, f.fg ? 'check' : 'monitor-play')}${btn('Nunca', 'foSet|fg|0', !f.fg, !f.fg ? 'check' : '')}</div>`;
       // (11-12-2026: FPS objetivo lo pone solo en los juegos que no traen generación de fotogramas, y lo quita cuando ya no hace falta)
       if (f.osAvail) h += foSec('OptiScaler') + '<p class="info muted"><span>Da generación de fotogramas a los juegos que no la traen: con un objetivo de más de 60 FPS, Playnido lo pone solo en ellos y lo quita cuando ya no hace falta.</span> <span>Es un programa libre de otros (GPL-3.0): se descarga una vez de su GitHub. Nunca en juegos online o con antitrampas.</span></p>' +
@@ -469,9 +469,12 @@ async function foGame(key) {
   const r = await api.fpsObj('game', key).catch(() => null);
   if (foG !== view) return;
   view.r = r; foOvDraw(true);
-  if (!r?.scanning) return;
+  if (r?.scanning || r?.preparingTarget) await foWaitTarget(view,r,view.seq);
+}
+async function foWaitTarget(view,r,seq) {
+  const key = view.key;
   const ready = await api.fpsObj('gameReady', key).catch(() => null);
-  if (foG !== view || view.r !== r || view.seq || view.prog || view.cfgBusy || !ready || ready.error) return;
+  if (foG !== view || view.r !== r || view.seq !== seq || view.prog || view.cfgBusy || !ready || ready.error) return;
   view.r = ready;
   foOvDraw(false);
 }
@@ -520,9 +523,9 @@ const FO_SET = [[/shadow/i, 'Sombras'], [/globalillum|light/i, 'Iluminación'], 
   [/foliage|veget|grass/i, 'Vegetación'], [/postproc|bloom|motionblur|depthoffield|dof/i, 'Posprocesado'], [/textur/i, 'Texturas'], [/shad(e|ing)/i, 'Sombreado'], [/water/i, 'Agua'], [/viewdist|drawdist|lod|detail|object/i, 'Distancia y detalle'], [/character/i, 'Personajes'],
   [/ScreenPercentage|ResolutionQuality/i, 'Escala de resolución'], [/fps|framerate/i, 'Límite de FPS'], [/sync/i, 'VSync'], [/quality|preset/i, 'Calidad general']];
 const FO_SETW = { size:'Resolución del juego', effect:'Efectos gráficos', dynamic:'Resolución dinámica', res: 'Escala de resolución', lim: 'Límite de FPS', vsync: 'VSync', fs: 'Pantalla completa', dlss: 'Escalado', up: 'Escalado', upMode: 'Modo del escalado', fg: 'Generación de fotogramas', fgOff: 'Generación de fotogramas', rt: 'Trazado de rayos', tex: 'Texturas' };
-const foSetN = x => { const l = FO_SETW[x.w] || (FO_SET.find(([rx]) => rx.test(x.k)) || [])[1]; return l ? `<span>${l}</span>` : foB(esc(x.k)); };
+const foSetN = x => { const l = FO_SETW[x.w] || (FO_SET.find(([rx]) => rx.test(x.k)) || [])[1]; return (x.api ? `<span>${esc(x.api)} · </span>` : '') + (l ? `<span>${l}</span>` : foB(esc(x.k))); };
 // (la escala, en %: unos juegos la guardan como 58 y otros como 0.58)
-const foSetV = (v, w) => v == null ? '–' : w === 'res' && /^\d+(\.\d+)?$/.test(v) && +v > 0 ? Math.round(+v <= 2 ? v * 100 : +v) + ' %' : esc(String(v).replace(/^(-?\d+)\.0+$/, '$1'));
+const foSetV = (v, w) => v == null ? '–' : v === '' ? 'Auto' : w === 'res' && /^\d+(\.\d+)?$/.test(v) && +v > 0 ? Math.round(+v <= 2 ? v * 100 : +v) + ' %' : esc(String(v).replace(/^(-?\d+)\.0+$/, '$1'));
 // (de antes → a ahora. Un límite de 0 es «sin límite»; sin valor de antes -no estaba en su archivo-, solo el de ahora)
 const foSetCh = x => (x.w === 'lim' && x.p != null && +x.p === 0 ? '<span>sin límite</span> ' : '') + `<b data-noi18n style="white-space:nowrap">${x.p == null ? '' : x.w === 'lim' && +x.p === 0 ? '→ ' : foSetV(x.p, x.w) + ' → '}${foSetV(x.n, x.w)}</b>`;
 const FO_CFG = { nuevo: 'El juego todavía no ha guardado sus ajustes en este PC: ábrelo una vez y Playnido los cambia al cerrarlo.', no: 'Playnido no ha encontrado dónde guarda este juego sus ajustes.', mirar: 'Playnido busca sus ajustes al abrirlo.',
@@ -535,12 +538,13 @@ const FO_NOW = { done: 'Ajustes cambiados y comprobados.', ok: 'Ya estaban cambi
 function foNowHtml(r) {
   const c = r.cfg, n = r.now, b = foG && foG.cfgBusy;
   let h = '';
-  if (b) h += '<p class="info">Buscando y cambiando sus ajustes…</p>';
-  else if (n && !(c && !c.rows.some(x => x.s === 'ok') && (c.e === n.k || c.st === n.k) && n.k !== 'busy' && n.k !== 'nada')) { const t = FO_NOW[n.k] || FO_CFGE[n.k] || FO_CFG[n.k] || 'No se han podido cambiar sus ajustes.', ok = n.k === 'done' || n.k === 'ok' || n.k === 'nada'; h += `<p class="info ${ok ? 'accOk' : 'accWarn'}">${I(ok ? 'circle-check' : 'info')}<span>${t}</span></p>`; }
+  if (b || r.preparingTarget) h += '<p class="info">Aplicando y verificando los ajustes…</p>';
+  else if (r.targetOnClose && r.running) h += '<p class="info">El juego está abierto. Al cerrarlo se prepararán los ajustes para la siguiente partida.</p>';
+  else if (n && !(c?.rows.some(x => x.s === 'ok') && ['done','ok'].includes(n.k)) && !(c && !c.rows.some(x => x.s === 'ok') && (c.e === n.k || c.st === n.k) && n.k !== 'busy' && n.k !== 'nada')) { const t = FO_NOW[n.k] || FO_CFGE[n.k] || FO_CFG[n.k] || 'No se han podido cambiar sus ajustes.', ok = n.k === 'done' || n.k === 'ok' || n.k === 'nada'; h += `<p class="info ${ok ? 'accOk' : 'accWarn'}">${I(ok ? 'circle-check' : 'info')}<span>${t}</span></p>`; }
   if (c && c.st !== 'comp' && !r.running && (foG?.more || ['no','deaf','sin','err','ro','nuevo'].includes(c.st))) {
     h += `<div class="actions wrap">${btn('Elegir archivo y aplicar ajustes', 'foCfgChoose|' + r.key, 0, 'folder')}${r.selectedCfg ? btn('Volver a detección automática','foCfgReset|' + r.key,0,'rotate-ccw') : ''}</div>`;
   }
-  if (c && c.st !== 'comp' && !r.running) h += `<div class="actions wrap" style="margin-bottom:12px">${btn('Aplicar ahora','foCfgNow|' + r.key,0,'sliders-horizontal')}</div>`;
+  if (c && c.st !== 'comp' && !r.running && !r.preparingTarget && foG?.more) h += `<div class="actions wrap" style="margin-bottom:12px">${btn('Aplicar ahora','foCfgNow|' + r.key,0,'sliders-horizontal')}</div>`;
   return h;
 }
 function foCfgHtml(r) {
@@ -548,6 +552,15 @@ function foCfgHtml(r) {
   const up = f => f.slice(0, f.lastIndexOf('\\') + 1), f2 = c.file2 && c.file && up(c.file2) === up(c.file) ? c.file2.slice(up(c.file2).length) : c.file2;
   const ok = c.rows.filter(x => x.s === 'ok'), seen = new Set(), ask = c.ask.filter(x => { const n = foSetN(x); return !seen.has(n) && seen.add(n); });
   let h = foSec('Ajustes del juego');
+  if (r.pausedSettings) {
+    h += '<p class="info accWarn">El juego se cerró dos veces en menos de 30 segundos. Playnido ha pausado los cambios automáticos en su archivo.</p>';
+    if (foG?.cfgBusy) return h + '<p class="info">Verificando los ajustes…</p>';
+    if (!r.running) h += '<div class="actions wrap">' + btn('Volver a probar los ajustes','foCfgNow|' + r.key + '|retry',0,'rotate-ccw') + '</div>';
+    return h;
+  }
+  if (r.preparingTarget || r.targetOnClose && r.running) return h + foNowHtml(r);
+  if (!r.now && !r.running && c.st === 'nada' && !ok.length && !ask.length)
+    h += '<p class="info muted">No se han cambiado valores en el archivo para este objetivo. Se volverán a evaluar al abrir el juego.</p>';
   if (ok.length) h += `<p class="info accOk">${I('circle-check')}<span><span>Cambiado por Playnido y comprobado en su archivo:</span> ${ok.map(x => `${foSetN(x)} ${foSetCh(x)}${x.w === 'lim' && r.plan.fg ? ' <span>(antes de la generación de fotogramas)</span>' : ''}`).join(' · ')}</span></p>`;
   else if (!ask.length || c.st !== 'ok') { const t = c.st === 'err' ? FO_CFGE[c.e] || 'No se han podido cambiar sus ajustes.' : c.st === 'nada' || (foG?.more && r.say && r.say.k === c.st) ? '' : FO_CFG[c.st]; if (t) h += `<p class="info${c.st === 'nada' || c.st === 'mirar' || c.st === 'nuevo' || c.st === 'comp' ? ' muted' : ' accWarn'}">${c.st === 'nada' || c.st === 'mirar' || c.st === 'nuevo' || c.st === 'comp' ? t : I('info') + `<span>${t}</span>`}</p>`; }
   if (c.rows.some(x => x.s === 'gone')) h += '<p class="info accWarn">No se ha podido volver a leer el archivo de ajustes.</p>';
@@ -582,15 +595,8 @@ function foForecast(f) {
   const range = f.low === f.high ? f.low : f.low + '–' + f.high;
   return range + (f.observed ? ' FPS medidos' : ' FPS estimados') + (f.generated ? ' · ' + Number(f.base) + ' FPS de base con generación ×' + Number(f.mult) : '');
 }
-function foPriority(priority='balanced',scope,running) {
-  return '<p class="info foLab">'+(scope==='foG'?'Prioridad para este juego':'Prioridad predeterminada')+'</p><div class="actions wrap foPriority">' +
-    [['balanced','Equilibrio'],['stable','Estabilidad'],['response','Respuesta']].map(([value,name]) =>
-      btn(name,scope+'|priority|'+value,priority===value,priority===value?'check':'')).join('') +
-    '</div><p class="info muted">' + (priority==='stable' ? 'Reserva más margen para las escenas exigentes.' :
-      priority==='response' ? 'Sin generación de fotogramas para reducir el retardo.' :
-      'Busca la mayor calidad que mantenga los FPS objetivo.') + (running ? ' Se aplicará al volver a abrir el juego.' : '') + '</p>';
-}
 function foGameHtml(r) {
+  let actions = '';
   const close = btn('Cerrar', 'close', 0, 'x');
   if (!r || r.error) return `<div data-fo class="kicker">FPS objetivo</div><h2>FPS objetivo</h2><p class="info">No se ha podido mirar este juego.</p><div class="actions">${close}</div>`;
   const p = r.plan, pk = p.pick, off = r.mode === 'off', on = r.on && !off;
@@ -604,7 +610,6 @@ function foGameHtml(r) {
     // (11-12-2026: si el cálculo dice que no llega -un juego con tope de 60, una gráfica justa-, lo que se espera, en vez del aviso general)
     h += on ? `<div class="foGoals">
         ${foStep('foG|fpsStep',p.T+' FPS',r.fpsSet?'Objetivo del juego':r.portable?.on?(r.portable.battery?'Con batería':'Con corriente'):r.fpsAll?'Objetivo general':'Pantalla · '+Number(r.screen?.hz || p.T)+' Hz')}
-        ${foStep('foG|resStep',foRes(p.requestedH || p.H), r.resSet?'Resolución del juego':r.resAll?'Resolución general':'Resolución automática')}
       </div>` : '<p class="foBig">Desactivado para este juego</p>';
     if (on) {
       // (con el nombre de su gráfica: DLSS, FSR o XeSS; el del juego, el que hay que elegir en su menú)
@@ -642,7 +647,6 @@ function foGameHtml(r) {
           if (last.rough) h += '<p class="info muted">' + (last.gpuLow >= 88 ? 'Caídas con la GPU al límite. El plan da más margen a las escenas exigentes.' : last.gpuLow >= 5 ? 'Hubo caídas con margen en la GPU. Bajar la resolución puede ayudar poco.' : 'Hubo caídas de FPS. Faltan lecturas de la GPU para identificar la causa.') + '</p>';
         } else h += `<p class="info">Última medición · ${Number(last.out)} FPS${height > 0 ? ' a ' + foRes(height) : ''}${last.gpu >= 0 ? ' · GPU ' + Number(last.gpu) + ' %' : ''}</p>`;
       }
-      h += foPriority(p.priority,'foG',r.running);
       if (r.suggestion?.fps) {
         const advice=r.suggestion;
         h += `<div class="foSuggest"><span>${advice.reason==='cap'?'Límite detectado en el juego o el controlador':'Objetivo más estable según la última medición'}</span>${btn('Usar '+Number(advice.fps)+' FPS','foG|fps|'+Number(advice.fps),0,'gauge')}</div>`;
@@ -681,18 +685,19 @@ function foGameHtml(r) {
       }
       h += foCfgHtml(r);
     }
-    h += `<div class="actions wrap">${btn(off ? 'Activar en este juego' : 'Desactivar en este juego', 'foG|mode|' + (off ? 'auto' : 'off'), off ? 1 : 0, 'power')}</div>`;
+    actions += btn(off ? 'Activar en este juego' : 'Desactivar en este juego', 'foG|mode|' + (off ? 'auto' : 'off'), off ? 1 : 0, 'power');
     if (foG?.more || foG?.prog || !on) h += foOsHtml(r);
     if (on) {
       // (cambiado con el juego abierto: en NVIDIA, el perfil del driver ya se leyó al abrirlo)
       if (r.running && r.appliedT && r.appliedT !== p.T) h += `<p class="info muted">${r.nv ? `Ahora va a ${r.appliedT} FPS: el driver de NVIDIA solo lo lee al abrir el juego, así que el nuevo objetivo vale desde la próxima vez.` : 'El nuevo objetivo ya vale.'}</p>`;
-      if (r.fpsSet || r.resSet || r.prioritySet) h += `<div class="actions wrap">${btn('Como en Ajustes', 'foG|tgtDef|1', 0, 'rotate-ccw')}</div>`;
+      if (r.fpsSet || r.resSet) actions += btn('Usar objetivo general', 'foG|tgtDef|1', 0, 'rotate-ccw');
     }
   }
-  h += `<div class="actions wrap">${btn(foG?.more ? 'Menos opciones' : 'Más opciones','foMore|game',0,'sliders-horizontal')}</div>`;
+  h += `<div class="actions wrap foTools">${actions}${btn(foG?.more ? 'Menos opciones' : 'Más opciones','foMore|game',0,'sliders-horizontal')}${foG?.more ? '' : close}</div>`;
   if (foG?.more) {
   h += foHdrHtml(r);
   if (on) {
+    h += foStep('foG|resStep',foRes(p.requestedH || p.H), r.resSet?'Resolución del juego':r.resAll?'Resolución general':'Resolución automática');
     if (!p.comp.v) h += foSec('Generación de fotogramas') + '<p class="info muted">Imágenes que crea la gráfica entre las del juego: más FPS, algo más de retraso. Con un objetivo de más de 60 FPS, siempre; nunca en juegos competitivos u online.</p>' +
       `<div class="actions wrap">${btn('Automática sobre 60 FPS', 'foG|fg|auto', r.fgSet !== 'no', r.fgSet !== 'no' ? 'check' : 'monitor-play')}${btn('Generación: nunca', 'foG|fg|no', r.fgSet === 'no', r.fgSet === 'no' ? 'check' : '')}</div>`;
     h += foSec('Competitivo u online') + `<p class="info muted"><span>En ellos, nunca generación de fotogramas ni OptiScaler: solo el escalado, el límite y menos retraso.</span> <span>${FO_SRC[p.src] || ''}</span></p>` +
@@ -700,7 +705,7 @@ function foGameHtml(r) {
       `<div class="actions wrap">${btn('Competitivo: automático', 'foG|comp|auto', p.comp.over === 'auto', p.comp.over === 'auto' ? 'check' : '')}${btn('Es competitivo', 'foG|comp|yes', p.comp.over === 'yes', p.comp.over === 'yes' ? 'check' : 'shield-alert')}${btn('No es competitivo', 'foG|comp|no', p.comp.over === 'no', p.comp.over === 'no' ? 'check' : '')}</div>`;
   }
   }
-  h += `<div class="actions wrap" style="margin-top:2.4vh">${close}</div>`;
+  if (foG?.more) h += `<div class="actions wrap" style="margin-top:2.4vh">${close}</div>`;
   return `<div data-fo class="kicker">FPS objetivo</div><h2 data-noi18n>${esc(r.title)}</h2><div data-foscroll style="${FO_SCROLL}">${h}</div>`;
 }
 // RTX HDR en este juego: como en Ajustes, sí o no (el usuario: «da opcion de activar rtx hdr en los juegos»). Sin NVIDIA RTX, el HDR
@@ -757,8 +762,7 @@ async function foAct(k, v, w) {
   if (k === 'foSet') {
     if (v === 'on' && w === '1' && foInfo && foInfo.needAck) { foAsk(); return; }
     const o = {}, step = v === 'fpsStep' || v === 'resStep', was = foInfo ? foInfo.fps + '|' + foInfo.res : '';
-    if (v === 'priority') o.priority=w;
-    else if (v === 'portable') o.portable=w;
+    if (v === 'portable') o.portable=w;
     else if (v === 'clearDefaults') { o.fps=0; o.res=0; }
     else if (step || /^(battery|plugged)(Fps|Res)Step$/.test(v)) o[v] = +w;   // (− y +: un paso en la lista de la pantalla; lib/fpsobjetivo.js)
     else if (v === 'fps') o.fps = foInfo && +w === foInfo.screen.hz ? 0 : +w;   // (los hercios de la pantalla: «0», que sigue a la pantalla si cambia)
@@ -774,7 +778,7 @@ async function foAct(k, v, w) {
   if (k === 'rawg') { await api.openSite('https://rawg.io/'); return; }   // (14-12-2026: la atribución de las notas que da RAWG, mcRawg)
   if (k === 'foLink') { const u = foInfo && foInfo.osLinks && foInfo.osLinks[v]; if (u) await api.openSite(u); return; }
   if (k === 'foAck') {
-    if (v === '1') { const r = await api.fpsObj('set', { on: true }); if (r) foInfo = r; }
+    if (v === '1') { const r = await api.fpsObj('set', { on: true, key:foAskBack }); if (r) foInfo = r; }
     sound('toggle'); closeOv(); foRefresh(); foMarks();
     if (foAskBack) { const b = foAskBack; foAskBack = null; foGame(b); }
     return;
@@ -792,30 +796,20 @@ async function foAct(k, v, w) {
   // (desde la ficha de un juego con FPS objetivo apagado: se enciende -para todos- y la ficha, al día)
   if (k === 'foOnHere') {
     if (foInfo && foInfo.needAck) { foAsk(foG.key); return; }
-    const key = foG.key, r = await api.fpsObj('set', { on: true }); if (r) foInfo = r;
+    const key = foG.key, r = await api.fpsObj('set', { on: true, key }); if (r) foInfo = r;
     sound('toggle'); foMarks();
     const g = await api.fpsObj('game', key).catch(() => null);
-    if (foG && foG.key === key && g && !g.error) { foG.r = g; foOvDraw(true); }
+    if (foG && foG.key === key && g && !g.error) { foG.r = g; foOvDraw(true); if (g.preparingTarget || g.scanning) foWaitTarget(foG,g,foG.seq); }
     return;
   }
   if (k === 'foG') {
     const before = foG.r && foG.r.plan ? foG.r.plan.T + '|' + (foG.r.plan.requestedH || foG.r.plan.H) : '', step = v === 'fpsStep' || v === 'resStep';
     const key = foG.key, view = foG;
-    clearTimeout(foApplyTimers.get(key));
-    foApplyTimers.delete(key);
     const seq = view.seq = (view.seq || 0) + 1;
-    const r = await api.fpsObj('gameSet', v === 'tgtDef' ? { key, fps: 0, res: 0, priority:'auto' } : { key, [v]: w });
+    const r = await api.fpsObj('gameSet', v === 'tgtDef' ? { key, fps: 0, res: 0 } : { key, [v]: w });
     if (foG !== view || view.seq !== seq) return;
     if (r && !r.error) foG.r = r;
-    if (r?.on && r.mode !== 'off' && !r.running && v !== 'hdr') {
-      foApplyTimers.set(key, setTimeout(async () => {
-        foApplyTimers.delete(key);
-        const info = await api.fpsObj('prepare',key).catch(() => null);
-        if (foG !== view || view.seq !== seq || !info || info.error) return;
-        view.r = info;
-        foOvDraw(false);
-      },450));
-    }
+    if (r?.preparingTarget || r?.scanning) foWaitTarget(view,r,seq);
     // (el tick del botón FPS objetivo de su ficha, al día: lo elegido en este juego)
     if (v === 'mode' && r && !r.error && foInfo) { foInfo.gm = Object.assign({}, foInfo.gm, { [foG.key]: r.mode === 'off' ? 'off' : 'on' }); foMarks(); }
     sound(step && r && r.plan && r.plan.T + '|' + (r.plan.requestedH || r.plan.H) === before ? 'error' : 'toggle');
@@ -824,11 +818,9 @@ async function foAct(k, v, w) {
   if (['foCfgNow','foCfgChoose','foCfgReset'].includes(k)) {
     if (foG.cfgBusy) return;
     const key = foG.key;
-    clearTimeout(foApplyTimers.get(key));
-    foApplyTimers.delete(key);
     foG.seq = (foG.seq || 0) + 1;
     foG.cfgBusy = true; foOvDraw();
-    const op = k === 'foCfgChoose' ? 'cfgChoose' : k === 'foCfgReset' ? 'cfgReset' : 'cfgNow';
+    const op = k === 'foCfgChoose' ? 'cfgChoose' : k === 'foCfgReset' ? 'cfgReset' : w === 'retry' ? 'cfgRetry' : 'cfgNow';
     const r = await api.fpsObj(op, key).catch(() => null);
     if (!foG || foG.key !== key) return;
     foG.cfgBusy = false;
@@ -2041,7 +2033,7 @@ function progressHero(k){
   const game=e.pcKey&&(lib()||[]).find(x=>x.key===e.pcKey);
   const art=game?.hero||e.img, date=fmtDate(e.last);
   setBg(art,e.title);
-  trailer(game?.store==='steam'?{id:game.id}:{title:e.title});
+  trailer({ title:e.title, id:game?.store==='steam' ? game.id : null, year:game?.year });
   const sets=achFor(e).filter(a=>a.total>0),selected=progressSeries(e,progressView);
   if(selected&&sets[0]!==selected)sets.unshift(...sets.splice(sets.indexOf(selected),1));
   const split=Object.entries(e.plats).filter(p=>p[1]>0).sort((a,b)=>b[1]-a[1]);
@@ -2222,200 +2214,276 @@ const trVol = () => 0.15;   // volumen de los tráilers con sonido (vienen maste
 let startInfo = { mode: null, shell: false };
 const START_N = { no: 'No', sesion: 'Con el escritorio', consola: 'Modo consola' };
 const gameOpen = () => !!launchingNow || running.size > 0 || !!(ceInfo && ceInfo.running);
-function trKill() {   // (para y quita cualquier tráiler: el pequeño, el completo y el de YouTube)
+let trQ = null, fullTr = null, trEnded = null, trView = false;
+const hoverSound = () => true;
+const trailerKey = q => q ? [q.store, q.sku || q.id || q.title, q.year].join('|') : '';
+function trKill() {
+  clearTimeout(trTimer);
+  trWant = null;
   trViewOff();
-  clearTimeout(trTimer); trWant = null; stopFull(); ytStop();
-  const v = $('bgVid'); if (v) { v.pause(); v.classList.remove('on'); v.muted = true; }
-  if (trSound) { trSound = false; musicLevel(); }
-}
-// (11-12-2026, el usuario: «Fortnite no sé por qué no tiene ni portada y el vídeo suena pero no se ve») el vídeo va dentro del fondo
-// (#bgImg), que solo se ve encendido («on»), y en un juego sin imagen de fondo (Fortnite, de Epic: su tráiler es el de la eShop de
-// Nintendo) seguía apagado: sonaba sin verse. Ahora, al salir el vídeo se enciende también el fondo. Y un vídeo que llega sin imagen
-// (videoWidth 0: sin pista de vídeo o una que este PC no puede descodificar) no se enseña: se para y queda la imagen del juego (y se
-// apunta en error.log, para saber en qué PC pasa). live: ¿sigue siendo el que toca?
-function vidOn(v, live) {
-  const show = () => { if (!live()) return true; if (!(v.videoWidth > 0)) return false; v.classList.add('on'); $('bgImg').classList.add('on'); return true; };
-  v.onerror = () => { if (live()) vidBad(v); };
-  if (show()) return;
-  // (aún sin tamaño: se espera un poco a que lo diga)
-  const h = () => { if (show()) { clearTimeout(t); v.removeEventListener('resize', h); } };
-  const t = setTimeout(() => { v.removeEventListener('resize', h); if (!show() && live()) vidBad(v); }, 2500);
-  v.addEventListener('resize', h);
-}
-function vidBad(v) {
-  v.onerror = null;
-  const k = trWant, src = /^blob:/.test(v.currentSrc || '') ? 'tráiler de Steam' : String(v.currentSrc || '').slice(0, 160);
-  try { api.logNote(`vídeo sin imagen (videoWidth ${v.videoWidth || 0}, error ${(v.error && v.error.code) || 0}): ${src}`); } catch {}
-  if (fullTr) stopFull(); else { v.pause(); v.classList.remove('on'); v.muted = true; }
-  if (trSound) { trSound = false; musicLevel(); }
-  trViewOff();
-  if (k) trEnded = { k, full: true };
+  stopFull();
 }
 function trailer(q) {
   trCalled = true;
-  document.body.classList.toggle('noTr', !q);   // (la ayuda de abajo solo enseña «X Tráiler» si lo elegido tiene)
+  document.body.classList.toggle('noTr', !q);
   if (gameOpen()) { trKill(); return; }
-  if (q && fullTr && fullTr.k === String(q.id || q.title || '')) return;   // (sigue el completo)
-  stopFull();
+  const k = trailerKey(q);
+  if (k && fullTr?.k === k) return;
+  trKill();
   trQ = q;
-  const v = $('bgVid'); if (!v) return;
-  clearTimeout(trTimer);
-  const k = q ? String(q.id || q.title || '') : '';
-  if (k && k === trWant && (v.classList.contains('on') || (yt && yt.k === k))) return;
-  trWant = k; v.classList.remove('on'); v.pause(); ytStop();
-  if (!k || tab==='horas' || (trEnded && trEnded.k === k)) return;
-  trTimer = setTimeout(async () => {
-    // Con sonido al pasar (Ajustes): directamente el tráiler completo con su sonido
-    if (hoverSound()) { if (trWant === k && document.hasFocus()) trailerFull(true); return; }
-    const u = await api.trailer(q);
-    if (trWant !== k || !document.hasFocus()) return;
-    if (!u) {   // (no está en Steam: el de la eShop de Nintendo, de fondo; el de YouTube no va de fondo: solo con Ⓧ, a pantalla completa -ver ytShow-)
-      const id = q.title && !q.id ? await api.ytTrailer(q.title) : null;
-      if (!id || !/^https:/.test(id) || trWant !== k || !document.hasFocus() || fullTr) return;
-      v.muted = true; v.loop = false;   // (el vídeo de la eShop de Nintendo: un .mp4, como los de Steam)
-      v.onended = () => { if (trWant === k && !fullTr) { v.classList.remove('on'); trEnded = { k, full: false }; } };
-      v.src = id; v.currentTime = 0;
-      v.play().then(() => { if (trWant === k) vidOn(v, () => trWant === k && !fullTr); }).catch(() => {});
-      return;
-    }
-    // Al terminar se para y queda el fondo del juego (no vuelve a empezar hasta que te muevas)
-    v.muted = true; v.loop = false;
-    v.onended = () => { if (trWant === k && !fullTr) { v.classList.remove('on'); trEnded = { k, full: false }; } };
-    v.src = u; v.currentTime = 0;
-    v.play().then(() => { if (trWant === k) vidOn(v, () => trWant === k && !fullTr); }).catch(() => {});
+  trWant = k;
+  if (!k || tab === 'horas' || trEnded?.k === k) return;
+  trTimer = setTimeout(() => {
+    if (trWant === k && document.hasFocus()) trailerFull(true);
   }, 1500);
 }
-// ---------- tráiler completo: al entrar en un juego (A), 1080p con sonido, por trozos (MediaSource) ----------
-let trQ = null, fullTr = null;
-let trEnded = null;   // { k, full }: el tráiler de ese juego ya terminó; no vuelve a salir hasta que te muevas
 function stopFull() {
-  if (!fullTr) return false;
-  fullTr.dead = true; if (fullTr.yt) ytStop(); fullTr = null;
-  const v = $('bgVid');
-  v.pause(); v.classList.remove('on'); v.removeAttribute('src'); v.load();
-  v.muted = true; v.loop = false;
+  const st = fullTr;
+  if (!st) return false;
+  fullTr = null;
+  st.cancel?.();
+  ytStop();
   if (trSound) { trSound = false; musicLevel(); }
   return true;
 }
-// Ⓧ: el tráiler a pantalla completa, sin nada encima; cualquier botón vuelve (y al acabar el tráiler)
-let trView = false;
+// La ficha sigue visible mientras se resuelve el vídeo. B cancela la espera.
 function trViewOn() {
-  if (trView || !trQ || gameOpen() || $('ov').classList.contains('show') || launchingNow) return false;
-  const k = String(trQ.id || trQ.title || '');
-  trView = true; document.body.classList.add('trview'); sound('tab');
-  if (trEnded && trEnded.k === k) trEnded = null;
-  if (!fullTr || fullTr.k !== k) { trWant = k; trailerFull(true); }
+  if (trView || !trQ || gameOpen() || $('ov').classList.contains('show')) return false;
+  trView = true;
+  sound('tab');
+  trEnded = null;
+  trWant = trailerKey(trQ);
+  if ($('bgVid').classList.contains('on')) document.body.classList.add('trview');
+  else document.body.classList.add('trLoading');
+  trailerFull(true);
   return true;
 }
-// (12-12-2026, revisión legal) al salir de la pantalla completa, el de YouTube se para: no puede seguir sonando por detrás de la app (ver ytShow)
-function trViewOff() { if (!trView) return false; trView = false; document.body.classList.remove('trview'); if (fullTr && (fullTr.yt||tab==='horas')) stopFull(); return true; }
-const hoverSound = () => true;   // (tráiler con sonido ya al pararte en un juego)
-async function trailerFull(hover) {
-  if (gameOpen()) return;
-  const here = () => hover ? trWant === k && document.hasFocus() : !!document.activeElement.closest('#hero');
-  const q = trQ;
-  if (!q) return;
-  const k = String(q.id || q.title || '');
-  if (fullTr && fullTr.k === k) return;
-  if (trEnded && trEnded.k === k && trEnded.full) return;
-  stopFull();
-  const st = { k, dead: false };
-  fullTr = st;
-  // (12-12-2026) con Ⓧ y sin tráiler -no lo hay, o no hay internet- la pantalla se quedaba en negro hasta pulsar algo: se vuelve y se dice
-  const nada = (decir) => { if (fullTr !== st) return; stopFull(); if (trViewOff() && decir) toast('No se ha encontrado su tráiler'); };
-  const inf = await api.trailerInfo(q).catch(() => null);
-  if (st.dead || !here()) return nada();
-  if (!inf) {   // (no está en Steam: el de la eShop de Nintendo o el de YouTube, entero y con sonido; el de YouTube solo a pantalla completa -Ⓧ, trView-, ver ytShow)
-    const id = q.title && !q.id ? (yt && yt.k === k ? yt.id : await api.ytTrailer(q.title).catch(() => null)) : null;
-    if (st.dead || !id || !here() || (!/^https:/.test(id) && !trView)) return nada(!id);
-    clearTimeout(trTimer); $('bgVid').classList.remove('on'); $('bgVid').pause();
-    if (/^https:/.test(id)) {   // (el de la eShop de Nintendo: entero y con sonido en el mismo reproductor que los de Steam)
-      const v = $('bgVid'); v.loop = false; v.muted = false; v.volume = trVol(); v.src = id;
-      v.onended = () => { if (fullTr === st) { stopFull(); trWant = k; trEnded = { k, full: true }; trViewOff(); } };
-      v.play().then(() => { if (!st.dead) { vidOn(v, () => !st.dead); trSound = true; musicLevel(); } })
-        .catch(() => { if (st.dead) return; v.muted = true; v.play().then(() => { if (!st.dead) vidOn(v, () => !st.dead); }).catch(() => {}); });
-      return;
-    }
-    st.yt = true; ytShow(id, k, true);
-    return;
-  }
-  clearTimeout(trTimer);
-  const v = $('bgVid'), ms = new MediaSource();
-  v.classList.remove('on'); v.pause();
-  // Con su sonido: mientras suena, la música de fondo se calla
-  v.loop = false; v.muted = false; v.volume = trVol();
-  v.src = URL.createObjectURL(ms);
-  ms.addEventListener('sourceopen', async () => {
-    const feed = async tr => {
-      if (!tr) return;
-      const sb = ms.addSourceBuffer(`${tr.mime}; codecs="${tr.codecs}"`);
-      const put = b => new Promise((res, rej) => { sb.addEventListener('updateend', res, { once: true }); sb.addEventListener('error', rej, { once: true }); sb.appendBuffer(b); });
-      await put(await api.trailerSeg(tr.init));
-      for (const u of tr.segs) { if (st.dead) return; await put(await api.trailerSeg(u)); }
-    };
-    try { await Promise.all([feed(inf.video), feed(inf.audio)]); if (!st.dead && ms.readyState === 'open') ms.endOfStream(); } catch { if (!v.classList.contains('on')) nada(true); }
-  }, { once: true });
-  // Al acabar: se para y queda solo el fondo del juego hasta que te muevas
-  v.onended = () => { if (fullTr === st) { stopFull(); trWant = k; trEnded = { k, full: true }; trViewOff(); } };
-  v.play().then(() => { if (!st.dead) { vidOn(v, () => !st.dead); trSound = !!inf.audio; musicLevel(); } })
-    .catch(() => { if (st.dead) return; v.muted = true; v.play().then(() => { if (!st.dead) vidOn(v, () => !st.dead); }).catch(() => {}); });
+function trViewOff() {
+  if (!trView) return false;
+  trView = false;
+  const waiting = document.body.classList.contains('trLoading');
+  document.body.classList.remove('trview', 'trLoading');
+  if (waiting || fullTr?.yt || tab === 'horas') stopFull();
+  return true;
 }
-window.addEventListener('blur', () => { const v = $('bgVid'); v && v.pause(); ytCmd('pauseVideo'); });
-window.addEventListener('focus', () => { if (gameOpen()) return; const v = $('bgVid'); v && v.classList.contains('on') && v.play().catch(() => {}); ytCmd('playVideo'); });
-// ---------- tráiler de YouTube (para los que no están en Steam: juegos de consola, etc.) ----------
-// Va en un marco de YouTube a pantalla completa por detrás, sin controles. Se ve solo cuando ya está reproduciendo.
-// sound: el completo (al entrar en el juego), con sonido desde el principio; si no, el mini sin sonido.
-let yt = null;
-function ytCmd(func, args) { try { yt && yt.el.contentWindow && yt.el.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: args || [] }), '*'); } catch {} }
-// (12-12-2026, revisión legal) Las condiciones del reproductor de YouTube para webs («Required Minimum Functionality» de las YouTube API
-// Services, developers.google.com/youtube/terms/required-minimum-functionality) no dejan: poner nada delante de ninguna parte del
-// reproductor («overlays, frames, or other visual elements in front of any part of a YouTube embedded player»), ni empezar a reproducir
-// solo hasta que se vea más de la mitad del reproductor. Por eso los de YouTube ya no van de fondo detrás de la app (ni ocultos hasta que
-// cargan en HD, como antes): solo con Ⓧ, a pantalla completa, con la app escondida, sin recortar el reproductor (sin el zoom de los de
-// fondo) y visibles desde el primer momento; al salir se paran (trViewOff). Empiezan en la calidad que elija YouTube y suben solas
-function ytShow(id, k, sound) {
-  ytStop();
-  const el = document.createElement('iframe'), me = { id, k, el, sound };
-  el.id = 'bgYt'; el.tabIndex = -1; el.allow = 'autoplay; encrypted-media';
-  el.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&rel=0&playsinline=1&iv_load_policy=3&enablejsapi=1&start=0`;
-  el.onload = () => { if (yt === me) el.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*'); };
-  yt = me;
-  $('bgImg').insertBefore(el, $('bgVid').nextSibling);
+function showTrailer() {
   $('bgImg').classList.add('on');
-  el.classList.add('on'); document.body.classList.add('trYt');
-  // (su sonido, al empezar a reproducir; si su reproductor no contesta nada -sin mensajes-, a los 6 s)
-  me.t = setTimeout(() => { if (yt === me && !me.msg) ytReveal(me); }, 6000);
-}
-const ytReady = me => me.st === 1;
-function ytReveal(me) {
-  if (yt !== me || me.snd) return;
-  me.snd = true;
-  if (me.sound) {
-    // (el volumen se manda antes y después de quitar el silencio: unMute puede volver al volumen guardado de YouTube)
-    const vol = () => ytCmd('setVolume', [Math.round(trVol() * 100)]);
-    vol(); ytCmd('unMute'); vol(); setTimeout(vol, 300); setTimeout(vol, 1500);
-    trSound = true; musicLevel();
+  if (trView) {
+    document.body.classList.remove('trLoading');
+    document.body.classList.add('trview');
   }
 }
-function ytStop() {
+function playTrailer(st, inf) {
+  const v = $('bgVid');
+  return new Promise(resolve => {
+    let ms, blob, timer, done = false, hasAudio = !!inf.audio || !!inf.src && !inf.cached;
+    const live = () => !done && fullTr === st;
+    function finish(ended = false) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      st.cancel = st.resume = null;
+      v.onerror = v.onended = v.onplaying = v.onwaiting = v.onresize = null;
+      v.pause(); v.classList.remove('on'); v.removeAttribute('src'); v.load(); v.muted = true;
+      if (blob) URL.revokeObjectURL(blob);
+      if (trSound) { trSound = false; musicLevel(); }
+      if (!ended && trView && fullTr === st) {
+        document.body.classList.remove('trview');
+        document.body.classList.add('trLoading');
+      }
+      resolve(ended);
+    }
+    const fail = () => finish(false);
+    const watch = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (live() && document.hasFocus()) fail(); }, 10000);
+    };
+    function visible() {
+      if (!live() || !v.videoWidth || v.paused) return;
+      clearTimeout(timer);
+      v.classList.add('on');
+      showTrailer();
+      trSound = hasAudio && !v.muted;
+      musicLevel();
+    }
+    st.cancel = fail;
+    st.resume = () => {
+      if (!live()) return;
+      watch();
+      v.play().then(visible).catch(err => {
+        if (!live() || !document.hasFocus()) return;
+        if (err.name !== 'NotAllowedError') return fail();
+        v.muted = true;
+        v.play().then(visible).catch(fail);
+      });
+    };
+    v.onerror = fail; v.onended = () => finish(true);
+    v.onplaying = v.onresize = visible;
+    v.onwaiting = watch;
+    v.loop = false; v.muted = !hasAudio; v.volume = trVol();
+
+    // Una sola descarga por pista, con reintento de fragmentos transitorios.
+    // Al cambiar de juego se interrumpe antes del siguiente fragmento.
+    const mime = tr => `${tr.mime}; codecs="${tr.codecs}"`;
+    async function feed(tr) {
+      const sb = ms.addSourceBuffer(mime(tr));
+      const update = action => new Promise((ok, bad) => {
+        sb.onupdateend = ok; sb.onerror = sb.onabort = bad;
+        action();
+      });
+      try {
+        for (const url of [tr.init, ...tr.segs]) {
+          // Limitar las descargas al desplazarse por la biblioteca y dejar
+          // espacio en el búfer para los tráilers largos a 1080p.
+          while (live() && sb.buffered.length && sb.buffered.end(sb.buffered.length-1) > v.currentTime + 15) {
+            await new Promise(resolve => setTimeout(resolve,300));
+          }
+          if (!live()) return;
+          if (sb.buffered.length && sb.buffered.start(0) < v.currentTime - 25) {
+            await update(() => sb.remove(0,v.currentTime - 10));
+            if (!live()) return;
+          }
+          let b;
+          try { b = await api.trailerSeg(url); }
+          catch {
+            if (!live()) return;
+            b = await api.trailerSeg(url);
+          }
+          if (!live()) return;
+          await update(() => sb.appendBuffer(b));
+        }
+      } catch (e) {
+        if (live() && ms.readyState === 'open') ms.removeSourceBuffer(sb);
+        throw e;
+      }
+    }
+    try {
+      if (inf.src) v.src = inf.src;
+      else {
+        if (!MediaSource.isTypeSupported(mime(inf.video))) return fail();
+        hasAudio = !!inf.audio && MediaSource.isTypeSupported(mime(inf.audio));
+        ms = new MediaSource();
+        ms.addEventListener('sourceopen', async () => {
+          if (!live()) return;
+          try {
+            const audio = hasAudio && feed(inf.audio).catch(() => {
+              if (!live()) return;
+              hasAudio = trSound = false;
+              musicLevel();
+            });
+            await Promise.all([feed(inf.video), audio]);
+            if (live() && ms.readyState === 'open') ms.endOfStream();
+          } catch { fail(); }
+        }, { once: true });
+        v.src = blob = URL.createObjectURL(ms);
+      }
+      if (document.hasFocus()) st.resume();
+    } catch { fail(); }
+  });
+}
+async function trailerFull(hover) {
+  if (gameOpen() || !trQ) return;
+  const k = trailerKey(trQ);
+  if (fullTr?.k === k || trEnded?.k === k) return;
+  clearTimeout(trTimer);
+  stopFull();
+  const st = fullTr = { k, q: trQ };
+  const here = () => fullTr === st && !gameOpen() && (hover ? trWant === k : trView || document.activeElement?.closest('#hero'));
+  const skip = [];
+  let ended = false;
+  try {
+    for (let i = 0; i < 3 && here(); i++) {
+      const inf = await api.trailerInfo({ ...st.q, skip }).catch(() => null);
+      if (!here() || !inf) break;
+      const url = inf.manifest || inf.src;
+      if (!url || skip.includes(url)) break;
+      skip.push(url);
+      if (await playTrailer(st, inf)) { ended = true; break; }
+      if (here() && inf.backup && await playTrailer(st, { ...inf, video:inf.backup })) { ended = true; break; }
+    }
+    if (here() && !ended) {
+      const src = await api.trailer({ ...st.q, cachedOnly:true }).catch(() => null);
+      if (here() && src) ended = await playTrailer(st, { src, cached:true });
+    }
+    // El reproductor de YouTube sólo se crea a petición del usuario, a pantalla completa.
+    const ids = [];
+    while (here() && !ended && trView && ids.length < 2) {
+      const id = await api.ytTrailer({ ...st.q, skip:ids }).catch(() => null);
+      if (!here() || !trView || !id || ids.includes(id)) break;
+      ids.push(id);
+      st.yt = true;
+      showTrailer();
+      ended = await ytShow(id, st);
+    }
+  } finally {
+    if (fullTr === st) {
+      stopFull();
+      if (ended) trEnded = { k, full:true };
+      if (trViewOff() && !ended) toast('No se ha encontrado su tráiler');
+    }
+  }
+}
+window.addEventListener('blur', () => { $('bgVid')?.pause(); ytCmd('pauseVideo'); });
+window.addEventListener('focus', () => {
+  if (gameOpen()) return;
+  fullTr?.resume?.();
+  if (trView) ytCmd('playVideo');
+});
+// YouTube sólo a pantalla completa con Ⓧ. El marco está visible desde el
+// principio, sin capas encima, y se elimina al salir o al terminar.
+let yt = null;
+const ytOrigin = 'https://www.youtube-nocookie.com';
+function ytCmd(func, args = []) {
+  try { yt?.el.contentWindow?.postMessage(JSON.stringify({ event:'command', func, args }), ytOrigin); } catch {}
+}
+function ytShow(id, st) {
+  ytStop();
+  return new Promise(resolve => {
+    const el = document.createElement('iframe'), me = { el, resolve };
+    yt = me;
+    st.cancel = () => ytStop();
+    el.id = 'bgYt'; el.tabIndex = -1; el.allow = 'autoplay; encrypted-media';
+    el.src = `${ytOrigin}/embed/${encodeURIComponent(id)}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&rel=0&playsinline=1&iv_load_policy=3&enablejsapi=1&start=0`;
+    el.onload = () => {
+      if (yt !== me) return;
+      el.contentWindow.postMessage(JSON.stringify({ event:'listening', id:1 }), ytOrigin);
+      ytCmd('addEventListener', ['onError']);
+      ytCmd('addEventListener', ['onStateChange']);
+    };
+    el.onerror = () => { if (yt === me) ytStop(); };
+    $('bgImg').insertBefore(el, $('bgVid').nextSibling);
+    el.classList.add('on');
+    document.body.classList.add('trYt');
+    me.t = setTimeout(() => { if (yt === me && !me.snd) ytStop(); }, 12000);
+  });
+}
+function ytStop(ended = false) {
   if (!yt) return;
-  clearTimeout(yt.t); const el = yt.el; yt = null;
-  el.classList.remove('on'); document.body.classList.remove('trYt'); setTimeout(() => el.remove(), 700);
+  const me = yt;
+  yt = null;
+  clearTimeout(me.t);
+  me.el.remove();
+  document.body.classList.remove('trYt');
+  if (trSound) { trSound = false; musicLevel(); }
+  if (!ended && trView && fullTr) {
+    document.body.classList.remove('trview');
+    document.body.classList.add('trLoading');
+  }
+  me.resolve(ended);
 }
 window.addEventListener('message', e => {
-  if (!yt || e.source !== yt.el.contentWindow) return;
+  if (!yt || e.source !== yt.el.contentWindow || e.origin !== ytOrigin) return;
   let d; try { d = JSON.parse(e.data); } catch { return; }
-  const st = d.event === 'onStateChange' ? d.info : d.info && d.info.playerState;
-  // (cómo va: su estado; al reproducir, su sonido -ytReveal-. Ver ytShow)
+  if (d?.event === 'onError') return ytStop();
+  const state = d?.event === 'onStateChange' ? d.info : d?.info?.playerState;
+  if (state === 0) return ytStop(true);
+  if (state !== 1 || yt.snd) return;
   const me = yt;
-  me.msg = true;
-  if (typeof st === 'number') me.st = st;
-  if (!me.snd && ytReady(me)) ytReveal(me);
-  if (st === 0) {   // (al acabar: se queda el fondo del juego hasta que te muevas, y se sale de la pantalla completa)
-    const k = yt.k, full = yt.sound;
-    if (full) stopFull(); else ytStop();
-    trWant = k; trEnded = { k, full }; trViewOff();
-  }
+  me.snd = true;
+  clearTimeout(me.t);
+  const volume = () => { if (yt === me) ytCmd('setVolume', [Math.round(trVol() * 100)]); };
+  volume(); ytCmd('unMute'); volume(); setTimeout(volume, 300);
+  trSound = true; musicLevel();
 });
 // Nombre de la plataforma para los botones: "PS4", "PS5", "PS Vita", "Steam", "Xbox" (+ número si hay dos listas)
 const achPlat = a => String(a.plat || '').replace(/^PSVITA$/i, 'PS Vita').replace(/^PSPC$/i, 'PC') + (a.set ? ' (' + a.set + ')' : '');
@@ -2876,7 +2944,7 @@ const R = {
       if (k === '_none') { setBg(null, 'x'); return `<div class="kicker">Biblioteca</div><h1>Tu biblioteca está vacía</h1><p class="info">No hay juegos instalados de Steam, Epic, GOG ni Xbox. Conecta tus tiendas en <b>Cuentas</b> y saldrán también los que tienes sin instalar.</p>`; }
       if (k === '_addGame') { setBg(null, 'x'); return `<div class="kicker">${I('plus')} Biblioteca</div><h1>Añadir un juego</h1><p class="info">Cualquier juego de este PC que no sea de una tienda (o de una que Playnido no lee): eliges su programa (.exe o un acceso directo) y sale en tu biblioteca para abrirlo desde aquí. No cuenta horas ni sale en tu perfil: solo valen las horas de las tiendas y las consolas.</p><div class="actions">${btn('Elegir el programa', 'addGameNC', 1, 'plus')}</div><p class="info muted">Se abre la ventana de Windows para elegir el archivo: con el ratón, o con el mando moviendo el cursor.</p>`; }
       const g = lib().find(x => x.key === k); if (!g) return '';
-      setBg(g.hero || g.tile, g.title); trailer(g.store === 'steam' ? { id: g.id } : { title: g.title });
+      setBg(g.hero || g.tile, g.title); trailer({ title:g.title, id:g.store === 'steam' ? g.id : null, year:g.year });
       const con=consoleOf(g), e=consoleIx().u.get(g.key)||con?.e, live=running.has(g.key);
       const store=(B(g.store)||I('gamepad-2'))+esc(STORE[g.store]||'Biblioteca')+(con?' · '+PLAT[con.cp].n:'');
       const status=live?'Jugando ahora':g.installed?'Instalado':'No instalado';
@@ -3051,7 +3119,7 @@ const R = {
       const owned = ownedWhere(id, d.title || x.title);
       const p = d.price || x.price;
       const buy = [];
-      if (!heroSoft) trailer(x.store ? { title: x.title, year: x.year } : { id });
+      if (!heroSoft) trailer({ title:x.title || d.title, year:x.year, id:x.store && x.store!=='steam' ? null : id, store:x.store, sku:x.id, url:x.url });
       if (!storeExpanded()) return storeIntro(x,d,owned);
       {
         // Todas las ofertas en la moneda de tu región, ordenadas (la más barata va primero y marcada): gameOffers, lo mismo que enseña su
@@ -3279,7 +3347,7 @@ const R = {
       if (k === 'capture') {
         const cfg = capOn() && ceInfo && ceInfo.path ? capCfgHtml() : '';
         return `<div class="kicker">Ajustes · Capturadora</div><h1 class="sm">Capturadora</h1><p class="info">${capOn()
-          ? 'Abre el menú rápido con el botón central y entra en Consola para ajustar los FPS, el HDR y los reflejos de Enhanced RT. Enhanced FG necesita una pantalla a 100 Hz o más.'
+          ? 'Abre el menú rápido con el botón central y entra en Consola para ajustar los FPS, el HDR y los reflejos de Nido RT. Nido FG necesita una pantalla a 100 Hz o más.'
           : 'Sin capturadora, la consola solo se juega por Remote Play (si lo usas). Tus juegos de consola, horas y logros se siguen viendo.'}</p>${capFaltaHtml()}
           <div class="actions wrap">${btn('Tengo capturadora', 'capSet|1', capOn(), capOn() ? 'check' : 'tv')}${btn('No tengo capturadora', 'capSet|0', !capOn(), !capOn() ? 'check' : 'power-off')}${capFaltaBtns(1)}</div>${capOn() ? rpOfferHtml() : ''}${ceInfo && ceInfo.path ? capCompsHtml() : ''}
           ${cfg}${cfg ? rtxHtml() : ''}${cfg && ceInfo.running ? '<p class="info muted">Cierra la consola para cambiar esto.</p>' : ''}
@@ -5469,10 +5537,12 @@ async function act(a) {
       }
     }
     closeOv(); trKill();
-    const pick = conPick; conPick = null;
+    conPick = null;
     // (con un juego de consola también «Abriendo la consola…»: lo que se abre es la consola, el juego se elige en ella)
     const title = ceLive(m) ? 'Volviendo a la consola…' : 'Abriendo la consola…';
-    const r = await api.ceLaunch(m, title, SRC[m].kicker);
+    conLaunchScreen(SRC[m].kicker, title);
+    const r = await api.ceLaunch(m, title, SRC[m].kicker).catch(() => ({ error: 'La consola no ha respondido' }));
+    if ((!r || r.closing || r.error || r.busy) && launchingNow === '_ce') launchDone();
     if (r && r.closing) { loadCe(); return; }   // (la consola se estaba cerrando: se queda cerrada; main.js)
     if (r && r.error) {
       sound('error');
@@ -5488,7 +5558,7 @@ async function act(a) {
         <div class="actions pick">${btn('Cerrar y abrir', 'ceSwap|' + m, 1, 'refresh-cw')}${bs ? btn(`Volver a ${bs.n}`, 'cePlay|' + r.busy, 0, 'play') : ''}${btn('Cancelar', 'close', 0)}</div>`);
       return;
     }
-    if (r) { if (ceInfo) { ceInfo.running = true; ceInfo.mode = m; } sound('launch'); conLaunchScreen(SRC[m].kicker, title, pick && pick.img, m); }
+    if (r) { if (ceInfo) { ceInfo.running = true; ceInfo.mode = m; } sound('launch'); }
     else { sound('error'); toast('La consola no está disponible en este PC'); }
   }
   else if (k === 'capHoldKeep') { capHoldOk = true; swapOk = true; act('cePlay|cap|ya'); }
@@ -5702,11 +5772,28 @@ function launchScreen(g) {
   delete steamUpdPct[g.key]; padFwd = false;
 }
 // La misma pantalla al abrir la consola: sale al instante y la de la consola (igual, con el mismo texto) la tapa sin que se note
-function conLaunchScreen(kicker, title, img, m) {
+function conLaunchScreen(kicker, title) {
   launchingNow = '_ce'; trKill(); musicLevel();
   const el = $('launch');
-  el.style.backgroundImage = img ? cssUrl(img) : '';
-  el.innerHTML = `<div class="lbox"><div class="lring"></div><div class="kicker">${m === 'ps5' ? B('playstation') : m === 'xbox' ? B('xbox') : I('tv')} ${esc(kicker)}</div><h1>${esc(title)}</h1><p class="info"><b>B</b> para volver</p></div>`;
+  el.style.backgroundImage = '';
+  const traces = Array.from({length:28},(_,i) =>
+    `<path d="M-30 ${682+i*13} C660 ${1340-i*7} 1360 ${210+i*27} 1950 ${475+i*15}" opacity="${.28-i*.007}"/>`).join('');
+  el.innerHTML = `<section class="capBoot" role="status">
+    <svg class="capTraces" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-hidden="true">
+      <g fill="none" stroke="#62baff" stroke-width="1.25">${traces}</g>
+    </svg>
+    <div class="capSignature"><i></i>Play<b>nido</b></div>
+    <svg class="capSymbol" viewBox="0 0 144 144" fill="none" aria-hidden="true">
+      <defs><linearGradient id="capGlass" x2="0.35" y2="1"><stop stop-color="#215895"/><stop offset="1" stop-color="#0c1e39"/></linearGradient></defs>
+      <rect x="1" y="1" width="142" height="142" rx="39" fill="url(#capGlass)" stroke="#68b5ff" stroke-width="2"/>
+      <rect x="26" y="34" width="92" height="65" rx="12" stroke="#edf7ff" stroke-width="6"/>
+      <path d="M61 49L95 66.5L61 84V75L78 66.5L61 58Z" fill="#80d1ff"/>
+      <path d="M55 112H89" stroke="#80d1ff" stroke-width="6" stroke-linecap="round"/>
+    </svg>
+    <div class="capTag">${esc(kicker)}</div><h1>${esc(title)}</h1>
+    <div class="capTrack"><i></i></div>
+    <div class="capReturn"><b>B</b> para volver</div>
+  </section>`;
   showLaunch(el);
   clearTimeout(conLaunchScreen.t);
   conLaunchScreen.t = setTimeout(() => { if (launchingNow === '_ce') launchDone(); }, 20000);

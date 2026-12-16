@@ -39,6 +39,15 @@ namespace ConsoleEnhancer.Motor
         public float RtStrength = 1f, RtAo = 2.6f, RtGi = 0.85f, RtRadius = 0.05f, RtHeight = 1f, RtRelief = 1.25f;
         // (29-11, "reduce el parpadeo") la historia 8 -> 12 imagenes: lo que tiembla de una a otra se promedia mas (rt_historia=8 = antes)
         public int RtScale = 0, RtDirs = 4, RtSteps = 6, RtMaxLen = 12, RtDebug = 0;
+        // Keep contact shadows at least 540 lines high when the input allows it.
+        // An explicit rt_escala is a user override, never a budget ladder step.
+        internal int RtGrid(int h, int steps)
+        {
+            if (RtScale > 0) return Math.Min(4, RtScale);
+            int initial = Math.Max(1, Math.Min(4, (h + 799) / 800));
+            int limit = Math.Max(1, Math.Min(4, h / 540));
+            return Math.Min(initial + Math.Max(0, steps), limit);
+        }
         public bool RtHud = true;
         // (29-11, 'en Bloodborne apenas se percibe') rt_rodilla: luma lineal por debajo de la que la oclusion se apaga poco a poco (no aplastar los
         // negros). Con 0,06 una escena oscura entera (Bloodborne, el bosque de Witcher 3) quedaba casi sin efecto. Medido (Witcher 3 de noche, 1080p):
@@ -218,7 +227,8 @@ namespace ConsoleEnhancer.Motor
         bool RtPostNow { get { return s.RtPost && (inW != outW || inH != outH); } }
         int rtW, rtH, rtCW, rtCH, rtCBW, rtCBH, rtFBW, rtFBH, rtFW, rtFH, rtS, rtCur;
         uint rtFrame;
-        ID3D12Resource rtColor, rtHE, rtFMv, rtNoisy, rtFilt, rtCCol, rtRefl, rtDen;
+        ID3D12Resource rtColor, rtHE, rtFMv, rtNoisy, rtFilt, rtCCol, rtDen;
+        readonly ID3D12Resource[] rtRefl = new ID3D12Resource[2];
         readonly ID3D12Resource[] rtLum = new ID3D12Resource[2], rtCLum = new ID3D12Resource[2], rtCMv = new ID3D12Resource[2], rtHist = new ID3D12Resource[2], rtHud = new ID3D12Resource[2];
         ID3D12PipelineState psoRtPrep, psoRtDown, psoRtHeight, psoRtMvC, psoRtMvF, psoRtTrace, psoRtAccum, psoRtFilter, psoRtComp, psoRtDen;
         ID3D12DescriptorHeap rtHeap;
@@ -247,7 +257,7 @@ namespace ConsoleEnhancer.Motor
                 try { RtPsos(); rtPsoState = 2; }
                 catch (Exception ex) { rtPsoErr = ex; rtPsoState = 3; }
             });
-            th.IsBackground = true; th.Name = "Enhanced RT: sombreadores"; th.Start();
+            th.IsBackground = true; th.Name = "Nido RT: sombreadores"; th.Start();
             return false;
         }
 
@@ -261,7 +271,7 @@ namespace ConsoleEnhancer.Motor
             System.Threading.Tasks.Parallel.For(0, nm.Length, delegate (int i) { cs[i] = CompileCs(nm[i], src[i]); });
             psoRtPrep = Pso(cs[0]); psoRtDown = Pso(cs[1]); psoRtHeight = Pso(cs[2]); psoRtMvC = Pso(cs[3]); psoRtMvF = Pso(cs[4]);
             psoRtTrace = Pso(cs[5]); psoRtAccum = Pso(cs[6]); psoRtFilter = Pso(cs[7]); psoRtComp = Pso(cs[8]); psoRtDen = Pso(cs[9]); psoRtSobel = Pso(cs[10]); psoRtAtrous = Pso(cs[11]); psoRtDil = Pso(cs[12]); psoRtFlat = Pso(cs[13]); psoRtEstab = Pso(cs[14]);
-            Log.Write("Enhanced RT: sombreadores listos (" + Clock.SinceMs(t).ToString("0", CultureInfo.InvariantCulture) + " ms)");
+            Log.Write("Nido RT: sombreadores listos (" + Clock.SinceMs(t).ToString("0", CultureInfo.InvariantCulture) + " ms)");
         }
 
         D3D12_CPU_DESCRIPTOR_HANDLE RtCpu(int par, int tab, int slot) { return rtCpu0.Offset((par * RtTabs + tab) * Shaders.TableSize + slot, inc); }
@@ -279,8 +289,8 @@ namespace ConsoleEnhancer.Motor
         void RtFree()
         {
             Bury(rtDil0); Bury(rtDil1); rtDil0 = rtDil1 = null; Bury(rtFl0); Bury(rtFl1); rtFl0 = rtFl1 = null;
-            Bury(rtColor); Bury(rtHE); Bury(rtFMv); Bury(rtNoisy); Bury(rtFilt); Bury(rtCCol); Bury(rtRefl); Bury(rtDen); Bury(rtSob);
-            rtColor = rtHE = rtFMv = rtNoisy = rtFilt = rtCCol = rtRefl = rtDen = rtSob = null;
+            Bury(rtColor); Bury(rtHE); Bury(rtFMv); Bury(rtNoisy); Bury(rtFilt); Bury(rtCCol); Bury(rtRefl[0]); Bury(rtRefl[1]); Bury(rtDen); Bury(rtSob);
+            rtColor = rtHE = rtFMv = rtNoisy = rtFilt = rtCCol = rtRefl[0] = rtRefl[1] = rtDen = rtSob = null;
             for (int i = 0; i < 2; i++) { Bury(rtLum[i]); Bury(rtCLum[i]); Bury(rtCMv[i]); Bury(rtHist[i]); Bury(rtHud[i]); rtLum[i] = rtCLum[i] = rtCMv[i] = rtHist[i] = rtHud[i] = null; Bury(rtFs[i]); Bury(rtFlk[i]); rtFs[i] = rtFlk[i] = null; }
             rtReady = false; rtValid = false; rtInRef = null; rtOutRef = null; rtLvSeen = -1; rtCfgHash = 0;
             rtLastCapture = 0;
@@ -294,7 +304,7 @@ namespace ConsoleEnhancer.Motor
         {
             // (rt_escala=0, de serie: el trabajo a ~720-800 lineas -4K / 3, 1440p y 1080p / 2-: el efecto es de baja frecuencia y a 4K / 2 costaba
             // ~3,5 ms con Enhanced FG x4 en la grafica)
-            int sc = s.RtScale > 0 ? Math.Min(4, s.RtScale) : Math.Max(1, Math.Min(4, (inH + 799) / 800));
+            int sc = s.RtGrid(inH, escRtPasos);
             if (rtReady && rtInRef == inColor && rtOutRef == outColor && rtFW == inW && rtFH == inH && rtS == sc && rtStableBound == s.RtStable && rtAtrousBound == s.RtAtrous && rtMvRef == mvec) return true;
             if (!RtPsosListos()) return false;
             // (se reescriben las tablas de su monton: que ninguna imagen anterior siga en la grafica con ellas; pasa al encender o al cambiar de tamaño)
@@ -308,28 +318,28 @@ namespace ConsoleEnhancer.Motor
             rtCW = (rtW + 3) / 4; rtCH = (rtH + 3) / 4;
             rtCBW = (rtCW + 3) / 4; rtCBH = (rtCH + 3) / 4;
             rtFBW = (rtW + 7) / 8; rtFBH = (rtH + 7) / 8;
-            rtColor = Tex(H4, rtW, rtH, true, NP, "Enhanced RT: color");
-            rtHE = Tex(H4, rtW, rtH, true, NP, "Enhanced RT: relieve");
-            rtCCol = Tex(H4, rtCW, rtCH, true, NP, "Enhanced RT: color grueso");
-            rtRefl = Tex(H4, rtW, rtH, true, NP, "Enhanced RT: reflejo");
-            rtFMv = Tex(H4, rtFBW, rtFBH, true, NP, "Enhanced RT: vectores finos");
-            rtNoisy = Tex(H4, rtW, rtH, true, NP, "Enhanced RT: trazado");
-            rtFilt = Tex(H4, rtW, rtH, true, NP, "Enhanced RT: filtrado");
-            rtDen = Tex(H4, rtW, rtH, true, NP, "Enhanced RT: trazado limpio");
-            rtSob = Tex(H1, rtW, rtH, true, NP, "Enhanced RT: Sobel");
-            rtDil0 = Tex(H1, rtW, rtH, true, NP, "Enhanced RT: bordes cerca, filas");
-            rtDil1 = Tex(H1, rtW, rtH, true, NP, "Enhanced RT: bordes cerca");
-            rtFl0 = Tex(H4, rtW, rtH, true, NP, "Enhanced RT: liso, filas");
-            rtFl1 = Tex(H4, rtW, rtH, true, NP, "Enhanced RT: filtrado final");
+            rtColor = Tex(H4, rtW, rtH, true, NP, "Nido RT: color");
+            rtHE = Tex(H4, rtW, rtH, true, NP, "Nido RT: relieve");
+            rtCCol = Tex(H4, rtCW, rtCH, true, NP, "Nido RT: color grueso");
+            rtFMv = Tex(H4, rtFBW, rtFBH, true, NP, "Nido RT: vectores finos");
+            rtNoisy = Tex(H4, rtW, rtH, true, NP, "Nido RT: trazado");
+            rtFilt = Tex(H4, rtW, rtH, true, NP, "Nido RT: filtrado");
+            rtDen = Tex(H4, rtW, rtH, true, NP, "Nido RT: trazado limpio");
+            rtSob = Tex(H1, rtW, rtH, true, NP, "Nido RT: Sobel");
+            rtDil0 = Tex(H1, rtW, rtH, true, NP, "Nido RT: bordes cerca, filas");
+            rtDil1 = Tex(H1, rtW, rtH, true, NP, "Nido RT: bordes cerca");
+            rtFl0 = Tex(H4, rtW, rtH, true, NP, "Nido RT: liso, filas");
+            rtFl1 = Tex(H4, rtW, rtH, true, NP, "Nido RT: filtrado final");
             for (int i = 0; i < 2; i++)
             {
-                rtLum[i] = Tex(H1, rtW, rtH, true, NP, "Enhanced RT: luma " + i);
-                rtCLum[i] = Tex(H1, rtCW, rtCH, true, NP, "Enhanced RT: luma gruesa " + i);
-                rtCMv[i] = Tex(H4, rtCBW, rtCBH, true, NP, "Enhanced RT: vectores gruesos " + i);
-                rtHist[i] = Tex(H4, rtW, rtH, true, NP, "Enhanced RT: historia " + i);
-                rtHud[i] = Tex(H4, rtW, rtH, true, NP, "Enhanced RT: HUD " + i);   // (1.3.5) x HUD, y largo, z velocidad suavizada
-                rtFs[i] = Tex(H4, rtW, rtH, true, NP, "Enhanced RT: factor estable " + i);   // (28-11) el factor final donde la captura parpadea
-                rtFlk[i] = Tex(H1, rtW, rtH, true, NP, "Enhanced RT: parpadeo de la captura " + i);
+                rtRefl[i] = Tex(H4, rtW, rtH, true, NP, "Nido RT: reflejo " + i);
+                rtLum[i] = Tex(H1, rtW, rtH, true, NP, "Nido RT: luma " + i);
+                rtCLum[i] = Tex(H1, rtCW, rtCH, true, NP, "Nido RT: luma gruesa " + i);
+                rtCMv[i] = Tex(H4, rtCBW, rtCBH, true, NP, "Nido RT: vectores gruesos " + i);
+                rtHist[i] = Tex(H4, rtW, rtH, true, NP, "Nido RT: historia " + i);
+                rtHud[i] = Tex(H4, rtW, rtH, true, NP, "Nido RT: HUD " + i);   // (1.3.5) x HUD, y largo, z velocidad suavizada
+                rtFs[i] = Tex(H4, rtW, rtH, true, NP, "Nido RT: factor estable " + i);   // (28-11) el factor final donde la captura parpadea
+                rtFlk[i] = Tex(H1, rtW, rtH, true, NP, "Nido RT: parpadeo de la captura " + i);
             }
             object o;
             Guid iid;
@@ -340,7 +350,7 @@ namespace ConsoleEnhancer.Motor
                 hd.NumDescriptors = (uint)(2 * RtTabs * Shaders.TableSize);
                 hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAGS.SHADER_VISIBLE;
                 iid = typeof(ID3D12DescriptorHeap).GUID;
-                Hr.Check(dev.CreateDescriptorHeap(ref hd, ref iid, out o), "CreateDescriptorHeap (Enhanced RT)");
+                Hr.Check(dev.CreateDescriptorHeap(ref hd, ref iid, out o), "CreateDescriptorHeap (Nido RT)");
                 rtHeap = (ID3D12DescriptorHeap)o;
                 rtHeapPtr = Com.BorrowPtr(rtHeap, typeof(ID3D12DescriptorHeap));
                 rtHeap.GetCPUDescriptorHandleForHeapStart(out rtCpu0);
@@ -349,10 +359,10 @@ namespace ConsoleEnhancer.Motor
                 qhd.Type = D3D12_QUERY_HEAP_TYPE.TIMESTAMP;
                 qhd.Count = FramesInFlight * RtMarks;
                 iid = typeof(ID3D12QueryHeap).GUID;
-                Hr.Check(dev.CreateQueryHeap(ref qhd, ref iid, out o), "CreateQueryHeap (Enhanced RT)");
+                Hr.Check(dev.CreateQueryHeap(ref qhd, ref iid, out o), "CreateQueryHeap (Nido RT)");
                 rtQ = (ID3D12QueryHeap)o;
-                rtTs = MakeBuffer(D3D12_HEAP_TYPE.READBACK, 8 * RtMarks * FramesInFlight, D3D12_RESOURCE_STATES.COPY_DEST, "Enhanced RT: tiempos");
-                Hr.Check(rtTs.Map(0, null, out rtTsPtr), "Map Enhanced RT tiempos");
+                rtTs = MakeBuffer(D3D12_HEAP_TYPE.READBACK, 8 * RtMarks * FramesInFlight, D3D12_RESOURCE_STATES.COPY_DEST, "Nido RT: tiempos");
+                Hr.Check(rtTs.Map(0, null, out rtTsPtr), "Map Nido RT tiempos");
             }
             D3D12_SHADER_RESOURCE_VIEW_DESC nsd = D3D12_SHADER_RESOURCE_VIEW_DESC.Tex2D(ColorFmt);
             D3D12_UNORDERED_ACCESS_VIEW_DESC nud = D3D12_UNORDERED_ACCESS_VIEW_DESC.Tex2D(ColorFmt);
@@ -376,7 +386,8 @@ namespace ConsoleEnhancer.Motor
                 RtSrv(p, 11, 0, rtDen, H4); RtSrv(p, 11, 1, rtColor, H4); RtSrv(p, 11, 2, rtSob, H1); RtUav(p, 11, 0, rtNoisy, H4);   // A-Trous 2a pasada
                 RtSrv(p, 6, 1, rtHist[q], H4); RtSrv(p, 6, 2, rtFMv, H4); RtSrv(p, 6, 3, rtLum[p], H1);   // (1.3.13: historia, vectores y luma de la acumulacion; se habian quedado dentro del comentario: sin HUD protegido)
                 RtSrv(p, 6, 6, rtColor, H4); RtSrv(p, 6, 4, rtLum[q], H1); RtSrv(p, 6, 5, rtHud[q], H4); RtUav(p, 6, 0, rtHist[p], H4); RtUav(p, 6, 1, rtHud[p], H4);
-                RtSrv(p, 7, 0, rtHist[p], H4); RtSrv(p, 7, 1, rtHE, H4); RtSrv(p, 7, 2, rtColor, H4); RtSrv(p, 7, 3, rtHud[p], H4); RtSrv(p, 7, 4, rtCCol, H4); RtSrv(p, 7, 5, rtFMv, H4); RtSrv(p, 7, 6, rtDil1, H1); RtUav(p, 7, 0, rtFilt, H4); RtUav(p, 7, 1, rtRefl, H4);
+                RtSrv(p, 7, 0, rtHist[p], H4); RtSrv(p, 7, 1, rtHE, H4); RtSrv(p, 7, 2, rtColor, H4); RtSrv(p, 7, 3, rtHud[p], H4); RtSrv(p, 7, 4, rtCCol, H4); RtSrv(p, 7, 5, rtFMv, H4); RtSrv(p, 7, 6, rtDil1, H1); RtSrv(p, 7, 7, rtRefl[q], H4);
+                RtUav(p, 7, 0, rtFilt, H4); RtUav(p, 7, 1, rtRefl[p], H4);
                 RtSrv(p, 13, 0, rtHE, H4); RtUav(p, 13, 0, rtDil0, H1); RtSrv(p, 14, 0, rtDil0, H1); RtUav(p, 14, 0, rtDil1, H1);
                 RtSrv(p, 15, 0, rtFilt, H4); RtSrv(p, 15, 1, rtHE, H4); RtUav(p, 15, 0, rtFl0, H4); RtSrv(p, 16, 0, rtFl0, H4); RtSrv(p, 16, 1, rtHE, H4); RtSrv(p, 16, 2, rtFilt, H4); RtUav(p, 16, 0, rtFl1, H4);
                 if (s.RtAtrous) { RtSrv(p, 9, 0, rtNoisy, H4); RtSrv(p, 9, 1, rtColor, H4); RtSrv(p, 9, 2, rtSob, H1); }
@@ -385,13 +396,13 @@ namespace ConsoleEnhancer.Motor
                 // (28-11) el factor estable (tabla 17: lo filtrado + la anterior donde la captura parpadea) es lo que va a la imagen
                 RtSrv(p, 17, 0, rtFl1, H4); RtSrv(p, 17, 1, rtFs[q], H4); RtSrv(p, 17, 2, rtFlk[q], H1); RtSrv(p, 17, 3, rtLum[p], H1); RtSrv(p, 17, 4, rtLum[q], H1); RtSrv(p, 17, 5, rtFMv, H4);
                 RtUav(p, 17, 0, rtFs[p], H4); RtUav(p, 17, 1, rtFlk[p], H1);
-                RtSrv(p, 8, 0, rtFs[p], H4); RtSrv(p, 8, 1, rtRefl, H4); RtSrv(p, 8, 2, rtHE, H4); RtUav(p, 8, 0, inColor, ColorFmt);
-                if (outColor != null && (inW != outW || inH != outH)) { RtSrv(p, 12, 0, rtFs[p], H4); RtSrv(p, 12, 1, rtRefl, H4); RtSrv(p, 12, 2, rtHE, H4); RtUav(p, 12, 0, outColor, ColorFmt); }   // (1.3.12, rt_post)
+                RtSrv(p, 8, 0, rtFs[p], H4); RtSrv(p, 8, 1, rtRefl[p], H4); RtSrv(p, 8, 2, rtHE, H4); RtUav(p, 8, 0, inColor, ColorFmt);
+                if (outColor != null && (inW != outW || inH != outH)) { RtSrv(p, 12, 0, rtFs[p], H4); RtSrv(p, 12, 1, rtRefl[p], H4); RtSrv(p, 12, 2, rtHE, H4); RtUav(p, 12, 0, outColor, ColorFmt); }   // (1.3.12, rt_post)
             }
             rtInRef = inColor; rtOutRef = outColor; rtStableBound = s.RtStable; rtAtrousBound = s.RtAtrous; rtMvRef = mvec;
             rtReady = true; rtValid = false;
             long mb = ((long)rtW * rtH * (8 * 8 + 4 * 2 + 2 * 2 + 8 * 2 + 8 * 2)) >> 20;
-            Log.Write("Enhanced RT (experimental): " + inW + "x" + inH + " con trabajo a " + rtW + "x" + rtH + " (~" + mb + " MB de grafica)");
+            Log.Write("Nido RT (experimental): " + inW + "x" + inH + " con trabajo a " + rtW + "x" + rtH + " (~" + mb + " MB de grafica)");
             return true;
         }
 
@@ -420,14 +431,14 @@ namespace ConsoleEnhancer.Motor
         {
             if (!s.Rt || rtBroken)
             {
-                if (rtReady) { RtFree(); Log.Write("Enhanced RT: apagado"); }
+                if (rtReady) { RtFree(); Log.Write("Nido RT: apagado"); }
                 rtOnSaid = false;
                 return;
             }
             if (frameReset) rtValid = false;
             if (slot < 0 || inColor == null || inW < 64 || inH < 64) return;
             try { if (!RtEnsure()) return; }
-            catch (Exception ex) { rtBroken = true; Log.Write("Enhanced RT no disponible: " + ex.Message + " (se sigue sin el en esta sesion)"); try { RtFree(); } catch { } return; }
+            catch (Exception ex) { rtBroken = true; Log.Write("Nido RT no disponible: " + ex.Message + " (se sigue sin el en esta sesion)"); try { RtFree(); } catch { } return; }
             long now = slotArrival[slot];
             double hz = (s.FpsNum > 0 ? (double)s.FpsNum / Math.Max(1, s.FpsDen) : 59.94) * ModoFactor;
             if (CaptureHistory.Interrupted(rtLastCapture, now, 1000.0 / Math.Max(1.0, hz))) rtValid = false;
@@ -435,7 +446,7 @@ namespace ConsoleEnhancer.Motor
             if (!rtOnSaid)
             {
                 rtOnSaid = true;
-                Log.Write(string.Format(CultureInfo.InvariantCulture, "Enhanced RT encendido: fuerza {0:0.00}, oclusion {1:0.00}, luz rebotada {2:0.00}, {3} rayos x {4} pasos, radio {5:0.000}, HUD {6}",
+                Log.Write(string.Format(CultureInfo.InvariantCulture, "Nido RT encendido: fuerza {0:0.00}, oclusion {1:0.00}, luz rebotada {2:0.00}, {3} rayos x {4} pasos, radio {5:0.000}, HUD {6}",
                     s.RtStrength, s.RtAo, s.RtGi, s.RtDirs, s.RtSteps, s.RtRadius, s.RtHud ? "protegido" : "sin proteger"));
             }
             // (1.3.7) historial limpio al activar Enhanced RT (RtFree lo deja sin validar) y al cambiar de perfil (Bajo / Medio / Alto): la acumulacion
@@ -489,7 +500,7 @@ namespace ConsoleEnhancer.Motor
                 string[] pn = { "", "reducir", "gruesa", "relieve", "vec_g", "vec_f", "trazado", "limpiar", "acumular", "filtro", "mezcla" };
                 string det = "";
                 for (int k = 1; k < RtMarks; k++) { det += (k > 1 ? " " : "") + pn[k] + " " + (rtPassSum[k] / rtMsN).ToString("0.00", CultureInfo.InvariantCulture); rtPassSum[k] = 0; }
-                Log.Write(string.Format(CultureInfo.InvariantCulture, "Enhanced RT: {0:0.00} ms de grafica por imagen nueva (peor {1:0.00}, {2} imagenes; {3}x{4} -> trabajo {5}x{6}; {7})",
+                Log.Write(string.Format(CultureInfo.InvariantCulture, "Nido RT: {0:0.00} ms de grafica por imagen nueva (peor {1:0.00}, {2} imagenes; {3}x{4} -> trabajo {5}x{6}; {7})",
                     rtMsSum / rtMsN, rtMsMax, rtMsN, inW, inH, rtW, rtH, det));
                 rtMsSum = 0; rtMsN = 0; rtMsMax = 0; rtMsAt = Clock.Now;
             }
@@ -574,7 +585,10 @@ namespace ConsoleEnhancer.Motor
             c[0] = (uint)rtW; c[1] = (uint)rtH; c[2] = (uint)s.RtDebug | (s.RtRodillaMedia ? 16u : 0u) | (s.RtHalo ? 256u : 0u) | (s.RtHalo && s.RtHalo2 ? 32u : 0u) | (s.RtSil > 0 ? 512u : 0u) | ((uint)(s.RtOutline * 100f + 0.5f) << 10) | ((uint)(s.RtLocal * 100f + 0.5f) << 17) | ((uint)Math.Max(0, Math.Min(255, (int)(s.RtRodilla * 1000f + 0.5f))) << 24) | ((uint)Math.Max(0, Math.Min(3, s.RtOscuroAuto)) << 6); c[3] = F(s.RtTope);   // (29-11, rt_rodilla)
             c[4] = F(s.RtAo * lv * (s.RtSpread > 0 ? s.RtSpreadAo : 1f) * (s.RtHalo && s.RtHalo2 ? s.RtHaloAo : 1f)); c[5] = F(s.RtGi * lv); c[6] = F(s.RtStrength); c[7] = F(s.RtHud ? 1f : 0f);   // (29-11, agente 2002: rt_halo_ao)
             c[8] = F(refl); c[9] = F(s.RtReflRange); c[10] = F(s.RtTint); c[11] = F(s.RtTurn); c[12] = F(s.RtFiltEdge); c[13] = F((float)s.RtFiltStep); c[14] = F(s.RtBorde); c[15] = F(s.RtGiroV);
-            RtW(rtFilt); RtW(rtRefl); RtBind(psoRtFilter, 7, c); list.Dispatch(Groups(rtW, 8), Groups(rtH, 8), 1); RtR(rtFilt); RtR(rtRefl);
+            // Bit 2 marks a valid previous reflection. Cuts, capture gaps and
+            // profile changes invalidate it together with the lighting history.
+            if (s.RtStable && valid != 0 && refl > 0) c[2] |= 4u;
+            RtW(rtFilt); RtW(rtRefl[rtCur]); RtBind(psoRtFilter, 7, c); list.Dispatch(Groups(rtW, 8), Groups(rtH, 8), 1); RtR(rtFilt); RtR(rtRefl[rtCur]);
             // 8b. (1.3.12) lo liso, sin manchas
             for (int i = 0; i < 16; i++) c[i] = 0;
             c[0] = (uint)rtW; c[1] = (uint)rtH; c[2] = 1; c[4] = F(s.RtSpread); c[5] = F(0.12f); c[6] = F(0.30f);

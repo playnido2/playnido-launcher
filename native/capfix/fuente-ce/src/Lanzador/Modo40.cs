@@ -77,7 +77,7 @@ namespace ConsoleEnhancer
             {
                 efgMult40 = Math.Max(2, Math.Min(3, m));
                 try { Directory.CreateDirectory(Path.GetDirectoryName(Efg40File)); Guardado.Escribir(Efg40File, efgMult40.ToString(CultureInfo.InvariantCulture)); }
-                catch (Exception ex) { Log.Error("Enhanced FG: guardando el multiplicador del modo 40", ex); }
+                catch (Exception ex) { Log.Error("Nido FG: guardando el multiplicador del modo 40", ex); }
             }
         }
         // (pruebas) olvidar lo leido
@@ -191,11 +191,11 @@ namespace ConsoleEnhancer
                 t.cfg.FgPick30 = "efg"; t.cfg.FgPick60 = "smooth";
                 Config.EfgSet(4, false); Config.EfgSet40(3);
                 t.PrepareCfg();
-                check("Enhanced FG en el 40: x3 (" + t.cfg.EfgMultNow + ")", t.cfg.FgTypeNow == "efg" && t.cfg.EfgMultNow == 3 && t.cfg.FgMultNow == 3);
+                check("Nido FG en el 40: x3 (" + t.cfg.EfgMultNow + ")", t.cfg.FgTypeNow == "efg" && t.cfg.EfgMultNow == 3 && t.cfg.FgMultNow == 3);
                 Config.EfgSet40(4);
                 check("x4 en el 40 no: se guarda x3 (" + Config.EfgMult40 + ")", Config.EfgMult40 == 3);
                 Config.EfgSet40(2);
-                check("Enhanced FG x2 en el 40 (80 fps)", t.cfg.EfgMultNow == 2);
+                check("Nido FG x2 en el 40 (80 fps)", t.cfg.EfgMultNow == 2);
                 Config.EfgSet40(3);
                 t.cfg.Mode40 = false;
                 check("el 30 sigue con el suyo: x4 (" + t.cfg.EfgMultNow + ")", t.cfg.EfgMultNow == 4);
@@ -227,7 +227,7 @@ namespace ConsoleEnhancer
                     string tit, det;
                     t.AvisoModo(null, 40, null, out tit, out det);
                     float w = AvisoAncho(PillText(tit, det), 2f);
-                    check("aviso (" + idi + "): " + tit + " · " + det, (tit == "Modo 40 fps" || tit == "40 fps mode") && det.Contains("40 → 120 fps") && det.Contains("Enhanced FG x3") && w <= AvisoMaxW &&
+                    check("aviso (" + idi + "): " + tit + " · " + det, (tit == "Modo 40 fps" || tit == "40 fps mode") && det.Contains("40 → 120 fps") && det.Contains("Nido FG x3") && w <= AvisoMaxW &&
                                                                      (det.Contains("120 Hz")));
                 }
                 Idioma.Poner("es");

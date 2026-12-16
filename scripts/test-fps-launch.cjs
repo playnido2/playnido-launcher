@@ -68,6 +68,176 @@ async function setup(t,device,source,opt={}) {
   };
   return {file,g,key,s,notes,run,undo,config,deps,root,dir,errors,read:async()=>JSON.parse(await fs.readFile(file,'utf8'))};
 }
+
+async function finishTarget(t,f) {
+  const wait = fps.ipc('gameReady',f.key);
+  t.mock.timers.tick(370);
+  const info = await wait;
+  assert.deepEqual(f.errors,[]);
+  assert.equal(info.preparingTarget,false);
+  return info;
+}
+test('A global FPS change reaches the saved game file after leaving settings and respects overrides',async t=>{
+  const f=await setup(t,'amd','{"MaxFPS":30,"VSync":true,"Audio":57}');
+  await fps.ipc('set',{fps:60});
+  assert.equal((await finishTarget(t,f)).now.k,'done');
+  assert.deepEqual(await f.read(),{MaxFPS:60,VSync:false,Audio:57});
+  for (const fpsValue of [100,90,75]) await fps.ipc('gameSet',{key:f.key,fps:fpsValue});
+  const ready=await finishTarget(t,f);
+  assert.equal(ready.now.k,'done');
+  assert.equal((await f.read()).MaxFPS,75);
+  await fps.ipc('set',{fps:90});
+  assert.equal((await fps.ipc('game',f.key)).preparingTarget,false);
+  assert.equal((await f.read()).MaxFPS,75);
+  await fps.ipc('gameSet',{key:f.key,fps:0});
+  await finishTarget(t,f);
+  assert.equal((await f.read()).MaxFPS,90);
+  await f.undo();
+});
+test('Pending FPS updates are cancelled on opt out and deferred while a game is running',async t=>{
+  const f=await setup(t,'intel','{"MaxFPS":30}');
+  await fps.ipc('gameSet',{key:f.key,fps:90});
+  await fps.ipc('gameSet',{key:f.key,mode:'off'});
+  t.mock.timers.tick(500);
+  assert.equal((await f.read()).MaxFPS,30);
+  f.deps.running=()=>[f.key];
+  const pending=await fps.ipc('gameSet',{key:f.key,mode:'auto',fps:60});
+  assert.equal(pending.targetOnClose,true);
+  assert.equal((await f.read()).MaxFPS,30);
+  f.deps.running=()=>[];
+  await fps._t.afterClose(f.key,0,500,500);
+  assert.equal((await f.read()).MaxFPS,60);
+  await f.undo();
+});
+for (const api of [0,11,12]) test('Witcher 3 automatically prepares the right DirectX settings, API '+(api||'unknown'),async t=>{
+  const f=await setup(t,'amd','{}');
+  f.g.title='The Witcher 3: Wild Hunt — Remastered';
+  f.s.steam={version:2,at:Date.now(),id:'292030'};
+  if (api) {
+    f.g.launch.exe=path.join(f.root,'bin',api===12?'x64_dx12':'x64','witcher3.exe');
+    await fs.mkdir(path.dirname(f.g.launch.exe),{recursive:true});
+  }
+  delete f.s.cfgAuto;
+  gc._t.setDocs(f.dir);
+  t.after(()=>gc._t.setDocs(null));
+  const folder=path.join(f.dir,'The Witcher 3');
+  await fs.mkdir(folder);
+  const fixture=async n=>{
+    const file=path.join(folder,n===12?'dx12user.settings':'user.settings');
+    const original='[Viewport]\r\nVSync=true\r\n[Rendering]\r\nMaxSpotShadowSize=1024\r\nLimitFPS=30\r\n';
+    await fs.writeFile(file,original);
+    if (api===n) await fs.utimes(file,1000,1000);
+    return {n,file,original};
+  };
+  const pair=[await fixture(12),await fixture(11)];
+  if (api===0) {
+    delete f.config.fpsObj.games[f.key];
+    f.deps.installed=()=>[f.g];
+    await fps.ipc('set',{fps:60});
+  } else await fps.ipc('gameSet',{key:f.key,fps:60});
+  const info=await finishTarget(t,f);
+  assert.equal(info.now.k,'done');
+  for(const {n,file,original} of pair) {
+    const current=await fs.readFile(file,'utf8');
+    if (!api || api===n) assert.match(current,/LimitFPS=60/);
+    else assert.equal(current,original);
+  }
+  await fps.ipc('undo',f.key);
+  for(const {file,original} of pair) assert.equal(await fs.readFile(file,'utf8'),original);
+});
+test('Crimson Desert on another PC discovers a numeric profile, including a current AMD scaler and root preset',async t=>{
+  const f=await setup(t,'amd','{}',{settings:{fg:'no'}});
+  f.g.title='Crimson Desert Enhanced';
+  f.s.steam={version:2,at:Date.now(),id:'3321460'};
+  delete f.s.cfgAuto;
+  const old=process.env.LOCALAPPDATA;
+  process.env.LOCALAPPDATA=f.dir;
+  t.after(()=>{if(old==null)delete process.env.LOCALAPPDATA;else process.env.LOCALAPPDATA=old});
+  const folder=path.join(f.dir,'Pearl Abyss','CD','save','123456');
+  await fs.mkdir(folder,{recursive:true});
+  const file=path.join(folder,'user_engine_option_save.xml');
+  const xml=`<EngineOptionSave ReflectObjectXMLDataVersion="9" _selectPreset="Ultra">
+  <EngineOptionResolution Name="_resolutionOption">
+  <OptionStringVector Name="_upscaleModeSelect" _value="AMD FSR Upscaling 4.1"/>
+  <EnumSelectResolutionScale Name="_upscaleResolution" _select="AA"/>
+  </EngineOptionResolution>
+  <EngineOptionGraphics Name="_graphicsOption">
+  <EnumSelectQualityLevel Name="_modelQualityLevelSelect" _select="Cinematic"/>
+  <EnumSelectQualityLevel Name="_lightingQualityLevelSelect"/>
+  <OptionBool Name="_enableRaytracing" _value="True"/>
+  <OptionStringVector Name="_postProcessingQualityLevelSelect" _value="Cinematic"/>
+  </EngineOptionGraphics></EngineOptionSave>`;
+  await fs.writeFile(file,xml);
+  await fps.ipc('gameSet',{key:f.key,fps:110});
+  const info=await finishTarget(t,f);
+  assert.equal(info.now.k,'done');
+  const current=await fs.readFile(file,'utf8');
+  assert.match(current,/_selectPreset="Custom"/);
+  assert.match(current,/_upscaleResolution" _select="(?:67|59|50|33)%"/);
+  assert.match(current,/AMD FSR Upscaling 4\.1/);
+  assert.match(current,/_lightingQualityLevelSelect" _select="(?:Medium|Low)"/);
+  await fps.ipc('undo',f.key);
+  assert.equal(await fs.readFile(file,'utf8'),xml);
+});
+
+test('A generic installation with no cached settings applies the saved target on first visit', async t=>{
+  const f=await setup(t,'amd','{"Menu":{"MaxFPS":24},"Video":{"MaxFPS":30,"VSync":true},"MusicVolume":51}');
+  delete f.s.cfgAuto;
+  f.config.fpsObj.fps=60;
+  const opening=await fps.ipc('game',f.key);
+  assert.equal(opening.preparingTarget,true);
+  const ready=await finishTarget(t,f);
+  assert.equal(ready.now.k,'done');
+  assert.deepEqual(await f.read(),{Menu:{MaxFPS:24},Video:{MaxFPS:60,VSync:false},MusicVolume:51});
+  await f.undo();
+});
+test('Unaccepted changes on a new PC leave graphics files alone',async t=>{
+  const f=await setup(t,'nvidia','{"MaxFPS":30,"VSync":true}');
+  delete f.config.fpsObj.ack;
+  const state=await fps.ipc('gameSet',{key:f.key,fps:90});
+  t.mock.timers.tick(1000);
+  assert.equal(state.ask,true);
+  assert.equal(state.preparingTarget,false);
+  assert.equal((await f.read()).MaxFPS,30);
+  await fps.ipc('set',{on:true,key:f.key});
+  await finishTarget(t,f);
+  assert.equal((await f.read()).MaxFPS,90);
+  await f.undo();
+});
+test('Witcher 3 DX12 without a generation switch keeps the full cap on RTX and retains settings through launch',async t=>{
+  const f=await setup(t,'nvidia','{}');
+  f.g.title='The Witcher 3: Wild Hunt';
+  f.s.steam={version:2,at:Date.now(),id:'292030'};
+  gc._t.setDocs(f.dir);
+  t.after(()=>gc._t.setDocs(null));
+  const folder=path.join(f.dir,'The Witcher 3');
+  await fs.mkdir(folder);
+  const file=path.join(folder,'dx12user.settings');
+  const source='[Viewport]\nVSync=true\n[Rendering]\nLimitFPS=30\nEnableRT=true\nMaxShadowAtlasSize=4096\n';
+  await fs.writeFile(file,source);
+  delete f.s.cfgAuto;
+  await fps.ipc('gameSet',{key:f.key,fps:90});
+  await finishTarget(t,f);
+  assert.match(await fs.readFile(file,'utf8'),/LimitFPS=90/);
+  const plan=await f.run();
+  assert.equal(plan.gLim,90);
+  assert.equal(plan.pick.fg,null);
+  assert.match(await fs.readFile(file,'utf8'),/LimitFPS=90/);
+  await fps.ipc('undo',f.key);
+  assert.equal(await fs.readFile(file,'utf8'),source);
+});
+
+test('Two early exits pause generic settings until the user explicitly retries',async t=>{
+  const f=await setup(t,'amd','{"MaxFPS":30}');
+  f.s.genOff={at:Date.now(),file:f.file};
+  await fps.ipc('gameSet',{key:f.key,fps:60});
+  assert.equal((await finishTarget(t,f)).pausedSettings,true);
+  assert.equal((await f.read()).MaxFPS,30);
+  const retry=await fps.ipc('cfgRetry',f.key);
+  assert.equal(retry.pausedSettings,false);
+  assert.equal((await f.read()).MaxFPS,60);
+  await f.undo();
+});
 const option = (value,values)=>({currentIndex:values.indexOf(value),value,values});
 const graphics = {
   Upscaler:option('Off',['Off','DLSS','FSR3','XeSS']),
@@ -744,19 +914,16 @@ for (const [title,file,source,match] of [
   await f.undo();
 });
 
-test('Priority inherits global preference, respects per-game override and restores defaults',async t=>{
+test('Migration retains the FPS target, removes obsolete modes and honours explicit opt-out',async t=>{
   const f=await setup(t,'nvidia',JSON.stringify(graphics));
-  await fps.ipc('set',{priority:'response'});
-  assert.equal(fps._t.plan(f.g).pick.fg,null);
-  const over=await fps.ipc('gameSet',{key:f.key,priority:'stable'});
-  assert.equal(over.plan.priority,'stable');
-  assert.equal(over.plan.pick.fg,'dlssg');
-  const auto=await fps.ipc('gameSet',{key:f.key,priority:'auto'});
-  assert.equal(auto.plan.priority,'response');
-  assert.equal(auto.plan.pick.fg,null);
-  assert.equal(fps.qcInfo(f.key).priority,'response');
-  const p=await f.run();
-  assert.equal(p.pick.fg,null);
-  const file=await f.read();
-  assert.equal(file.FrameGeneration.value,'Off');
+  const c=f.config.fpsObj;
+  Object.assign(c,{v:4,priority:'response',on:false});
+  c.games[f.key].priority='stable';
+  fps._t.migrate();
+  assert.equal(c.priority,undefined);
+  assert.equal(c.games[f.key].priority,undefined);
+  assert.equal(c.on,false);
+  assert.equal(c.fps,120);
+  c.on=true;
+  assert.equal(fps._t.plan(f.g).pick.fg,'dlssg');
 });
