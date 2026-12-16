@@ -1,7 +1,7 @@
 ﻿# Windows x64 con .NET Framework 4.8 y, para las pruebas WARP, cl.exe y Windows SDK.
 # Trabaja con copias locales de confianza y un perfil aislado.
 param(
-    [string]$ReferenceEngine = (Join-Path $PSScriptRoot '..\..\bin\ConsoleEnhancerEngine.exe.antes-nido6'),
+    [string]$ReferenceEngine = (Join-Path $PSScriptRoot '..\..\bin\ConsoleEnhancerEngine.exe.antes-nido8'),
     [string]$Engine = (Join-Path $PSScriptRoot '..\..\bin\ConsoleEnhancerEngine.exe'),
     [switch]$SkipWarp
 )
@@ -41,7 +41,11 @@ function Export-EnhancedShader([string] $exe, [string] $tag) {
  $fg=$engine.GetType().GetMethod('EfgFinSrc',$flags,$null,[type[]]@([bool]),$null).Invoke($engine,@($true))
  $sources=$engine.GetType().GetMethod('EfgLatSources',$flags).Invoke($engine,$null)
  $lat=$sources[2]
- foreach($name in 'Trace','Sobel','Accum','Comp','Estab','Filter') {
+ $qsel=$asm.GetType('ConsoleEnhancer.Motor.EfgShaders').GetField('Sel').GetRawConstantValue()
+ [IO.File]::WriteAllText("$out\$tag-qsel.hlsl",$qsel,[Text.UTF8Encoding]::new($false))
+ $inject=$asm.GetType('ConsoleEnhancer.Motor.EfgNvShaders').GetField('Inject').GetRawConstantValue()
+ [IO.File]::WriteAllText("$out\$tag-nv.hlsl",$inject,[Text.UTF8Encoding]::new($false))
+ foreach($name in 'Prep','Down','Height','MvCoarse','MvFine','Trace','Sobel','Atrous','Accum','Dilate','Filter','Flat','Estab','Comp') {
     $shader=$asm.GetType('ConsoleEnhancer.Motor.RtShaders').GetField($name).GetRawConstantValue()
     [IO.File]::WriteAllText("$out\$tag-rt-$name.hlsl",$shader,[Text.UTF8Encoding]::new($false))
  }
@@ -62,10 +66,14 @@ try {
     if ($LASTEXITCODE) { throw "Fallo en WARP ($LASTEXITCODE)" }
     & .\EnhancedProbes.exe ui
     if ($LASTEXITCODE) { throw "Fallo en interfaz y estabilización RT ($LASTEXITCODE)" }
+    & .\EnhancedProbes.exe night
+    if ($LASTEXITCODE) { throw "Fallo en iluminación de escenas oscuras ($LASTEXITCODE)" }
     & .\EnhancedProbes.exe surface
     if ($LASTEXITCODE) { throw "Fallo en materiales o movimiento RT ($LASTEXITCODE)" }
     & .\EnhancedProbes.exe fractional
     if ($LASTEXITCODE) { throw "Fallo en máscaras al girar RT ($LASTEXITCODE)" }
+    & .\EnhancedProbes.exe character
+    if ($LASTEXITCODE) { throw "Fallo en siluetas y desoclusiones FG ($LASTEXITCODE)" }
     & .\EnhancedProbes.exe camera
     if ($LASTEXITCODE) { throw "Fallo en la predicción de cámara FG ($LASTEXITCODE)" }
     & .\EnhancedProbes.exe full

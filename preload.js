@@ -63,6 +63,8 @@ contextBridge.exposeInMainWorld('nexo', {
   prefs: p => inv('prefs', p),
   // el idioma de la interfaz y su tabla (al cargar, antes de pintar: por eso sin esperar) y cambiarlo (Ajustes › Idioma)
   i18n: () => ipcRenderer.sendSync('i18nDict'),
+  onQuickFrame: fn => { ipcRenderer.on('qc:inline', (_, msg) => fn(msg)); },
+  quickCall: (seq, cmd, value) => inv('qc', cmd, value, seq),
   setLang: (l, trailers) => inv('setLang', l, trailers),
   bt: c => inv('bt', c),
   resumeGame: () => inv('resumeGame'), closeGame: k => inv('closeGame', k), closeCe: () => inv('closeCe'),

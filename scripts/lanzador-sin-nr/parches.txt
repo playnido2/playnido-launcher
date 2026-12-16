@@ -1819,3 +1819,81 @@
             string[] list = c.Familia == "playstation" ? FrasesPs : c.Familia == "xbox" ? FrasesXbox : c.Familia == "nintendo" ? FrasesSwitch : null; // Playnido
             if (c.Familia == "playstation" && (n.Contains("estado online") || n.Contains("cambiar estado en linea") || n.Contains("centro de bienvenida") || n.Contains("switcher") && n.Contains("close game"))) { frase="PS5"; return true; }
 >>>>>>> despues
+
+@@@ src\Lanzador\RelevoMotor.cs | Playnido: memoria de la capturadora y del menú rápido
+<<<<<<< antes
+            if (EscalaAuto.VramGbDeLaGrafica < 11.5 && PideMuchaMemoria(EngineLive(cfg))) { Log.Write("Relevo: el motor que se va se cierra (poca memoria de la grafica para dos motores con estos ajustes)"); return false; }
+=======
+            if (SinReservaPesada(EscalaAuto.VramGbDeLaGrafica, EngineLive(cfg)) /* Playnido */) { Log.Write("Relevo: el motor que se va se cierra (poca memoria de la grafica para dos motores con estos ajustes)"); return false; }
+>>>>>>> despues
+
+@@@ src\Lanzador\RelevoMotor.cs | Playnido: memoria de la capturadora y del menú rápido
+<<<<<<< antes
+        static bool PideMuchaMemoria(string live)
+        {
+            return live != null && Regex.IsMatch(live, "(?:^| )(dlss5=1|rtia=1|vfg_mult=[234])(?: |$)");
+        }
+=======
+        // Playnido. El segundo motor con Smooth Motion puede reservar otros 2 GB
+        // aun sin presentar imágenes. Aplicar el mismo límite al relevo y a
+        // la precarga especulativa. El motor elegido sigue funcionando.
+        internal static bool SinReservaPesada(double gb, string live)
+        {
+            return gb < 11.5 && !string.IsNullOrEmpty(live) &&
+                Regex.IsMatch(live, @"(?:^|\s)(?:dlss5=1|rtia=1|rt=1|(?:efg|vfg_mult|fsrfg_multi)=[234])(?:\s|$)");
+        }
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: memoria de la capturadora y del menú rápido
+<<<<<<< antes
+        void MaybeReserveEngine(DateTime now)
+        {
+=======
+        void MaybeReserveEngine(DateTime now)
+        {
+            // Playnido. Examinar solo al cambiar el perfil. No interrumpir un
+            // relevo, el motor de imagen ni una reserva que esté arrancando.
+            if (ipcUp && lsReady && !homeBusy && !passesBusy && !relaunchEngine && relaunchSize == null &&
+                relevo == null && !cfg.HomeNative && !userExit && ReservaPesadaAhora())
+            {
+                if (reserveKeyDone != "pn-memoria")
+                    Log.Write("Motor de reserva: se deja la memoria al juego y al menu rapido");
+                reserveKeyDone = "pn-memoria";
+                reserveQuietSince = DateTime.MinValue;
+                Process idle = standbyEngine;
+                if (idle != null && standbyReady && !standbyLaunchBusy && idle != mpv && (now-standbySince).TotalSeconds>3)
+                    KillStandbyIf(idle, "memoria para el juego y el menu rapido");
+                return;
+            }
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: memoria de la capturadora y del menú rápido
+<<<<<<< antes
+        string reserveKeyDone;
+=======
+        string reserveKeyDone;
+        // Playnido. La comprobación se hace sobre lo enviado realmente al motor.
+        string pnUltimoPerfil;
+        double pnUltimaVram;
+        bool pnSinReserva;
+        bool ReservaPesadaAhora()
+        {
+            string perfil = engineSent;
+            double vram = EscalaAuto.VramGbDeLaGrafica;
+            if (perfil != pnUltimoPerfil || vram != pnUltimaVram)
+            {
+                pnUltimoPerfil = perfil;
+                pnUltimaVram = vram;
+                pnSinReserva = SinReservaPesada(vram, perfil);
+            }
+            return pnSinReserva;
+        }
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: memoria de la capturadora y del menú rápido
+<<<<<<< antes
+                Log.Write("Motor de reserva: se arranca uno escondido con " + (sm > 0 ? "Smooth Motion" : Config.ChainXess(chain) ? "XeSS FG" + (fixedRefresh > 0 ? " y refresco fijo" : "") : "la cadena de siempre") +
+=======
+                if (SinReservaPesada(EscalaAuto.VramGbDeLaGrafica, engineSent)) return; // Playnido. El perfil puede cambiar durante PrepareCfg.
+                Log.Write("Motor de reserva: se arranca uno escondido con " + (sm > 0 ? "Smooth Motion" : Config.ChainXess(chain) ? "XeSS FG" + (fixedRefresh > 0 ? " y refresco fijo" : "") : "la cadena de siempre") +
+>>>>>>> despues

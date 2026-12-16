@@ -145,7 +145,7 @@ namespace ConsoleEnhancer
             if (!cfg.RelevoKeepOld || userExit || !StandbyOn()) return false;
             // (1.3.13, "se ha bloqueado la imagen al cambiar ajustes": la grafica se quedaba sin memoria) con efectos que la llenan y 8 GB o
             // menos, el motor que se va se cierra en vez de quedarse en espera ocupando ~1,5 GB
-            if (EscalaAuto.VramGbDeLaGrafica < 11.5 && PideMuchaMemoria(EngineLive(cfg))) { Log.Write("Relevo: el motor que se va se cierra (poca memoria de la grafica para dos motores con estos ajustes)"); return false; }
+            if (SinReservaPesada(EscalaAuto.VramGbDeLaGrafica, EngineLive(cfg)) /* Playnido */) { Log.Write("Relevo: el motor que se va se cierra (poca memoria de la grafica para dos motores con estos ajustes)"); return false; }
             standbyGot = null;
             standbyGotMs = -1;
             standbyAskedSw = Stopwatch.StartNew();
@@ -158,9 +158,13 @@ namespace ConsoleEnhancer
             return true;
         }
 
-        static bool PideMuchaMemoria(string live)
+        // Playnido. El segundo motor con Smooth Motion puede reservar otros 2 GB
+        // aun sin presentar imágenes. Aplicar el mismo límite al relevo y a
+        // la precarga especulativa. El motor elegido sigue funcionando.
+        internal static bool SinReservaPesada(double gb, string live)
         {
-            return live != null && Regex.IsMatch(live, "(?:^| )(dlss5=1|rtia=1|vfg_mult=[234])(?: |$)");
+            return gb < 11.5 && !string.IsNullOrEmpty(live) &&
+                Regex.IsMatch(live, @"(?:^|\s)(?:dlss5=1|rtia=1|rt=1|(?:efg|vfg_mult|fsrfg_multi)=[234])(?:\s|$)");
         }
 
         // ---- 2b. El corte y el telon, con la primera imagen PINTADA del motor (switch2-pintada) ----

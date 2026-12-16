@@ -716,9 +716,15 @@ const ACT_SFX = { resume: 'ok', home: 'ok', close: 'back', closeCe: 'back', clos
 
 // Mando (la ventana tiene el foco: pad.exe la pone delante)
 let prev = [], held = null, next = 0, loopFrame = 0;
+function qcGamepad() {
+  try {
+    const pads = window.qc.pads ? window.qc.pads() : navigator.getGamepads?.();
+    return pads && Array.from(pads).find(Boolean);
+  } catch { return null; }
+}
 function loop(t) {
   if (!open) return;
-  const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
+  const gp = qcGamepad();
   // (también sin el foco: pad.exe deja el mando para el menú mientras está abierto, y el menú vuelve a pedir el foco)
   if (gp) {
     const p = i => gp.buttons[i] && gp.buttons[i].pressed, ed = i => p(i) && !prev[i];
@@ -738,7 +744,7 @@ function loop(t) {
     const ry = gp.axes[3] || 0;
     if (!osk && Math.abs(ry) > 0.25) { const s = $('panel').querySelector('.scroll') || $('panel'); if (s) { revA = null; s.scrollTop += Math.sign(ry) * ry * ry * 30; } }
     prev = gp.buttons.map(b => b.pressed);
-  } else if (gp) prev = gp.buttons.map(b => b.pressed);
+  } else { prev = []; held = null; }
   loopFrame = requestAnimationFrame(loop);
 }
 // Teclado y ratón también
@@ -782,7 +788,8 @@ window.qc.on('qc:show', c => {
     });
   }
   sfx('open');
-  prev = (([...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean) || { buttons: [] }).buttons).map(b => b.pressed);
+  prev = qcGamepad()?.buttons.map(b => b.pressed) || [];
+  held = null;
   cancelAnimationFrame(loopFrame);
   loopFrame = requestAnimationFrame(loop);
   tick();

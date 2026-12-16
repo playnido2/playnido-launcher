@@ -5881,7 +5881,7 @@ function back() {
   if (launchingNow === '_cl') { launchDone(); sound('back'); return; }   // (cerrándose: sigue, sin tapar Playnido)
   if (launchingNow) { if (launchingNow !== '_ce') { api.cancelLaunch(); starting = null; } launchDone(); sound('back'); return; }
   // (en el creador de avatar, B primero vuelve a la columna de partes; desde ahí, sale)
-  if (avOn() && document.activeElement.closest('.avRight, .avBtns, .avBadge')) { const c = $('panel').querySelector('.avCat.on'); if (c) { c.focus(); sound('back'); return; } }
+  if (avOn() && document.activeElement.closest('.avRight, .avBtns')) { const c = $('panel').querySelector('.avCat.on'); if (c) { c.focus(); sound('back'); return; } }
   if (kb.back && $('ov').classList.contains('show') && $('kbf')) { const f = kb.back; kb.back = null; kb.text = ''; closeOv(); sound('back'); f(); return; }
   if (meForm && $('panel').querySelector('.accForm')) meForm = null;
   if (closeOv()) { sound('back'); return; }
@@ -6628,7 +6628,7 @@ const AV_PALS = {
 };
 // Cada combinación modifica solo su grupo, sin añadir campos al perfil guardado.
 const AV_SETS = {
-  features: PNAV.faceSets,
+  features: PNAV.faceSets.map(([,patch]) => [null,patch]),
   outfits: [
     ['Viaje',15,'665044','ffda9d',0,'38527e',0,'e7b378'],['Montaña',16,'295272','fff3d4',0,'245549',0,'e49764'],
     ['Punto',17,'6c394b','e9c485',0,'907352',0,'751439'],['Entreno',18,'144758','f28877',0,'777777',0,'fff3d4'],
@@ -6657,7 +6657,6 @@ const AV_SETS = {
 };
 const AV_CATS = [
   ['looks', 'Galería', 'palette', [['outfits','Conjuntos'],['features','Rasgos'],['faces','Expresiones'],['papers','Fondos']]],
-  ['saved', 'Mis diseños', 'star', [['collection','En este equipo']]],
   ['edad', 'Edad', 'clock', [['age','Edad aparente'], ['gray','Canas']]],
   ['cara', 'Cara', 'smile', [['head', 'Forma'], ['jaw','Mandíbula'], ['pose','Pose'], ['skin', 'Piel', 'skin'], ['earS', 'Orejas'], ['blush', 'Colorete'], ['mark', 'Marcas'], ['markC', 'Color de las marcas', 'any'], ['ear', 'Pendientes'], ['earC', 'Color de los pendientes', 'any']]],
   ['ojos', 'Ojos', 'eye', [['eyes', 'Ojos'], ['lids','Párpados'], ['eyeC', 'Color', 'eye'], ['eyeS', 'Tamaño'], ['eyeD', 'Separación'], ['eyeY', 'Altura'], ['brows', 'Cejas']]],
@@ -6672,36 +6671,33 @@ let avEd = null;
 const AV_VB = { jaw:'37 46 126 126', lids:'55 54 90 90', lips:'67 80 66 66', lip:'68 92 64 40', hairM: '0 -20 200 125', eyes: '52 53 96 60', eyeS: '52 53 96 60', eyeD: '52 53 96 60', brows: '52 48 96 60', glass: '40 48 120 75', mouth: '68 92 64 40', nose: '68 74 64 40', beard: '30 72 140 88', hair: '0 -20 200 125', hat: '0 -34 200 125', head: '0 22 200 125', mark: '44 72 112 70', ear: '18 64 164 102', top: '0 80 200 125',
   eyeY: '36 44 128 80', mouthY: '40 60 120 75', earS: '10 40 180 112', blush: '44 72 112 70', build: '0 80 200 125', acc: '20 112 160 100', tilt: '0 10 200 125' };
 function avOpen() {
-  const cur = PNAV.profile(pnSt?.avatar,pnSt?.name);
-  const shelf=localProfileKey('avatar.shelf');
-  let saved=[];
-  try {
-    const data=JSON.parse(localStorage.getItem(shelf));
-    if (Array.isArray(data)) saved=Array.from(new Set(data.filter(PNAV.valid).map(id=>PNAV.encode({...PNAV.decode(id),style:3})))).slice(0,24);
-  } catch {}
-  avEd = { o: { ...cur, style:3 }, cat: 'looks', sub: 0, undo: [], redo: [], shelf,saved };
+  const avatar = PNAV.profile(pnSt?.avatar,pnSt?.name);
+  avEd = { o:{ ...avatar }, cat:'looks', sub:0, undo:[], redo:[] };
   overlay('<div></div>', true); avRender();
 }
 const avIsCol = k => (PNAV.F.find(x => x[0] === k) || [])[1] === 'c';
-// (09-12-2026, el usuario: «los avatares están bugueados y son invisibles») con gorra o gorro puesto, los peinados no se veían (todas las
-// miniaturas iguales, el pelo tapado) y con gafas, los ojos tampoco. Mientras se cambia el pelo, sin lo de la cabeza; mientras se cambian
-// los ojos, sin gafas (como en los editores de las consolas). Lo guardado sigue llevándolo
-const avView = o => avEd && avEd.cat === 'pelo' && (AV_CATS.find(x => x[0] === 'pelo')[3][avEd.sub] || [])[0] !== 'beard' && (AV_CATS.find(x => x[0] === 'pelo')[3][avEd.sub] || [])[0] !== 'beardC' ? { ...o, hat: 0 }
-  : avEd && avEd.cat === 'ojos' ? { ...o, glass: 0 } : o;
+// Dejar el pelo y los ojos a la vista al editarlos, sin cambiar el avatar.
+function avView(o) {
+  if(avEd?.cat==='ojos') return {...o, glass:0};
+  if(avEd?.cat==='pelo'){
+    const part=AV_CATS.find(c=>c[0]==='pelo')[3][avEd.sub]?.[0];
+    if(part!=='beard' && part!=='beardC')return {...o,hat:0};
+  }
+  return o;
+}
+function avFeatureLabel(patch) {
+  const fields=[['Cara','head'],['Mandíbula','jaw'],['Nariz','nose'],['Párpados','lids'],['Forma de labios','lips']];
+  return fields.map(([name,key]) => i18n.t(name)+' '+i18n.t(AV_N[key][patch[key]])).join(', ');
+}
 function avPanel() {
   const { o, cat } = avEd, c = AV_CATS.find(x => x[0] === cat), [k, , pal] = c[3][avEd.sub] || c[3][0];
-  if (k==='collection') {
-    const id=PNAV.encode(o), exists=avEd.saved.includes(id);
-    return `<div class="avCollection"><div class="avShelf">${btn(exists?'Quitar de mis diseños':'Añadir este diseño','avPinHere',!exists,exists?'x':'plus')}<span>${avEd.saved.length} / 24</span></div>
-      <p>Prueba un diseño con A. Pulsa «Guardar» cuando quieras usarlo en tu perfil.</p>
-      <div class="avGridOpts">${avEd.saved.map((value,i)=>`<button class="avOpt f ${id===value?'on':''}" data-act="avRestore|${i}" aria-pressed="${id===value}">
-        <span class="avTh"><img src="${PNAV.url(value)}" alt="" loading="lazy"></span><span class="avNm">Diseño ${i+1}</span></button>`).join('')}</div>
-    </div>`;
-  }
   if (AV_SETS[k]) {
-    return '<div class="avGridOpts avLooks" style="--rows:'+Math.ceil(AV_SETS[k].length/4)+'">' + AV_SETS[k].map(([label, patch], i) => {
+    const cols=k==='faces'?3:4, box=k==='features'||k==='faces'?'40 32 120 120':undefined;
+    return '<div class="avGridOpts avLooks" style="--cols:'+cols+'">' + AV_SETS[k].map(([label, patch], i) => {
       const active = Object.entries(patch).every(([key,v]) => o[key] === v);
-      return `<button class="avOpt f ${active ? 'on' : ''}" data-act="avLook|${k}|${i}" aria-pressed="${active}"><span class="avTh"><img src="${PNAV.url({...o,...patch},k==='features'?'40 32 120 120':undefined)}" alt=""></span><span class="avNm">${label}</span></button>`;
+      const description = k==='features' ? avFeatureLabel(patch) : label;
+      return `<button class="avOpt f ${active ? 'on' : ''}" data-act="avLook|${k}|${i}" aria-label="${esc(description)}" aria-pressed="${active}">
+        <span class="avTh"><img src="${PNAV.url({...o,...patch},box)}" alt=""></span></button>`;
     }).join('') + '</div>';
   }
   if (avIsCol(k)) {
@@ -6724,7 +6720,7 @@ function avRender(focus) {
   const { o, cat } = avEd, c = AV_CATS.find(x => x[0] === cat);
   const p = $('panel'); p.className = 'panel avPanel';
   p.innerHTML = `<div class="avEd">
-    <div class="avStage"><div class="avHeading"></div><img class="avBig" src="${PNAV.url(avView(o))}" alt="Vista previa del avatar"><div class="avBadge"><img src="${PNAV.url(o)}" alt=""><span>${esc(pnSt?.name || 'Perfil')}</span><button class="avPin f" data-act="avPin" aria-pressed="${avEd.saved.includes(PNAV.encode(o))}" title="Mis diseños" aria-label="Mis diseños">${I('star')}</button></div>
+    <div class="avStage"><div class="avHeading"></div><img class="avBig" src="${PNAV.url(avView(o))}" alt="Vista previa del avatar">
       <div class="avBtns">${btn('Al azar', 'avRnd', 0, 'shuffle')}${[['avUndo','Deshacer','undo-2',avEd.undo],['avRedo','Rehacer','redo',avEd.redo]].map(([action,label,icon,list]) => `<button class="btn f avHist" data-act="${action}" title="${label}" aria-label="${label}" aria-disabled="${!list.length}">${I(icon)}</button>`).join('')}${btn('Guardar', 'avSave', 1, 'check')}</div></div>
     <div class="avCats">${AV_CATS.map(([k2, t, ic]) => `<button class="avCat f ${k2 === cat ? 'on' : ''}" data-act="avCat|${k2}">${I(ic)}<span>${t}</span></button>`).join('')}</div>
     <div class="avRight"><div class="avSubs">${c[3].map(([, t], i) => `<button class="avSub f ${i === avEd.sub ? 'on' : ''}" data-act="avSub|${i}">${t}</button>`).join('')}</div>
@@ -6733,11 +6729,11 @@ function avRender(focus) {
   const f = focus && p.querySelector(`[data-act="${focus}"]`) || p.querySelector('.avBody .on') || p.querySelector(`[data-act="avCat|${cat}"]`);
   f && f.focus({ preventScroll: true }); f && f.scrollIntoView && f.closest('.avBody') && f.scrollIntoView({ block: 'nearest' });
   // al pasar por una opción, se ve puesta en el avatar grande (con A se queda). (addEventListener: «onfocusin» no existe y no hacía nada)
-  p.firstElementChild.addEventListener('focusin', e => { const b = e.target.closest('[data-act^="avSet|"],[data-act^="avLook|"],[data-act^="avRestore|"]'), big = p.querySelector('.avBig'); if (!big) return;
+  p.firstElementChild.addEventListener('focusin', e => { const b = e.target.closest('[data-act^="avSet|"],[data-act^="avLook|"]'), big = p.querySelector('.avBig'); if (!big) return;
     p.querySelector('.avHeading').textContent = b && !b.classList.contains('on') ? 'Vista previa' : '';
-    if (!b) { big.src = PNAV.url(avView(avEd.o)); return; }
+    if (!b) { big.src = PNAV.url(e.target.closest('.avBtns') ? avEd.o : avView(avEd.o)); return; }
     const [action, k2, v2] = b.dataset.act.split('|');
-    const change = action === 'avRestore'?PNAV.decode(avEd.saved[+k2]):action === 'avLook' ? AV_SETS[k2][v2][1] : { [k2]: avIsCol(k2) ? v2 : +v2 };
+    const change = action === 'avLook' ? AV_SETS[k2][v2][1] : { [k2]: avIsCol(k2) ? v2 : +v2 };
     big.src = PNAV.url(avView({ ...avEd.o, ...change })); });
 }
 function avAct(k, v, w) {
@@ -6747,20 +6743,6 @@ function avAct(k, v, w) {
   const a = [k, v, w].filter(x => x != null).join('|');
   if (k === 'avCat') { avEd.cat = v; avEd.sub = 0; return avRender('avCat|' + v); }
   if (k === 'avSub') { avEd.sub = +v; return avRender('avSub|' + v); }
-  if(k==='avPin' || k==='avPinHere'){
-    const id=PNAV.encode(avEd.o), removing=avEd.saved.includes(id);
-    if (!removing && avEd.saved.length>=24) return toast('Quita un diseño antes de añadir otro.');
-    const saved=removing?avEd.saved.filter(value=>value!==id):[id,...avEd.saved];
-    try { localStorage.setItem(avEd.shelf,JSON.stringify(saved)); }
-    catch {return toast('No se pudo guardar el diseño en este equipo.');}
-    avEd.saved=saved;
-    sound('toggle');toast(removing?'Diseño quitado de la colección':'Añadido a Mis diseños');
-    return avRender(k);
-  }
-  if(k==='avRestore' && avEd.saved[+v]){
-    if(PNAV.encode(avEd.o)!==avEd.saved[+v]) {push();avEd.o=PNAV.decode(avEd.saved[+v]);sound('toggle');}
-    return avRender(a);
-  }
   if (k === 'avMix' && avIsCol(v)) {
     const [i,step] = w.split(':').map(Number), hex = avEd.o[v];
     const value = Math.min(255, Math.max(0,parseInt(hex.slice(i*2,i*2+2),16) + step));
@@ -7981,6 +7963,13 @@ function poll(t) {
   // (12-12-2026, el usuario: «Al cerrar Discord o cualquier app no reabras el juego xd…») al recuperar el foco, o tras un rato sin mirar el
   // mando (escondida o tapada, la ventana no pinta), lo que ya está pulsado no cuenta como pulsación nueva: el Ⓐ de «Cerrar la app» del menú
   // rápido llegaba a Playnido, con «Jugar» elegido, y volvía a abrir el juego
+  // El menú de recuperación comparte esta ventana. Evitar dos destinos
+  // para una pulsación y no propagar la B al cerrarlo.
+  if ($('qcInline')) {
+    if (gp) prev = gp.buttons.map(b => b.pressed);
+    poll.foc = false; poll.bAt = 0; held = null;
+    pollNext(t); return;
+  }
   if (!!gp !== poll.con) padStatus(!!gp);
   const foc = document.hasFocus();
   if (gp && ((foc && !poll.foc) || t - (poll.lt || 0) > 1000)) prev = gp.buttons.map(b => b.pressed);

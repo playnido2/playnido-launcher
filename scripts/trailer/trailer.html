@@ -5,203 +5,116 @@
 <canvas id="c" width="1920" height="1080"></canvas>
 <script src="mp4-muxer.js"></script>
 <script>
-// Tráiler de Playnido v3. (el usuario: «haz un tráiler mejor en la web») Nada de estrellas, destellos ni tarjetas volando: se ve la app
-// de verdad, como si se usara con el mando. Se enciende, el logo se va a su sitio en la barra de arriba y se pasa de sección en sección
-// (la píldora blanca de la pestaña se mueve, el contenido se desliza, como con RB), con un titular corto en cada una. Luego «y más»
-// y el final con la descarga. Música hecha aquí, a 120 bpm (un compás = 2 s): los cortes caen a tiempo.
-// (v4, 11-12-2026, el usuario: «actualiza el trailer y la web») tras Juegos, FPS objetivo (la ficha de un juego de PC, fps.png: la de la
-// app recortada y puesta a la izquierda; su barra de arriba, la de Juegos: top), la Tienda de ahora (los precios de las tiendas oficiales)
-// y «y más» con Remote Play y Almacenamiento
-const W = 1920, H = 1080, FPS = 30;
-const c = document.getElementById('c'), x = c.getContext('2d', { alpha: false });
-const F = '"Saira","Segoe UI",sans-serif', ACC = '#7aa2ff', BG = '#05070c', INK = '#0b0f18';
-const IMG = {};
-
-// ---------- guion ----------
-// Cada sección: captura, su pestaña (centro y ancho de la píldora, en px de la captura), adónde se acerca la cámara, titular,
-// subtítulo (solo en las largas), duración y dónde va el texto (tr: arriba a la derecha, br: abajo a la derecha)
-const SEG = [
-  { img: 'juegos',   tab: 'Games',    px: 342,  pw: 112, f: 0.33, t: 'Every game.\nOne place.',       s: 'Steam, Epic, GOG, Xbox, EA, Ubisoft, Battle.net and more, next to your PlayStation and Switch games.', d: 4 },
-  { img: 'fps',      tab: 'Games',    px: 342,  pw: 112, f: 0.3,  t: 'Your target FPS.\nIn every PC game.', s: 'Playnido picks the upscaling and frame generation for each game and graphics card: DLSS, FSR, XeSS, Smooth Motion or OptiScaler.', d: 4, top: 'juegos' },
-  { img: 'consola',  tab: 'Console',  px: 467,  pw: 122, f: 0.3,  t: 'Your consoles,\non your PC.',   s: 'PS5, Xbox Series and Switch 2 through a capture card, or PS5 and Xbox over Remote Play.', d: 4 },
-  { img: 'amigos',   tab: 'Friends',  px: 596,  pw: 120, f: 0.5,  t: "See who's\nplaying.", d: 2 },
-  { img: 'progreso', tab: 'Progress', px: 729,  pw: 132, f: 0.3,  t: 'Every hour.\nEvery trophy.', d: 2 },
-  { img: 'tienda2',  tab: 'Store',    px: 590,  pw: 99,  f: 0.75, t: 'Always the\nbest price.', d: 4, pos: 'tr2' },
-  { img: 'apps',     tab: 'Apps',     px: 1068, pw: 92,  f: 0.15, t: 'Apps, on the\ncontroller.', d: 2 },
-  { img: 'noticias', tab: 'News',     px: 962,  pw: 100, f: 0.4,  t: 'News,\nbuilt in.', d: 2 },
-  { img: 'pantalla', tab: 'Settings', px: 1325, pw: 118, f: 0.4,  t: 'Your screen,\nyour way.', d: 2 },
+// Las capturas son de la interfaz de la versión que se publica, con una biblioteca de ejemplo.
+// El tiempo de animación se calcula a partir del número de fotograma.
+const W=1920,H=1080,FPS=30;
+const c=document.getElementById('c'), x=c.getContext('2d',{alpha:false});
+const IMG={}, F='Saira, "Segoe UI", sans-serif';
+const INTRO=4, T_MORE=24, T_OUT=30, OUTRO=4, TOTAL=34;
+const SEG=[
+  {at:4,img:'juegos',tag:['Biblioteca','Library'],es:['Tus juegos.','Juntos.'],en:['Your games.','Together.'],focus:[.23,.55,1.10]},
+  {at:8,img:'fps',tag:['FPS objetivo','Target FPS'],es:['Elige los FPS.','A jugar.'],en:['Set your FPS.','Play.'],focus:[.5,.48,1.52]},
+  {at:12,img:'consola',tag:['Consolas','Consoles'],es:['Capturadora','o Remote Play.'],en:['Capture card','or Remote Play.'],focus:[.24,.42,1.17]},
+  {at:16,img:'pn_friend',tag:['Amigos','Friends'],es:['Mira quién','está jugando.'],en:['See who’s','playing.'],focus:[.5,.48,1.10]},
+  {at:20,img:'progreso',tag:['Progreso','Progress'],es:['Retoma','tu partida.'],en:['Pick up','your game.'],focus:[.25,.4,1.18]}
 ];
-const INTRO = 4; let acc = INTRO; for (const s of SEG) { s.at = acc; acc += s.d; }
-const T_MORE = acc, MORE = 6, T_OUT = T_MORE + MORE, OUTRO = 8, TOTAL = T_OUT + OUTRO;   // 30, 36, 44
-const MORE_W = ['Quick menu', 'Remote Play', 'Volume mixer', 'Storage', 'Works offline', '11 languages'];
-const WALL = ['juegos', 'pn_friend', 'tienda2', 'fps', 'consola', 'progreso', 'apps', 'noticias', 'offline', 'amigos', 'pantalla'];
-const TR = 0.5;   // lo que dura el paso de una sección a otra
-
-// ---------- utilidades ----------
-const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const lerp = (a, b, t) => a + (b - a) * t;
-const eo = t => { t = clamp(t); return 1 - Math.pow(1 - t, 3); };
-const eo5 = t => { t = clamp(t); return 1 - Math.pow(1 - t, 5); };
-const eio = t => { t = clamp(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
-const back = t => { t = clamp(t); const s = 1.5; return 1 + (s + 1) * Math.pow(t - 1, 3) + s * Math.pow(t - 1, 2); };
-let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-function rr(a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
-function txt(s, px, py, size, weight, col, a = 1, opt = {}) {
-  if (a <= 0) return; x.save(); x.globalAlpha = clamp(a); x.font = `${weight} ${size}px ${F}`; x.fillStyle = col; x.textBaseline = opt.base || 'alphabetic';
-  x.textAlign = opt.align || 'left'; x.letterSpacing = (opt.sp || 0) + 'px'; x.fillText(s, px, py); x.restore();
+const MORE_W=['tienda2','apps','noticias'];
+const sat=n=>Math.min(1,Math.max(0,n)),out=t=>1-(1-sat(t))**4, smooth=t=>sat(t)**2*(3-2*sat(t));
+const en=new URLSearchParams(location.search).get('lang')==='en';
+const line=(a,b)=>en?b:a;
+const ink='#070c18',white='#f3f8ff',blue='#89ceff';
+function text(s,px,py,size,weight,color,al='left',sp=0) {
+  x.textAlign=al;x.font=weight+' '+size+'px '+F;x.fillStyle=color;x.letterSpacing=sp+'px';x.fillText(s,px,py);x.letterSpacing='0px';
 }
-// texto en varias líneas que no pasen de maxW
-function wrap(s, size, weight, maxW) {
-  x.save(); x.font = `${weight} ${size}px ${F}`; const out = []; let line = '';
-  for (const w of s.split(' ')) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }
-  out.push(line); x.restore(); return out;
+function glow(cx,cy,r,color){
+  const g=x.createRadialGradient(cx,cy,1,cx,cy,r);
+  g.addColorStop(0,color);g.addColorStop(1,'#0c102400');x.fillStyle=g;x.fillRect(0,0,W,H);
 }
-// grano de película (solo en lo oscuro: el principio y el final), hecho una vez
-const GR = document.createElement('canvas'); GR.width = GR.height = 256;
-{ const g = GR.getContext('2d'), d = g.createImageData(256, 256); for (let i = 0; i < d.data.length; i += 4) { const v = rnd() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); }
-function grain(t, a) {
-  if (a <= 0) return; x.save(); x.globalAlpha = a; x.globalCompositeOperation = 'overlay';
-  const ox = (Math.floor(t * 24) * 97) % 256, oy = (Math.floor(t * 24) * 61) % 256;
-  for (let yy = -oy; yy < H; yy += 256) for (let xx = -ox; xx < W; xx += 256) x.drawImage(GR, xx, yy);
-  x.restore();
-}
-function vignette(a) { const g = x.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, W * 0.72); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${a})`); x.fillStyle = g; x.fillRect(0, 0, W, H); }
-
-// el logo de Playnido: «Play» blanco y «nido» azul; cada letra sube por su cuenta (p de 0 a 1)
-function logo(cx, cy, size, a, p = 1, sp = -2) {
-  if (a <= 0) return; x.save(); x.font = `800 ${size}px ${F}`; x.textBaseline = 'middle'; x.letterSpacing = sp + 'px';
-  const L = 'Playnido'.split(''), ws = L.map(ch => x.measureText(ch).width + sp), tw = ws.reduce((s, v) => s + v, 0);
-  let lx = cx - tw / 2;
-  L.forEach((ch, i) => { const q = eo5((p - i * 0.06) / 0.5); if (q > 0) { x.globalAlpha = clamp(a * q); x.fillStyle = i < 4 ? '#ffffff' : ACC; x.fillText(ch, lx, cy + (1 - q) * size * 0.35); } lx += ws[i]; });
-  x.restore(); return tw;
-}
-function logoWidth(size, sp = -2) { x.save(); x.font = `800 ${size}px ${F}`; x.letterSpacing = sp + 'px'; const w = 'Playnido'.split('').reduce((s, ch) => s + x.measureText(ch).width + sp, 0); x.restore(); return w; }
-
-// ---------- la app ----------
-// Una captura con su acercamiento lento (desde arriba, para que la barra de pestañas casi no se mueva)
-const shotT = (s, lt) => ({ sc: 1 + 0.05 * eio(lt / (s.d + TR)), ax: s.f * W, ay: H * 0.42 });
-// (la barra de pestañas va siempre quieta, encima, con un borde que se difumina: solo se acerca el contenido)
-const TOP = {};
-function mkTop(name) { const cv = document.createElement('canvas'); cv.width = W; cv.height = 130; const g = cv.getContext('2d'); g.drawImage(IMG[name], 0, 0, W, H);
-  g.globalCompositeOperation = 'destination-in'; const gr = g.createLinearGradient(0, 0, 0, 130); gr.addColorStop(0, '#000'); gr.addColorStop(88 / 130, '#000'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, W, 130); TOP[name] = cv; }
-function topBar(name, a) { if (a <= 0 || !TOP[name]) return; x.save(); x.globalAlpha = clamp(a); x.drawImage(TOP[name], 0, 0); x.restore(); }
-function shot(name, tf, a, dx = 0, withTop = true) {
-  if (a <= 0 || !IMG[name]) return; x.save(); x.globalAlpha = clamp(a);
-  x.translate(tf.ax + dx, tf.ay); x.scale(tf.sc, tf.sc); x.translate(-tf.ax, -tf.ay); x.drawImage(IMG[name], 0, 0, W, H); x.restore();
-  if (withTop) topBar(name, a);
-}
-const map = (tf, px) => tf.ax + (px - tf.ax) * tf.sc;
-// la píldora blanca de la pestaña elegida, moviéndose de una pestaña a otra
-function pill(cx, w, sc, a, label, labelA) {
-  if (a <= 0) return; const h = 54 * sc, ww = w * sc;
-  x.save(); x.globalAlpha = clamp(a); rr(cx - ww / 2, 55 - h / 2, ww, h, h / 2); x.fillStyle = '#f3f6fb'; x.fill();
-  for (const [l, la] of label) if (la > 0) { x.globalAlpha = clamp(a * la); x.font = `600 ${20 * sc}px ${F}`; x.fillStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(l, cx, 56); }
-  x.restore();
-}
-// el botón del mando que se pulsa, abajo en medio (como un vídeo de juego que enseña los botones)
-function hud(label, glyph, a, press) {
-  if (a <= 0) return; x.save(); x.globalAlpha = clamp(a); x.font = `600 30px ${F}`; const tw = x.measureText(label).width, gw = glyph.length > 1 ? 64 : 46, w = gw + 22 + tw + 40, bx = W / 2 - w / 2, by = H - 150;
-  rr(bx, by, w, 70, 35); x.fillStyle = 'rgba(8,11,18,.82)'; x.fill(); x.strokeStyle = 'rgba(255,255,255,.14)'; x.lineWidth = 2; x.stroke();
-  const s = 1 - 0.14 * Math.sin(Math.PI * clamp(press)), gx = bx + 20 + gw / 2, gy = by + 35;
-  x.save(); x.translate(gx, gy); x.scale(s, s);
-  if (glyph.length > 1) { rr(-gw / 2, -20, gw, 40, 10); x.strokeStyle = '#c9d3e6'; x.lineWidth = 2.5; x.stroke(); x.fillStyle = '#c9d3e6'; x.font = `700 20px ${F}`; }
-  else { x.beginPath(); x.arc(0, 0, 21, 0, 7); x.fillStyle = '#3ddc84'; x.fill(); x.fillStyle = '#05070b'; x.font = `800 22px ${F}`; }
-  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(glyph, 0, 1); x.restore();
-  x.fillStyle = '#eef2f8'; x.textBaseline = 'middle'; x.fillText(label, bx + 20 + gw + 22, gy + 1); x.restore();
-}
-// el titular de cada sección, con su velo oscuro detrás para que se lea
-function caption(s, lt) {
-  const inA = eo((lt - 0.35) / 0.5), outA = 1 - clamp((lt - (s.d - 0.05)) / 0.3), a = inA * outA; if (a <= 0) return;
-  const pos = s.pos || 'tr', right = W - 110, lines = s.t.split('\n'), size = s.s ? 84 : 92, lh = size * 1.02;
-  const sub = s.s ? wrap(s.s, 32, 500, 760) : [];
-  const blockH = lines.length * lh + (sub.length ? 30 + sub.length * 44 : 0);
-  const top = pos === 'tr' ? 170 : pos === 'tr2' ? 120 : H - 150 - blockH;
-  x.save(); x.globalAlpha = a;
-  const g = x.createRadialGradient(right - 330, top + blockH / 2, 40, right - 330, top + blockH / 2, 760); g.addColorStop(0, 'rgba(3,5,10,.86)'); g.addColorStop(0.55, 'rgba(3,5,10,.55)'); g.addColorStop(1, 'rgba(3,5,10,0)');
-  x.fillStyle = g; x.fillRect(W * 0.35, top - 260, W * 0.65, blockH + 520); x.restore();
-  lines.forEach((ln, i) => { const q = eo5((lt - 0.35 - i * 0.1) / 0.6); txt(ln, right + (1 - q) * 40, top + (i + 0.82) * lh, size, 800, '#ffffff', a * q, { align: 'right', sp: -1 }); });
-  sub.forEach((ln, i) => txt(ln, right, top + lines.length * lh + 30 + (i + 0.8) * 44, 32, 500, '#c8d3e8', a * eo((lt - 0.9) / 0.5), { align: 'right' }));
-  // la rayita de color encima, como en la app
-  x.save(); x.globalAlpha = a; x.fillStyle = ACC; const bw = eo((lt - 0.3) / 0.5) * 90; x.fillRect(right - bw, top - 26, bw, 6); x.restore();
-}
-
-// ---------- escenas ----------
-function intro(t) {
-  x.fillStyle = BG; x.fillRect(0, 0, W, H);
-  const cx = W / 2, cy = H / 2 - 30;
-  // la lucecita de reposo que respira, y al «pulsar» se abre en un anillo
-  if (t < 1.75) { const br = 0.55 + 0.45 * Math.sin(t * 4.2 - 1.2), pr = clamp((t - 1.5) / 0.25), r = 12 + pr * 30;
-    x.save(); x.globalAlpha = (1 - pr) * clamp(t / 0.4); x.shadowColor = 'rgba(122,162,255,.9)'; x.shadowBlur = 30 + br * 30; x.fillStyle = '#dfe8ff'; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); x.restore(); }
-  const rp = clamp((t - 1.5) / 1.1); if (rp > 0 && rp < 1) { x.save(); x.globalAlpha = (1 - rp) * 0.8; x.strokeStyle = ACC; x.lineWidth = 3; x.beginPath(); x.arc(cx, cy, 20 + eo(rp) * 520, 0, 7); x.stroke(); x.restore(); }
-  // el logo sale letra a letra; luego se va arriba a la izquierda, a su sitio en la barra de la app
-  const mv = eio((t - 3.3) / 0.8), size = lerp(190, 34, mv), lx = lerp(cx, 133, mv), ly = lerp(cy, 55, mv);
-  // (la app aparece detrás, acercándose)
-  const ua = eo((t - 3.35) / 0.75);
-  if (ua > 0) { const s0 = SEG[0]; shot(s0.img, { sc: lerp(1.16, 1, eo5((t - 3.35) / 0.85)), ax: 133, ay: 55 }, ua); }
-  logo(lx, ly, size, 1 - clamp((t - 4.0) / 0.2), clamp((t - 1.55) / 0.9));
-  txt('YOUR PC, AS A CONSOLE.', cx, cy + 150, 38, 600, '#a9b8d8', eo((t - 2.35) / 0.5) * (1 - clamp((t - 3.1) / 0.3)), { align: 'center', sp: 14 });
-  grain(t, 0.06 * (1 - ua)); vignette(0.5 * (1 - ua));
-}
-function segments(t) {
-  const i = SEG.findIndex(s => t >= s.at && t < s.at + s.d), s = SEG[i], lt = t - s.at, prev = SEG[i - 1];
-  x.fillStyle = BG; x.fillRect(0, 0, W, H);
-  const tf = shotT(s, lt);
-  const p = i > 0 ? clamp(lt / TR) : 1;
-  if (p < 1 && prev) {
-    const tp = shotT(prev, lt + prev.d), p1 = eo(p / 0.55), p2 = eo((p - 0.18) / 0.82);
-    // el contenido de antes se va a la izquierda y se apaga; el nuevo entra desde la derecha (como al pulsar RB); la barra se funde
-    shot(prev.img, tp, 1 - clamp(p / 0.55), -p1 * 150, false); shot(s.img, tf, clamp((p - 0.18) / 0.6), (1 - p2) * 190, false);
-    topBar(prev.img, 1 - eio(p)); topBar(s.img, eio(p));
-    const a = clamp(p / 0.12) * clamp((1 - p) / 0.22), pp = eio(p);
-    pill(lerp(prev.px, s.px, pp), lerp(prev.pw, s.pw, pp), 1, a, [[prev.tab, 1 - pp * 2], [s.tab, pp * 2 - 1]]);
-  } else shot(s.img, tf, 1);
-  caption(s, lt);
-  // los botones del mando, en los dos primeros cambios de sección y al elegir el primer juego
-  if (i === 2 || i === 3) hud('Next section', 'RB', eo(lt / 0.15) * (1 - clamp((lt - 0.75) / 0.25)), clamp(lt / 0.25));
-  if (i === 0 && lt > 2.9) hud('Play', 'A', eo((lt - 2.9) / 0.15) * (1 - clamp((lt - 3.7) / 0.2)), clamp((lt - 3.05) / 0.25));
-}
-// «y más»: un muro de capturas que se mueve despacio, y una cosa más en cada tiempo
-function more(lt) {
-  x.fillStyle = BG; x.fillRect(0, 0, W, H);
-  const come = eo5(lt / 0.8), tw = 560, th = 315, gap = 28;
-  x.save(); x.translate(W / 2, H / 2); x.rotate(-6 * Math.PI / 180); x.scale(lerp(1.5, 1, come), lerp(1.5, 1, come));
-  for (let r = -2; r <= 2; r++) {
-    const dir = r % 2 ? 1 : -1, off = (lt * 60 * dir) + r * 180;
-    for (let k = -3; k <= 3; k++) {
-      const name = WALL[((k + r * 3) % WALL.length + WALL.length) % WALL.length], bx = k * (tw + gap) + off - tw / 2, by = r * (th + gap) - th / 2;
-      if (!IMG[name]) continue; x.save(); rr(bx, by, tw, th, 18); x.clip(); x.drawImage(IMG[name], bx, by, tw, th); x.restore();
-    }
+function atmosphere(t){
+  x.fillStyle=ink;x.fillRect(0,0,W,H);
+  glow(1250+250*Math.sin(t*.6),130,1210,'#274589');
+  glow(1850,740+190*Math.sin(t*.5),820,'#00586d');
+  glow(450,950,950,'#151c44');
+  x.lineWidth=1;
+  for(let i=0;i<26;i++){
+    const a=18*i+60*Math.sin(t*.68+i/12);
+    x.beginPath();x.moveTo(-50,1070+a);x.bezierCurveTo(790,480+a,1010,1180-a,2010,580-a);
+    x.strokeStyle='rgba(134,182,255,'+(.055+.025*Math.cos(i*.37+t))+')';x.stroke();
   }
-  x.restore();
-  x.fillStyle = `rgba(5,7,12,${lerp(0.25, 0.66, come)})`; x.fillRect(0, 0, W, H); vignette(0.75);
-  // la última sección se va mientras entra el muro
-  if (lt < 0.6) { const s = SEG[SEG.length - 1]; shot(s.img, { ...shotT(s, s.d + lt), sc: lerp(shotT(s, s.d).sc, 0.7, eo(lt / 0.6)) }, 1 - eo(lt / 0.6), 0, false); }
-  txt('AND MORE', W / 2, H / 2 - 110, 30, 700, ACC, eo((lt - 0.4) / 0.4) * (1 - clamp((lt - 5.6) / 0.3)), { align: 'center', sp: 16 });
-  const k = Math.floor(lt), q = lt - k;
-  if (k < MORE_W.length) { const a = eo(q / 0.18) * (1 - clamp((q - 0.86) / 0.14)); txt(MORE_W[k], W / 2, H / 2 + 40 + (1 - eo5(q / 0.3)) * 36, 118, 800, '#ffffff', a, { align: 'center', sp: -1 }); }
-  if (lt > 5.4) { x.fillStyle = `rgba(5,7,12,${eo((lt - 5.4) / 0.6)})`; x.fillRect(0, 0, W, H); }
 }
-function outro(lt) {
-  x.fillStyle = BG; x.fillRect(0, 0, W, H);
-  // una luz suave, baja (sin rayos)
-  const g = x.createRadialGradient(W / 2, H * 0.92, 40, W / 2, H * 0.92, W * 0.6); g.addColorStop(0, `rgba(70,100,200,${0.32 * eo(lt / 1.2)})`); g.addColorStop(1, 'rgba(70,100,200,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-  const cy = H / 2 - 150, ls = lerp(1.18, 1, eo5(lt / 0.9));
-  x.save(); x.translate(W / 2, cy); x.scale(ls, ls); logo(0, 0, 190, 1, clamp(lt / 0.8)); x.restore();
-  txt('Free. No ads. No account needed.', W / 2, H / 2 + 10, 58, 700, '#ffffff', eo((lt - 0.9) / 0.5), { align: 'center' });
-  txt('All your games, your consoles, your apps and your friends.', W / 2, H / 2 + 70, 32, 500, '#a9b8d8', eo((lt - 1.2) / 0.5), { align: 'center' });
-  const a = back((lt - 1.8) / 0.55), bw = 660, bh = 104, by = H / 2 + 140;
-  if (a > 0) { x.save(); x.translate(W / 2, by + bh / 2); x.scale(a, a); rr(-bw / 2, -bh / 2, bw, bh, bh / 2); x.fillStyle = '#f3f6fb'; x.fill();
-    x.font = `700 44px ${F}`; x.fillStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Download for Windows', 0, 2); x.restore(); }
-  txt('playnido2.github.io/playnido', W / 2, by + bh + 92, 36, 500, '#8fa3c8', eo((lt - 2.6) / 0.6), { align: 'center', sp: 1 });
-  grain(lt, 0.06); vignette(0.45);
-  if (lt > OUTRO - 1.1) { x.fillStyle = `rgba(0,0,0,${eo((lt - (OUTRO - 1.1)) / 1)})`; x.fillRect(0, 0, W, H); }
-}
-function draw(t) {
-  x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
-  if (t < INTRO) intro(t); else if (t < T_MORE) segments(t); else if (t < T_OUT) more(t - T_MORE); else outro(t - T_OUT);
+function mark(cx,cy,k,t){
+  x.save();x.translate(cx,cy);x.scale(k,k);
+  const a=out(t/.5), b=out((t-.085)/.5);
+  x.beginPath();x.moveTo(-72,-110*a);x.lineTo(-72,-46*a);x.lineTo(92,30*a);x.lineTo(92,-29*a);x.fillStyle='#ceeaff';x.fill();
+  x.beginPath();x.moveTo(-72,110*b);x.lineTo(-72,46*b);x.lineTo(92,-29*b);x.lineTo(92,30*b);x.fillStyle='#6fbaff';x.fill();
   x.restore();
 }
-
+function brand(cx,cy,k,t) {
+  x.save();x.translate(cx,cy);x.scale(k,k);x.globalAlpha*=out(t/.35);
+  const q=out((t-.3)/.65);
+  mark(-373*q,0,.62,t);
+  x.save();x.beginPath();x.rect(-275*q,-152,762*q,330);x.clip();
+  text('Play',-294*q,55,167,820,white,'left',-7);
+  text('nido',35*q,55,167,820,blue,'left',-7);
+  x.restore();x.restore();
+}
+function panel(key,cx,cy,w,r,z=1,fx=.5,fy=.5){
+  const h=w*9/16,iw=w*z,ih=h*z;
+  x.save();
+  x.beginPath();x.roundRect(cx-w/2,cy-h/2,w,h,r);
+  x.fillStyle='#070c15';x.shadowColor='#01040abb';x.shadowBlur=42;x.shadowOffsetY=22;x.fill();
+  x.shadowColor='transparent';x.clip();
+  x.drawImage(IMG[key],cx-w/2-(iw-w)*fx,cy-h/2-(ih-h)*fy,iw,ih);
+  x.strokeStyle='#c2d8ff42';x.lineWidth=3;x.stroke();
+  x.restore();
+}
+function scene(s,t){
+  const u=t-s.at, k=out(u/.6), m=smooth((u-1.6)/.88), last=smooth((u-3.68)/.34);
+  x.save();x.globalAlpha*=k;
+  const start=s.at===8?1034:1008, off=(1-k)*120;
+  const w=start+(1870-start)*m+28*smooth(u/4);
+  const cx=1306-(1306-960)*m+off;
+  x.save();x.globalAlpha*=1-smooth((u-1.52)/.55);
+  const left=91-off*.5;
+  text('0'+(s.at/4)+'   /   '+s.tag[en?1:0].toUpperCase(),left,324,29,650,blue,'left',3);
+  (en?s.en:s.es).forEach((v,i)=>{
+    const l=out((u-i*.08)/.57);
+    x.save();x.globalAlpha*=l;
+    text(v,left,480+i*109+60*(1-l),s.at===12?84:94,750,i?blue:white,'left',-3.1);
+    x.restore();
+  });
+  for (let i=0;i<5;i++){x.fillStyle=i===s.at/4-1?blue:'#40506e';x.beginPath();x.roundRect(left+i*67,764,52,6,3);x.fill();}
+  x.restore();
+  x.globalAlpha*=1-last;
+  panel(s.img,cx,540+off*.4,w,32-8*m,1+(s.focus[2]-1)*smooth((u-2.25)/1.9),s.focus[0],s.focus[1]);
+  x.restore();
+}
+function draw(t){
+  x.globalAlpha=1;atmosphere(t);
+  if(t<INTRO){
+    const shift=smooth((t-1.35)/.56);
+    x.save();x.globalAlpha=1-smooth((t-3.34)/.63);
+    brand(950,540-shift*75,1.16+.04*shift,t);
+    x.globalAlpha*=shift;
+    text(line('Tu PC. Tu mando. Tu sofá.','Your PC. Your pad. Your couch.'),960,659+30*(1-shift),53,500,white,'center',.5);
+    x.restore();
+  } else if(t<T_MORE) scene(SEG[Math.floor(t/4)-1],t);
+  else if (t<T_OUT){
+    const j=Math.floor((t-T_MORE)/2), u=t-T_MORE-j*2;
+    const a=out(u/.36),b=smooth((u-1.73)/.27);
+    x.save();x.globalAlpha=a*(1-b);
+    text([line('Tienda','Store'),line('Aplicaciones','Apps'),line('Noticias','News')][j],960,123,74,730,white,'center',-1.6);
+    panel(MORE_W[j],960+(1-a)*310-320*b,604,1442+89*smooth(u/2),24);x.restore();
+  }else{
+    const u=t-T_OUT,show=out((u-.35)/.67);
+    x.save();x.globalAlpha=1-smooth((u-3.41)/.59);
+    brand(949,454,1.06,u+.36);
+    x.globalAlpha*=show;
+    text(line('Gratis para Windows 10 y 11','Free for Windows 10 and 11'),960,636+(1-show)*26,48,600,white,'center',-.6);
+    text('playnido2.github.io/playnido',960,749,32,500,blue,'center',.9);
+    x.restore();
+  }
+}
 // ---------- música: 120 bpm, Re menor (Dm9 · Sib · Fa · Do), suave y con pulso; sonidos de la interfaz en cada cambio ----------
 function music(ac, dest) {
   let s2 = 11; const rn = () => (s2 = (s2 * 16807) % 2147483647) / 2147483647 * 2 - 1;
@@ -261,7 +174,7 @@ function music(ac, dest) {
     pad(tb, chord.map(n => n + 12), 2, 0.009, 2200); for (let e = 0; e < 8; e++) bass(tb + e * 0.25, ROOT[ch], 0.2);
     for (let q = 0; q < 4; q++) { if (bar > 0 || q > 1) kick(tb + q * B, 0.85); if (q % 2) clap(tb + q * B, 0.8); hat(tb + q * B + 0.25, 0.9); }
   }
-  MORE_W.forEach((w, k) => { bell(T_MORE + k, [76, 79, 81, 84, 81, 88][k], 0.55); tick(T_MORE + k, 0.5); });
+  MORE_W.forEach((w, k) => { bell(T_MORE + k*2, [76, 79, 81, 84, 81, 88][k], 0.55); tick(T_MORE + k*2, 0.5); });
   riser(T_OUT - 1.6, 1.6, 1.1);
   // final: golpe grave, el acorde grande y la campanita, y se apaga
   sub(T_OUT, 1); kick(T_OUT, 1.1); bell(T_OUT, 77, 0.9); bell(T_OUT + 0.08, 84, 0.5);
@@ -272,12 +185,14 @@ function music(ac, dest) {
 }
 
 // ---------- cargar, probar y codificar ----------
-window.LOAD = async () => {
-  const f = new FontFace('Saira', `url(${window.MEDIA_DIR}/saira.woff2)`, { weight: '100 900' }); await f.load(); document.fonts.add(f);
-  const names = new Set([...SEG.map(s => s.img), ...WALL]);
-  await Promise.all([...names].map(n => new Promise(r => { const i = new Image(); i.onload = () => { IMG[n] = i; mkTop(n); r(); }; i.onerror = () => { console.log('falta ' + n); r(); }; i.src = window.MEDIA_DIR + '/' + n + '.png'; })));
-  for (const sg of SEG) if (sg.top && TOP[sg.top]) TOP[sg.img] = TOP[sg.top];
-  return 1;
+window.LOAD=async()=>{
+  const base=window.MEDIA_DIR;
+  const f=new FontFace('Saira','url('+base+'/fonts/saira.woff2)',{weight:'100 900'});
+  await f.load();document.fonts.add(f);
+  await Promise.all([...SEG.map(v=>v.img),...MORE_W].map(async name=>{
+    const i=new Image();i.src=base+'/img/'+name+'-1600.webp';await i.decode();IMG[name]=i;
+  }));
+  return true;
 };
 window.SHOT = (t, type, q) => { draw(t); return c.toDataURL(type, q); };
 window.ENCODE = async () => {
@@ -285,7 +200,7 @@ window.ENCODE = async () => {
   const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H, frameRate: FPS }, audio: { codec: 'aac', numberOfChannels: 2, sampleRate: 48000 }, fastStart: 'in-memory' });
   let err = null;
   const ve = new VideoEncoder({ output: (ch, meta) => muxer.addVideoChunk(ch, meta), error: e => { err = e; } });
-  ve.configure({ codec: 'avc1.640028', width: W, height: H, bitrate: 7_000_000, bitrateMode: 'variable', framerate: FPS, latencyMode: 'quality', avc: { format: 'avc' } });
+  ve.configure({ codec: 'avc1.640028', width: W, height: H, bitrate: 5_500_000, bitrateMode: 'variable', framerate: FPS, latencyMode: 'quality', avc: { format: 'avc' } });
   const N = Math.round(TOTAL * FPS);
   for (let i = 0; i < N; i++) {
     if (err) throw err;

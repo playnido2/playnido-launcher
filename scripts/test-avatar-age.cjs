@@ -120,20 +120,43 @@ test('cada edad cambia la forma del rostro incluso sin pelo ni barba y todos los
   }
 });
 
-test('el editor conserva la edad al cambiar de conjunto, usar el mando, guardar y recuperar diseños',async()=>{
+test('el editor personaliza un solo avatar y conserva el perfil activo y los datos anteriores',async()=>{
   const src=read('app.js'), start=src.indexOf('const AV_N ='), end=src.indexOf('function pnHero(',start);
   assert.ok(start>0 && end>start);
-  let profile=legacy;
-  const store=new Map();
+  let profile=av.encode({...av.decode(legacy),style:2,age:1,pose:1,hat:2});
+  const previous=JSON.stringify([legacy]), store=new Map([['avatar.shelf',previous]]);
+  const writes=[], storageCalls=[];
   const ctx=vm.createContext({
-    PNAV:av,pnSt:{name:'Prueba',avatar:profile},api:{pnAvatar:async code=>{profile=code;return {};},pnState:async()=>({name:'Prueba',avatar:profile})},
-    localProfileKey:k=>k,localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
+    PNAV:av,i18n:{t:s=>s},esc:s=>s,pnSt:{name:'Prueba',avatar:profile},
+    api:{pnAvatar:async code=>{writes.push(code);profile=code;return {};},pnState:async()=>({name:'Prueba',avatar:profile})},
+    localProfileKey:k=>k,localStorage:{
+      getItem:k=>{storageCalls.push(k);return store.get(k);},
+      setItem:(k,v)=>{storageCalls.push(k);store.set(k,v);},
+      removeItem:k=>{storageCalls.push(k);store.delete(k);}
+    },
     document:{activeElement:null},overlay(){},closeOv(){},sound(){},toast(){},render(){},pnLoad:async()=>{}
   });
   const api=vm.runInContext(src.slice(start,end)+'\navRender=()=>{}; ({avOpen,avAct,avPad,avPanel,current:()=>avEd})',ctx);
   api.avOpen();
   const current=api.current();
-  for(let i=0;i<10 && current.cat!=='edad';i++)api.avPad(k=>k===5);
+  assert.equal(av.encode(current.o),profile);
+  assert.equal(current.cat,'looks');
+  assert.ok(!('saved' in current) && !('shelf' in current));
+  assert.doesNotMatch(src.slice(start,end),/avRestore|avPin|avCollection|Mis diseños|avBadge/);
+  for(const key of ['outfits','features','faces','papers']){
+    const html=api.avPanel();
+    assert.equal((html.match(/data-act="avLook\|/g)||[]).length,key==='faces'?9:16);
+    assert.doesNotMatch(html,/avNm/);
+    const labels=Array.from(html.matchAll(/aria-label="([^"]+)"/g),m=>m[1]);
+    assert.equal(labels.length,key==='faces'?9:16);
+    if(key==='features'){
+      for(const [name] of av.portraits)assert.ok(!html.includes('aria-label="'+name+'"'));
+      assert.ok(labels.every(label=>label.includes('Mandíbula') && label.includes('Nariz')));
+      assert.equal(new Set(labels).size,16);
+    }
+    api.avPad(k=>k===7);
+  }
+  api.avPad(k=>k===5);
   assert.equal(current.cat,'edad');
   const pane=api.avPanel();
   assert.equal((pane.match(/data-act="avSet\|age\|/g)||[]).length,4);
@@ -150,17 +173,21 @@ test('el editor conserva la edad al cambiar de conjunto, usar el mando, guardar 
   for(const [k,v] of Object.entries(av.faceSets[3][1]))assert.equal(current.o[k],v,k);
   for(const [key,value] of [['jaw',3],['lids',2],['lips',1]])api.avAct('avSet',key,String(value));
   api.avAct('avLook','outfits','2');
-  api.avAct('avPin');
-  assert.equal(av.decode(current.saved[0]).age,3);
+  const edited=av.encode(current.o);
+  assert.equal(writes.length,0);
   api.avAct('avRnd');
   assert.equal(current.o.age,3);
   assert.equal(current.o.gray,2);
-  api.avAct('avSet','age','2');
-  api.avAct('avRestore','0');
-  await api.avAct('avSave');
+  api.avPad(k=>k===3);
+  assert.equal(av.encode(current.o),edited);
+  await api.avPad(k=>k===9);
+  assert.deepEqual(writes,[edited]);
   assert.equal(av.decode(profile).age,3);
   api.avOpen();
   assert.equal(api.current().o.age,3);
-  assert.equal(api.current().saved[0],profile);
+  assert.equal(av.encode(api.current().o),profile);
+  assert.equal(av.decode(profile).style,2);
+  assert.deepEqual(storageCalls,[]);
+  assert.equal(store.get('avatar.shelf'),previous);
   for(const [k,v] of Object.entries({jaw:3,lids:2,lips:1,gray:2}))assert.equal(api.current().o[k],v,k);
 });

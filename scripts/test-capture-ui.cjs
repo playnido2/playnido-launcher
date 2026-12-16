@@ -95,7 +95,7 @@ test('Apply releases focus before the command, queues a rapid reopen and restore
     qcClose:(back,fast)=>{assert.ok(back&&fast);env.qcOpen=false;env.qcSeq++;log.push('close');},
     qcWin:{isDestroyed:()=>false,hide:()=>log.push('hide')},
     qcShow:(card,notice)=>{log.push([card,notice]);return Promise.resolve();},
-    ceRunning:async()=>true,logErr:err=>{throw err;},
+    ceProc:null,pre:null,ceRunning:async()=>true,logErr:err=>{throw err;},
     ce:{
       orden:pairs=>{log.push(pairs.length?'set':'read');return ++next;},
       espera:async n=>{if(n===1)await new Promise(r=>release=r);return {n,res:result};},
@@ -177,7 +177,7 @@ test('el acuse inicial y otros números de orden nunca confirman el perfil',asyn
 test('el estado no pisa la orden pendiente al reabrir el menú y una vista previa termina antes de aplicar',async()=>{
   const src=fs.readFileSync(path.resolve(__dirname,'../main.js'),'utf8');
   let n=0,finish,confirm;
-  const env={qcSeq:5,ceGen:10,qcOpen:false,ceMode:'cap',ceRunning:async()=>true,logErr:e=>{throw e;},
+  const env={qcSeq:5,ceGen:10,qcOpen:false,ceMode:'cap',ceProc:null,pre:null,ceRunning:async()=>true,logErr:e=>{throw e;},
     ce:{orden:()=>++n,globales:()=>[],espera:async(id,ms,callback)=>{
       if(id===1)await new Promise(r=>finish=r);
       if(id===2){callback({n:2,res:'aplicando'}); await new Promise(r=>confirm=r);}
@@ -198,7 +198,7 @@ test('el estado no pisa la orden pendiente al reabrir el menú y una vista previ
 test('un fallo después de reabrir permite reintentar solo en el mismo juego',async()=>{
   const src=fs.readFileSync(path.resolve(__dirname,'../main.js'),'utf8');
   let n=0, finish, juego='Juego A';
-  const env={qcSeq:5,ceGen:10,qcOpen:false,ceMode:'cap',ceRunning:async()=>true,logErr:e=>{throw e;},
+  const env={qcSeq:5,ceGen:10,qcOpen:false,ceMode:'cap',ceProc:null,pre:null,ceRunning:async()=>true,logErr:e=>{throw e;},
     ce:{orden:()=>++n,globales:()=>[],espera:async(id,ms,callback)=>{
       if(ms===6000){
         callback({n:id,res:'aplicando',juego});
@@ -237,4 +237,33 @@ test('la recuperación del estado conserva el aviso y el valor que falló',async
   assert.match(capture.body(),/No se confirmó/);
   assert.match(capture.body(),/capApply/);
   assert.equal(turn,3);
+});
+
+test('la cabecera de la capturadora distingue el perfil de VFG de la selección de Nido FG pendiente', async()=>{
+  const q = quickCapture(({pares=[]})=>{
+    const preview=pares.some(([k,v])=>k==='tipo'&&v==='efg');
+    const r=state(pares,preview?'probado':'ok');
+    r.e.filas.push(
+      {id:'fg',vals:['1','0'],sel:0,orig:0},
+      {id:'tipo',activa:true,vals:['vfg','efg'],txts:['NVIDIA VFG','Nido FG (experimental)'],sel:preview?1:0,orig:0},
+      {id:preview?'efgmul':'fsrmul',vals:[preview?'3':'2'],sel:0,orig:0});
+    return r;
+  });
+  await q.load();
+  assert.match(q.body(),/Perfil<\/span> <b>NVIDIA VFG ×2/);
+  q.act('capF','tipo',1);await tick();
+  assert.match(q.body(),/Al aplicar<\/span> <b>Nido FG ×3 · Calidad/);
+});
+
+test('un perfil en ejecución no abre procesos auxiliares por cada ajuste', async()=>{
+  const text=fs.readFileSync(path.resolve(__dirname,'../main.js'),'utf8');
+  const env={ceMode:'cap',ceProc:{pid:101},pre:null,pidAlive:pid=>pid===101,ceRunning:()=>false};
+  vm.runInNewContext(text.slice(text.indexOf('function qcCeRunning()'),text.indexOf('let qcProfilePending =')),env);
+  assert.equal(await env.qcCeRunning(),true);
+  env.ceProc=null;env.pre={pid:101,shown:true};
+  assert.equal(await env.qcCeRunning(),true);
+  env.pre.shown=false;
+  assert.equal(await env.qcCeRunning(),false);
+  env.pre={pid:102,shown:true};
+  assert.equal(await env.qcCeRunning(),false);
 });

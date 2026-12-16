@@ -59,6 +59,23 @@ namespace ConsoleEnhancer.Motor
             efgNvBusy=false; efgNvHaveCurReset=true;
             Check(!EfgNvCanPair(true), "NVOF re-primes after a dropped capture");
             efgNvOpened=efgNvHaveCur=efgNvHaveCurReset=false;
+            int mode=s.EfgMode,mult=s.Efg,hardware=s.EfgNvof;
+            s.EfgMode=1;s.Efg=2;s.EfgNvof=2;
+            int pause=0;
+            for(int i=0;i<24;i++) pause+=EfgNvRecordArrival(i>=2,at);
+            Check(pause==0 && EfgNvBudgetOpen(at),"Isolated NVOF misses keep hardware available");
+            for(int k=0;k<4;k++) {
+                int delay=0;
+                for(int i=0;i<20;i++) delay=EfgNvRecordArrival((i+1)%5!=0,at);
+                Check(delay==(2<<Math.Min(k,2)) && !EfgNvBudgetOpen(at+ms) && efgNvHaveCurReset,
+                    "Repeated deadlines use local flow");
+                Check(EfgNvBudgetOpen(at+(delay*1000+1)*ms), "Hardware retry after bounded interval");
+            }
+            s.EfgNvof=1;
+            Check(EfgNvBudgetOpen(at) && efgNvSuspensions==0,"Manual hardware setting remains available");
+            s.EfgNvof=2;s.EfgMode=0;
+            Check(EfgNvRecordArrival(false,at)==0 && efgNvSamples==0,"Quality mode ignores low-latency cooldown");
+            s.EfgMode=mode;s.Efg=mult;s.EfgNvof=hardware;efgNvHaveCurReset=false;
             Check(CaptureHistory.Interrupted(0, at, 16.67), "First frame");
             Check(!CaptureHistory.Interrupted(at, at + 33 * ms, 16.67), "One dropped frame");
             Check(CaptureHistory.Interrupted(at, at + 70 * ms, 16.67), "Interrupted 60 Hz signal");
@@ -110,7 +127,7 @@ namespace ConsoleEnhancer.Motor
         {
             List<string> shaders = new List<string>();
             foreach (Type t in new Type[] {typeof(RtShaders), typeof(EfgShaders), typeof(EfgLatShaders),
-                typeof(EfgGiroShaders), typeof(EfgPlanoShaders), typeof(EfgCercaShaders), typeof(EfgLatImpShaders)})
+                typeof(EfgNvShaders), typeof(EfgGiroShaders), typeof(EfgPlanoShaders), typeof(EfgCercaShaders), typeof(EfgLatImpShaders)})
                 foreach (FieldInfo field in t.GetFields(BindingFlags.Static | BindingFlags.Public))
                     if (field.IsLiteral && field.FieldType == typeof(string) && ((string)field.GetValue(null)).Contains("void main("))
                         shaders.Add((string)field.GetValue(null));

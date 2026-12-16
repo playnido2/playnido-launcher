@@ -261,9 +261,30 @@ void main(uint3 id : SV_DispatchThreadID)
     // -1,5 a 4K- de error cada imagen y el efecto temblaba / se arrastraba en los paneos lentos)
     float s0 = Sad2(o, bv);
     float sxm = Sad2(o, bv - int2(1, 0)), sxp = Sad2(o, bv + int2(1, 0)), sym = Sad2(o, bv - int2(0, 1)), syp = Sad2(o, bv + int2(0, 1));
+    // La rejilla gruesa avanza de cuatro en cuatro. El radio de un píxel
+    // deja huecos en +/-2, justo donde la parábola se saturaba a medio
+    // píxel. Probar primero el vecino mejor usando los costes ya leídos.
+    float2 cost = float2(min(sxm,sxp),min(sym,syp));
+    [branch] if (min(cost.x,cost.y)+.006 < s0)
+    {
+        int2 off = int2(sxm<sxp ? -1:1, sym<syp ? -1:1);
+        int2 delta = cost.x<cost.y ? int2(off.x,0) : int2(0,off.y);
+        float d = min(cost.x,cost.y);
+        if (max(cost.x,cost.y)<s0)
+        {
+            float corner=Sad2(o,bv+off);
+            if (corner<d) { d=corner; delta=off; }
+        }
+        bv+=delta; s0=d;
+        sxm=Sad2(o,bv-int2(1,0)); sxp=Sad2(o,bv+int2(1,0));
+        sym=Sad2(o,bv-int2(0,1)); syp=Sad2(o,bv+int2(0,1));
+    }
     float dx = sxm + sxp - 2 * s0, dy = sym + syp - 2 * s0;
     float2 fr = float2(dx > 1e-4 ? clamp(0.5 * (sxm - sxp) / dx, -0.5, 0.5) : 0, dy > 1e-4 ? clamp(0.5 * (sym - syp) / dy, -0.5, 0.5) : 0);
-    Out[id.xy] = float4(float2(bv) + fr, best / 16.0, 0);
+    // No introducir una deriva subpíxel por la asimetría de un borde
+    // cuando el desplazamiento entero ya explica la captura.
+    fr *= smoothstep(.003,.012,s0/16.0);
+    Out[id.xy] = float4(float2(bv) + fr, s0 / 16.0, 0);
 }";
 
         // 6. El trazado: por cada punto, Dirs rayos en el plano de la imagen (direccion que gira con un ruido propio por punto y por imagen)
@@ -546,10 +567,10 @@ float3 UiHints(int2 p)
     uint v = (uint)SobN.Load(int3(p,0)).y;
     return float3(v&15,(v>>4)&7,v>>7)/float3(15,7,15);
 }
-groupshared uint uiNear, uiFar, uiSides, screenVotes;
+groupshared uint uiNear, uiFar, uiSides, screenVotes, movedDetail;
 float ScreenUi(uint2 pos, uint gi, uint2 gid, out float vicinity, out float movingPatch, out float followError)
 {
-    if (gi==0) { uiNear=0; uiFar=0; uiSides=0; screenVotes=0; }
+    if (gi==0) { uiNear=0; uiFar=0; uiSides=0; screenVotes=0; movedDetail=0; }
     GroupMemoryBarrierWithGroupSync();
     int2 offset = int2(gi%8,gi/8)-3;
     if (gi%8 == 7) offset = int2((int)(gi/8)-4,gi<32 ? 7 : -7);
@@ -577,6 +598,7 @@ float ScreenUi(uint2 pos, uint gi, uint2 gid, out float vicinity, out float movi
             InterlockedOr(uiSides,sides);
         }
     }
+    float followsPixel=0, aboveNoise=0;
     followError=1;
     // An evenly spaced moving fence or brick wall can look exactly like
     // text to a single-frame shape detector. Compare screen-locked and
@@ -599,15 +621,26 @@ float ScreenUi(uint2 pos, uint gi, uint2 gid, out float vicinity, out float movi
         followError=max(0,followError-blur);
         float advantage = fixedError-followError;
         float evidence = smoothstep(.40,1.35,length(motion));
+        // Diferencia contra el píxel sin reproyectar. Guardar margen
+        // para que un trazo fijo sobre un fondo con ruido conserve su máscara.
+        aboveNoise = smoothstep(.045,.100,fixedError);
         float world = evidence*(1-smoothstep(.010,.036,followError));
         float screen = evidence*smoothstep(.010,.060,-advantage)*(1-smoothstep(.026,.070,fixedError));
         float coherent=world*smoothstep(.003,.008,advantage)*smoothstep(.006,.010,edgeStrength);
+        // Un borde de una verja puede no coincidir al subpíxel, pero sí
+        // explicarse mucho mejor con la cámara que con la pantalla quieta.
+        // No extender ese voto al rótulo fijo superpuesto dentro de la celda.
+        followsPixel = evidence * (1-smoothstep(.025,.083,followError))
+                     * (1-smoothstep(.007,.032,followError-fixedError));
         // Do not turn the first/last 8 columns into a pulsing masked strip
         // when only part of the footprint has entered the camera frustum.
         if (any(center+motion<.5) || any(center+motion>float2(WW,WH)-.5))
         {
             screen=0;world=evidence;coherent=0;
         }
+        // Los fondos semitransparentes de los paneles también se desplazan,
+        // pero se atenúa el contraste. Contar solo cambios bien explicados.
+        InterlockedAdd(movedDetail,(uint)round(world*smoothstep(.017,.045,advantage)*15));
         InterlockedAdd(screenVotes,(uint)round(world*15)+((uint)round(screen*15)<<10)+
             ((uint)round(coherent*15)<<20));
     }
@@ -628,6 +661,7 @@ float ScreenUi(uint2 pos, uint gi, uint2 gid, out float vicinity, out float movi
     float farText=uiFar&255, farLines=(uiFar>>8)&255, farFlat=uiFar>>16;
     float panel = max(own.y,own.z);
     if (farFlat>=4 && farText>=1) movingPatch=0;
+    // Los contornos de paneles necesitan también la evidencia de las celdas vecinas.
     // Una sola línea horizontal puede ser el horizonte. Exigir extensión
     // en ambos ejes antes de clasificar paneles que no contienen letras.
     uint across = countbits((uiSides>>4)&127), down = countbits((uiSides>>11)&127);
@@ -644,6 +678,14 @@ float ScreenUi(uint2 pos, uint gi, uint2 gid, out float vicinity, out float movi
     uint aligned = (uiSides>>20)&15;
     uint around = countbits(aligned);
     bool surrounded = around>=3 || ((aligned&3)==3 || (aligned&12)==12);
+    if (!(farFlat>=4 && farText>=1))
+    {
+        float strong = smoothstep(14,24,movedDetail/15.0);
+        float track = smoothstep(21,42,follows-3*anchored) * smoothstep(5,14,moving)
+                    * max(strong,smoothstep(7,15,movedDetail/15.0)*(1-smoothstep(2,5,farText)));
+        float mark = smoothstep(.65,.78,LcAt(min(int2(pos),int2(WW-1,WH-1))));
+        movingPatch=max(movingPatch,track*followsPixel*(1-mark*(1-aboveNoise)));
+    }
     float adjacent = max(nearText,nearLines*smoothstep(.0,.48,support));
     float edge = SobN.Load(int3(min(pos,uint2(WW-1,WH-1)),0)).x;
     float candidate = saturate(max(max(own.x,adjacent),block));
@@ -710,12 +752,13 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex, uint3 gid : S
     float4 sd = sqrt(max(m2 - m1 * m1, 0));
     float3 ysd = sqrt(max(y2 - y1 * y1, 0));
     float2 mv = MvAt(pc);
-    float mvMax = length(mv), mvDiff = 0;
+    float mvMax = length(mv), mvDiff = 0, pan = 0;
     [unroll] for (int k = 0; k < 4; k++)
     {
         float2 o = float2(k & 1 ? 12 : -12, k & 2 ? 12 : -12);
         float2 localMv = MvAt(pc + o);
         mvMax = max(mvMax, length(localMv));
+        pan += smoothstep(.5,1.8,length(localMv))*.25;
         mvDiff = max(mvDiff, length(localMv - mv));
     }
     float lc = LcAt(p), l0 = Lp.Load(int3(p, 0));
@@ -732,23 +775,35 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex, uint3 gid : S
         float same = 1-smoothstep(.010,.026,max(diff,abs(toneN-hp.w)));
         movingPatch=max(movingPatch,same*(1-smoothstep(.010,.028,followError)));
     }
+    // El historial de pantalla protege el HUD al parar. Durante un giro,
+    // seguir la etiqueta del escenario en su posición reproyectada, aunque
+    // cambie de bloque de 8x8. Una aparición fija o un cambio de tono la
+    // invalidan. Los paneles y trazos claros siguen teniendo prioridad.
+    [branch] if (protectUi && graphic>.05 && movingPatch<.98 && diff>.026 && lc<.74 && dot(mv,mv)>1.0)
+    {
+        int2 old = int2(floor(pc+mv));
+        float4 mark = HudP.Load(int3(old,0));
+        float followed = smoothstep(.026,.068,diff) * (1-smoothstep(.008,.025,followError))
+                       * (1-smoothstep(.024,.095,abs(toneN-mark.w)));
+        if (mark.x<0) movingPatch=max(movingPatch,followed);
+    }
     graphic *= 1-movingPatch;
     float retained = (1-smoothstep(.025,.115,diff))*(1-smoothstep(.04,.19,abs(toneN-hp.w)));
     // Tras cerrar un panel, la cámara puede seguir girando sobre la zona
     // despejada. El movimiento solo no basta para retener una máscara lisa.
     retained *= max(vicinity,smoothstep(.15,1.5,mvMax)*smoothstep(.035,.095,gr));
     // A small fixed reticle remains a HUD when the player stops panning.
-    if (protectUi && hp.x>.54 && diff<.015 && lmax-lmin>.24 && (lc>.74 || lc<.11))
+    if (protectUi && hp.x>.54 && diff<.015 && lmax-lmin>.24 && (lc>.74 || (lc<.11 && movingPatch<.25)))
         graphic=max(graphic,.84);
     float hud = max(graphic,max(0,hp.x-.13)*retained*(1-movingPatch));
-    if (mvMax > 1.5 && protectUi && movingPatch<.25)
+    if (mvMax > 1.5 && (pan>=.42 || vicinity>.1 || followError>.025 || lc>.74) && protectUi && movingPatch<.25)
     {
         float d0 = abs(lc - l0);
         // (1.3.13, rt_hud_estricto) antes +0,3 / -0,15: en asfalto, roca o pared con grano en movimiento coincidia lo bastante a menudo como para subir
         // sola (manchas sin efecto que cambiaban de sitio). Un HUD de verdad esta quieto imagen tras imagen: sube despacio y baja deprisa
         bool estricto = (Valid & 0x40000000u) != 0;
         if (d0 < .040 && (gr>.19 || ((lc>.74 || lc<.11) && lmax-lmin>.24))) hud=max(hud,.84);
-        if (d0 < .014 && gr > .04)
+        if (d0 < .014 && gr > .04 && (vicinity>.1 || followError>.025 || gr>.13))
             hud = max(hud,min(1,hp.x + (estricto ? .23 : .34)));
         // Los iconos con bordes contrastados y quietos se reconocen aunque
         // el fondo esté en movimiento detrás de una capa semitransparente.
@@ -762,6 +817,19 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex, uint3 gid : S
     }
     // (1.3.6, ghosting) desoclusion: los vectores de los 4 vecinos (a 12 px) difieren de el de aqui = borde de algo que se mueve contra el fondo,
     // lo destapado no tiene historia valida; y movimiento rapido: los vectores fallan y la historia arrastra texturas viejas
+    // El ruido de cuantización puede cruzar el umbral de texto de
+    // un bloque entero sin que haya aparecido un panel. Si todo el
+    // entorno inmediato sigue en el mismo sitio, conservar la decisión.
+    [branch] if (protectUi && abs(hud-hp.x)>.04 && diff<.02 && abs(hp.w-toneN)<.04 && dot(mv,mv)<.85)
+    {
+        float change = diff;
+        [unroll] for (int k=0;k<4;k++)
+        {
+            int2 q=clamp(p+int2(k&1 ? 2:-2,k&2 ? 2:-2),int2(0,0),int2(WW-1,WH-1));
+            change=max(change,abs(LcAt(q)-Lp.Load(int3(q,0))));
+        }
+        hud = lerp(hud,max(0,hp.x),.9*(1-smoothstep(.011,.026,change)));
+    }
     float disoc = saturate((mvDiff - 1.5) / 4.0);
     float fast = saturate((mvMax - 6.0) / 14.0);
     float2 mu = hud > 0.5 ? float2(0, 0) : mv;
@@ -867,7 +935,14 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex, uint3 gid : S
     // (1.3.5) velocidad local SUAVIZADA en el tiempo (reproyectada; ~5 imagenes): con la de cada imagen la bajada del efecto al girar
     // iba y venia con el ruido de los vectores y era ella misma un parpadeo
     float spd = spPrev + (mvMax - spPrev) * (mvMax > spPrev ? 0.5 : 0.12);   // (1.3.6: baja deprisa al empezar a girar, vuelve despacio al parar: sin 'respirar')
-    Hud[p] = float4(movingPatch>.90 && hud<.1 ? -.015625 : hud, len, spd, toneN);
+    // The negative marker already distinguishes tracked scene pixels from
+    // real UI. Its magnitude carries a one-frame recovery hint to Filter
+    // when the projected material was masked in the last capture.
+    // Require consecutive samples. On a stop or reversal a single
+    // untracked mask must not dim a newly visible surface.
+    float recover=ok ? smoothstep(1,2.8,prevHud.y)*smoothstep(.13,.5,prevHud.x)*(1-smoothstep(.021,.08,followError)) : 0;
+    float world=-.015625-recover*.0625;
+    Hud[p] = float4(movingPatch>.90 && hud<.1 ? world : hud, len, spd, toneN);
 }";
 
         // 8. Filtro espacial que respeta los bordes (3x3 con paso 2-3 segun lo que lleva acumulado): peso por distancia, por parecido del
@@ -967,13 +1042,15 @@ void main(uint3 id : SV_DispatchThreadID)
     if (!ok) { Out[p] = c; Flk[p] = 0; return; }
     float2 isz = 1.0 / float2(WW, WH), uvp = pp * isz;
     float lc = Lc.Load(int3(p, 0)), lr = Lp.SampleLevel(L, uvp, 0);
-    float m = 0, mp = 0, lmin = 9, lmax = -9;
+    float m = 0, mp = 0, lmin = 9, lmax = -9, patchError=0;
     float3 fmin = 9, fmax = -9;
     [unroll] for (int y = -1; y <= 1; y++) [unroll] for (int x = -1; x <= 1; x++)
     {
         int2 q = clamp(p + int2(x, y), int2(0, 0), mx);
         float l = Lc.Load(int3(q, 0)); m += l; lmin = min(lmin, l); lmax = max(lmax, l);
-        mp += Lp.SampleLevel(L, (pp + float2(x, y)) * isz, 0);
+        float lp = Lp.SampleLevel(L, (pp + float2(x, y)) * isz, 0);
+        mp += lp;
+        patchError += min(.15,abs(l-lp));
         float3 f = Cur.Load(int3(q, 0)).rgb; fmin = min(fmin, f); fmax = max(fmax, f);
     }
     m /= 9; mp /= 9;
@@ -1025,17 +1102,38 @@ void main(uint3 id : SV_DispatchThreadID)
     // subpixel pan alternates the sampling phase. Stabilize the light factor
     // only, retaining the current capture and the response to a real ramp.
     float noisyBlend = jitter*(1-repeat);
-    float residual = smoothstep(.008,.028,drift)*(1-smoothstep(.062,.11,drift));
-    float stableWeight=K*(1+.085*residual*noisyBlend*phaseShift);
+    float protection=smoothstep(.245,.31,min(lc,lr))*(1-smoothstep(.045,.11,patchError/9));
+    float residual = smoothstep(.008-.003*protection,.028-.006*protection,drift)*(1-smoothstep(.062,.11,drift));
+    // Increase retention only on tracked midtones. Near black, small
+    // exposure and quantization steps are more reliable in the current
+    // frame than in a stretched ramp of old brightness.
+    float stableWeight=K*(1+(.085+.035*protection)*residual*noisyBlend*phaseShift);
     w = lerp(w,min(max(K,.94),stableWeight)*continuity,noisyBlend);
+    // El tapiz de detalles cambia de fase durante cada giro. Si la
+    // vecindad reproyectada aún coincide, estabilizar el factor y dejar
+    // intactos los píxeles de la captura. Cortes y oclusiones no heredan luz.
+    float reliable = (1-smoothstep(.011,.05,patchError/9)) *
+                     (1-smoothstep(.021,.088,abs(lc-lr))) * slow * confidence;
+    float lighting = 1-smoothstep(.10,.19,drift);
+    float panWeight = reliable * lighting * max(phaseShift,smoothstep(.002,.006,fe));
+    // En un paneo lento bien resuelto ya se aplica la compensación de
+    // fase. Reservar la protección extra para el ruido y los giros.
+    float noiseOrTurn = max(1-phaseShift,smoothstep(.007,.018,patchError/9));
+    w = max(w,min(.93,K*1.08)*panWeight*noiseOrTurn);
+    // El parpadeo más visible es el destello aislado en la penumbra
+    // al cambiar de dirección. Limitar su primer paso, sin arrastrar
+    // sobre un borde recién descubierto o un cambio sostenido de luz.
+    float unstable = smoothstep(.032,.094,drift) * (1-smoothstep(.107,.20,drift));
+    float safety = (1-smoothstep(.25,.55,m)) * reliable * unstable * (1-repeat) * saturate(K*1.2) * noiseOrTurn;
     float3 r = lerp(c.rgb,h.rgb,w*(1-(.5-.30*jitter)*repeat));
+    r = lerp(r,h.rgb+clamp(r-h.rgb,-.014,.014),safety);
     if (tracked && previous*stepNow<0)
     {
         float mid = .5*(dot(c.rgb+h.rgb,energy)+previous);
         float flip = smoothstep(.003,.014,abs(stepNow-previous))*saturate(K*1.1);
         r += clamp(mid-dot(r,energy),-.025,.025)*flip;
     }
-    r = lerp(r, 1.0, Aten * smoothstep(Hi, 4.0 * Hi, fe)*(1-keep));
+    r = lerp(r, 1.0, Aten * smoothstep(Hi, 4.0 * Hi, fe)*(1-max(keep,panWeight)));
     Flk[p] = steady ? clamp(dot(c.rgb-r,energy),-.062,.062)-1 : fe;
 
     Out[p] = float4(r, c.a);
@@ -1092,11 +1190,13 @@ void main(uint3 id : SV_DispatchThreadID)
         acc += Hist.Load(int3(q, 0)) * w; ws += w;
     }
     float4 f = acc / max(ws, 1e-4);
-    float hud = 0;
+    float hud = 0, recovering=0;
     [unroll] for (int k = 0; k < 5; k++)
     {
         int2 o = k == 0 ? int2(0, 0) : int2(k & 1 ? 2 : -2, k & 2 ? 2 : -2);
-        hud = max(hud, Hud.Load(int3(clamp(p + o, int2(0, 0), int2(WW - 1, WH - 1)), 0)).x);
+        float mask=Hud.Load(int3(clamp(p + o, int2(0, 0), int2(WW - 1, WH - 1)), 0)).x;
+        hud=max(hud,mask);
+        recovering=max(recovering,-mask);
     }
     float scene = 1 - HudOn * smoothstep(0.20,0.54,hud);
     [branch] if (scene<=0 && Dbg==0)
@@ -1275,6 +1375,10 @@ void main(uint3 id : SV_DispatchThreadID)
     float3 sculpt = (relief + slope*0.42 - shadows)*min(Ao*0.135,1.15) + bounce*min(Gi*0.52,1.28);
     float3 kk = lerp(1, k3, saturate(Str * prot));
     kk = clamp(kk + saturate(Str*material)*clamp(sculpt,-0.30,0.32),max(0.46,1.0-Tope),1.42);
+    // Fade only newly exposed light. Keep the actual scene and HUD intact.
+    float energy=abs(dot(kk-1.0,yWeights))*l0;
+    float release=lerp(.034,.94,smoothstep(.021,.052,energy));
+    kk=lerp(kk,1,release*HudOn*saturate((recovering-.015625)*16));
     float3 r = pow(kk, 1.0 / 2.2);
     // Reflejo de pantalla. Sólo proyectar un borde horizontal sobre una zona
     // uniforme inferior. La interfaz, las bandas negras y la geometría con
@@ -1406,7 +1510,24 @@ void main(uint3 id : SV_DispatchThreadID)
                         // subpixel noise longer. Release on an illumination change.
                         float still=1-smoothstep(.010,.045,err);
                         rc = lerp(rc,nearColor,(.78+.115*still)*stable);
-                        amount = lerp(amount,clamp(old.a,amount*.73,amount*1.21),(.68+.16*still)*stable);
+                        float catchUp=smoothstep(.15,.24,(amount-old.a)/amount)*smoothstep(.88,.97,gloss);
+                        amount = lerp(amount,clamp(old.a,amount*.73,amount*1.21),(.68+.16*still)*stable*(1-catchUp));
+                    // El reflejo ya confirmado sigue el movimiento. Si la
+                    // compresión hace cruzar el umbral de rugosidad se exige
+                    // continuidad antes de recuperar todo el brillo. El color
+                    // es siempre el del impacto actual, sin cola al perderlo.
+                        float rising=max(amount-old.a,0);
+                        // Delay a new glint until a smooth reflecting surface survives
+                        // more than one capture. A rough patch loses its reflection
+                        // immediately, even when it was bright in the previous view.
+                        float confirmed=smoothstep(.0038,.012,old.a*.36/max(Refl,.10));
+                        float stability=1-smoothstep(.0013,.0045,roughness);
+                        float trust=lerp(lerp(.002,.049,stability),.80,confirmed);
+                        amount-=rising*(1-trust)*smoothstep(.15,.55,rising/max(.002,amount));
+                        // Limit a rise in linear reflected light over dark rough patches.
+                        // A missing contact still drops to zero immediately.
+                        float risk=(1-smoothstep(.020,.065,yl))*smoothstep(.0014,.0032,roughness);
+                        amount=lerp(amount,min(amount,old.a*1.12+.004),risk);
                         rf = float4(rc*amount,amount);
                     }
                 }
@@ -1493,7 +1614,12 @@ void main(uint3 id : SV_DispatchThreadID)
     {
         float4 rr = accR / ws;
         // Color premultiplicado para no oscurecer los límites de la máscara.
-        if (rr.a > 0.002) r = pow(max(pow(saturate(r), 2.2) * (1.0 - rr.a) + rr.rgb, 0), 1.0 / 2.2);
+        // Rampa continua en vez de un escalón de luz sobre negro.
+        if (rr.a > .0007)
+        {
+            rr *= smoothstep(.0007,.005,rr.a);
+            r = pow(max(pow(saturate(r), 2.2) * (1.0 - rr.a) + rr.rgb, 0), 1.0 / 2.2);
+        }
     }
     if (Dbg == 1 || Dbg == 2) r = k;
     else if (Dbg == 3) r = lerp(c.rgb, float3(1, 0, 0), k.x);

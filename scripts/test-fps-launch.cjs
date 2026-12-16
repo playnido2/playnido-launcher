@@ -948,3 +948,93 @@ for (const gpu of ['nvidia','amd','intel','basic']) test('El objetivo global pre
   assert.equal((await f.read()).Menu.MaxFPS,30);
   await f.undo();
 });
+
+for (const [device,name] of [['amd','FSR'],['intel','XeSS'],['nvidia','DLSS']]) {
+  test('FPS objetivo activa el interruptor, el selector y un modo desactivado en '+device,async t=>{
+    const f=await setup(t,device,JSON.stringify({EnableUpscaling:false,AntiAliasing:'TAA',Upscaler:'Off',
+      DLSSMode:'Off',FSRMode:'Off',XeSSMode:'Off',MenuUpscaler:'Off',MaxFPS:30}),{settings:{fg:'no'}});
+    await fps.ipc('gameSet',{key:f.key,fps:120});
+    await finishTarget(t,f);
+    const prepared=await f.read();
+    assert.equal(prepared.EnableUpscaling,true);
+    assert.equal(prepared.Upscaler.toLowerCase(),name.toLowerCase());
+    assert.equal(prepared.AntiAliasing,'TAA');
+    assert.equal(prepared.MenuUpscaler,'Off');
+    assert.match(prepared[name+'Mode'],/^(Quality|Balanced|Performance)$/);
+    const p=await f.run(), active=await f.read();
+    assert.equal(p.upName,name.toLowerCase());
+    assert.equal(gc.auto.modeFam(active[name+'Mode']),p.pick.mode);
+    for(const k of ['DLSS','FSR','XeSS']) if(k!==name)assert.equal(active[k+'Mode'],'Off');
+    await f.undo();
+  });
+}
+test('El modo usa la grafía de Unreal y cambia de calidad según los FPS',async t=>{
+  const str='[Graphics]\nbEnableFSR=True\nFSRMode=EFSRMode::Off\nMaxFPS=30\n';
+  const f=await setup(t,'amd',str,{file:'graphics.ini',settings:{fg:'no'},screen:{w:1920,h:1080,hz:165}});
+  await fps.ipc('gameSet',{key:f.key,fps:30});
+  await finishTarget(t,f);
+  const a=await fs.readFile(f.file,'utf8');
+  assert.match(a,/FSRMode=EFSRMode::Quality/);
+  await fps.ipc('gameSet',{key:f.key,fps:165});
+  await finishTarget(t,f);
+  const b=await fs.readFile(f.file,'utf8');
+  assert.match(b,/FSRMode=EFSRMode::Performance/);
+  await f.undo();
+});
+test('Si solo hay selector e interruptor, ajustar la escala interna expuesta',async t=>{
+  const f=await setup(t,'amd','{"EnableFSR":false,"RenderScale":100,"MaxFPS":60}',{settings:{fg:'no'}});
+  const p=await f.run(),v=await f.read();
+  assert.equal(v.EnableFSR,true); assert.equal(v.RenderScale,p.resPct);
+  assert.ok(v.RenderScale>=50 && v.RenderScale<100);
+  await f.undo();
+});
+for(const device of ['amd','intel','nvidia']) test('Witcher 3 DX12 alterna la técnica y el modo en '+device,async t=>{
+  const f=await setup(t,device,'[PostProcess]\r\nAAMode=3\r\nAllowDLSS=false\r\nDLSSQuality=0\r\nFSR2Quality=0\r\nLimitFPS=30\r\n',
+    {file:'dx12user.settings',settings:{fg:'no'}});
+  f.g.title='The Witcher 3';
+  const p=await f.run(), next=await fs.readFile(f.file,'utf8');
+  const nv=device==='nvidia', expected=({q:1,b:2,p:3})[p.pick.mode];
+  assert.ok(expected);
+  assert.ok(next.includes('AAMode='+(nv?'6':'5')));
+  assert.ok(next.includes('DLSSQuality='+(nv?expected:0)));
+  assert.ok(next.includes('FSR2Quality='+(nv?0:expected)));
+  assert.ok(next.includes('AllowDLSS='+nv));
+  await f.undo();
+});
+for(const device of ['amd','nvidia']) test('Crimson Desert activa una plantilla sin opciones y respeta AA al restaurar en '+device,async t=>{
+  const f=await setup(t,device,'<EngineOptionSave ReflectObjectXMLDataVersion="9"><EngineOptionResolution Name="_resolutionOption"><OptionStringVector Name="_upscaleModeSelect" _value="Off"/><EnumSelectResolutionScale Name="_upscaleResolution" _select="AA"/></EngineOptionResolution></EngineOptionSave>',
+    {file:'user_engine_option_save.xml',settings:{fg:'no'}});
+  f.g.title='Crimson Desert';
+  const p=await f.run(), next=await fs.readFile(f.file,'utf8');
+  assert.ok(next.includes(device==='nvidia'?'NVIDIA DLSS 4.0':'AMD FSR Upscaling 3.1'),next);
+  assert.ok(next.includes('_select="'+({q:67,b:59,p:50,up:33})[p.pick.mode]+'%"'));
+  await f.undo();
+});
+test('Expedition 33 aplica y comprueba el modo numérico junto al selector',async t=>{
+  const f=await setup(t,'nvidia','[/Script/SandFall.ConfigurableGameUserSettings]\nCurrentSelectedUpscaler=Off\nCurrentSelectedUpscalerQualityMode=2\nFrameRateLimit=30.000000\n',
+    {file:'GameUserSettings.ini',settings:{fg:'no'}});
+  f.g.title='Expedition 33';
+  const p=await f.run(), next=await fs.readFile(f.file,'utf8');
+  assert.match(next,/CurrentSelectedUpscaler=DLSS/);
+  assert.ok(next.includes('CurrentSelectedUpscalerQualityMode='+({q:2,b:1,p:0,up:3})[p.pick.mode]));
+  await f.undo();
+});
+
+test('un modo de calidad compartido desactiva la resolución dinámica y respeta los índices',async t=>{
+  const option=(value,values)=>({currentIndex:values.indexOf(value),values});
+  const f=await setup(t,'amd',JSON.stringify({Upscaler:option('Off',['Off','FSR3','XeSS']),
+    DynamicResolution:true,UpscalerQuality:'Off',RenderScale:100,DlssSharpness:0.25,ShadowQuality:'High'}),{settings:{fg:'no'}});
+  const p=await f.run(),v=await f.read();
+  assert.equal(v.Upscaler.currentIndex,1);
+  assert.equal(v.DynamicResolution,false);
+  assert.equal(gc.auto.modeFam(v.UpscalerQuality),p.pick.mode);
+  assert.equal(v.DlssSharpness,0.25);
+  await f.undo();
+});
+test('el modo único DLSSMode puede pasar de Off a Calidad sin controlador adicional',async t=>{
+  const f=await setup(t,'nvidia','{"DLSSMode":"Off","MaxFPS":30}',{settings:{fg:'no'}});
+  const p=await f.run();
+  assert.equal(gc.auto.modeFam((await f.read()).DLSSMode),p.pick.mode);
+  assert.equal(p.upName,'dlss');
+  await f.undo();
+});

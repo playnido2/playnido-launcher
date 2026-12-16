@@ -1,6 +1,6 @@
 // Tráiler de Playnido: genera el MP4 (H.264 + AAC, 1920x1080, 30 fps) fotograma a fotograma, fuera de pantalla (no tapa nada ni
 // depende de que el PC vaya rápido: cada fotograma se dibuja y se codifica con WebCodecs; la música se hace aparte, sin prisas).
-//   electron main.js <carpeta de capturas> <salida.mp4>
+//   electron main.js <carpeta de la web con img y fonts> <salida.mp4> (TRAILER_LANG=en para inglés)
 // Con SAMPLES=1,5,9 solo saca esos instantes (en segundos) como PNG junto a la salida, para revisarlos.
 // Con POSTER=5.2 además guarda <salida>-poster.webp con ese instante.
 const { app, BrowserWindow } = require('electron');
@@ -9,7 +9,7 @@ const [media, out] = process.argv.slice(-2);
 app.whenReady().then(async () => {
   const w = new BrowserWindow({ show: false, width: 1920, height: 1080, useContentSize: true, webPreferences: { offscreen: true, backgroundThrottling: false } });
   w.webContents.on('console-message', e => console.log('[tráiler]', e.message));
-  await w.loadFile(path.join(__dirname, 'trailer.html'));
+  await w.loadFile(path.join(__dirname, 'trailer.html'), {query:{lang:process.env.TRAILER_LANG === 'en' ? 'en' : 'es'}});
   await w.webContents.executeJavaScript(`window.MEDIA_DIR = ${JSON.stringify('file:///' + media.replace(/\\/g, '/'))}; LOAD()`);
   const save = (file, dataUrl) => fs.writeFileSync(file, Buffer.from(dataUrl.split(',')[1], 'base64'));
   if (process.env.SAMPLES) {

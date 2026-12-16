@@ -527,11 +527,22 @@ float renderRT(ID3D11ComputeShader *cs, int test, const Img* prior=nullptr, Img*
 #include "EnhancedUi.h"
 #include "EnhancedSurface.h"
 #include "EnhancedCamera.h"
+#include "EnhancedCharacter.h"
+#include "EnhancedNight.h"
 int main(int argc, char** argv)
 {
     ck(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &d, nullptr, &c));
+    if(argc>1 && string(argv[1])=="night") return DarkScene::verify();
     if(argc>1 && string(argv[1])=="ui") return verifyUi();
     if(argc>1 && string(argv[1])=="camera") return verifyCamera();
+    if(argc>1 && (string(argv[1])=="character" || string(argv[1])=="character-low")) {
+        int flow=verifyOpticalCorrections();
+        if (flow) return flow;
+        int prediction=verifyCharacter();
+        if (!prediction) prediction=verifyCharacter(false,true);
+        if (prediction || string(argv[1])=="character-low") return prediction;
+        return verifyCharacter(true);
+    }
     if(argc>1 && string(argv[1])=="fractional") return verifyMaskPan(true,true);
     if(argc>1 && string(argv[1])=="surface") {
         int result=verifySurface();

@@ -871,6 +871,58 @@ void main(uint3 id : SV_DispatchThreadID)
             res = lerp(res,saturate(layer),w);
         }
     }
+    // Even when all four cells were dominated by the pan, the subject
+    // can still be resolved at pixel scale from the two real captures.
+    float hiP=max(zp.r,max(zp.g,zp.b)), hiC=max(zc.r,max(zc.g,zc.b));
+    float hiR=max(res.r,max(res.g,res.b));
+    [branch] if (!hudX && Extrap==0 && min(hiR,min(hiP,hiC))<.16)
+    {
+        float2 motion=hk[0]==0 ? Mk[0] : 0;
+        [unroll] for(int j=1;j<4;j++) if(hk[j]==0 && dot(Mk[j],Mk[j])>dot(motion,motion)) motion=Mk[j];
+        if (dot(motion,motion)>=36)
+        {
+            float p=Y(zp),c=Y(zc),y=Y(res);
+            if (max(p,c)<.19 && y>max(p,c)+.055)
+                res=lerp(zp,zc,T);
+            bool emerging=false;
+            [branch] if (min(p,c)<.17 && max(p,c)>.30)
+            {
+                float2 d=normalize(motion);
+                float reachMax=clamp(length(motion)*.09,3.05,max(3.05,.006*W));
+                float support=0;
+                [unroll] for (int j=0;j<4;j++)
+                {
+                    float reach=j<2 ? 1.05 : reachMax;
+                    float2 at=(X+(j&1?-reach:reach)*d)*inv;
+                    float nearP=1-smoothstep(.15,.23,Y(Prev.SampleLevel(Lin,at,0).rgb));
+                    float nearC=1-smoothstep(.15,.23,Y(Cur.SampleLevel(Lin,at,0).rgb));
+                    support+=lerp(nearP,nearC,T);
+                }
+                if(support>2.20 && y>.225) res=p<c?zp:zc;
+                emerging=support<1.65;
+            }
+            [branch] if (y<.20 && (min(p,c)>y+.14 || emerging))
+            {
+                float2 a=X-T*motion, b=X+(1-T)*motion;
+                float3 old=Prev.SampleLevel(Lin,a*inv,0).rgb;
+                float3 next=Cur.SampleLevel(Lin,b*inv,0).rgb;
+                bool first=Y(old)>y+.14 && all(a>=.5) && all(a<=szF);
+                bool second=Y(next)>y+.14 && all(b>=.5) && all(b<=szF);
+                if (first && second && ColorGap(old,next)<.073)
+                {
+                    bool blocked=(hudOn && (HudAt(a)||HudAt(b))) ||
+                                 (txtOn && (Fijo(int2(a))||Fijo(int2(b))));
+                    if(!blocked) res=lerp(old,next,T);
+                }
+                else if (first!=second)
+                {
+                    float2 at=first?a:b;
+                    if (!(hudOn && HudAt(at)) && !(txtOn && Fijo(int2(at))))
+                        res=first?old:next;
+                }
+            }
+        }
+    }
     if (softOn)
     {
         // (1.3.5, SOMBRAS) borde de la interfaz quieta sin escalon: un punto de fuera pegado a ella se acerca a la mezcla quieta segun cuanta interfaz

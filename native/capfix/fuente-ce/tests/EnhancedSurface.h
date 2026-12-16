@@ -4,13 +4,13 @@ int verifySurface() {
     struct FilterCB {
         unsigned w,h,dbg; float tope,ao,gi,str,hud,refl,range,tint,giro,edge,step,borde,giroV;
     } cb{W,H,0,.60f,2.6f*2.8f*1.18f*1.12f,.85f*2.8f,1,1,.36f,.3f,.30f,0,1,3,1,4};
-    double rough[2]={},smooth[2]={},ripple[2]={},jump[2]={},detail[2]={},colorGrain[2]={};
+    double recovered[2]={},blink[2]={},glint[2]={},rough[2]={},smooth[2]={},ripple[2]={},jump[2]={},detail[2]={},colorGrain[2]={};
     for(int v=0;v<=1;v++) {
         auto filter=compile(v?"current-rt-Filter.hlsl":"base-rt-Filter.hlsl");
         Img blank(W*H),flow(W*H/64,P{-1,0,.004f,0});
         vector<float> mask(W*H,1);
         auto prev=memory(wide,blank.data()),sil=memory(scalar,mask.data()),pan=memory(wide,flow.data(),W/8,H/8);
-        for(int material=0;material<4;material++) {
+        for(int material=0;material<6;material++) {
             double alpha=0,energy=0,delta=0,steps=0,amount=0;
             Img before;
             const int n=material==2?2:14;
@@ -23,7 +23,12 @@ int verifySurface() {
                     float grain=(bits&65535)/65535.f-.5f;
                     float noise=.0026f*sinf(.72f*x+.37f*y+2.7f*t);
                     float l=y<78?.65f+.13f*sinf(.2f*u)+.09f*cosf(.35f*y+.11f*u)+.053f*sinf(.77f*u):.26f;
-                    if(material==0 && y>=78) {
+                    if(material==4 && y>=78) {
+                        // La compresión hace alternar una zona oscura entre
+                        // suelo mate y liso. Un destello perdido dura un fotograma.
+                        l=.12f+.002f*sinf(.19f*u)+(t%2?.020f:.004f)*sinf(.84f*x+.72f*y);
+                    }
+                    if((material==0 || (material==5 && t<5)) && y>=78) {
                         // Matte stone, with seams and a mix of slow / fine variation.
                         l+=.026f*sinf(.27f*u+.42f*y)+.014f*cosf(.85f*u-.4f*y)+.040f*grain;
                         if(y%17==0 || (u+(y/17%2)*18)%36==0) l-=.052f;
@@ -54,6 +59,19 @@ int verifySurface() {
                 for(int y=material!=2?87:12;y<(material!=2?104:H-12);y++) for(int x=38;x<218;x++) {
                     int i=y*W+x;
                     if(!isfinite(now[i].r) || !isfinite(now[i].a)) return 25;
+                    if(material==4 && t>1) {
+                        // Cambio de luz lineal convertido a niveles de salida.
+                        auto lift=[](P q) {
+                            float base=powf(.12f,2.2f);
+                            return 255*(powf(base*(1-q.a)+q.r,1.f/2.2f)-.12f);
+                        };
+                        float change=abs(lift(now[i])-lift(before[i-1]));
+                        blink[v]+=change;
+                        glint[v]+=change>12;
+                    }
+                    // Pasadas varias imágenes de suelo liso, el reflejo
+                    // debe volver sin dejar apagada la zona para siempre.
+                    if(material==5 && t>=10) recovered[v]+=now[i].a;
                     alpha+=now[i].a;
                     amount+=abs(now[i].r-1);
                     if(t>0) {
@@ -66,6 +84,15 @@ int verifySurface() {
                 before=now;
             }
             double mean=alpha/steps*(n-1)/n;
+            if(material==4) {
+                blink[v]/=steps*(n-2)/(n-1);
+                glint[v]/=steps*(n-2)/(n-1);
+                printf("RT %d dark ground blink %.4f, glints %.4f%%\n",v,blink[v],100*glint[v]);
+            }
+            if(material==5) {
+                recovered[v]/=steps*(n-10)/(n-1);
+                printf("RT %d recovered gloss %.5f\n",v,recovered[v]);
+            }
             if(material==0) rough[v]=mean;
             if(material==3) colorGrain[v]=mean;
             if(material==1) {smooth[v]=mean;ripple[v]=delta/max(1e-8,energy);}
@@ -79,6 +106,7 @@ int verifySurface() {
     // require improvement on a mixed-pigment floor at the same light level.
     if(colorGrain[1]>.005 || colorGrain[1]>colorGrain[0] || smooth[1]<.08 || rough[1]>.00005 || rough[1]>rough[0]+1e-8) return 26;
     if(ripple[1]>ripple[0] || jump[1]>.0001 || jump[1]>jump[0] || detail[1]<detail[0]*.85) return 27;
+    if(!(recovered[1]>=.96*recovered[0] && blink[1]<5 && blink[1]<=blink[0] && glint[1]<.08 && glint[1]<=glint[0])) return 39;
     return 0;
 }
 

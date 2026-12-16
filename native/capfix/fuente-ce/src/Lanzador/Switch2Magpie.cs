@@ -10990,8 +10990,38 @@ namespace ConsoleEnhancer
         // refresco; al cambiar, se despierta ese (~0,5 s). Uno por estado (no se repite si ya se probo con lo mismo)
         DateTime reserveQuietSince = DateTime.MinValue;
         string reserveKeyDone;
+        // Playnido. La comprobación se hace sobre lo enviado realmente al motor.
+        string pnUltimoPerfil;
+        double pnUltimaVram;
+        bool pnSinReserva;
+        bool ReservaPesadaAhora()
+        {
+            string perfil = engineSent;
+            double vram = EscalaAuto.VramGbDeLaGrafica;
+            if (perfil != pnUltimoPerfil || vram != pnUltimaVram)
+            {
+                pnUltimoPerfil = perfil;
+                pnUltimaVram = vram;
+                pnSinReserva = SinReservaPesada(vram, perfil);
+            }
+            return pnSinReserva;
+        }
         void MaybeReserveEngine(DateTime now)
         {
+            // Playnido. Examinar solo al cambiar el perfil. No interrumpir un
+            // relevo, el motor de imagen ni una reserva que esté arrancando.
+            if (ipcUp && lsReady && !homeBusy && !passesBusy && !relaunchEngine && relaunchSize == null &&
+                relevo == null && !cfg.HomeNative && !userExit && ReservaPesadaAhora())
+            {
+                if (reserveKeyDone != "pn-memoria")
+                    Log.Write("Motor de reserva: se deja la memoria al juego y al menu rapido");
+                reserveKeyDone = "pn-memoria";
+                reserveQuietSince = DateTime.MinValue;
+                Process idle = standbyEngine;
+                if (idle != null && standbyReady && !standbyLaunchBusy && idle != mpv && (now-standbySince).TotalSeconds>3)
+                    KillStandbyIf(idle, "memoria para el juego y el menu rapido");
+                return;
+            }
             // (22-11, 1.2.2, ERRORES: !Config.EngineActive, "con el motor jugando 10 s": sin el, los 10 s contaban tambien con mpv + Magpie
             // preparando y el motor del puente encima -sin motor en espera-; 02:49:26 el de reserva se arranco 1 s despues de pasar al
             // motor, el usuario volvio a DLSS 5, arranco a la vez que Magpie -Magpie 20 s, el de reserva 13,6 s- y se cerro sin usarse)
@@ -11056,6 +11086,7 @@ namespace ConsoleEnhancer
                     Log.Write("Motor de reserva: no se arranca (ha empezado un cambio de imagen mientras se preparaba)");
                     return;
                 }
+                if (SinReservaPesada(EscalaAuto.VramGbDeLaGrafica, engineSent)) return; // Playnido. El perfil puede cambiar durante PrepareCfg.
                 Log.Write("Motor de reserva: se arranca uno escondido con " + (sm > 0 ? "Smooth Motion" : Config.ChainXess(chain) ? "XeSS FG" + (fixedRefresh > 0 ? " y refresco fijo" : "") : "la cadena de siempre") +
                           " (el otro tipo de generacion de este modo: cambiar a el sera despertarlo, ~0,5 s)");
                 Process e = Process.Start(psi);

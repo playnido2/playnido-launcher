@@ -161,10 +161,29 @@
         : 'Reduce la resolución o los efectos y pulsa Aplicar para volver a medir.');
     return `<div class="capNotice" role="alert">${I('alert-triangle') || I('activity')}<div><b>${esc(title)}</b><span>${esc(tip)}</span></div></div>`;
   }
+  function perfilFg() {
+    if (st.enMenu || st.res === 'aplicando' || !Array.isArray(st.filas)) return '';
+    const row = id => st.filas.find(f => f.id === id && f.activa !== false);
+    const val = f => f?.vals?.[f.sel], txt = f => f?.txts?.[f.sel];
+    const fg = row('fg'), tipo = row('tipo');
+    if (!fg || (val(fg) !== '0' && !tipo)) return '';
+    const key = val(tipo);
+    let name = 'Sin generación';
+    if (val(fg) !== '0') {
+      name = key === 'efg' ? 'Nido FG' : txt(tipo);
+      if (!name) return '';
+      const mult = val(row(key === 'efg' ? 'efgmul' : 'fsrmul'));
+      if (['efg','vfg','fsr'].includes(key) && /^[234]$/.test(mult)) name += ' ×' + mult;
+      const mode = key === 'efg' && txt(row('efglat'));
+      if (mode) name += ' · ' + mode;
+    }
+    const pending = cambios.some(([k]) => ['modo','fg','tipo','efgmul','efglat','fsrmul'].includes(k));
+    return '<span class="capFg"><span>' + (pending ? 'Al aplicar' : 'Perfil') + '</span> <b>' + esc(name) + '</b></span>';
+  }
   function body() {
     if (st === null) return '<p class="muted">Mirando los ajustes de la consola…</p>';
     if (st === false) return `<p class="muted">${msg ? msg.map(esc).join(' ') : 'Esperando los ajustes de la consola…'}</p><div class="row">${btn('Reintentar', 'capUndo', '', 'refresh-cw')}</div>`;
-    const head = `<div class="sub capSource"><span>${esc(FUENTE[st.fuente] || 'Consola')}</span> · ${st.enMenu ? '<span>En el menú de la consola</span>' : st.juego ? '<b>' + esc(juego(st.juego)) + '</b>' : '<span>Juego sin reconocer</span>'}</div>`;
+    const head = `<div class="sub capSource"><span>${esc(FUENTE[st.fuente] || 'Consola')}</span> · ${st.enMenu ? '<span>En el menú de la consola</span>' : st.juego ? '<b>' + esc(juego(st.juego)) + '</b>' : '<span>Juego sin reconocer</span>'}${perfilFg()}</div>`;
     if (st.res === 'aplicando') return head + '<p class="muted" role="status">Comprobando los ajustes en la imagen del juego…</p>';
     let h = '', last = null;
     for (const f of (st.filas || []).filter(x => x.id !== 'de_vignette' && x.vals?.length)) {   // (13-12-2026: De-Vignette quitado; una consola de antes aún la da)

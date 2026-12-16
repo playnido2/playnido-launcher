@@ -598,6 +598,88 @@ bool IsText(int2 q, int2 base)
         return textMask[cell.y*20+cell.x] != 0;
     return Fijo(q);
 }
+// A dark silhouette can cover both reprojection taps during a pan. The
+// usual pairwise test then accepts a duplicate even with near-zero error.
+// Confirm the occluder in screen space, independent of the selected motion.
+float3 GuardFigure(float3 result,float3 zp,float3 zc,float2 center,float2 src,float2 velocity,float2 inv,bool pan,float2 camera)
+{
+    // A slower, independent motion belongs to a separately tracked
+    // foreground. Do not anchor the runner to its old screen position.
+    if (dot(velocity,velocity)<49 || (!pan && dot(camera,camera)>1.35*dot(velocity,velocity))) return result;
+    // Only interfere with very dark, underexposed material. A saturated
+    // surface may have low luma but still contains reliable colour cues.
+    float hiNow=max(zc.r,max(zc.g,zc.b)), hiResult=max(result.r,max(result.g,result.b));
+    float grey=hiResult-min(result.r,min(result.g,result.b));
+    bool darkTrail=hiResult<.235 && grey<.035 && hiNow>.30;
+    if (min(hiNow,hiResult)>.16 && !darkTrail) return result;
+    float y=Y(result),now=Y(zc),last=Y(zp);
+    bool veil=max(now,last)<.20 && ColorGap(zc,zp)<.094 && y>now+.074;
+    bool arrived=now<.165 && y>now+.15 && last>.28;
+    bool echo=(y<.205 || darkTrail) && now>y+.14;
+    [branch] if (veil || echo || arrived)
+    {
+        float2 dir=velocity*rsqrt(dot(velocity,velocity));
+        float2 n=(center-dir*2)*inv, u=(center+dir*2)*inv;
+        float2 old=float2(Y(Prev.SampleLevel(Lin,n,0).rgb),Y(Prev.SampleLevel(Lin,u,0).rgb));
+        float2 cur=float2(Y(Cur.SampleLevel(Lin,n,0).rgb),Y(Cur.SampleLevel(Lin,u,0).rgb));
+        // Preserve the movement of an arm crossing the background. The
+        // direction in which its edge just passed the pixel can be either
+        // side of the global pan. Check both the near and far support.
+        float reach=min(length(velocity)*.47,max(4.5,.003*W));
+        float2 a=(center-dir*reach)*inv, b=(center+dir*reach)*inv;
+        float4 p=float4(old,Y(Prev.SampleLevel(Lin,a,0).rgb),Y(Prev.SampleLevel(Lin,b,0).rgb));
+        float4 c=float4(cur,Y(Cur.SampleLevel(Lin,a,0).rgb),Y(Cur.SampleLevel(Lin,b,0).rgb));
+        // An edge has to travel far enough to reach this pixel by
+        // the prediction time. Compare near and wide crossings in
+        // both scan directions before extending a sleeve or coat.
+        if (arrived && (min(max(c.x,c.z),max(c.y,c.w))<.185 ||
+                        any((c.xy<.16)&&(p.xy>.24)&&(p.zw<.18)))) return zc;
+        bool crossing=veil ? any((c>.22)&&(p<.20)) : any((p>.22)&&(c<.20));
+        if (veil && !crossing) return zc;
+        [branch] if ((veil || echo) && crossing)
+        {
+            float phase=clamp(2*(T-1),.5,1.5);
+            float2 uv=center*inv, d=dir*inv;
+            float2 nStep=d*(1.05*phase), fStep=d*min(reach,max(3.05,.68*reach)*phase);
+            float2 nc=float2(Y(Cur.SampleLevel(Lin,uv-nStep,0).rgb),Y(Cur.SampleLevel(Lin,uv+nStep,0).rgb));
+            float2 fc=float2(Y(Cur.SampleLevel(Lin,uv-fStep,0).rgb),Y(Cur.SampleLevel(Lin,uv+fStep,0).rgb));
+            bool leaving=any((p.xy<.20)&&(nc>.22)) || any((p.zw<.20)&&(c.zw>.22)&&(fc>.22));
+            bool entering=any((p.xy>.22)&&(nc<.20)) || any((p.zw>.22)&&(c.zw<.20)&&(fc<.20));
+            if (veil && !leaving) return zc;
+            if (echo && entering) return result;
+        }
+        [branch] if (echo)
+        {
+            float3 fixedOld=Prev.SampleLevel(Lin,src*inv,0).rgb;
+            float3 exposed=Prev.SampleLevel(Lin,(src-velocity)*inv,0).rgb;
+            float3 currentSource=Cur.SampleLevel(Lin,src*inv,0).rgb;
+            // A dim edge may contain a little of the bright background.
+            // Verify a dark material on both real frames before replacing it.
+            if (hiResult>.16 && (max(Y(currentSource),Y(fixedOld))>.16 || ColorGap(currentSource,fixedOld)>.065)) return result;
+            bool blocked=Y(fixedOld)<.20 && (ColorGap(fixedOld,result)<.095 ||
+                (darkTrail && Y(currentSource)<.17 && Y(exposed)>.32));
+            bool uncovered=Y(exposed)>y+.14 && ColorGap(currentSource,result)<.08;
+            // The camera ray can hit two different parts of a moving
+            // silhouette. Its endpoint colours agree even though the
+            // figure does not travel with the background.
+            [branch] if (pan && now>.29 && y<.17 && !blocked && !uncovered &&
+                        Y(currentSource)<.15 && Y(exposed)<.15 && Y(fixedOld)>.27 &&
+                        all(min(src,src-velocity)>=3.5) && all(max(src,src-velocity)<=float2(W,H)-3.5))
+            {
+                float2 extent=dir*3;
+                float2 recent=float2(Y(Cur.SampleLevel(Lin,(src-extent)*inv,0).rgb),Y(Cur.SampleLevel(Lin,(src+extent)*inv,0).rgb));
+                float2 prior=float2(Y(Prev.SampleLevel(Lin,(src-velocity-extent)*inv,0).rgb),Y(Prev.SampleLevel(Lin,(src-velocity+extent)*inv,0).rgb));
+                if (any(abs(recent-prior)>.102) && min(recent.x,recent.y)<.15 && min(prior.x,prior.y)<.15) return zc;
+            }
+            if (blocked || uncovered)
+            {
+                bool valid=all(src-velocity>=.5) && all(src-velocity<=float2(W,H)-.5);
+                return valid && Y(exposed)>max(.26,y+.14) ? exposed : zc;
+            }
+        }
+    }
+    return result;
+}
 groupshared float3 gMotionCost[48];
 groupshared float3 gY[48];
 [numthreads(16, 8, 1)]
@@ -755,7 +837,7 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
             [branch] if (valid && ColorGap(cc,cp)<0.045 && (!txtOn || !IsText(int2(src),baseText)))
             {
                 float3 col = (Mode & 2) ? saturate(Cr(Cur,src,float2(W,H))) : Cur.SampleLevel(Lin,src*inv,0).rgb;
-                Out[id.xy]=float4(col,1); return;
+                Out[id.xy]=float4(GuardFigure(col,zp,zc,X,src,m,inv,acOk && dot(m-Gac,m-Gac)<cameraRadiusSq,Gac),1); return;
             }
         }
     }
@@ -1228,7 +1310,9 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
                 layer = lerp(layer, ep<ec ? old : now,ready);
             }
             res = lerp(res,saturate(layer),w);
+            if (ColorGap(res,cB)<ColorGap(res,cA)) {scA=scB;mA=mB;}
         }
+        res = GuardFigure(res,zp,zc,X,scA,mA,inv,acOk && dot(mA-Gac,mA-Gac)<cameraRadiusSq,Gac);
     }
     if (Mode & 8)
     {

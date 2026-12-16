@@ -66,6 +66,10 @@ body{font-size:clamp(13px,1.08vw,22px)}
 #panel[data-kind=ce] .list>.capGroup{margin:.85vh 0 .24vh;display:flex;align-items:center;gap:12px}
 #panel[data-kind=ce] .capGroup::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#aed5ff2b,transparent)}
 #panel[data-kind=ce] .capSource b{color:#eaf4ff}
+#panel[data-kind=ce] .capSource{display:flex;align-items:center;flex-wrap:wrap;gap:.22em .55em}
+#panel[data-kind=ce] .capSource>b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+#panel[data-kind=ce] .capFg{margin-left:auto;font-size:.95em;display:inline-flex;align-items:center;gap:.52em;font-variant-numeric:tabular-nums}
+#panel[data-kind=ce] .capFg b{color:#b4d7ff}
 #panel[data-kind=ce] .wrow .n{white-space:normal;line-height:1.26}
 #panel[data-kind=ce] .wrow .pfv{white-space:normal;text-align:center;line-height:1.25}
 #dock{

@@ -71,7 +71,7 @@ void main(uint3 id : SV_DispatchThreadID)
 
         // ---- los vectores de NVIDIA (R16G16_SINT, 1/32 de punto, rejilla 4x4 de L0; FW x 2FH: C2P arriba, P2C debajo) a los bloques de 8x8 de L0
         public const string Inject = @"
-cbuffer C : register(b0) { uint BX, BY, FW, FH; uint LW, LH, MinQ, Dirs; float Thr, Grad, StillN; uint Half; uint4 Q2; }
+cbuffer C : register(b0) { uint BX, BY, FW, FH; uint LW, LH, MinQ, Dirs; float Thr, Grad, StillN; uint Half; uint CheckMotion; uint3 Q2; }
 Texture2D<int2> Nv : register(t0);
 Texture2D<float> Lc : register(t1);
 Texture2D<float> Lp : register(t2);
@@ -83,6 +83,31 @@ float2 Avg(int2 g0, int2 g1, int oy)
     if (Half) return float2(Nv.Load(int3(g0.x, g0.y + oy, 0))) * (1.0 / 16);   // (1.3.4: rejilla de L1 = un vector por bloque, en puntos de L1 -> x2)
     int2 s = Nv.Load(int3(g0.x, g0.y + oy, 0)) + Nv.Load(int3(g1.x, g0.y + oy, 0)) + Nv.Load(int3(g0.x, g1.y + oy, 0)) + Nv.Load(int3(g1.x, g1.y + oy, 0));
     return float2(s) * (1.0 / 128);
+}
+// Select one measured trajectory on disagreement. Averaging velocities
+// along an occlusion would create a third, nonexistent moving layer.
+float2 ValidMotion(float2 local, float2 hardware, int2 tile, bool reverse)
+{
+    float2 diff=hardware-local;
+    [branch] if (!CheckMotion || dot(diff,diff)<2.25) return hardware;
+    int2 last=int2(LW-1,LH-1),center=8*tile+4;
+    int2 a=int2(round(local)), b=int2(round(hardware));
+    float localError=0,hardwareError=0,dark=0;
+    [unroll] for (int i=0;i<5;i++)
+    {
+        int2 d=i==0?int2(0,0):int2(i&1?3:-3,i&2?3:-3);
+        int2 x=clamp(center+d,0,last);
+        int3 p=int3(x,0),q=int3(clamp(x+a,0,last),0),r=int3(clamp(x+b,0,last),0);
+        float here=reverse?Lp.Load(p):Lc.Load(p);
+        float sw=reverse?Lc.Load(q):Lp.Load(q);
+        float hw=reverse?Lc.Load(r):Lp.Load(r);
+        localError+=min(.24,abs(here-sw));
+        hardwareError+=min(.24,abs(here-hw));
+        dark+=here<.20?1:0;
+    }
+    bool anchored=dark>=3 && dot(local,local)<2.25 && localError<.13;
+    bool better=hardwareError+.025<localError;
+    return (hardwareError>1.10*localError+.035 || (anchored && !better)) ? local:hardware;
 }
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
@@ -107,15 +132,15 @@ void main(uint3 id : SV_DispatchThreadID)
     int2 lim = int2(FW - 1, FH - 1);
     int2 g0 = min(int2(id.xy) * (Half ? 1 : 2), lim), g1 = min(g0 + 1, lim);
     float4 f;
-    if (Dirs & 1) { f = F0[id.xy]; f.xy = Avg(g0, g1, 0); F0[id.xy] = f; }
-    if (Dirs & 2) { f = F1[id.xy]; f.xy = Avg(g0, g1, (int)FH); F1[id.xy] = f; }
+    if (Dirs & 1) { f = F0[id.xy]; f.xy = ValidMotion(f.xy,Avg(g0,g1,0),id.xy,false); F0[id.xy] = f; }
+    if (Dirs & 2) { f = F1[id.xy]; f.xy = ValidMotion(f.xy,Avg(g0,g1,(int)FH),id.xy,true); F1[id.xy] = f; }
     else if (Dirs & 4)
     {
         // (1.3.4) la vuelta sin su sesion de NVIDIA: menos la ida de NVIDIA en el bloque al que lleva la vuelta propia (un paso del punto fijo)
         f = F1[id.xy];
         int2 b = clamp(int2(floor((float2(id.xy) * 8 + 4 + f.xy) / 8)), int2(0, 0), int2(BX - 1, BY - 1));
         int2 h0 = min(b * (Half ? 1 : 2), lim), h1 = min(h0 + 1, lim);
-        f.xy = -Avg(h0, h1, 0); F1[id.xy] = f;
+        f.xy = ValidMotion(f.xy,-Avg(h0,h1,0),id.xy,true); F1[id.xy] = f;
     }
 }";
     }
@@ -199,6 +224,52 @@ void main(uint3 id : SV_DispatchThreadID)
         // el registro
         long efgNvLogAt, efgNvPairs, efgNvLate, efgNvUsed; double efgNvMsSum, efgNvMsMax, efgNvWaitSum;
         volatile float efgNvLastMs;
+
+        // En Auto a 30→60 una entrega que alterna entre NVOF y flujo local
+        // cambia la silueta de una imagen a otra. Si se agota varias veces el
+        // presupuesto, usar el flujo local sin bloquear y reintentar después.
+        long efgNvResumeAt;
+        int efgNvSamples, efgNvMisses, efgNvSuspensions;
+        bool EfgNvAutomaticLow()
+        {
+            return s.EfgNvof==2 && s.EfgMode==1 && s.Efg==2;
+        }
+        bool EfgNvBudgetOpen(long now)
+        {
+            if (!EfgNvAutomaticLow())
+            {
+                efgNvResumeAt=0;
+                efgNvSamples=efgNvMisses=efgNvSuspensions=0;
+                return true;
+            }
+            return now>=efgNvResumeAt;
+        }
+        int EfgNvRecordArrival(bool arrived, long now)
+        {
+            if (!EfgNvAutomaticLow()) return 0;
+            efgNvSamples++;
+            if (!arrived) efgNvMisses++;
+            if (efgNvMisses<4)
+            {
+                if (efgNvSamples>=24)
+                {
+                    if (efgNvMisses==0) efgNvSuspensions=0;
+                    efgNvSamples=efgNvMisses=0;
+                }
+                return 0;
+            }
+            int seconds=2<<Math.Min(2,efgNvSuspensions);
+            efgNvResumeAt=now+(long)(seconds*1000.0/Clock.TickMs);
+            efgNvSamples=efgNvMisses=0;
+            efgNvSuspensions=Math.Min(2,efgNvSuspensions+1);
+            efgNvHaveCurReset=true;
+            return seconds;
+        }
+        void EfgNvAccount(bool arrived)
+        {
+            int seconds=EfgNvRecordArrival(arrived,Clock.Now);
+            if (seconds>0) Log.Write("Nido FG: NVOF automático llegó tarde repetidamente, flujo local durante "+seconds+" s");
+        }
 
         bool EfgNvWanted()
         {
@@ -299,8 +370,8 @@ void main(uint3 id : SV_DispatchThreadID)
             efgNvPending = false;
             if (efgNvLastKick != 0) { double d = Clock.SinceMs(efgNvLastKick); if (d < 200) efgNvRealMs = efgNvRealMs <= 0 ? d : efgNvRealMs + (d - efgNvRealMs) * 0.1; }
             efgNvLastKick = Clock.Now;
-            if (!EfgNvOn()) { efgNvHaveCurReset = true; return; }   // (1.3.4: sin esta, la siguiente no tiene su anterior en NVIDIA)
-            if (efgNvBusy) { efgNvLate++; efgNvHaveCurReset = true; return; }   // (el anterior aun no ha acabado: este sin NVOF)
+            if (!EfgNvBudgetOpen(efgNvLastKick) || !EfgNvOn()) { efgNvHaveCurReset = true; return; }   // (1.3.4: sin esta, la siguiente no tiene su anterior en NVIDIA)
+            if (efgNvBusy) { efgNvLate++; EfgNvAccount(false); efgNvHaveCurReset = true; return; }   // (el anterior aun no ha acabado: este sin NVOF)
             uint* k = stackalloc uint[16];
             efgList.SetDescriptorHeaps(1, ref efgNvHeapPtr);
             EfgZero(k); k[0] = (uint)efgLw[efgNvLv]; k[1] = (uint)efgLh[efgNvLv];
@@ -343,6 +414,7 @@ void main(uint3 id : SV_DispatchThreadID)
             EfgBegin();
             efgNvPairs++; efgNvWaitSum += w;
             float ms = efgNvLastMs; efgNvMsSum += ms; if (ms > efgNvMsMax) efgNvMsMax = ms;
+            EfgNvAccount(got);
             if (!got) { efgNvLate++; EfgNvLogMaybe(); return; }
             efgNvUsed++;
             EB(efgNvF, D3D12_RESOURCE_STATES.NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATES.COPY_DEST);
@@ -354,6 +426,7 @@ void main(uint3 id : SV_DispatchThreadID)
             EfgZero(k);
             k[0] = (uint)efgBx[0]; k[1] = (uint)efgBy[0]; k[2] = (uint)efgNvFw; k[3] = (uint)efgNvFh; k[4] = (uint)efgLw[0]; k[5] = (uint)efgLh[0]; k[6] = (uint)s.EfgNvofHud; k[7] = (uint)s.EfgNvofSentidos;
             k[8] = F(s.EfgStillDiff); k[9] = F(s.EfgStillGrad); k[10] = F(s.EfgStillN); k[11] = efgNvLv == 1 ? 1u : 0u;
+            k[12] = s.EfgMode == 1 ? 1u : 0u;
             for (int d = 0; d < 2; d++) EB(efgF[c, d, 0], D3D12_RESOURCE_STATES.NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATES.UNORDERED_ACCESS);
             efgList.SetDescriptorHeaps(1, ref efgNvHeapPtr);
             efgList.SetPipelineState(psoEfgNvInject);
