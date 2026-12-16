@@ -639,7 +639,15 @@ namespace ConsoleEnhancer.Motor
             byte* src = (byte*)data;
             FrameHook(src, pitch, w, h, fmt, arrival);
             if (NoSignalCongela(src, pitch, w, h, fmt)) { stats.Captured(true); return; }   // (21-11: el corte corto sin la pantalla No Signal)
-            if (grabWanted) Grab(src, pitch, w, h, fmt);
+            // Entregar el vídeo antes de preparar la captura para la detección.
+            // La memoria de la fuente sigue siendo válida hasta salir del callback.
+            bool grabThis = grabWanted;
+            try { PublishFrame(src, pitch, w, h, fmt, arrival, seq, rowBytes, dstPitch, rows); }
+            finally { if (grabThis) Grab(src, pitch, w, h, fmt); }
+        }
+
+        void PublishFrame(byte* src, int pitch, int w, int h, int fmt, long arrival, long seq, int rowBytes, int dstPitch, int rows)
+        {
             // Como el filtro de mpv: sin las repetidas (una copia si llevan 2 sin pasar); en el modo 30, ademas, como mucho
             // 1 de cada 2 (una nueva si han pasado 2 desde la ultima que paso, o cualquiera a las 3)
             capN++;
@@ -748,6 +756,7 @@ namespace ConsoleEnhancer.Motor
             long total = (long)rowBytes * rows;
             if (total < 2 * 1024 * 1024)
             {
+                if (pitch == rowBytes && dstPitch == rowBytes) { Buffer.MemoryCopy(src, dst, total, total); return; }
                 for (int y = 0; y < rows; y++) Buffer.MemoryCopy(src + (long)y * pitch, dst + (long)y * dstPitch, dstPitch, rowBytes);
                 return;
             }
@@ -794,8 +803,13 @@ namespace ConsoleEnhancer.Motor
                 if (reuse) grabRawBuf = raw;
                 fixed (byte* d = raw)
                 {
-                    for (int y = 0; y < oh; y++) Buffer.MemoryCopy(src + (long)y * step * pitch, d + (long)y * rowBytes, rowBytes, rowBytes);
-                    if (nv12)
+                    if (step == 1 && pitch == rowBytes)
+                        Buffer.MemoryCopy(src, d, rawLen, (long)rowBytes * oh);
+                    else
+                        for (int y = 0; y < oh; y++) Buffer.MemoryCopy(src + (long)y * step * pitch, d + (long)y * rowBytes, rowBytes, rowBytes);
+                    if (nv12 && step == 2 && pitch == rowBytes)
+                        Buffer.MemoryCopy(src + (long)h * pitch, d + (long)oh * rowBytes, (long)oh * rowBytes, (long)oh * rowBytes);
+                    else if (nv12)
                         for (int y = 0; y < oh; y++) Buffer.MemoryCopy(src + (long)h * pitch + (long)(y * step / 2) * pitch, d + (long)(oh + y) * rowBytes, rowBytes, rowBytes);
                 }
                 queued = true;
@@ -1059,7 +1073,7 @@ namespace ConsoleEnhancer.Motor
             DredMark("dlss5"); RecordDlss5(slot >= 0);   // 20-11 (DLSS 5 EN EL MOTOR, EngineDlss5.cs): DLSSNR sobre inColor antes de DLSS SR
             DredMark("dvc"); RecordDvc(slot >= 0, token);   // 22-11 (1.2.4, DLSS5LEGAL: EngineDvc.cs): Vibrancia RTX (oficial de NVIDIA) en el mismo sitio, si no va DLSS 5
             PassMark(5);
-            DredMark("rt"); RecordRtIa(slot >= 0); RecordRt(slot >= 0);   // (1.3.3 RTX: Enhanced RT, experimental, EngineRt.cs) sobre la captura ya con DLSS 5 / vibrancia, antes del reescalado y la generacion
+            DredMark("rt"); RecordRtIa(slot >= 0); RecordRt(slot);   // (1.3.3 RTX: Enhanced RT, experimental, EngineRt.cs) sobre la captura ya con DLSS 5 / vibrancia, antes del reescalado y la generacion
             D5qMeasure(slot >= 0, 1);   // (DLSS5Q) y despues
             CpuMark(2);
             PassMark(6); DredMark("escalador");
@@ -1276,7 +1290,7 @@ namespace ConsoleEnhancer.Motor
                         if (slot >= 0)
                         {
                             if (slotCut[slot]) resetHistory = true;
-                            for (int i = 0; i < Slots; i++) if (i != slot && slotState[i] == Ready) { slotState[i] = Free; stats.Late(); }
+                            for (int i = 0; i < Slots; i++) if (i != slot && slotState[i] == Ready) { if (slotCut[i]) resetHistory = true; slotState[i] = Free; stats.Late(); }
                             slotState[slot] = InFlight;
                             TestSource.Consumed.Set();   // 17-11 (REJAS): test_paso=1, la fuente da la siguiente
                             slotFence[slot] = ulong.MaxValue;

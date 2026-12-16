@@ -78,38 +78,57 @@ namespace ConsoleEnhancer.Motor
                     Thread.Sleep(250);
                     continue;
                 }
-                IntPtr ev = IntPtr.Zero, view = IntPtr.Zero;
+                IntPtr view = IntPtr.Zero;
                 try
                 {
                     view = MapViewOfFile(map, 0x0002 | 0x0004, 0, 0, UIntPtr.Zero);
                     if (view == IntPtr.Zero) { Thread.Sleep(250); continue; }
                     byte* b = (byte*)view;
                     if (*(uint*)(b + OffMagic) != Magic) { Thread.Sleep(100); continue; }
-                    ev = OpenEventW(0x00100000, false, "Local\\CePuentePs5VideoEv");   // (SYNCHRONIZE)
                     Log.Write("Fuente puente: conectada a la imagen de la PS5");
-                    Loop(b);
+                    Loop(b, "Local\\CePuentePs5VideoEv");
                 }
                 catch (Exception ex) { Log.Error("Fuente puente", ex); Thread.Sleep(500); }
                 finally
                 {
                     if (view != IntPtr.Zero) UnmapViewOfFile(view);
-                    if (ev != IntPtr.Zero) CloseHandle(ev);
                     CloseHandle(map);
                 }
             }
         }
 
-        void Loop(byte* b)
+        internal static bool FitsNv12(int width, int height, int pitch, uint capacity)
         {
-            IntPtr ev = OpenEventW(0x00100000, false, "Local\\CePuentePs5VideoEv");
+            return width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0 &&
+                   pitch >= width && (long)pitch * (height + (long)height / 2) <= capacity;
+        }
+
+        internal void Loop(byte* b, string eventName)
+        {
+            IntPtr ev = OpenEventW(0x00100000, false, eventName);
             try
             {
-                long lastSeq = 0; long lastFrame = Clock.Now;
+                long lastSeq = 0; long lastFrame = Clock.Now, lastTry = lastFrame;
                 uint slotBytes = *(uint*)(b + OffSlotBytes);
                 int* latest = (int*)(b + OffLatest), reading = (int*)(b + OffReading), writer = (int*)(b + OffWriterPid);
                 while (!stop)
                 {
-                    if (ev != IntPtr.Zero) WaitForSingleObject(ev, 100); else Thread.Sleep(2);
+                    // Intentar primero el último frame publicado. El aviso puede haberse
+                    // consumido al cambiar de ranura o faltar al reconectar el puente.
+                    int published = Volatile.Read(ref *latest);
+                    if (published < 0 || published > 2 || Volatile.Read(ref *(long*)(b + OffSlots + published * SlotSize)) == lastSeq)
+                    {
+                        if (ev != IntPtr.Zero) WaitForSingleObject(ev, 18);
+                        else
+                        {
+                            if (Clock.SinceMs(lastTry) >= 250)
+                            {
+                                lastTry = Clock.Now;
+                                ev = OpenEventW(0x00100000, false, eventName);
+                            }
+                            if (ev == IntPtr.Zero) Thread.Sleep(1);
+                        }
+                    }
                     if (*writer == 0) { Log.Write("Fuente puente: el puente se ha cerrado"); return; }   // (AvFin)
                     int idx = Volatile.Read(ref *latest);
                     if (idx < 0 || idx > 2)
@@ -123,8 +142,9 @@ namespace ConsoleEnhancer.Motor
                     long seq = Volatile.Read(ref *(long*)sl);
                     if (seq != lastSeq)
                     {
-                        lastSeq = seq;
                         int w = *(int*)(sl + 16), h = *(int*)(sl + 20), pitch = *(int*)(sl + 24);
+                        if (!FitsNv12(w,h,pitch,slotBytes)) throw new InvalidOperationException("Imagen NV12 del puente no válida");
+                        lastSeq = seq;
                         IntPtr data = (IntPtr)(b + DataOff + (long)idx * slotBytes);
                         int col = *(uint*)(b + OffVersion) >= 2 ? Volatile.Read(ref *(int*)(b + OffColor)) : 0;   // (el puente la pone antes de publicar la imagen)
                         if (col != Color) { Log.Write("Fuente puente: color de la imagen de la PS5: " + ColorTexto(col)); Color = col; }
@@ -139,7 +159,11 @@ namespace ConsoleEnhancer.Motor
                     Interlocked.Exchange(ref *reading, -1);
                 }
             }
-            finally { if (ev != IntPtr.Zero) CloseHandle(ev); }
+            finally
+            {
+                Interlocked.Exchange(ref *(int*)(b + OffReading), -1);
+                if (ev != IntPtr.Zero) CloseHandle(ev);
+            }
         }
 
         // ------------------------------------------------------------------------------------------------ --test-puente [s]

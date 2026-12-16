@@ -354,6 +354,14 @@ namespace ConsoleEnhancer.Motor
                         Thread.Sleep(1);
                         continue;
                     }
+                    // El pool tiene dos imágenes. Si el render se ha retrasado,
+                    // omitir la antigua antes de copiar o mapear la textura.
+                    IntPtr newest;
+                    if (tryNext(pool, out newest) >= 0 && newest != IntPtr.Zero)
+                    {
+                        CloseFrame(ref frame);
+                        frame = newest;
+                    }
                     long arrival = Clock.Now;
                     lastFrame = arrival;
                     IntPtr surf = IntPtr.Zero, acc = IntPtr.Zero, tex = IntPtr.Zero;
@@ -395,7 +403,7 @@ namespace ConsoleEnhancer.Motor
                         }
                         finally { unmap(ctx, staging, 0); }
                     }
-                    finally { Rel(ref tex); Rel(ref acc); Rel(ref surf); IntPtr fc = QI(frame, IID_Closable); if (fc != IntPtr.Zero) { try { Fn<FnVoid>(fc, 6)(fc); } catch { } Rel(ref fc); } Rel(ref frame); }
+                    finally { Rel(ref tex); Rel(ref acc); Rel(ref surf); CloseFrame(ref frame); }
                 }
             }
             finally
@@ -408,6 +416,13 @@ namespace ConsoleEnhancer.Motor
         }
 
         // ------------------------------------------------------------------------------------------------ --test-ventana=<lista> [s]
+        static void CloseFrame(ref IntPtr frame)
+        {
+            IntPtr fc = QI(frame, IID_Closable);
+            if (fc != IntPtr.Zero) { try { Fn<FnVoid>(fc, 6)(fc); } catch { } Rel(ref fc); }
+            Rel(ref frame);
+        }
+
         public static int Prueba(string spec, double secs, int tw, int th, int arriba = 0)
         {
             string desc;

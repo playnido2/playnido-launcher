@@ -244,10 +244,11 @@ namespace ConsoleEnhancer
                     if (++obsHomeHits >= 2) { obsHomeHits = 0; Consolas.VistoHomeNintendo(true, 0); }
                 }
                 else obsHomeHits = 0;
-                double every = (now - obsStart).TotalMinutes < 3 ? 5 : 30;
+                double every = (now - obsStart).TotalSeconds < 15 || Consolas.TrasCorte ? 1.5 :
+                               (now - obsStart).TotalMinutes < 3 ? 4 : 30;
                 // (23-11, SWITCH2 / XBOX: la imagen apunta a otra consola -una prueba propia suya hace menos de 20 s-: la pantalla cada
                 // segundo, para confirmarla o descartarla enseguida; con la PS5 o la Xbox delante se lee "PS5", "Xbox Series"...)
-                if (Consolas.ApuntaAOtra() != null) every = 1;
+                if (Consolas.ApuntaAOtra() != null) every = 0.6;
                 if ((now - obsTextAt).TotalSeconds >= every)
                 {
                     obsTextAt = now;

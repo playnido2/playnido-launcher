@@ -44,7 +44,12 @@ static class Gpus {
     string name = null;
     try { using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0")) if (k != null) name = k.GetValue("ProcessorNameString") as string; } catch { }
     long ram = 0; try { var m = new MemStatus(); if (GlobalMemoryStatusEx(m)) ram = (long)(m.total / 1048576); } catch { }
-    return ",\"cpu\":{\"name\":" + (string.IsNullOrWhiteSpace(name) ? "null" : "\"" + Perf.Esc(name.Trim()) + "\"") + ",\"cores\":" + Cores() + ",\"threads\":" + Environment.ProcessorCount + "},\"ramMB\":" + ram;
+    string device = "";
+    try {
+      using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\BIOS"))
+        if (k != null) device = (k.GetValue("SystemManufacturer") + " " + k.GetValue("SystemProductName") + " " + k.GetValue("SystemFamily")).Trim();
+    } catch { }
+    return ",\"device\":\"" + Perf.Esc(device) + "\",\"cpu\":{\"name\":" + (string.IsNullOrWhiteSpace(name) ? "null" : "\"" + Perf.Esc(name.Trim()) + "\"") + ",\"cores\":" + Cores() + ",\"threads\":" + Environment.ProcessorCount + "},\"ramMB\":" + ram;
   }
   [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int FnEnum(IntPtr self, uint i, out IntPtr a);
   [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int FnDesc(IntPtr self, IntPtr desc);

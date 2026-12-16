@@ -61,7 +61,7 @@ namespace ConsoleEnhancer
 
             // (1.2.2-1.2.4: aqui iba "Multiplicador de generación" x2 / x3 / x4; 1.2.4 ronda 6, QUITAFG: fuera, todas x2)
 
-            ToolStripMenuItem modo = new ToolStripMenuItem(Tx.T("Modo", "Mode"));
+            ToolStripMenuItem modo = new ToolStripMenuItem(Tx.T("Captura", "Capture")); // Playnido: fps
             modo.ShortcutKeyDisplayString = "Ctrl+M";
             ToolStripMenuItem m30 = ItemModo(30, Tx.T("30 fps", "30 fps"));
             ToolStripMenuItem m40 = ItemModo(40, Tx.T("40 fps", "40 fps"));   // (1.3.2, MODO40)

@@ -52,8 +52,16 @@ namespace ConsoleEnhancer
         public static bool RtCompletoVer = false;
         // (28-11) apagado solo esta partida tras colgarse la grafica con el (TrayApp.CaidaSegura); elegirlo en el menu lo quita
         public static bool RtOffSesion = false;   // (lo mismo, para las ayudas estaticas del menu: MenuGrupos.AjExplica)
-        // (Playnido, el usuario: "quita la opcion de poner enhanced rt") apagado siempre; lo guardado no se borra
-        public int EnhancedRtLevel { get { return 0; } }
+        public int EnhancedRtLevel
+        {
+            get
+            {
+                int n = RtPick;
+                if (n < 0) n = EnhancedRtIni;
+                if (n < 0 || n > 5) return 0;
+                return n >= 4 && !RtCompletoIni ? 2 : n;
+            }
+        }
         public bool EnhancedRtOn { get { return EnhancedRtLevel > 0; } }
         public static void EnhancedRtSet(int nivel)
         {
@@ -79,10 +87,49 @@ namespace ConsoleEnhancer
             return true;
         }
         // Lo que va en EngineLive
+        static int reflection = -1;
+        static string ReflectionFile { get { return Path.Combine(Paths.Datos, @"games\enhanced_rt_reflections.txt"); } }
+        public static int RtReflection
+        {
+            get
+            {
+                lock (rtSync)
+                {
+                    if (reflection < 0)
+                    {
+                        reflection = 1;
+                        try
+                        {
+                            int value;
+                            if (File.Exists(ReflectionFile) && int.TryParse(File.ReadAllText(ReflectionFile), out value) && value >= 0 && value <= 3)
+                                reflection = value;
+                        }
+                        catch (Exception ex) { Log.Error("Leyendo los reflejos de Enhanced RT", ex); }
+                    }
+                    return reflection;
+                }
+            }
+            set
+            {
+                if (value < 0 || value > 3) return;
+                lock (rtSync)
+                {
+                    reflection = value;
+                    try { Directory.CreateDirectory(Path.GetDirectoryName(ReflectionFile)); Guardado.Escribir(ReflectionFile, value.ToString()); }
+                    catch (Exception ex) { Log.Error("Guardando los reflejos de Enhanced RT", ex); }
+                }
+            }
+        }
+        internal static string RtReflectionArgs(int level, int mode)
+        {
+            string weight = mode == 0 ? "0" : mode == 2 ? "0.12" : mode == 3 ? "0.36" :
+                level >= 3 ? "0.24" : level == 2 ? "0.16" : "0";
+            return " rt_reflejos=" + weight;
+        }
         public string EnhancedRtLiveArgs()
         {
             int n = HomeNative || RtOffSesion ? 0 : EnhancedRtLevel;
-            return n >= 4 ? " rt=0 rtia=1 rtia_escala=" + (n == 5 ? "100" : "50") : " rtia=0 rt=" + (n > 0 ? "1 rt_nivel=" + n : "0");
+            return n >= 4 ? " rt=0 rtia=1 rtia_escala=" + (n == 5 ? "100" : "50") : " rtia=0 rt=" + (n > 0 ? "1 rt_nivel=" + n + RtReflectionArgs(n, RtReflection) : "0");
         }
     }
 
@@ -95,12 +142,19 @@ namespace ConsoleEnhancer
         FilaAjuste RtFila()
         {
             FilaAjuste f = new FilaAjuste { Id = "rt", Nombre = RtNombre };
-            string v = RtTipo(cfg.EnhancedRtLevel);
+            string v = RtTipo(Config.RtOffSesion ? 0 : cfg.EnhancedRtLevel);
             if (cfg.RtCompletoIni) f.Poner(new List<string> { "0", "n", "a" }, new List<string> { Tx.T("No", "Off"), Tx.T("Básico", "Basic"), Tx.T("Completo", "Full") }, v, v);
             else f.Poner(new List<string> { "0", "n" }, new List<string> { Tx.T("No", "Off"), Tx.T("Sí", "On") }, v, v);   // (28-11: Completo oculto; sin "Básico", a peticion)
             return f;
         }
         FilaAjuste RtAjusteFila() { return new FilaAjuste { Id = "rtq", Nombre = Tx.T("Intensidad del RT", "RT strength"), Visible = false }; }
+        FilaAjuste RtReflectionFila()
+        {
+            FilaAjuste f = new FilaAjuste { Id = "rtref", Nombre = Tx.T("Reflejos", "Reflections"), Visible = false };
+            string v = Config.RtReflection.ToString();
+            f.Poner(new List<string> { "0", "1", "2", "3" }, new List<string> { Tx.T("No", "Off"), Tx.T("Auto", "Auto"), Tx.T("Suaves", "Soft"), Tx.T("Intensos", "Strong") }, v, v);
+            return f;
+        }
         static string RtTipo(int nivel) { return nivel >= 4 ? "a" : nivel >= 1 ? "n" : "0"; }
 
         // (AjustesDepende) lo que ofrece la segunda fila segun la primera
@@ -111,7 +165,15 @@ namespace ConsoleEnhancer
             string tipo = rt.Val;
             int ahora = cfg.EnhancedRtLevel;
             rt.Nota = tipo == "a" ? Tx.T("Más sombras y reflejos suaves en el suelo", "More shadows and soft floor reflections") :
-                      tipo == "n" ? (cfg.RtCompletoIni ? Tx.T("El ligero: sombras suaves", "The light one: soft shadows") : Tx.T("Sombras suaves y luz rebotada", "Soft shadows and bounced light")) : "";
+                      tipo == "n" ? (cfg.RtCompletoIni ? Tx.T("El ligero: sombras suaves", "The light one: soft shadows") : Tx.T("Sombras suaves, luz rebotada y reflejos", "Soft shadows, bounced light and reflections")) : "";
+            if (tipo == "0" && Config.RtOffSesion) rt.Nota = Tx.T("En pausa tras un fallo de la gráfica. Actívalo para reintentar.", "Paused after a GPU error. Turn it on to retry.");
+            FilaAjuste r = AjFila("rtref");
+            if (r != null)
+            {
+                r.Visible = tipo == "n";
+                r.Nota = r.Val == "1" ? Tx.T("Con intensidad media o alta", "At medium or high strength") :
+                    r.Val == "0" ? "" : Tx.T("En superficies lisas de la imagen", "On smooth surfaces in the image");
+            }
             q.Visible = tipo != "0";
             if (!q.Visible) return;
             bool completo = tipo == "a";
@@ -131,8 +193,11 @@ namespace ConsoleEnhancer
             int n, m, ahora = cfg.EnhancedRtLevel;
             if (!int.TryParse(q ?? "", out m)) m = -1;
             if (tipo == "n") n = m >= 1 && m <= 3 ? m : ahora >= 1 && ahora <= 3 ? ahora : 2;
-            else if (tipo == "a") n = m >= 4 ? m : ahora >= 4 ? ahora : 4;
+            else if (tipo == "a" && cfg.RtCompletoIni) n = m == 4 || m == 5 ? m : ahora >= 4 ? ahora : 4;
             else if (!int.TryParse(tipo, out n)) return;   // ("0" = no; un numero suelto, lo guardado por una version anterior)
+            if (n < 0 || n > (cfg.RtCompletoIni ? 5 : 3) || (Config.RtOffSesion && n == 0)) return;
+            int value;
+            if (tipo == "n" && int.TryParse(AjVal(e, "rtref"), out value) && value != Config.RtReflection) Config.RtReflection = value;
             if (n == ahora && !(Config.RtOffSesion && n > 0)) return;
             Config.RtOffSesion = false;   // (28-11: elegido a mano, vuelve aunque se quitara tras una caida)
             Config.EnhancedRtSet(n);
@@ -143,7 +208,7 @@ namespace ConsoleEnhancer
         bool RtSoloEsto(Dictionary<string, string> e, HashSet<string> cambiadas)
         {
             if (cambiadas.Count == 0) return false;
-            foreach (string c in cambiadas) if (c != "rt" && c != "rtq") return false;
+            foreach (string c in cambiadas) if (c != "rt" && c != "rtq" && c != "rtref") return false;
             RtAplicar(e);
             ThreadPool.QueueUserWorkItem(delegate { try { SyncEngine(); } catch (Exception ex) { Log.Error("Enhanced RT: al motor", ex); } });
             return true;

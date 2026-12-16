@@ -424,7 +424,7 @@ namespace ConsoleEnhancer
             {
                 FilaAjuste cap = new FilaAjuste { Id = "cap", Nombre = Tx.T("Captura", "Capture") };
                 cap.Poner(new List<string> { "1280x720", "1920x1080", "2560x1440", "3840x2160" }, new List<string> { "720p", "1080p", "1440p", "4K" }, "1920x1080", "1920x1080");
-                FilaAjuste mo = new FilaAjuste { Id = "modo", Nombre = Tx.T("Modo", "Mode") };
+                FilaAjuste mo = new FilaAjuste { Id = "modo", Nombre = Tx.T("Captura", "Capture") }; // Playnido: fps
                 mo.Poner(new List<string> { "30", "40", "60", "120" }, new List<string> { "30 fps", "40 fps", "60 fps", "120 fps" }, "60", "30");
                 FilaAjuste fg = new FilaAjuste { Id = "fg", Nombre = Tx.T("Generación de fotogramas", "Frame generation") };
                 fg.Poner(SiNo(), SiNoTxt(), "1", "1");

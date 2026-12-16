@@ -32,7 +32,7 @@ const UI = {
 
 const icons = {};
 for (const [n, v] of Object.entries(UI)) {
-  const [name, weight] = Array.isArray(v) ? v : [v, 'fill'];
+  const [name, weight] = Array.isArray(v) ? v : [v, ['play','pause','star','square','skip-forward','skip-back','heart','play-pause'].includes(n) ? 'fill' : 'bold'];
   const file = path.join(root, 'node_modules', '@phosphor-icons', 'core', 'assets', weight, `${name}-${weight}.svg`);
   let svg = fs.readFileSync(file, 'utf8');
   svg = svg.replace(/<!--[\s\S]*?-->/g, '').replace(/\s*\n\s*/g, ' ').replace(' xmlns="http://www.w3.org/2000/svg"', ' class="ico" aria-hidden="true"').trim();

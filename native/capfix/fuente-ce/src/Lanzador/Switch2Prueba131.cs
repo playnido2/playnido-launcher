@@ -168,7 +168,7 @@ namespace ConsoleEnhancer
                         int antesN = GameProfiles.Nombres().Count;
                         StringBuilder bas = new StringBuilder();
                         bool basOk = true;
-                        foreach (string[] caso in new[] { new[] { "mn noo", "Consola" }, new[] { "T4LANT_LBL *", "Consola" }, new[] { "Theft Auto VI", "PS5: Grand Theft Auto VI" } })
+                        foreach (string[] caso in new[] { new[] { "mn noo", "Consola" }, new[] { "J4GADOR_XYZ *", "Consola" }, new[] { "Theft Auto VI", "PS5: Grand Theft Auto VI" } })
                         {
                             t.enterSure = true; t.enterConfirmed = true;   // (como al salir de su menu: MenuPs5Salir)
                             GameProfile gp = t.EntryProfile("PS5: " + caso[0], null);

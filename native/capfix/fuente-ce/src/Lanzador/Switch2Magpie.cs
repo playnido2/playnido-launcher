@@ -4998,12 +4998,32 @@ namespace ConsoleEnhancer
             return sb.ToString();
         }
 
+        // Find y el archivo de iconos identifican por nombre exacto. Guardar una
+        // segunda instancia con el mismo nombre hacía que Find leyera la anterior.
+        // No combinar títulos similares, abreviados ni de consolas distintas.
+        static void RegisterProfile(GameProfile p)
+        {
+            if (list.Contains(p)) return;
+            if (string.IsNullOrWhiteSpace(p.Name)) { list.Add(p); return; }
+            int first = list.FindIndex(x => x.Name == p.Name);
+            if (first < 0) { list.Add(p); return; }
+            for (int i = list.Count - 1; i >= first; i--)
+            {
+                GameProfile old = list[i];
+                if (old.Name != p.Name) continue;
+                p.NameSure |= old.NameSure;
+                foreach (double[] icon in old.Icons) p.AddIcon(icon);
+                if (i != first) list.RemoveAt(i);
+            }
+            list[first] = p;
+        }
+
         public static void Save(GameProfile p)
         {
             lock (sync)
             {
                 Load();
-                if (!list.Contains(p)) list.Add(p);
+                RegisterProfile(p);
                 SaveAll();
             }
         }
@@ -5014,8 +5034,10 @@ namespace ConsoleEnhancer
             lock (sync)
             {
                 Load();
+                GameProfile known = list.Find(x => x.Name == p.Name);
                 p.AddIcon(icon);
-                if (!list.Contains(p)) list.Add(p);
+                if (known == null) list.Add(p);
+                else if (known != p) known.AddIcon(icon);
                 SaveAll();
             }
         }
@@ -5029,7 +5051,7 @@ namespace ConsoleEnhancer
                 p.Capture = from.Capture; p.Level = from.Level; p.Passes = from.Passes; p.Dlss5 = from.Dlss5;
                 p.Scaler = from.Scaler; p.ScalerPick = from.ScalerPick; p.Cap = from.Cap; p.Mode120 = from.Mode120; p.Mode40 = from.Mode40; p.Fg = from.Fg; p.Pick60 = from.Pick60; p.Pick30 = from.Pick30;
                 p.Extra = from.Extra;   // (Playnido: AjustesPorJuego.cs)
-                if (!list.Contains(p)) list.Add(p);
+                RegisterProfile(p);
                 SaveAll();
             }
         }
@@ -8536,7 +8558,7 @@ namespace ConsoleEnhancer
             {
                 while (!p.HasExited && !userExit && mpv == p)
                 {
-                    Thread.Sleep(100);
+                    Thread.Sleep(signalOn && (InHome || menuMaq.Confirmando || CapturaEntrandoMenu) ? 50 : 100);
                     if (signalOn && (lsReady || MenuCiegoCaptura || CapturaPreparando || CapturaEntrandoMenu || LeeHomeEnRelevo)) GrabTick(DateTime.Now); // (1.2.2: CapturaPreparando, src\VueltaJuego.cs; 1.2.3: CapturaEntrandoMenu, src\JuegoEnMarcha.cs)
                     // Fuera del HOME: se decide sin esperar al siguiente WatchLoop (hasta 0,5 s; el negro cuenta por tiempo)
                     if (signalOn && lsReady && InHome && noLabel >= 1) RunHomeTick(DateTime.Now);
@@ -8593,9 +8615,9 @@ namespace ConsoleEnhancer
                 double ev = cfg.GameGrabEvery;
                 if (Consolas.Actual.MenuPropio && (!homeBusy || preparando))
                 {
-                    if (menuMaq.Confirmando) ev = 0.25; // (sin homeSync: dos enteros, una lectura de mas o de menos no importa)
-                    else if ((InHome || entrandoMenu) && FocoMenuPorLeer) ev = 0.25;   // (1.2.3, JUEGO: el primer juego en foco de la visita, como mucho 5 s: src\JuegoEnMarcha.cs)
-                    else if (InHome) ev = 0.3;   // (2.2.19: antes 0,5: el cursor a otro juego y A entre dos capturas)
+                    if (menuMaq.Confirmando) ev = 0.15; // (sin homeSync: dos enteros, una lectura de mas o de menos no importa)
+                    else if ((InHome || entrandoMenu) && FocoMenuPorLeer) ev = 0.15;   // (1.2.3, JUEGO: el primer juego en foco de la visita, como mucho 5 s: src\JuegoEnMarcha.cs)
+                    else if (InHome) ev = 0.25;   // (2.2.19: antes 0,5: el cursor a otro juego y A entre dos capturas)
                     // (1.2.2: comprobando la salida del menu: el negro de arrancar otro juego, 1,2 s. Con Magpie ya escalando a 4K cada
                     // captura para a mpv 44-81 ms (RITMO): 0,8 s; mientras Magpie prepara, mpv no se ve (el puente esta encima): 0,4 s)
                     else if (VueltaPendiente) ev = preparando ? 0.4 : cfg.CaptureNow == "3840x2160" ? 0.8 : 0.6;
@@ -8625,7 +8647,10 @@ namespace ConsoleEnhancer
             double every = InHome ? (noLabel > 0 ? Math.Min(cfg.EnterGrabEvery, homePronto ? HomeProntoEvery : 9) : homeSeen == DateTime.MinValue ? cfg.StartGrabEvery : homePronto ? HomeProntoEvery : 0.5) :
                            light ? (cfg.CaptureNow == "3840x2160" ? cfg.RitmoGrab4kSecs : cfg.GameGrabEvery) :   // (22-11, 1.2.2 RITMO)
                            homeGame != null || (now - homeSeen).TotalSeconds < 30 ? 1.5 : 4;
-            if (InHome) every = HomeRapido(now, every);   // (2.2.17, HomeVuelta.cs)
+            if (InHome) {
+                every = HomeRapido(now, every);
+                if (light && !nameFullGrab) every = Math.Min(every, noLabel > 0 ? 0.20 : 0.30);
+            }   // (2.2.17, HomeVuelta.cs)
             if ((now - lastGrab).TotalSeconds < every) return;
             // 15-11: en el HOME, leyendo el nombre del juego seleccionado (AnalyzeGrab): entera, a toda resolucion (hasta 6 por juego)
             RequestGrab(light && !(nameFullGrab && InHome));

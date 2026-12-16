@@ -465,9 +465,18 @@ function stuckWatch(key, pre) {
     try {
       const age = Date.now() - st.t0;
       const run = tracker && tracker.running.has(key);
+      if (hiddenFor !== key) return end();
       const l = await ww.list();
-      const seen = l.some(w => !w.min && w.w >= 320 && w.h >= 200 && !apWins.has(String(w.hwnd)) && (pre.length > 3 ? w.path.toLowerCase().startsWith(pre) : !isMine(w.path) && !STEAM_RX.test(w.path) && !SHELLISH_RX.test(w.path)));
-      if (seen) return end();
+      if (stuck !== st || hiddenFor !== key) return end();
+      const seen = l.find(w => !w.min && w.w >= 320 && w.h >= 200 && !apWins.has(String(w.hwnd)) && (pre.length > 3 ? w.path.toLowerCase().startsWith(pre) : !isMine(w.path) && !STEAM_RX.test(w.path) && !SHELLISH_RX.test(w.path)));
+      if (seen) {
+        end();
+        const fg = await ww.fg().catch(()=>null);
+        if (!qcOpen && hiddenFor === key && fg && (isMine(fg.path || '') || STEAM_RX.test(fg.path || '')) && pre.length > 3)
+          padSend('fronth ' + seen.hwnd);
+        return;
+      }
+      if (qcOpen) return;
       if (!run && age > 8000) { end(); dormantOff(); toFront(); send('launchStuck', { key, gone: true }); return; }
       if (age > 45000) { end(); if (!run) return; dormantOff(); toFront(); send('launchStuck', { key }); }
     } catch {}
@@ -694,19 +703,20 @@ function watchLaunch(key, dir) {
         // minimizados o en negro detrás de Playnido. Se mira varias veces en los primeros segundos (no solo a los 1,5 s): si Playnido sigue
         // delante, la ventana del juego (la de ahora, aunque esté minimizada) se pone delante desde el ayudante del mando; si tampoco, Playnido
         // se minimiza para no taparlo
-        if (gw) (async () => {
-          for (const t of [1500, 2000, 3000]) {
+        if (gw || pre.length > 3) (async () => {
+          for (const t of [350, 850, 1600, 3000, 5500, 9000]) {
             await sleep(t);
             try {
               if (hiddenFor !== key || !win || win.isDestroyed() || win.isMinimized()) return;
               // (10-12-2026) con el menú rápido abierto (pedido con el botón central nada más abrirse el juego), no: el juego se ponía encima
               // del menú y Playnido se minimizaba. Al cerrarlo, pad.exe vuelve al juego («back»)
               if (qcOpen) continue;
-              const mine = async () => { const f = await ww.fg(); return !f || isMine(f.path || ''); };
+              const mine = async () => { const f = await ww.fg(); return !!f && (isMine(f.path || '') || (pre.length > 3 && STEAM_RX.test(f.path || ''))); };
               if (!await mine()) continue;
-              let h = gw.hwnd;
-              if (pre.length > 3) { const l = (await ww.list().catch(() => [])).filter(w => w.path.toLowerCase().startsWith(pre) && w.w >= 320 && w.h >= 200 && !apWins.has(String(w.hwnd))); const n = l.find(w => !w.min) || l[0]; if (n) h = n.hwnd; }
-              padSend('fronth ' + h); await sleep(900);
+              let h = gw?.hwnd;
+              if (pre.length > 3) { const l = (await ww.list().catch(() => [])).filter(w => w.path.toLowerCase().startsWith(pre) && w.w >= 320 && w.h >= 200 && !apWins.has(String(w.hwnd))); const n = l.filter(notLauncher).sort((a,b)=>Number(!!a.min)-Number(!!b.min) || b.w*b.h-a.w*a.h)[0]; h = n?.hwnd; }
+              if (!h || hiddenFor !== key || qcOpen) continue;
+              padSend('fronth ' + h); await sleep(650);
               if (hiddenFor === key && !qcOpen && await mine()) { logErr('[juego] su ventana no se ponía delante: Playnido se minimiza'); win.minimize(); return; }
             } catch {}
           }
@@ -732,7 +742,11 @@ function watchLaunch(key, dir) {
     try {
       const age = Date.now() - st.t0;
       const onlyL = lpOnly();
-      if (tracker && tracker.running.has(key) && !apWins.size && !onlyL) return done('game');   // (con un lanzador escondido, se espera a la ventana del juego)
+      // El proceso suele aparecer antes de la ventana (splash, precarga, cambio de ejecutable).
+      // Conserva la vigilancia hasta encontrar una ventana real, con salida para juegos sin ventana enumerable.
+      const processReady = tracker?.running.has(key) && !apWins.size && !onlyL;
+      st.processAt = processReady ? (st.processAt || Date.now()) : 0;
+      if (processReady && (!pre || pre.length <= 3 || Date.now() - st.processAt >= 12000)) return done('game');
       // (el lanzador ya está en marcha y pad.exe lleva rato vigilando -Steam tardó en abrirlo-: que vuelva a empezar, que solo vigila 2 min)
       if (onlyL && Date.now() - st.apAt > 90000) { st.apAt = Date.now(); st.t0 = Date.now(); padSend('autoplay ' + (pre || '-')); logErr('[juego] lanzador del juego en marcha: se vuelve a vigilar para pulsar «Jugar»'); }
       const all = await ww.list();
@@ -744,11 +758,12 @@ function watchLaunch(key, dir) {
       // (Playnido delante otra vez solo si lo que hay delante es Steam o nada: si el juego ya ha sacado su ventana, quitarle el foco mientras
       // arranca lo dejaba minimizado o en negro -Dark Souls III-)
       if (hid) { const f = await ww.fg().catch(() => null); if (!f || !f.path || STEAM_RX.test(f.path) || isMine(f.path) || SHELLISH_RX.test(f.path)) toFront(); }
-      const gw = pre.length > 3 && all.find(w => w.path.toLowerCase().startsWith(pre) && !w.min && w.w >= 320 && w.h >= 200 && !apWins.has(String(w.hwnd)) && notLauncher(w));
+      const gw = pre.length > 3 && all.filter(w => w.path?.toLowerCase().startsWith(pre) && !w.min && w.w >= 320 && w.h >= 200 && !apWins.has(String(w.hwnd)) && notLauncher(w))
+        .sort((a,b)=>b.w*b.h-a.w*a.h)[0];
       if (gw) { await done('game', gw); return; }
       // Otra ventana delante que no es Playnido, Steam ni Windows (el juego o el lanzador de su tienda)
       const fg = await ww.fg();
-      if (age > 1500 && fg && fg.path && !apWins.has(String(fg.hwnd)) && !isMine(fg.path) && !STEAM_RX.test(fg.path) && !SHELLISH_RX.test(fg.path) && fg.w >= 320 && fg.h >= 200 && notLauncher(fg)) return done('game');
+      if (!processReady && age > 1500 && fg && fg.path && !apWins.has(String(fg.hwnd)) && !isMine(fg.path) && !STEAM_RX.test(fg.path) && !SHELLISH_RX.test(fg.path) && fg.w >= 320 && fg.h >= 200 && notLauncher(fg)) return done('game');
       // (con el t0 de ahora, no el del principio de la vuelta: el lanzador solo o Steam trabajando lo acaban de mover)
       if (Date.now() - st.t0 > 90000 && ![...apWins.values()].includes('login')) done('timeout');   // (iniciando sesión en el lanzador no se acaba el tiempo)
     } catch {} finally { st.busy = false; }
@@ -1099,9 +1114,26 @@ ipcMain.handle('scanQuick', () => {
   if (!games || !games.length) { games = c; tracker.setTargets(games.map(g => ({ key: g.key, dir: g.dir, noCount: g.noCount }))); }
   return c;
 });
+ipcMain.handle('msLibrary', () => shell.openExternal('ms-windows-store://mylibrary'));
+let msScan = null, msVersion = 0, msLatest = null;
+ipcMain.handle('refreshMS', () => {
+  if (!msScan) msScan = library.scanStore('xbox', app.getPath('userData')).then(list => {
+    const before = games?.length ? games : lista(readJ('games-cache.json', []));
+    games = before.filter(g => g.store !== 'xbox').concat(list);
+    msLatest = list; msVersion++;
+    gameart.apply(games);
+    tracker.setTargets(games.map(g => ({ key:g.key, dir:g.dir, noCount:g.noCount })));
+    writeJ('games-cache.json', games);
+    artLater();
+    return games;
+  }).finally(() => { msScan = null; });
+  return msScan;
+});
 ipcMain.handle('scan', async () => {
+  const msStart = msVersion;
   const t = Date.now();
   games = (await library.scan(app.getPath('userData'), games && games.length ? games : lista(readJ('games-cache.json', [])))).concat(customGames());
+  if (msVersion !== msStart && msLatest) games = games.filter(g => g.store !== 'xbox').concat(msLatest);
   bootMark('scan(' + (Date.now() - t) + 'ms)');
   gameart.apply(games);   // (12-12-2026: las imágenes que su tienda no da -Fortnite de Epic-, lo ya sabido: lib/gameart.js)
   tracker.setTargets(games.map(g => ({ key: g.key, dir: g.dir, noCount: g.noCount })));
@@ -1462,13 +1494,17 @@ function volOsd(line) {
   } catch (err) { logErr(err); }
 }
 // Los amigos: lo último se guarda para el menú rápido y para la pestaña «Amigos» de la consola (amigos.json, que lee ConsoleEnhancer)
-let friendsCache = null, friendsAt = 0, friendsBusy = null;
+let friendsCache = null, friendsAt = 0, friendsBusy = null, friendsLive = false, friendsGeneration = 0;
 // live: alguien los está mirando (la pestaña Amigos, el menú rápido). Los de Switch solo se piden entonces (lib/nsfriends.js)
 function friendsGet(maxAge, live) {
   if (friendsCache && Date.now() - friendsAt < (maxAge || 0)) return Promise.resolve(friendsCache);
+  if (friendsBusy && live && !friendsLive) return friendsBusy.then(()=>friendsGet(0,true));
+  if (!friendsBusy) friendsLive = !!live;
+  const generation = friendsGeneration;
   if (!friendsBusy) friendsBusy = (async () => {
     try {
       const r = await consoles.friends(sessionFetch, live);
+      if (generation !== friendsGeneration) return {list:[],errors:{}};
       friendsCache = r; friendsAt = Date.now();
       try {
         const ord = { playing: 0, online: 1, offline: 2 };
@@ -1481,7 +1517,7 @@ function friendsGet(maxAge, live) {
   })();
   return friendsBusy;
 }
-ipcMain.handle('friends', () => friendsGet(0, true));
+ipcMain.handle('friends', (e, live) => friendsGet(0, live === true));
 // (con la consola abierta o el menú rápido, al día cada minuto aunque Playnido esté dormido)
 setInterval(async () => { if (consoles.has('psn') || consoles.has('steam') || consoles.has('xbox')) { if (qcOpen || await ceRunning()) friendsGet(25e3).catch(() => {}); } }, 30e3);
 ipcMain.handle('friendDetail', async (e, plat, id) => { try { return await consoles.friendDetail(plat, id); } catch (err) { return { games: [], trophies: [], error: err.message }; } });
@@ -1601,6 +1637,10 @@ const REDEEM = {
 };
 ipcMain.handle('redeemKey', (e, plat, key) => {
   const k = String(key || '').trim().slice(0, 64), f = REDEEM[plat];
+  if (plat === 'ms' || plat === 'xbox') {
+    browser.open(win, REDEEM.ms(), { extOk: true });
+    return true;
+  }
   if (!f || !k) return false;
   clipboard.writeText(k);   // (por si la web no la coge sola: Ctrl+V)
   // En las webs que no la reciben en el enlace, se escribe en su casilla cuando aparece
@@ -1638,7 +1678,11 @@ ipcMain.handle('setRegion', (e, cc) => {
 const sessionFetch = url => browser.session().fetch(url, { credentials: 'include', signal: AbortSignal.timeout(20000) });
 ipcMain.handle('accounts', () => consoles.status());
 ipcMain.handle('accountsSync', () => consoles.syncAll(sessionFetch));
-ipcMain.handle('disconnect', (e, which) => consoles.disconnect(which));
+ipcMain.handle('disconnect', (e, which) => {
+  friendsGeneration++; friendsCache = null; friendsAt = 0;
+  if (which === 'nsf') disco.pon(ud('amigos.json'), JSON.stringify({ at:Date.now(), list:[] }));
+  return consoles.disconnect(which);
+});
 ipcMain.handle('achList', async (e, kind, id, extra) => { try { return { list: await consoles.achList(kind, id, extra) }; } catch (err) { return { error: consoles.dice(err) }; } });
 ipcMain.handle('xboxConnect', async (e, key) => { try { return { ok: true, status: await consoles.xboxConnect(key) }; } catch (err) { return { ok: false, error: consoles.dice(err) }; } });
 ipcMain.handle('openXblSite', () => { browser.open(win, 'https://xbl.io/'); return true; });
@@ -2153,6 +2197,7 @@ ipcMain.handle('ceInfo', async () => (capRevisa().catch(() => {}), { path: cePat
 // Remote Play: estado (¿PS5 emparejada?), buscar la PS5 en la red y emparejar (el ID de cuenta sale de tu cuenta de PlayStation)
 ipcMain.handle('rpInfo', async () => { if (!cePath) return null; try { return await ce.remoteInfo(cePath); } catch (err) { logErr(err); return null; } });
 ipcMain.handle('rpFind', async () => { try { return await ce.discoverPs5(); } catch { return []; } });
+ipcMain.handle('rpBitrate', (e, rate) => { try { return ce.setVideoRate(rate); } catch (err) { logErr(err); return null; } });
 ipcMain.handle('rpSetHost', (e, host) => { try { return ce.setHost(String(host || '').trim()); } catch (err) { logErr(err); return false; } });
 ipcMain.handle('rpPair', async (e, host, pin) => {
   if (!(await capRevisa())) return { error: capPorque() };
@@ -3035,7 +3080,7 @@ ipcMain.handle('progIcon', async (e, f) => {
   progIcons.set(f, u); return u;
 });
 // Noticias: de videojuegos y de actualidad (lib/news.js), y abrir una entera en el navegador de Playnido
-ipcMain.handle('news', (e, kind) => require('./lib/news').list(kind, uiLang(), region.cc()).catch(() => []));
+ipcMain.handle('news', (e, kind, refresh) => require('./lib/news').list(kind, uiLang(), region.cc(), refresh===true).catch(() => []));
 // Amigos de Playnido e «Ideas y problemas» (lib/pnserver.js): los errores vuelven como { error } para enseñarlos
 const pns = () => require('./lib/pnserver');
 const pnsWrap = f => async (e, ...a) => { try { return await f(...a); } catch (err) { return { error: err.code || err.message || 'error', status: err.status, email: err.email, ticket: err.ticket, name: err.name2 }; } };

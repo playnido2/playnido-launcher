@@ -51,7 +51,42 @@ static class Perf {
   [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr v);
   [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
+  static int Panel(int delta) {
+    int percent = -1, brightness = -1;
+    bool ok = delta == 0;
+    try {
+      var power = SystemInformation.PowerStatus;
+      if ((power.BatteryChargeStatus & BatteryChargeStatus.NoSystemBattery) == 0 &&
+          power.BatteryLifePercent >= 0 && power.BatteryLifePercent <= 1)
+        percent = (int)Math.Round(100 * power.BatteryLifePercent);
+    } catch { }
+    try {
+      string name = null;
+      using (var search = new System.Management.ManagementObjectSearcher(@"root\WMI","SELECT * FROM WmiMonitorBrightness WHERE Active=True"))
+      using (var rows = search.Get()) {
+        if (rows.Count == 1) foreach (System.Management.ManagementObject row in rows) {
+          brightness = Convert.ToInt32(row["CurrentBrightness"]);
+          name = row["InstanceName"] as string;
+        }
+      }
+      if (name != null && delta != 0 && brightness >= 0 && brightness <= 100) {
+        using (var search = new System.Management.ManagementObjectSearcher(@"root\WMI","SELECT * FROM WmiMonitorBrightnessMethods WHERE Active=True"))
+        using (var rows = search.Get()) foreach (System.Management.ManagementObject row in rows) {
+          if (!String.Equals(name,row["InstanceName"] as string,StringComparison.OrdinalIgnoreCase)) continue;
+          int next = Math.Max(5,Math.Min(100,brightness + delta));
+          if (next == brightness || (next-brightness)*delta < 0) break;
+          var result = row.InvokeMethod("WmiSetBrightness",new object[]{(uint)0,(byte)next});
+          ok = result != null && Convert.ToUInt32(result)==0;
+          break;
+        }
+      }
+    } catch { }
+    Say("{\"percent\":"+percent+",\"brightness\":"+brightness+",\"ok\":"+(ok?"true":"false")+"}");
+    return 0;
+  }
   static int Main(string[] args) {
+    if (args.Length > 0 && args[0] == "--panel")
+      return Panel(args.Length == 2 ? (args[1]=="up" ? 5 : args[1]=="down" ? -5 : 0) : 0);
     try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { try { SetProcessDPIAware(); } catch { } }   // (coordenadas de verdad de las pantallas)
     if (args.Length > 0 && args[0] == "--lim") return Lim.Child(args);
     if (args.Length > 0 && args[0] == "--drs") return NvProf.Run(args);   // (FPS objetivo: el perfil de NVIDIA de un juego, NvProf.cs)
@@ -902,9 +937,10 @@ static class Lim {
   public static string CapsJson() { string b = Best(); return "{\"lim\":" + (b == null ? "null" : "\"" + b + "\"") + (b == "amd" && amdVia != null ? ",\"via\":\"" + amdVia + "\"" : "") + "}"; }
   static string Pick(string by) {
     if (by == "nvidia" || by == "amd" || by == "rtss") {
-      Best();
+      // En un equipo híbrido el primer driver disponible puede ser el de la otra GPU.
       if (by == "rtss") return RtssLim.Usable() ? by : null;
-      return by == fixedBy ? by : null;
+      if (by == "nvidia") return Nv.Ok ? by : null;
+      return (AdlLim.Present() || AmdX.Present()) ? by : null;
     }
     return Best();
   }
@@ -1021,11 +1057,11 @@ static class AdlLim {
         if (n == 0) rc = reset != null ? reset(ctx, idx) : set(ctx, idx, new FpsIn { size = 40, global = 1, ac = 0, dc = 0 });
         else {
           int lo = cur != null && cur[6] > 0 ? cur[6] : 1, hi = cur != null && cur[5] >= lo ? cur[5] : 1000;
-          int v = Math.Max(lo, Math.Min(hi, n));
-          rc = set(ctx, idx, new FpsIn { size = 40, global = 1, ac = v, dc = v });
+          if (n < lo || n > hi) { Console.WriteLine("limit none " + n); return 1; }
+          rc = set(ctx, idx, new FpsIn { size = 40, global = 1, ac = n, dc = n });
         }
         int[] now = read();
-        bool ok = rc == 0 && (now == null || (n == 0 ? now[1] == 0 || now[3] == 0 : now[1] != 0 && now[3] > 0));
+        bool ok = rc == 0 && now != null && (n == 0 ? now[1] == 0 || now[3] == 0 : now[1] != 0 && now[3] == n);
         Console.WriteLine("limit " + (ok ? "ok" : rc == -10 ? "noadmin" : "error") + " " + n);   // (ADL_ERR_NO_ADMINISTRATOR_PRIVILEGES = -10)
         return ok ? 0 : 1;
       }

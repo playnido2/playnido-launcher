@@ -399,7 +399,27 @@ void main(uint3 id : SV_DispatchThreadID)
         // ---- La inventada a la resolucion de salida: de las 4 elecciones de un cuarto de resolucion que la rodean (y el 0), la que mejor casa en
         // ESTE punto (las dos muestras de color; las de oclusion con su coste), mezcladas por lo bien que casan. Con un corte de escena, la real
         // mas cercana en el tiempo
-        public const string Fin = @"
+        // Las dos rutas usan los mismos umbrales en píxeles de salida. Sin
+        // suponer que el protagonista está en el centro ni añadir otra pasada.
+        internal const string EdgeGuard = @"
+float ColorGap(float3 a, float3 b)
+{
+    float3 d = abs(a - b);
+    return max(d.x, max(d.y, d.z));
+}
+float MotionBoundary(float2 a, float2 b, float2 c, float2 d)
+{
+    float2 span = max(max(a, b), max(c, d)) - min(min(a, b), min(c, d));
+    return smoothstep(2.0, 7.0, max(span.x, span.y));
+}
+// El desenfoque no debe arrastrar color del fondo sobre el primer plano.
+float4 EdgeTap(float3 center, float3 tap)
+{
+    float w = 1.0 - smoothstep(0.06, 0.22, ColorGap(center, tap));
+    return float4(tap * w, w);
+}
+";
+        public const string Fin = EdgeGuard + @"
 cbuffer C : register(b0) { uint W, H, QW, QH; float T, ZeroPen, StillN, Sigma; uint Extrap, CutCpu, W0, H0; float CutThr, TauF; uint FOpts; float HudCost; }   // (1.3.5, EFG: HudCost con FOpts 8, EngineFgEnhancedHud.cs)
 Texture2D<float4> Prev : register(t0);
 Texture2D<float4> Cur : register(t1);
@@ -430,6 +450,15 @@ bool PlanoDentro(float2 x)
     return r;
 }
 float Y(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
+// A igual luminancia, colores muy distintos no son la misma superficie.
+// Ignorar pequeñas variaciones de croma debidas a la captura comprimida.
+float MatchError(float3 a, float3 b)
+{
+    float3 d = a - b;
+    float3 ad = abs(d);
+    float chroma = max(ad.r, max(ad.g, ad.b));
+    return max(abs(Y(d)), 0.25 * (chroma - 0.05));
+}
 // (1.3.5, EFG) la interfaz quieta en el punto p de la salida (St es de L0): quieta con borde, o la interfaz de ahora del paneo plano
 bool HudAt(float2 p)
 {
@@ -557,7 +586,7 @@ void main(uint3 id : SV_DispatchThreadID)
         float3 cp = Prev.SampleLevel(Lin, (X - T * M + ac) * inv, 0).rgb;
         float3 cc = Cur.SampleLevel(Lin, (X + (1 - T) * M + ac) * inv, 0).rgb;
         bool two = Extrap != 0 ? s.w < TauF * 0.9 : abs(s.z - T) < 0.001;
-        e[i] = two ? abs(Y(cp) - Y(cc)) : s.w;
+        e[i] = two ? MatchError(cp, cc) : s.w;
 #ifdef CAL_PARCHE
         // (29-11, agente 2002, efg_cal_parche) el parecido de las dos muestras en un parche (el punto y 4 a +-PARCHE_R puntos), no en un
         // punto solo: un punto casa por casualidad con el vector de otra cosa (bloques rotos, rayas dobles con movimiento grande)
@@ -578,12 +607,15 @@ void main(uint3 id : SV_DispatchThreadID)
         if (magOn && dot(M, M) > magMax * magMax) e[i] += 1;   // (1.3.5, SOMBRAS) un vector absurdo (error del flujo): casi sin peso
         // (28-11, EFG8) un vector que se mueve y coge una muestra de un detalle quieto (letras): no vale aqui
         if (txtOn && dot(M, M) > 2.25 && (Fijo(int2(X - T * M)) || Fijo(int2(X + (1 - T) * M)))) e[i] += 1;
+        float fp = 0, fc = 0;
         if (fbOn && dot(M, M) > 2.25)
         {
             // (1.3.5, SOMBRAS) adelante-atras: el flujo de la anterior en su muestra debe decir +M y el de la actual en la suya -M (M/2 en L0); si no,
             // el vector es de una desoclusion mal resuelta y paga hasta 0,04 (con 4 puntos de L0 de margen)
-            float2 xp = X - T * M, xc = X + (1 - T) * M, h = M * 0.5;
-            float fe = 0.5 * (length(CercaVec(true, xp, scx) - h) + length(CercaVec(false, xc, scx) + h));
+            float2 xp = X - T * M + ac, xc = X + (1 - T) * M + ac, h = M * 0.5;
+            fp = length(CercaVec(true, xp, scx) - h);
+            fc = length(CercaVec(false, xc, scx) + h);
+            float fe = 0.5 * (fp + fc);
             e[i] += 0.04 * saturate((fe - 3) * 0.25);
         }
         if (fixOn && dot(M, M) > 2.25)
@@ -598,30 +630,23 @@ void main(uint3 id : SV_DispatchThreadID)
             else if (hc && s.z > 0.001) { o[i] = cp; e[i] = max(e[i], HudCost); }
             else hk[i] = 0;
         }
-        if ((FOpts & 32) && Extrap == 0 && two && hk[i] == 0)
+        float mixSide = s.z;
+        if (Extrap == 0 && two && hk[i] == 0)
         {
-            // (1.3.11, efg_ocl) las dos segun la eleccion, pero en ESTE punto no casan: es una oclusion y no se mezcla media y media; entera la del lado que no
-            // esta tapado (el que su campo confirma, con los de CERCA enlazados; si no, la real mas cercana en el tiempo)
-            float3 df = abs(cp - cc);
-            float ko = smoothstep(0.08, 0.16, max(df.r, max(df.g, df.b)));
-            if (ko > 0)
-            {
-                bool cur = T >= 0.5;
-                if (FOpts & 0x200000u)
-                {
-                    float2 h = M * 0.5;
-                    float fp = length(CercaVec(true, X - T * M, scx) - h), fc = length(CercaVec(false, X + (1 - T) * M, scx) + h);
-                    if (abs(fp - fc) > 0.75) cur = fc < fp;
-                }
-                o[i] = lerp(o[i], cur ? cc : cp, ko);
-            }
+            // Cuando un lado queda oculto, usar el que encaja con su flujo.
+            // La reconstrucción y el desenfoque deben respetar esa misma decisión.
+            float evidence = smoothstep(0.75, 3.0, abs(fp - fc));
+            float ko = smoothstep(0.08, 0.18, ColorGap(cp, cc)) * ((FOpts & 32) ? 1.0 : evidence);
+            bool cur = abs(fp - fc) > 0.75 ? fc < fp : T >= 0.5;
+            mixSide = lerp(s.z, cur ? 1.0 : 0.0, ko);
+            o[i] = lerp(cp, cc, mixSide);
         }
-        Mk[i] = M; Wk[i] = s.z;
+        Mk[i] = M; Wk[i] = mixSide;
         bw[i] = ((i & 1) ? fr.x : 1 - fr.x) * ((i >> 1) ? fr.y : 1 - fr.y);
     }
     float3 zp = Prev.Load(P).rgb, zc = Cur.Load(P).rgb;
     float2 st = St.Load(int3(min(int2(id.xy) / 2, int2(W0 - 1, H0 - 1)), 0));
-    e[4] = abs(Y(zp) - Y(zc)) + (st.x >= StillN ? 0 : ZeroPen);
+    e[4] = MatchError(zp, zc) + (st.x >= StillN ? 0 : ZeroPen);
     if ((FOpts & 2) && Extrap == 0 && st.x < StillN && Glob[uint2(13, 0)] > 0)
     {
         // (1.3.3, EFGMAPA) en un paneo plano el 0 solo vale en lo quieto: paga de mas, salvo cerca de la interfaz quieta con borde (el texto
@@ -654,21 +679,36 @@ void main(uint3 id : SV_DispatchThreadID)
         float2 Mg = -float2(Glob[uint2(0, 0)], Glob[uint2(1, 0)]) * scx;
         float2 gp = X - T * Mg, gc = X + (1 - T) * Mg;
         float3 cpg = Prev.SampleLevel(Lin, gp * inv, 0).rgb, ccg = Cur.SampleLevel(Lin, gc * inv, 0).rgb;
-        eg = abs(Y(cpg) - Y(ccg)) + 0.5 * ZeroPen;
+        eg = MatchError(cpg, ccg) + 0.5 * ZeroPen;
         if ((FOpts & 16) && (any(gp < 0.5) || any(gp > szF) || any(gc < 0.5) || any(gc > szF))) eg += 1;
         if (hudOn && !hudX && (HudAt(gp) || HudAt(gc))) eg += 1;
         if (txtOn && (Fijo(int2(gp)) || Fijo(int2(gc)))) eg += 1;
         og = lerp(cpg, ccg, T);
     }
     float em = min(min(min(e[0], e[1]), min(e[2], e[3])), min(e[4], eg));
+    float boundary = Extrap == 0 ? MotionBoundary(Mk[0], Mk[1], Mk[2], Mk[3]) : 0.0;
+    float stable = boundary * (1.0 - smoothstep(0.01, 0.045, ColorGap(zp, zc)));
+    float scale = 1.0 / max(0.001, Sigma * (1.0 - 0.5 * boundary));
     float wk[5];
-    [unroll] for (int k0 = 0; k0 < 5; k0++) wk[k0] = (bw[k0] + 0.05) * exp(-(e[k0] - em) / Sigma);
-    float wg = eg < 1e8 ? 0.3 * exp(-(eg - em) / Sigma) : 0;
+    [unroll] for (int k0 = 0; k0 < 5; k0++) wk[k0] = (bw[k0] + 0.05) * exp(-(e[k0] - em) * scale);
+    float wg = eg < 1e8 ? 0.3 * exp(-(eg - em) * scale) : 0;
+    // Un detalle que sigue en su sitio en ambas reales no viaja con la cámara.
+    if (stable > 0)
+    {
+        [unroll] for (int a = 0; a < 4; a++)
+            wk[a] *= 1.0 - stable * smoothstep(0.04, 0.16, ColorGap(o[a], zc));
+        wg *= 1.0 - stable * smoothstep(0.04, 0.16, ColorGap(og, zc));
+        wk[4] += stable;
+    }
     if ((FOpts & 64) && Extrap == 0)
     {
         // (1.3.11, efg_ocl=2) tampoco entre candidatos: los que no se parecen al que mas pesa no se le suman (dos contenidos distintos = fantasma)
         float wm = wk[0]; float3 om = o[0];
         [unroll] for (int k6 = 1; k6 < 5; k6++) if (wk[k6] > wm) { wm = wk[k6]; om = o[k6]; }
+        // La hipótesis de cámara también participa en el descarte de dobles bordes.
+        if (wg > wm) om = og;
+        float3 dg = abs(og - om);
+        wg *= 1.0 - smoothstep(0.10, 0.22, max(dg.r, max(dg.g, dg.b)));
         [unroll] for (int k7 = 0; k7 < 5; k7++)
         {
             float3 dm = abs(o[k7] - om);
@@ -691,7 +731,7 @@ void main(uint3 id : SV_DispatchThreadID)
     }
     float3 acc = og * wg; float ws = wg;
     [unroll] for (int k3 = 0; k3 < 5; k3++) { acc += o[k3] * wk[k3]; ws += wk[k3]; }
-    float3 res = saturate(acc / ws);
+    float3 res = ws > 1e-6 ? saturate(acc / ws) : (Extrap != 0 || T >= 0.5 ? zc : zp);
     // (28-11, EFG8, FOpts bits 8-11 = efg_cal_desenfoque, bits 12-15 = paso x 16) poca confianza (el mejor candidato casa mal): mezcla con un
     // desenfoque corto a lo largo de su vector, de las dos reales con su peso (desenfoque de movimiento en vez de bloques rotos), como
     // efg_lat_desenfoque en la baja latencia
@@ -713,12 +753,13 @@ void main(uint3 id : SV_DispatchThreadID)
             if (ml > 2)
             {
                 float2 stp = md * (min(ml, 48.0) / ml) * ((float)((FOpts >> 12) & 15) * 0.0625);
-                float2 bp = X - T * md, bc = X + (1 - T) * md;
-                float3 bl = res;
-                [unroll] for (int k6 = 1; k6 <= 2; k6++)
-                    bl += lerp(Prev.SampleLevel(Lin, (bp + stp * k6) * inv, 0).rgb + Prev.SampleLevel(Lin, (bp - stp * k6) * inv, 0).rgb,
-                               Cur.SampleLevel(Lin, (bc + stp * k6) * inv, 0).rgb + Cur.SampleLevel(Lin, (bc - stp * k6) * inv, 0).rgb, wdk);
-                res = lerp(res, saturate(bl * 0.2), min(wd, 1.0));
+                float2 acd = Acel(md, X);
+                float2 bp = X - T * md + acd, bc = X + (1 - T) * md + acd;
+                float4 bl = float4(res, 1);
+                [unroll] for (int k6 = -2; k6 <= 2; k6++)
+                    if (k6 != 0) bl += EdgeTap(res, lerp(Prev.SampleLevel(Lin, (bp + stp * k6) * inv, 0).rgb,
+                                                      Cur.SampleLevel(Lin, (bc + stp * k6) * inv, 0).rgb, wdk));
+                res = lerp(res, saturate(bl.rgb / bl.a), saturate(wd) * (1.0 - boundary));
             }
         }
     }
@@ -755,7 +796,7 @@ void main(uint3 id : SV_DispatchThreadID)
             }
             float3 fb = useP ? Cr(Prev, pp, sz) : Cr(Cur, pc, sz);
             if (hudD || lkD) { fb = nearP ? zp : zc; k = kc; }
-            res = lerp(res, saturate(fb), k);
+            res = lerp(res, saturate(fb), k * (1.0 - stable));
         }
     }
     if (softOn)

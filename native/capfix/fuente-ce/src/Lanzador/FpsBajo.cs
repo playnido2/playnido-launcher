@@ -261,7 +261,7 @@ namespace ConsoleEnhancer
             // jugaba sin tocar nada) se podia seguir sin llegar (su log del 04-12: Enhanced FG x2 de 60 a 120, ~90 imagenes/s, cuatro avisos
             // seguidos sin hacer nada). Ahora, sin nada que la app o el motor puedan bajar solos, se abre el menu de ajustes con el aviso rojo y
             // no se cierra hasta aplicar algo con lo que el calculo diga que se llega (MenuAjustes.cs, PantallaCalculo.cs)
-            if (hecho == null && calPantalla == null)
+            if (!PnMenuRapido && hecho == null && calPantalla == null) // Playnido: ajustes manuales
             {
                 ajFpsBloqueo = true;
                 Log.Write("Fps: se abre el menu de ajustes y no se cierra hasta llegar a " + salida + " fps");

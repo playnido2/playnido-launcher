@@ -730,3 +730,33 @@ test('power modes retain separate measured forecasts when using the same game pr
   bat=false;
   assert.equal((await fps.ipc('game',f.key)).plan.pick.out,94);
 });
+
+for (const [title,file,source,match] of [
+  ['Crimson Desert','user_engine_option_save.xml','<EngineOptionGraphics Name="_graphicsOption" Template="/OS_M_Windows::Ultra.engineoptiongraphics"><EnumSelect Name="_shadowQualityLevelSelect" _select="Ultra" /></EngineOptionGraphics>',/_select="(?:Low|Medium|High)"/],
+  ['The Witcher 3: Wild Hunt','dx12user.settings','[Rendering]\nMaxShadowAtlasSize=4096\nCascadeShadowDistanceScale0=1.5\nLimitFPS=60\n',/MaxShadowAtlasSize=(?:1024|2048|3072)/]
+]) for (const device of ['amd','intel','nvidia']) test(title+' applies before launch and restores on '+device,async t=>{
+  const f=await setup(t,device,source,{file,noDir:true});
+  f.g.title=title;
+  f.config.fpsObj.fg=false;
+  const p=await f.run();
+  assert.ok(p.qDrop>0, JSON.stringify({game:p.gc,room:f.s.qRoom,quality:p.qDrop}));
+  assert.match(await fs.readFile(f.file,'utf8'),match);
+  await f.undo();
+});
+
+test('Priority inherits global preference, respects per-game override and restores defaults',async t=>{
+  const f=await setup(t,'nvidia',JSON.stringify(graphics));
+  await fps.ipc('set',{priority:'response'});
+  assert.equal(fps._t.plan(f.g).pick.fg,null);
+  const over=await fps.ipc('gameSet',{key:f.key,priority:'stable'});
+  assert.equal(over.plan.priority,'stable');
+  assert.equal(over.plan.pick.fg,'dlssg');
+  const auto=await fps.ipc('gameSet',{key:f.key,priority:'auto'});
+  assert.equal(auto.plan.priority,'response');
+  assert.equal(auto.plan.pick.fg,null);
+  assert.equal(fps.qcInfo(f.key).priority,'response');
+  const p=await f.run();
+  assert.equal(p.pick.fg,null);
+  const file=await f.read();
+  assert.equal(file.FrameGeneration.value,'Off');
+});

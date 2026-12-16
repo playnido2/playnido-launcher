@@ -66,9 +66,25 @@ function buildCards() {
   cards.push({ id: 'home', kind: 'home', label: 'Ir a Playnido', html: I('house') });
 }
 function drawDock() {
-  $('dock').innerHTML = cards.map((c, i) => `<button class="card ${c.kind === 'game' ? 'game' : ''}" data-i="${i}" style="${c.bg ? `background-image:linear-gradient(to top,rgba(0,0,0,.35),transparent),url('${esc(String(c.bg).replace(/['\\\n]/g, x => '%' + x.charCodeAt(0).toString(16).padStart(2, '0')))}')` : ''}">${c.html}${badge(c) ? '<span class="bdg"></span>' : ''}</button>`).join('');
-  for (const b of $('dock').children) { b.onclick = () => { cur = +b.dataset.i; focusDock(); enterPanel(); }; b.onfocus = () => { if (+b.dataset.i !== cur) { cur = +b.dataset.i; showPanel(); } }; }
+  $('dock').innerHTML = cards.map((c, i) => `<button class="card ${c.kind === 'game' ? 'game' : ''}" data-i="${i}" data-kind="${c.kind}" title="${esc(c.label)}" style="${c.bg ? `background-image:linear-gradient(to top,rgba(0,0,0,.35),transparent),url('${esc(String(c.bg).replace(/['\\\n]/g, x => '%' + x.charCodeAt(0).toString(16).padStart(2, '0')))}')` : ''}">${c.html || I('gamepad-2')}<span class="dockName">${esc(c.kind==='home' ? 'Playnido' : c.label)}</span>${badge(c) ? '<span class="bdg"></span>' : ''}</button>`).join('');
+  fitDock();
+  for (const b of $('dock').children) {
+    b.onfocus = () => {
+      const index = +b.dataset.i;
+      if (cur !== index || inPanel) {
+        inPanel = false; cur = index; focusDock(); showPanel();
+      }
+    };
+    b.onclick = () => { b.focus(); enterPanel(); };
+  }
 }
+function fitDock() {
+  const max = Math.max(5, Math.floor(innerWidth * .92 / 64));
+  const rows = Math.max(1, Math.ceil(cards.length / max));
+  $('dock').style.setProperty('--cols', Math.max(1, Math.ceil(cards.length / rows)));
+  $('wrap').style.setProperty('--rows', rows);
+}
+window.addEventListener('resize', fitDock);
 const badge = c => (c.kind === 'music' && quick && quick.spotify.song) || (c.kind === 'discord' && quick && quick.discord.running) ||
   (c.kind === 'friends' && (ctx.friends || []).some(f => f.state === 'playing'));
 function focusDock() {
@@ -184,7 +200,7 @@ function showPanel(keepFocus) {
       (on ? btn('Volver a la app', 'close', 'p', 'play') + btn('Desactivar', 'vfgOff', '', 'x') : v.prot ? btn('Volver a la app', 'close', 'p', 'play') : btn(v.on && v.err ? 'Reintentar' : 'Activar', 'vfgOn', 'p', 'sparkles') + btn('Volver a la app', 'close', '', 'play')) + '</div>' +
       (v.prot ? '' : `<p class="muted">${app && !app.inside && !app.vfg && !on ? 'Vídeo más fluido y nítido, para páginas con mala calidad. La página se vuelve a abrir. Solo cambia cómo se ve en tu pantalla: no se graba ni se envía nada.' : 'Vídeo más fluido y nítido: la generación de fotogramas y el escalado de la consola. El vídeo sigue donde iba.'}</p>`);
   } else if (c.kind === 'ce') {
-    h = `<h2>Consola</h2><div class="sub">${ctx.ceMode === 'ps5' ? 'PS5 Remote Play' : ctx.ceMode === 'xbox' ? 'Xbox Remote Play' : 'Capturadora'}</div><div class="row">${btn('Volver a la consola', 'close', 'p', 'play')}` +
+    h = `<h2>Consola</h2><div class="row">${btn('Volver a la consola', 'close', 'p', 'play')}` +
       (confirmClose === 'ce' ? btn('Pulsa otra vez para cerrarla', 'closeCe', 'bad', 'x') : btn('Cerrar la consola', 'askClose|ce', '', 'x')) + '</div>' + (window.QCAP ? QCAP.body() : '');   // (sus ajustes: renderer/qc-captura.js)
   } else if (c.kind === 'music') {
     // (11-12-2026) lo que suena de verdad (la sesión multimedia de Windows: título, artista, en pausa o no) y el botón de reproducir / pausa
@@ -284,12 +300,23 @@ function showPanel(keepFocus) {
   // (13-12-2026, «mejora cómo se mueve el menú rápido») al redibujar la tarjeta -un valor cambiado, lo que llega solo-, la lista se queda donde
   // estaba: antes volvía arriba de golpe y el foco la hacía saltar
   const sc0 = keepFocus ? $('panel').querySelector('.scroll') : null, top0 = sc0 ? sc0.scrollTop : 0;
-  $('panel').innerHTML = h;
+  const pane = $('panel');
+  pane.dataset.kind = c.kind;
+  keepSelection.disconnect();
+  pane.innerHTML = h;
+  for (const list of pane.querySelectorAll('.scroll, .scroll > .list')) keepSelection.observe(list);
+  const title = pane.querySelector('h2');
+  if (title && !title.querySelector('svg')) title.insertAdjacentHTML('afterbegin', c.html || I('gamepad-2'));
+  for (const b of $('dock').children) {
+    if (+b.dataset.i === cur) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  }
+  if (!keepFocus) pane.scrollTop = 0;
   if (sc0) { const s1 = $('panel').querySelector('.scroll'); if (s1) s1.scrollTop = top0; }
   if (!keepFocus) { const pn = $('panel'); pn.classList.remove('swap'); void pn.offsetWidth; pn.classList.add('swap'); }
   for (const b of $('panel').querySelectorAll('.f')) b.onclick = ev => fClick(b, ev);
   if (c.kind === 'sound') mxMouse();
-  if (inPanel) {
+  if (inPanel && !osk) {
     const f = [...$('panel').querySelectorAll('.f')];
     const again = prevA && f.find(x => x.dataset.a === prevA);
     if (again) { again.focus({ preventScroll: true }); reveal(again, true); } else if (f.length) { f[0].focus({ preventScroll: true }); reveal(f[0], true); } else focusDock();
@@ -371,8 +398,8 @@ function foBody(key) {
   const notes = [a ? `<span>Puesto ahora:</span> ${a.T} FPS${parts.length ? ' · ' + parts.join(' · ') : ''}` : '<span>Se pone al abrir el juego desde Playnido.</span>',
     ...gdid.map(x => `<span>${x}</span>`), ...(f.todo || []).slice(0, 2).map(foTodoQ).filter(Boolean),
     a && f.nv && f.T !== a.T ? '<span>El driver de NVIDIA solo lo lee al abrir el juego: el nuevo objetivo vale desde la próxima vez.</span>' : '',
-    f.lock && f.T > f.lock ? `<span>Este juego no pasa de ${f.lock} FPS (es su propio tope).</span>` : '',
-    '<span>(puede que no se llegue a esos FPS en todos los juegos o equipos)</span>'];
+    f.lock && f.T > f.lock*(a?.pick?.mult||1) ? `<span>El motor del juego tiene un límite de ${f.lock} FPS.</span>` : '',
+    f.priority==='response' ? 'Respuesta · sin generación' : f.priority==='stable' ? 'Prioridad de estabilidad' : ''];
   return `<div class="sub" style="margin-top:2.2vh">FPS objetivo</div><div class="row">` +
     btn('', 'foFps|' + key + '|-1', 'round', 'minus') + `<span class="pfv"><span>Objetivo:</span> <b>${f.T} FPS</b>${f.auto ? ' · <span>automático</span>' : ''}</span>` + btn('', 'foFps|' + key + '|1', 'round', 'plus') +
     btn('No usarlo en este juego', 'foOff|' + key, '', 'x') + '</div>' +
@@ -553,34 +580,37 @@ async function act(a, el) {
 }
 
 // ---------- teclado en pantalla (contraseña del wifi, PIN de Bluetooth) ----------
-const KEYS = [['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'], ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'], ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'ñ'], ['z', 'x', 'c', 'v', 'b', 'n', 'm', '-', '_', '.'],
-  ['!', '@', '#', '$', '%', '&', '*', '?', '+', '/']];
-let osk = null;   // { val, secret, cb, upper }
+let osk = null;
 function keyboard(q, secret, cb) {
-  osk = { val: '', secret, cb, upper: false, show: false };
-  $('oskQ').textContent = q; drawOsk(); $('osk').classList.add('on');
+  osk = { val:'', secret, cb, upper:false, show:false, origin:document.activeElement };
+  $('osk').innerHTML = PlayKeys.layout(q, '', { quick:true, secret });
+  $('osk').classList.add('on');
+  for (const b of $('oskK').children) b.onclick = () => oskKey(b.dataset.c);
+  drawOsk();
   $('oskK').querySelector('.k').focus();
 }
 function drawOsk() {
-  const o = osk;
-  $('oskV').textContent = o.secret && !o.show ? '•'.repeat(o.val.length) : o.val;
-  $('oskK').innerHTML = KEYS.map(r => r.map(c => `<button class="k" data-c="${esc(c)}">${esc(o.upper ? c.toUpperCase() : c)}</button>`).join('')).join('') +
-    `<button class="k w2" data-c="⇧">⇧</button><button class="k w3" data-c=" ">espacio</button><button class="k w2" data-c="⌫">⌫</button>` +
-    (o.secret ? `<button class="k" data-c="👁">${o.show ? 'ocultar' : 'ver'}</button>` : '<button class="k" data-c="">·</button>') + `<button class="k w2 p" data-c="⏎">Aceptar</button>`;
-  for (const b of $('oskK').children) b.onclick = () => oskKey(b.dataset.c);
+  PlayKeys.update($('oskV'), osk.val, osk.upper, osk.secret, osk.show);
 }
 function oskKey(c) {
   const o = osk; if (!o) return;
-  const i = [...$('oskK').children].indexOf(document.activeElement);
   if (c === '⏎') { const cb = o.cb, v = o.val; oskClose(); cb(v); return; }
-  if (c === '⌫') o.val = o.val.slice(0, -1);
+  if (c === '⌫') o.val = [...o.val].slice(0, -1).join('');
   else if (c === '⇧') o.upper = !o.upper;
   else if (c === '👁') o.show = !o.show;
   else if (c) o.val = (o.val + (o.upper ? c.toUpperCase() : c)).slice(0, 63);
   drawOsk();
-  const k = $('oskK').children[i]; if (k) k.focus();
 }
-function oskClose() { osk = null; $('osk').classList.remove('on'); if (inPanel) { const f = $('panel').querySelector('.f'); if (f) f.focus(); else focusDock(); } else focusDock(); }
+function oskClose() {
+  const old = osk?.origin;
+  const origin = old?.isConnected ? old : [...$('panel').querySelectorAll('.f')].find(b => b.dataset.a === old?.dataset.a);
+  osk = null;
+  $('osk').classList.remove('on');
+  $('osk').replaceChildren();
+  if (origin?.isConnected && origin.offsetParent) origin.focus({ preventScroll:true });
+  else if (inPanel && $('panel').querySelector('.f')) $('panel').querySelector('.f').focus();
+  else focusDock();
+}
 
 // ---------- moverse ----------
 function spatial(list, from, dir) {
@@ -600,6 +630,13 @@ function spatial(list, from, dir) {
 // se desliza sola, suave, hasta dejar lo elegido en el centro (antes: scrollIntoView «nearest», que lo dejaba pegado al borde y con la lista
 // corta se veían dos filas cada vez). instant: al redibujar, solo si se ha quedado fuera de la vista
 let revA = null;
+// Recalcular el área visible si cambia la pantalla, la escala o la altura de una fila.
+const keepSelection = new ResizeObserver(() => {
+  const b = document.activeElement;
+  if (!open || !inPanel || osk || !b?.closest('#panel .scroll')) return;
+  const r = b.getBoundingClientRect(), box = b.closest('.scroll').getBoundingClientRect();
+  if (r.top < box.top + 4 || r.bottom > box.bottom - 4) reveal(b, true);
+});
 function reveal(el, instant) {
   // (14-12-2026) lo que de verdad se desplaza: la lista (.scroll) o, en las tarjetas sin ella, su caja (.body); si ninguna, como antes
   const can = x => x && x.scrollHeight - x.clientHeight > 1;
@@ -607,7 +644,12 @@ function reveal(el, instant) {
   if (!can(sc)) { if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); return; }
   const r = el.getBoundingClientRect(), sr = sc.getBoundingClientRect();
   const max = sc.scrollHeight - sc.clientHeight;
-  if (instant) { if (r.top < sr.top) sc.scrollTop += r.top - sr.top - 8; else if (r.bottom > sr.bottom) sc.scrollTop += r.bottom - sr.bottom + 8; return; }
+  revA = null;
+  if (instant || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (r.top < sr.top + 8) sc.scrollTop += r.top - sr.top - 8;
+    else if (r.bottom > sr.bottom - 8) sc.scrollTop += r.bottom - sr.bottom + 8;
+    return;
+  }
   const to = Math.max(0, Math.min(max, sc.scrollTop + (r.top + r.height / 2) - (sr.top + sr.height / 2)));
   if (Math.abs(to - sc.scrollTop) < 2) return;
   const from = sc.scrollTop, t0 = performance.now(), dur = 190, me = revA = {};
@@ -619,9 +661,14 @@ function fClick(b, ev) { const d = b.dataset.stp && ev && ev.target && ev.target
 function move(dir) {
   if (osk) { const n = spatial([...$('oskK').children], document.activeElement, dir); if (n) { n.focus(); sfx('move'); } return; }
   if (!inPanel) {
-    if (dir === 'l' && cur > 0) { cur--; focusDock(); showPanel(); sfx('move'); }
-    else if (dir === 'r' && cur < cards.length - 1) { cur++; focusDock(); showPanel(); sfx('move'); }
+    const cols = +$('dock').style.getPropertyValue('--cols') || cards.length;
+    let next = cur;
+    if (dir === 'l' && cur > 0) next--;
+    else if (dir === 'r' && cur < cards.length - 1) next++;
+    else if (dir === 'u' && cur >= cols) next -= cols;
+    else if (dir === 'd' && (Math.floor(cur / cols) + 1) * cols < cards.length) next = Math.min(cards.length - 1, cur + cols);
     else if (dir === 'u') { if (enterPanel()) sfx('move'); }
+    if (next !== cur) { cur = next; focusDock(); showPanel(); sfx('move'); }
     return;
   }
   const f = [...$('panel').querySelectorAll('.f')], a = document.activeElement;
@@ -683,7 +730,7 @@ function loop(t) {
     if (d) { if (held !== d || t > next) { move(d); next = t + (held === d ? 120 : 360); held = d; } } else held = null;
     // stick derecho: desplazar la lista
     const ry = gp.axes[3] || 0;
-    if (Math.abs(ry) > 0.25) { const s = $('panel').querySelector('.scroll'); if (s) { revA = null; s.scrollTop += Math.sign(ry) * ry * ry * 30; } }
+    if (!osk && Math.abs(ry) > 0.25) { const s = $('panel').querySelector('.scroll') || $('panel'); if (s) { revA = null; s.scrollTop += Math.sign(ry) * ry * ry * 30; } }
     prev = gp.buttons.map(b => b.pressed);
   } else if (gp) prev = gp.buttons.map(b => b.pressed);
   loopFrame = requestAnimationFrame(loop);
@@ -712,6 +759,7 @@ window.qc.on('qc:show', c => {
   // (empieza en el juego si lo hay; si no, en la música)
   cur = 0;
   if (ctx.card) { const i = cards.findIndex(c => c.id === ctx.card); if (i >= 0) cur = i; }
+  $('osk').replaceChildren();
   drawDock(); focusDock(); showPanel();
   if (ctx.ask) enterFirst();
   document.body.classList.toggle('bg', !!ctx.bg);
@@ -738,6 +786,7 @@ window.qc.on('qc:lang', r => { if (r) i18n.set(r.lang, r.dict); });
 qc.on('qc:hide', () => {
   cancelAnimationFrame(loopFrame);
   if (open) sfx('close');
+  osk = null; $('osk').classList.remove('on'); $('osk').replaceChildren();
   open = false; clearInterval(pfT); pfT = null;
   document.body.classList.remove('show');
   if (btOn) { btOn = false; call('bt', 'stop'); }

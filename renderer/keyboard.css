@@ -1,0 +1,55 @@
+
+#panel:has(>.keySheet){padding:0;border:0;width:auto;max-height:96vh;overflow:auto;background:none}
+.keySheet{
+  --space:clamp(5px,.86vh,16px);width:min(92vw,114vh,1550px);padding:clamp(14px,3.3vh,54px);
+  border:1px solid #d5e7ff26;border-radius:clamp(16px,2.7vh,42px);color:#f4f8ff;
+  background:radial-gradient(ellipse at 86% 0%,#263d5e,transparent 58%),linear-gradient(125deg,#142238,#0c1421);
+  box-shadow:0 2vh 6vh #01061266;font-family:"Segoe UI Variable Text","Segoe UI",sans-serif;
+  font-size:clamp(12px,min(1.33vw,2.2vh),35px)
+}
+.keyHead,.keyBack,.keyCap,.keyHint{display:flex;align-items:center}
+.keyHead{gap:.8em}
+.keyHead>.ico{flex:none;color:#91caff;width:1.75em;height:1.75em}
+#panel .keyHead h2,.keyHead h2{flex:1;min-width:0;font:690 1.65em/1.12 "Saira","Segoe UI",sans-serif;letter-spacing:-.03em;overflow-wrap:anywhere;margin:0}
+#panel .keySheet>p{margin:1vh 0 0;color:#bdcbe0;font-size:.95em;line-height:1.4}
+.keyBack{gap:.5em;flex:none;color:#dae6f6;font-weight:600;font-size:.9em}
+.keyValue{
+  position:relative;display:block;padding:.63em .82em;margin:2.2vh 0;letter-spacing:.02em;
+  background:#080f1c99;box-shadow:inset 0 0 0 1px #acd5ff50;border-radius:.65em;
+  font-size:1.38em;font-weight:550;line-height:1.32;white-space:pre;overflow:hidden
+}
+.keyValue::after{content:'';display:inline-block;width:2px;height:1.06em;vertical-align:-.15em;margin-left:.11em;background:#86cdff}
+.keyGrid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:var(--space)}
+.keySheet .keyCap{
+  position:relative;justify-content:center;min-width:0;height:clamp(30px,min(6.6vh,7.5vw),110px);
+  font-family:inherit;font-weight:590;font-size:1.28em;line-height:1.1;
+  background:#d8eaff16;border:1px solid #d7edff0f;border-radius:clamp(7px,1.15vh,18px);
+  padding:0;color:#f2f6ff;outline:0;cursor:pointer;transition:background .12s,transform .12s,box-shadow .12s
+}
+.keySheet .number{color:#c0ddff;background:#6c9cde29}
+.keySheet .symbol{color:#c9d6ec;background:#b8c5ed11;font-size:1.1em}
+.keySheet .keyTool{grid-column:span 2;gap:.45em;font-size:.96em;background:#070e1b5e;border-color:#adccf425;margin-top:.85vh}
+.keySheet .keys:not(:has(.showKey)) .space{grid-column:span 4}
+.keyHint{flex:none;justify-content:center;background:#d7e6fb;color:#101927;border-radius:.4em;min-width:1.7em;height:1.7em;padding:0 .33em;font:720 .79em/1 "Segoe UI",sans-serif}
+.keyBack .keyHint,.erase .keyHint,.space .keyHint{border-radius:50%}
+.keyBack .keyHint{background:#ff8583}
+.erase .keyHint{background:#7ebaff}
+.space .keyHint{background:#ffda69}
+.keySheet .accept{background:#98d2ff;color:#08182c;font-weight:700}
+.keySheet .accept .keyHint{background:#0e2744;color:#cae7ff}
+.keySheet .keyCap[aria-pressed=true]{color:#a7dcff;background:#38639a;box-shadow:inset 0 0 0 1px #98ceff}
+.keySheet .keyCap:hover{background:#5376a7;color:#fff}
+.keySheet .keyCap:focus{z-index:1;transform:translateY(-.1vh) scale(1.035);background:#eff7ff;color:#071122;box-shadow:0 0 0 2px #101e34,0 0 0 4px #80beff,0 .6vh 2vh #03112866}
+.keySheet .keyCap:focus[aria-pressed=true]{background:#98d2ff;box-shadow:inset 0 -4px 0 #377bc7,0 0 0 2px #0e233c,0 0 0 4px #9dd5ff}
+.keySheet .keyCap:active{transform:scale(.94)}
+@media(max-width:680px){
+  .keySheet{width:96vw;padding:12px}
+  .keySheet .keyTool{flex-direction:column;gap:2px;font-size:11px;min-height:36px}
+  .keyBack{font-size:.84em}
+}
+@media(max-height:460px){
+  .keySheet{--space:4px;padding-block:9px}
+  .keyValue{padding:.3em .6em;margin:1.5vh 0}
+}
+@media(prefers-reduced-motion:reduce){.keySheet .keyCap{transition:none}}
+

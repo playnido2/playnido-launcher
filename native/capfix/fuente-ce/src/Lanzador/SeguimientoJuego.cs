@@ -280,7 +280,7 @@ namespace ConsoleEnhancer
 
     sealed class SeguimientoJuego
     {
-        public const double VentanaS = 1.5;          // una comprobacion cada 1,5 s
+        public const double VentanaS = 1.1;          // reutiliza las capturas disponibles
         public const int FallosParaSoltar = 3;       // seguidas por debajo del umbral
         public const int AciertosParaCambiar = 3;    // seguidas del mismo OTRO juego
         public const int AciertosParaRefijar = 2;

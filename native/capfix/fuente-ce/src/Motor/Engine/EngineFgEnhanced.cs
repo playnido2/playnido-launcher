@@ -444,9 +444,8 @@ namespace ConsoleEnhancer.Motor
             }
             efgW = w;
             efgJobArrival = slotArrival[slot];
-            efgJobContent = EfgContentOf(slot);   // (1.3.1, EFGCAL: la hora del contenido, EngineFgEnhancedRitmo.cs)
+            efgJobContent = EfgContentOf(slot, out efgJobRep);   // (1.3.1, EFGCAL: la hora del contenido, EngineFgEnhancedRitmo.cs)
             efgJobReset = frameReset;
-            efgJobRep = EfgIsRepeat(slot);   // (1.3.7, DEDUP, EngineFgEnhancedRitmo.cs)
             efgHold = true;
             return true;
         }

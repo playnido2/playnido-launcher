@@ -11,7 +11,12 @@ const PLAT = {
   ps3: { n: 'PS3', c: '#9db8ff' }, vita: { n: 'PS Vita', c: '#b7c7ff' }, xbox: { n: 'Xbox', c: '#2fbf55' }, xboxpc: { n: 'Xbox (PC)', c: '#7fd99a' }, switch: { n: 'Switch', c: '#ff4b3a' },
 };
 // (el usuario: «la sección tienda ponla después de consola y noticias después de apps»)
-const TABS = [['juegos', 'Juegos'], ['consola', 'Consola'], ['tienda', 'Tienda'], ['amigos', 'Amigos'], ['horas', 'Progreso'], ['apps', 'Apps'], ['noticias', 'Noticias'], ['cuentas', 'Cuentas'], ['ajustes', 'Ajustes'], ['energia', 'Apagar']];
+const TABS = [
+  ['juegos', 'Juegos', 'gamepad-2'], ['consola', 'Consola', 'tv'], ['tienda', 'Tienda', 'store'],
+  ['amigos', 'Amigos', 'users'], ['horas', 'Progreso', 'trophy'], ['apps', 'Apps', 'layout-grid'],
+  ['noticias', 'Noticias', 'news'], ['cuentas', 'Cuentas', 'link'], ['ajustes', 'Ajustes', 'settings'],
+  ['energia', 'Apagar', 'power']
+];
 const SECS = [['populares', 'Populares'], ['ofertas', 'Ofertas'], ['novedades', 'Novedades'], ['nintendo', 'Nintendo'], ['playstation', 'PlayStation'], ['xbox', 'Xbox'], ['epic', 'Epic Games'], ['gog', 'GOG'], ['accion', 'Acción'], ['aventura', 'Aventura'], ['rpg', 'Rol'],
   ['shooter', 'Disparos'], ['deportes', 'Deportes'], ['carreras', 'Carreras'], ['estrategia', 'Estrategia'], ['simulacion', 'Simulación'], ['terror', 'Terror'], ['indie', 'Indie'], ['claves', 'Claves'], ['saldo', 'Saldo'], ['buscar', 'Buscar'], ['seguimiento', 'Seguimiento'], ['chollos', 'Chollos en claves']];
 // (12-12-2026, el usuario: «en Cuentas faltan EA y otras que sí salen en Canjear claves») una sola lista de plataformas para Tienda › Claves
@@ -34,6 +39,20 @@ const PLATS = [
   { id: 'nintendo', n: 'Nintendo', br: 'switch', acc: ['nintendo', 'nsf'] },
 ];
 // Dónde se canjea cada clave (la clave ya escrita donde se puede; si no, copiada: Ctrl+V)
+const microsoftKey = id => id === 'ms' || id === 'xbox';
+async function refreshMS() {
+  if (msBusy) return;
+  msBusy = true;
+  try {
+    toast('Buscando juegos de Microsoft Store…');
+    const old = new Set((games || []).map(g => g.key));
+    games = await api.refreshMS();
+    const added = games.filter(g => g.store === 'xbox' && !old.has(g.key));
+    render();
+    toast(added.length ? 'Añadidos · ' + added.map(g => g.title).join(', ') : 'Sin juegos nuevos. Puedes instalarlos desde la biblioteca de Microsoft Store.');
+  } catch { toast('No se pudo actualizar Microsoft Store. Inténtalo de nuevo.'); }
+  finally { msBusy = false; }
+}
 const REDEEM = PLATS.map(p => [p.id, p.n, p.br]);
 // (Cuentas, las que no se conectan: sus juegos que Playnido ha encontrado en este PC; null mientras se buscan)
 const platGames = p => games ? games.filter(g => g.store === p.store).length : null;
@@ -252,6 +271,7 @@ function foHtml() {
     const d = Array.isArray(dispInfo) ? dispInfo.find(x => x.cur[0] === f.screen.w && x.cur[1] === f.screen.h) || dispCur() : null;
     const maxHz = d ? Math.max(0, ...d.modes.filter(m => m[0] === d.cur[0] && m[1] === d.cur[1]).map(m => m[2])) : 0;
     h += foPortable(f);
+    h += foPriority(f.priority,'foSet');
     if (!f.portable?.on) h += foSec('Objetivo predeterminado') +
       '<p class="info foLab">FPS</p>' + foStep('foSet|fpsStep', f.fps + ' FPS', f.fpsSet ? `<span>tu pantalla va a ${f.screen.hz} Hz</span>` : 'Automático: los Hz de tu pantalla') + FO_MAYBE +
       (maxHz >= f.screen.hz + 10 ? `<p class="info muted">Tu pantalla admite ${maxHz} Hz y ahora va a ${f.screen.hz}: súbela en Ajustes › Pantalla para poder elegir más FPS.</p><div class="actions wrap">${btn('Ir a Pantalla', 'foDisp', 0, 'monitor')}</div>` : '') +
@@ -260,7 +280,7 @@ function foHtml() {
       `<div class="actions wrap">${btn(foMore.aj ? 'Menos opciones' : 'Más opciones', 'foMore|aj', 0, 'sliders-horizontal')}</div>`;
     if (foMore.aj) {
       h += foSec('Generación de fotogramas') +
-        '<p class="info muted">Imágenes que crea la gráfica entre las del juego: más FPS, algo más de retraso. Con un objetivo de más de 60 FPS, siempre; nunca en juegos competitivos u online.</p>' +
+        '<p class="info muted">Puede subir los FPS visibles a cambio de algo de retardo. Se desactiva en el modo Respuesta y en juegos competitivos o con antitrampas detectados.</p>' +
         `<div class="actions wrap">${btn('Por encima de 60 FPS', 'foSet|fg|1', f.fg, f.fg ? 'check' : 'monitor-play')}${btn('Nunca', 'foSet|fg|0', !f.fg, !f.fg ? 'check' : '')}</div>`;
       // (11-12-2026: FPS objetivo lo pone solo en los juegos que no traen generación de fotogramas, y lo quita cuando ya no hace falta)
       if (f.osAvail) h += foSec('OptiScaler') + '<p class="info muted"><span>Da generación de fotogramas a los juegos que no la traen: con un objetivo de más de 60 FPS, Playnido lo pone solo en ellos y lo quita cuando ya no hace falta.</span> <span>Es un programa libre de otros (GPL-3.0): se descarga una vez de su GitHub. Nunca en juegos online o con antitrampas.</span></p>' +
@@ -517,7 +537,7 @@ function foNowHtml(r) {
   let h = '';
   if (b) h += '<p class="info">Buscando y cambiando sus ajustes…</p>';
   else if (n && !(c && !c.rows.some(x => x.s === 'ok') && (c.e === n.k || c.st === n.k) && n.k !== 'busy' && n.k !== 'nada')) { const t = FO_NOW[n.k] || FO_CFGE[n.k] || FO_CFG[n.k] || 'No se han podido cambiar sus ajustes.', ok = n.k === 'done' || n.k === 'ok' || n.k === 'nada'; h += `<p class="info ${ok ? 'accOk' : 'accWarn'}">${I(ok ? 'circle-check' : 'info')}<span>${t}</span></p>`; }
-  if (c && c.st !== 'comp' && !r.running && foG?.more) {
+  if (c && c.st !== 'comp' && !r.running && (foG?.more || ['no','deaf','sin','err','ro','nuevo'].includes(c.st))) {
     h += `<div class="actions wrap">${btn('Elegir archivo y aplicar ajustes', 'foCfgChoose|' + r.key, 0, 'folder')}${r.selectedCfg ? btn('Volver a detección automática','foCfgReset|' + r.key,0,'rotate-ccw') : ''}</div>`;
   }
   if (c && c.st !== 'comp' && !r.running) h += `<div class="actions wrap" style="margin-bottom:12px">${btn('Aplicar ahora','foCfgNow|' + r.key,0,'sliders-horizontal')}</div>`;
@@ -560,7 +580,15 @@ function foSay(r) {
 function foForecast(f) {
   if (!f || !Number.isFinite(f.low) || !Number.isFinite(f.high)) return '';
   const range = f.low === f.high ? f.low : f.low + '–' + f.high;
-  return range + ' FPS estimados' + (f.generated ? ' · ' + Number(f.base) + ' FPS de base con generación ×' + Number(f.mult) : '');
+  return range + (f.observed ? ' FPS medidos' : ' FPS estimados') + (f.generated ? ' · ' + Number(f.base) + ' FPS de base con generación ×' + Number(f.mult) : '');
+}
+function foPriority(priority='balanced',scope,running) {
+  return '<p class="info foLab">'+(scope==='foG'?'Prioridad para este juego':'Prioridad predeterminada')+'</p><div class="actions wrap foPriority">' +
+    [['balanced','Equilibrio'],['stable','Estabilidad'],['response','Respuesta']].map(([value,name]) =>
+      btn(name,scope+'|priority|'+value,priority===value,priority===value?'check':'')).join('') +
+    '</div><p class="info muted">' + (priority==='stable' ? 'Reserva más margen para las escenas exigentes.' :
+      priority==='response' ? 'Sin generación de fotogramas para reducir el retardo.' :
+      'Busca la mayor calidad que mantenga los FPS objetivo.') + (running ? ' Se aplicará al volver a abrir el juego.' : '') + '</p>';
 }
 function foGameHtml(r) {
   const close = btn('Cerrar', 'close', 0, 'x');
@@ -574,19 +602,23 @@ function foGameHtml(r) {
     `<div class="actions wrap">${btn('Activar FPS objetivo', 'foOnHere', 0, 'gauge')}</div>` + foOsHtml(r);   // (puesto de antes: para poder quitarlo)
   else {
     // (11-12-2026: si el cálculo dice que no llega -un juego con tope de 60, una gráfica justa-, lo que se espera, en vez del aviso general)
-    h += on ? `<p class="foBig" data-noi18n>${p.T} FPS · ${foRes(p.H)}</p>` : '<p class="foBig">Desactivado para este juego</p>';
+    h += on ? `<div class="foGoals">
+        ${foStep('foG|fpsStep',p.T+' FPS',r.fpsSet?'Objetivo del juego':r.portable?.on?(r.portable.battery?'Con batería':'Con corriente'):r.fpsAll?'Objetivo general':'Pantalla · '+Number(r.screen?.hz || p.T)+' Hz')}
+        ${foStep('foG|resStep',foRes(p.requestedH || p.H), r.resSet?'Resolución del juego':r.resAll?'Resolución general':'Resolución automática')}
+      </div>` : '<p class="foBig">Desactivado para este juego</p>';
     if (on) {
       // (con el nombre de su gráfica: DLSS, FSR o XeSS; el del juego, el que hay que elegir en su menú)
+      if (p.requestedH && p.requestedH !== p.H) h+='<p class="info">Resolución prevista · '+foRes(p.H)+'</p>';
       const upT = !p.pendingUp && foUpTxt(p, p.gpu);
       const parts = [p.up === 'dyn' ? `<span>Resolución dinámica a</span> ${foB(p.dynamicTarget + ' FPS')} ` : p.up === 'res' ? `<span>Escala de resolución del juego:</span> ${foB((p.resPct || 100) + ' %')}` : upT ? `${foB(upT)} <span>${foModeTxt(pk.mode, upT)}</span>` : p.up && !p.pendingUp ? '<span>El escalado que elijas en el juego</span>' : `<span>${FO_MODE.native}</span>`];
       if (pk.fg) parts.push(`${foB(foFgTxt(pk.fg, p))} x${pk.mult}`);
-      if (p.qDrop) parts.push('Calidad −' + p.qDrop);
-      else if (p.qUp) parts.push('Calidad +' + p.qUp);
+      if (p.qDrop) parts.push('Detalle gráfico −' + p.qDrop);
+      else if (p.qUp) parts.push('Detalle gráfico +' + p.qUp);
       if (p.cpuDrop) parts.push('Carga de CPU −' + p.cpuDrop);
-      h += `<p class="info">${parts.join(' · ')}</p>`;
+      h += `<p class="info foConfig">${parts.join(' · ')}</p>`;
       const f = p.forecast;
       if (f) {
-        const origin = r.scanning ? 'Buscando los ajustes del juego…' : f.projected ? 'Estimación a partir de otra configuración' : f.measured ? 'Según tus partidas' : r.req ? 'Según tu equipo y los requisitos' : 'Estimación inicial para tu equipo';
+        const origin = f.observed ? 'Tramo central del 80 % de las muestras' : r.scanning ? 'Buscando los ajustes del juego…' : f.projected ? 'Proyección desde otros ajustes' : f.measured ? 'Según tus partidas' : r.req ? 'Según tu equipo y los requisitos' : 'Estimación inicial para tu equipo';
         h += `<p class="info">${foB(foForecast(f))} <span class="muted">· ${origin}</span></p>`;
         if (f.short) h += `<p class="info accWarn">${I('info')}<span>${p.lock || f.gameMax ? 'El juego limita los FPS.' : p.cpuLim || (p.cpuEstimate && f.base >= p.cpuEstimate - 1) ? 'El procesador puede limitar los FPS.' : 'Con los ajustes disponibles quizá no llegue al objetivo.'}</span></p>`;
       }
@@ -600,7 +632,20 @@ function foGameHtml(r) {
       const last = r.recent || r.meas;
       if (last) {
         const height = +String(last.sig || '').split('|')[1];
-        h += `<p class="info">Última medición · ${Number(last.out)} FPS${height > 0 ? ' a ' + foRes(height) : ''}${last.gpu >= 0 ? ' · GPU ' + Number(last.gpu) + ' %' : ''}</p>`;
+        if (last.threshold && last.low > 0) {
+          const pct = Math.max(0, Math.min(100, Math.round(100 * last.reached)));
+          h += `<div class="foReport">
+            <div><small>Última partida · ${foRes(height)}</small><b>${Number(last.out)} FPS</b><span>Mediana</span></div>
+            <div><small>${Number(last.n)} muestras</small><b>${Number(last.low)} FPS</b><span title="El 90 % de las muestras alcanzó o superó esta cifra">Percentil 10</span></div>
+            <div><small>Desde ${Math.ceil(last.threshold)} FPS</small><b>${pct} %</b><meter min="0" max="100" value="${pct}"></meter></div>
+          </div>`;
+          if (last.rough) h += '<p class="info muted">' + (last.gpuLow >= 88 ? 'Caídas con la GPU al límite. El plan da más margen a las escenas exigentes.' : last.gpuLow >= 5 ? 'Hubo caídas con margen en la GPU. Bajar la resolución puede ayudar poco.' : 'Hubo caídas de FPS. Faltan lecturas de la GPU para identificar la causa.') + '</p>';
+        } else h += `<p class="info">Última medición · ${Number(last.out)} FPS${height > 0 ? ' a ' + foRes(height) : ''}${last.gpu >= 0 ? ' · GPU ' + Number(last.gpu) + ' %' : ''}</p>`;
+      }
+      h += foPriority(p.priority,'foG',r.running);
+      if (r.suggestion?.fps) {
+        const advice=r.suggestion;
+        h += `<div class="foSuggest"><span>${advice.reason==='cap'?'Límite detectado en el juego o el controlador':'Objetivo más estable según la última medición'}</span>${btn('Usar '+Number(advice.fps)+' FPS','foG|fps|'+Number(advice.fps),0,'gauge')}</div>`;
       }
       if (p.pendingFg) h += `<p class="info muted">${foB(FO_FG[p.pendingFg])} detectada. El cálculo de FPS la excluye hasta comprobar su activación.</p>`;
       if (foG?.more) {
@@ -613,8 +658,6 @@ function foGameHtml(r) {
       if (what.length) h += `<p class="info muted">${what.map(x => `<span>${x}</span>`).join(' ')}</p>`;
       if (sm) h += pk.fg === 'afmf' ? `<p class="info muted">Con AFMF, el juego va a ${smN} FPS y el driver crea una imagen entre cada dos: ${smN * 2} FPS en pantalla.</p>`
         : `<p class="info muted">Con Smooth Motion, el juego va a ${smN} FPS y el driver crea una imagen entre cada dos: ${smN * 2} FPS en pantalla.</p>`;
-      // (12-12-2026, el usuario: «con que sean 100 o más la mayoría del tiempo me vale»: lo medido es el tiempo en lo que basta -5/6 del
-      // objetivo, lib/fpsobjetivo.js OK_FRAC-, no en el objetivo entero)
       // (11-12-2026, juegos con los FPS atados al motor, como Dark Souls III -lib/fpsobjetivo.js, lockOf-: de dónde sale lo que se ve)
       if (p.lock && p.T > p.lock) h += `<p class="info muted">${pk.fg && !sm ? `Este juego no pasa de ${p.lock} FPS (es su propio tope): con generación de fotogramas llega a ${Math.min(p.T, p.lock * pk.mult)} en pantalla.` : `Este juego no pasa de ${p.lock} FPS (es su propio tope).`}</p>`;
       if (r.note && FO_NOTE[r.note] && !(p.lock && /^cap/.test(r.note))) h += `<p class="info muted">${FO_NOTE[r.note]}</p>`;
@@ -641,13 +684,9 @@ function foGameHtml(r) {
     h += `<div class="actions wrap">${btn(off ? 'Activar en este juego' : 'Desactivar en este juego', 'foG|mode|' + (off ? 'auto' : 'off'), off ? 1 : 0, 'power')}</div>`;
     if (foG?.more || foG?.prog || !on) h += foOsHtml(r);
     if (on) {
-      h += foSec('Objetivo en este juego') +
-        '<p class="info foLab">FPS</p>' + foStep('foG|fpsStep', p.T + ' FPS', r.fpsSet ? 'Elegido para este juego' : r.portable?.on ? (r.portable.battery ? 'Perfil con batería' : 'Perfil enchufada') : r.fpsAll ? 'Como en Ajustes' : 'Automático: los Hz de tu pantalla') +
-        '<p class="info foLab">Resolución</p>' +
-        foStep('foG|resStep', foRes(p.requestedH || p.H), r.resSet ? 'Elegida para este juego' : r.resAll ? 'Como en Ajustes' : 'Automática según el juego y tu pantalla');
       // (cambiado con el juego abierto: en NVIDIA, el perfil del driver ya se leyó al abrirlo)
       if (r.running && r.appliedT && r.appliedT !== p.T) h += `<p class="info muted">${r.nv ? `Ahora va a ${r.appliedT} FPS: el driver de NVIDIA solo lo lee al abrir el juego, así que el nuevo objetivo vale desde la próxima vez.` : 'El nuevo objetivo ya vale.'}</p>`;
-      if (r.fpsSet || r.resSet) h += `<div class="actions wrap">${btn('Como en Ajustes', 'foG|tgtDef|1', 0, 'rotate-ccw')}</div>`;
+      if (r.fpsSet || r.resSet || r.prioritySet) h += `<div class="actions wrap">${btn('Como en Ajustes', 'foG|tgtDef|1', 0, 'rotate-ccw')}</div>`;
     }
   }
   h += `<div class="actions wrap">${btn(foG?.more ? 'Menos opciones' : 'Más opciones','foMore|game',0,'sliders-horizontal')}</div>`;
@@ -655,7 +694,7 @@ function foGameHtml(r) {
   h += foHdrHtml(r);
   if (on) {
     if (!p.comp.v) h += foSec('Generación de fotogramas') + '<p class="info muted">Imágenes que crea la gráfica entre las del juego: más FPS, algo más de retraso. Con un objetivo de más de 60 FPS, siempre; nunca en juegos competitivos u online.</p>' +
-      `<div class="actions wrap">${btn('Generación: por encima de 60 FPS', 'foG|fg|auto', r.fgSet !== 'no', r.fgSet !== 'no' ? 'check' : 'monitor-play')}${btn('Generación: nunca', 'foG|fg|no', r.fgSet === 'no', r.fgSet === 'no' ? 'check' : '')}</div>`;
+      `<div class="actions wrap">${btn('Automática sobre 60 FPS', 'foG|fg|auto', r.fgSet !== 'no', r.fgSet !== 'no' ? 'check' : 'monitor-play')}${btn('Generación: nunca', 'foG|fg|no', r.fgSet === 'no', r.fgSet === 'no' ? 'check' : '')}</div>`;
     h += foSec('Competitivo u online') + `<p class="info muted"><span>En ellos, nunca generación de fotogramas ni OptiScaler: solo el escalado, el límite y menos retraso.</span> <span>${FO_SRC[p.src] || ''}</span></p>` +
       (r.req && r.req.gpu ? `<p class="info muted"><span>Gráfica de referencia</span> <b data-noi18n>${esc(r.req.gpu)}</b></p>` : '') + foCpuHtml(r.cpu) +
       `<div class="actions wrap">${btn('Competitivo: automático', 'foG|comp|auto', p.comp.over === 'auto', p.comp.over === 'auto' ? 'check' : '')}${btn('Es competitivo', 'foG|comp|yes', p.comp.over === 'yes', p.comp.over === 'yes' ? 'check' : 'shield-alert')}${btn('No es competitivo', 'foG|comp|no', p.comp.over === 'no', p.comp.over === 'no' ? 'check' : '')}</div>`;
@@ -718,7 +757,8 @@ async function foAct(k, v, w) {
   if (k === 'foSet') {
     if (v === 'on' && w === '1' && foInfo && foInfo.needAck) { foAsk(); return; }
     const o = {}, step = v === 'fpsStep' || v === 'resStep', was = foInfo ? foInfo.fps + '|' + foInfo.res : '';
-    if (v === 'portable') o.portable=w;
+    if (v === 'priority') o.priority=w;
+    else if (v === 'portable') o.portable=w;
     else if (v === 'clearDefaults') { o.fps=0; o.res=0; }
     else if (step || /^(battery|plugged)(Fps|Res)Step$/.test(v)) o[v] = +w;   // (− y +: un paso en la lista de la pantalla; lib/fpsobjetivo.js)
     else if (v === 'fps') o.fps = foInfo && +w === foInfo.screen.hz ? 0 : +w;   // (los hercios de la pantalla: «0», que sigue a la pantalla si cambia)
@@ -764,7 +804,7 @@ async function foAct(k, v, w) {
     clearTimeout(foApplyTimers.get(key));
     foApplyTimers.delete(key);
     const seq = view.seq = (view.seq || 0) + 1;
-    const r = await api.fpsObj('gameSet', v === 'tgtDef' ? { key, fps: 0, res: 0 } : { key, [v]: w });
+    const r = await api.fpsObj('gameSet', v === 'tgtDef' ? { key, fps: 0, res: 0, priority:'auto' } : { key, [v]: w });
     if (foG !== view || view.seq !== seq) return;
     if (r && !r.error) foG.r = r;
     if (r?.on && r.mode !== 'off' && !r.running && v !== 'hdr') {
@@ -850,7 +890,7 @@ function newsAgo(t) {
   const m = Math.max(0, Math.round((Date.now() - t) / 60000));
   return m < 1 ? 'Ahora' : m < 60 ? `Hace ${m} min` : m < 24 * 60 ? `Hace ${Math.round(m / 60)} h` : fmtDate(t / 1000);
 }
-let appsList = null, redeemCode = null, affOn = false, appsView = 'main', scPending = null;
+let appsList = null, msReturn = '', msBusy = false, affOn = false, appsView = 'main', scPending = null;
 // Los idiomas de toda la app (Ajustes › Idioma): la interfaz, los tráilers y la consola (Consolenido). Los nombres, cada uno en el suyo
 const LANGS = [['es', 'Español', 'Toda la app en español'], ['en', 'English', 'The whole app in English'], ['fr', 'Français', "Toute l'appli en français"], ['de', 'Deutsch', 'Die ganze App auf Deutsch'],
   ['it', 'Italiano', "Tutta l'app in italiano"], ['pt', 'Português', 'Todo o app em português'],
@@ -862,6 +902,7 @@ async function setLang(l, trailers) {
   if (!r) return;
   i18n.set(r.lang, r.dict);
   prefs.uiLang = r.lang;
+  newsReset();
   // (el usuario: "al cambiar a inglés que los juegos se pongan en inglés también") la tienda y las fichas, otra vez en el idioma nuevo
   shop = {}; shopErr = {}; details = {}; shopKnown = {}; shopNew();
   if (trailers !== false) trKill && trKill();
@@ -873,10 +914,10 @@ const ACC_INFO = {
   riot: { n: 'Riot Games', group: 'PC', icon: () => B('riot'), grad: 'linear-gradient(135deg,#2a0b0d,#d13639)', how: 'Inicia sesión en tu cuenta de Riot y listo.', what: 'Tu Riot ID y sus juegos (LoL, VALORANT…), listos para instalar o abrir. Riot no comparte horas ni logros.' },
   gog: { n: 'GOG', group: 'PC', icon: () => B('gog'), grad: 'linear-gradient(135deg,#2a0f3a,#8a45c7)', how: 'Inicia sesión en GOG y listo.', what: 'Toda tu biblioteca de GOG.' },
   psn: { n: 'PlayStation', group: 'Consola', icon: () => B('playstation'), grad: 'linear-gradient(135deg,#00205b,#0070d1)', how: 'Inicia sesión en PlayStation y listo.', what: 'Horas de PS4 y PS5, y tus trofeos. No es un servicio oficial: Sony podría cortarlo.' },
-  xbox: { n: 'Xbox', group: 'Consola', icon: () => '<span class="word">XBOX</span>', grad: 'linear-gradient(135deg,#0b3d14,#2fa84f)', how: '1. Abre xbl.io e inicia sesión con tu cuenta Microsoft. 2. Crea una clave API en tu perfil. 3. Escríbela con el teclado en pantalla.', what: 'Juegos, logros y, cuando Xbox las da, horas. Va a través de OpenXBL, un servicio externo.' },
+  xbox: { n: 'Xbox', group: 'Consola', icon: () => B('xbox')||I('gamepad-2'), grad: 'linear-gradient(135deg,#0b3d14,#2fa84f)', how: '1. Abre xbl.io e inicia sesión con tu cuenta Microsoft. 2. Crea una clave API en tu perfil. 3. Escríbela con el teclado en pantalla.', what: 'Juegos, logros y, cuando Xbox las da, horas. Va a través de OpenXBL, un servicio externo.' },
   // (los amigos de Switch: otra conexión, la de la app Nintendo Switch Online; lib/nsfriends.js)
-  nsf: { n: 'Amigos de Switch', group: 'Consola', icon: () => '<span class="word nin">Switch</span>', grad: 'linear-gradient(135deg,#3a0a12,#e4000f)', how: 'Entra con la cuenta Nintendo de tu consola.', what: 'Tus amigos de Nintendo Switch y Switch 2: quién está conectado y a qué juega, en la pestaña Amigos.', friends: true },
-  nintendo: { n: 'Nintendo', group: 'Consola', icon: () => '<span class="word nin">Nintendo</span>', grad: 'linear-gradient(135deg,#4a0a0a,#e4000f)', how: 'Entra con la cuenta Nintendo de tu consola y elige «Seleccionar esta cuenta».', what: 'Las horas de cada juego de Switch y Switch 2, sacadas del historial de tu cuenta. No es un servicio oficial.' },
+  nsf: { n: 'Amigos de Switch', group: 'Consola', icon: () => B('switch')||I('users'), grad: 'linear-gradient(135deg,#3a0a12,#e4000f)', how: 'Entra con la cuenta Nintendo de tu consola.', what: 'Tus amigos de Nintendo Switch y Switch 2: quién está conectado y a qué juega, en la pestaña Amigos.', friends: true },
+  nintendo: { n: 'Nintendo', group: 'Consola', icon: () => B('switch')||I('gamepad-2'), grad: 'linear-gradient(135deg,#4a0a0a,#e4000f)', how: 'Entra con la cuenta Nintendo de tu consola y elige «Seleccionar esta cuenta».', what: 'Las horas de cada juego de Switch y Switch 2, sacadas del historial de tu cuenta. No es un servicio oficial.' },
 };
 
 // Cuentas sin forma oficial de leer tu biblioteca: antes de conectarlas, un aviso (y con qué se conecta, para que se entienda)
@@ -889,7 +930,7 @@ let sec = 'populares', shop = {}, shopErr = {}, searchTerm = '', details = {};
 // (12-12-2026, «mejora lo rápido que cargan las cosas en la tienda y se ven los precios») shopKnown: lo guardado de cada juego (shopLearn); shopGen cambia
 // con el idioma y con la región: lo que estuviera llegando de antes no se usa
 let shopKnown = {}, shopGen = 0;
-const shopNew = () => { shopGen++; heroIt = null; for (const o of [loading, detLoading]) for (const k in o) delete o[k]; };
+const shopNew = () => { shopGen++; priceRank.clear(); sectionFocus.clear(); searchStatus=null; searchTerm=''; heroIt = null; for (const o of [loading, detLoading]) for (const k in o) delete o[k]; };
 let gSearch = '';   // (el usuario: «en nuestros juegos añade un buscador como hay en la tienda») lo que se busca en Juegos
 const lastKey = {};
 const ovStack = [];
@@ -1259,8 +1300,8 @@ function tile(key, act, o = {}) {
   const ic = !!(o.icon && !o.img && o.icon.includes('class="ico"'));
   // Un color suelto no vale en background-image: se convierte en degradado de un solo color.
   const g = o.grad && o.grad.startsWith('#') ? `linear-gradient(${o.grad},${o.grad})` : (o.grad || grad(o.title));
-  const st = ic ? `--ac:${accentOf(o.grad)}` : `background-image:${g}`;
-  return `<button class="tile f ${o.wide ? 'wide' : ''} ${o.img ? 'img' : ''} ${ic ? 'ic' : ''} ${o.dim ? 'dim' : ''} ${o.wideArt ? 'wideart' : ''} ${o.plats && o.plats.length ? 'haspl' : ''} ${o.cls || ''}" data-k="${esc(key)}" data-act="${esc(act)}"${o.img ? ` data-img="${esc(o.img)}"${o.noArt ? '' : ` data-title="${esc(o.title)}"`}` : ''} style='${st}'>` +
+  const st = o.cls==='appTile' ? `--ac:${accentOf(o.grad)};--art:${g}` : ic ? `--ac:${accentOf(o.grad)}` : `background-image:${g}`;
+  return `<button class="tile f ${o.wide ? 'wide' : ''} ${o.img ? 'img' : ''} ${ic ? 'ic' : ''} ${o.dim ? 'dim' : ''} ${o.wideArt ? 'wideart' : ''} ${o.plats && o.plats.length ? 'haspl' : ''} ${o.cls || ''}" data-k="${esc(key)}" data-act="${esc(act)}"${o.img&&o.title?` aria-label="${esc(o.title)}"`:''}${o.img ? ` data-img="${esc(o.img)}"${o.noArt ? '' : ` data-title="${esc(o.title)}"`}` : ''} style='${st}'>` +
     (o.icon ? `<div class="icon">${o.icon}</div>` : '') +
     (o.badge ? `<small>${o.bico || ''}${esc(o.badge)}</small>` : '') +   // (bico: el icono de la tienda del precio, si no es la del juego: tilePrices)
     (o.badge2 != null ? `<small class="k2${o.badge2 ? '' : ' off'}">${esc(o.badge2).replace('\n', '<br>')}</small>` : '') +   // (la web de claves más barata: ver tilePrices)
@@ -1584,6 +1625,8 @@ function unifiedRaw() {
     if (img && (!e.img || pcKey)) e.img = img;
     const cur = e.plats[plat];
     e.plats[plat] = cur == null ? min : (min == null ? cur : cur + min);
+    if(!e.lastByPlatform)e.lastByPlatform={};
+    e.lastByPlatform[plat]=Math.max(e.lastByPlatform[plat]||0,last||0);
     e.last = Math.max(e.last, last || 0);
   };
   for (const g of lib() || []) { const m = libMin(g); if (m > 0 && !isApp(g)) add(g.title, 'pc', m, libLast(g), g.tile, g.key); }
@@ -1641,9 +1684,11 @@ function ownedWhere(id, title) {
 // (la ficha de PC) y al jugar se pregunta dónde.
 const CONSOLE_PLATS = ['ps5', 'ps4', 'ps3', 'vita', 'xbox', 'switch'];
 const mainCon = e => CONSOLE_PLATS.filter(p => p in e.plats && conOn(p)).sort((a, b) => (e.plats[b] || 0) - (e.plats[a] || 0))[0] || null;
-const consoleGames = memo(() => {
-  const pcN = new Set((lib() || []).map(g => norm(g.title)));
-  return unified().filter(e => !e.pcKey && !pcN.has(norm(e.title)) && !isHidden('cg:' + e.key)).map(e => { const cp = mainCon(e); return cp ? Object.assign({}, e, { cp }) : null; }).filter(Boolean);
+// La biblioteca fusiona ediciones de PC y consola. En Consola sólo cuentan las partidas de las plataformas visibles.
+const consoleGames=memo(()=>unified().filter(e=>mainCon(e)&&!isHidden('cg:'+e.key)).map(e=>consoleRecord(e,'all')));
+const consoleOnly=memo(()=>{
+  const pcNames=new Set((lib()||[]).map(g=>norm(g.title)));
+  return consoleGames().filter(e=>!e.pcKey&&!pcNames.has(norm(e.title)));
 });
 // ¿Ese juego de PC lo tienes también en consola? (lo has jugado en alguna)
 // Capturadora: quien no tiene no ve la pestaña Consola ni las opciones de jugar en la consola desde el PC
@@ -1921,15 +1966,256 @@ function askWhere(g, con) {
     <p>Lo tienes en PC y en ${PLAT[con.cp].n}.</p>
     <div class="actions pick">${btn('En el PC', 'launch|' + g.key, 1, 'monitor')}${srcsFor(con.cp).map(m => btn(`${PLAT[con.cp].n} · ${m === 'cap' ? 'capturadora' : 'Remote Play'}`, 'cePlay|' + m, 0, SRC[m].icon)).join('')}${btn('Cancelar', 'close', 0)}</div>`);
 }
+
+
+function playedTime(minutes){
+  const n=Math.max(0,Math.round(Number(minutes)||0));
+  return n<60?`${n} min`:`${Math.floor(n/60)} h${n%60?' '+n%60+' min':''}`;
+}
+function progressData(list) {
+  const sums=new Map();
+  let completed=0;
+  for(const entry of list){
+    if(allAchievements(entry))completed++;
+    for(const [key,min] of Object.entries(entry.plats))if(+min>0)sums.set(key,(sums.get(key)||0)+Number(min));
+  }
+  const rows=[...sums].sort((a,b)=>b[1]-a[1]);
+  return {rows, time:rows.reduce((n,[,min])=>n+min,0), played:list.length, completed,
+    earned:achievements().reduce((n,a)=>n+(Number(a.cur)||0),0)};
+}
+const totalsByPlatform=memo(()=>progressData(unified()));
+function progressHeader(){
+  const {time,played,completed,earned}=totalsByPlatform();
+  if(!played)return '';
+  const stat=(icon,n,label)=>`<span><b>${n}</b><small>${I(icon)}<span>${label}</span></small></span>`;
+  return `<div class="recordTotals">${stat('clock',playedTime(time),'Tiempo jugado')}${stat('library',played,'Juegos')}${stat('trophy',earned,'Logros')}${stat('circle-check',completed,'Completados')}</div>`;
+}
+function timeBreakdown(plats){
+  const max=Math.max(1,...plats.map(p=>+p[1]||0));
+  return plats.map(([key,min])=>`<div class="timeLine"><span>${esc(PLAT[key]?.n||key)}</span>
+    <i><em style="--label:${PLAT[key]?.c||'#a3bdde'};width:${100*min/max}%"></em></i><b>${playedTime(min)}</b></div>`).join('');
+}
+function progressSummary(){
+  const {time,rows}=totalsByPlatform(),ps=accounts.psn?.trophySummary;
+  return `<div class="recordSheet"><div class="kicker">${I('clock')} Tiempo jugado</div><h2>${playedTime(time)}</h2>
+    ${timeBreakdown(rows)}${ps?`<div class="psLevel">Nivel PlayStation <b>${Number(ps.level)||0}</b>${trophyRow(ps.earned||{})}</div>`:''}
+    <div class="actions">${btn('Conecta tus cuentas','tab|cuentas',0,'user-round-plus')}${btn('Cerrar','close',1,'x')}</div></div>`;
+}
+function progressEmpty(){
+  const none=!unified().length;
+  return `<div class="recordEmpty">${I('trophy')}<h1>${none?'Progreso':progressView==='complete'?'Completados':'A punto'}</h1>
+    <p class="info">${progressView==='complete'?'Aquí aparecerán los juegos con todos los logros de una plataforma.':progressView==='near'?
+      'Aquí verás los juegos en los que te quedan de uno a cinco logros.':'Conecta tus cuentas para ver tus horas y logros.'}</p>
+    <div class="actions gameActions">${none?btn('Conecta tus cuentas','tab|cuentas',1,'user-round-plus'):btn('Más jugados','homePane|time',1,'clock')}</div></div>`;
+}
+function progressSeries(e,view){
+  const sets=achFor(e).filter(x=>x.total>0);
+  if(view==='near')return sets.filter(x=>x.cur>0&&x.total-x.cur>0&&x.total-x.cur<=5)
+    .sort((a,b)=>(a.total-a.cur)-(b.total-b.cur)||b.cur-a.cur)[0];
+  return sets.sort((a,b)=>b.cur/b.total-a.cur/a.total)[0];
+}
+function earnedPercent(a){
+  if(!a||!(a.total>0))return 0;
+  return +a.cur>=+a.total?100:Math.max(0,Math.min(99,Math.round((+a.cur||0)*100/a.total)));
+}
+function artThumb(e){
+  const src=e.img?` data-img="${esc(e.img)}"`:'';
+  return `<span aria-hidden="true" class="recordThumb wideart"${src} style="background-image:${grad(e.title)}">${!src?I('gamepad-2'):''}</span>`;
+}
+function progressCard(e,index){
+  const set=progressSeries(e,progressView), pct=earnedPercent(set);
+  const recent=progressView==='recent',near=progressView==='near';
+  const date=recent&&fmtDate(e.last);
+  const platforms=Object.keys(e.plats).map(p=>PLAT[p]?.n).filter(Boolean).join(' · ');
+  const action=set&&achFor(e).length===1?'ach|'+set.key:'focusHero';
+  const stats=near&&set?`<b>${I('trophy')} ${set.cur} / ${set.total}</b>`:e.total?`<b>${playedTime(e.total)}</b>`:'';
+  return `<button class="recordRow f${pct===100?' allGold':''}" data-k="${esc(e.key)}" data-act="${esc(action)}">
+    <span class="rankNum">${String(index+1).padStart(2,'0')}</span>${artThumb(e)}
+    <span class="recordName"><b data-noi18n>${esc(e.title)}</b><small>${esc(date||platforms)}</small></span>
+    <span class="recordStat">${stats}${set?`<small><i><em style="width:${pct}%"></em></i>${pct===100?I('trophy'):''}${pct}%</small>`:''}</span></button>`;
+}
+function progressHero(k){
+  if(k==='_load')return R.juegos.hero(k);
+  const e=unified().find(x=>x.key===k);
+  if(!e){setBg(null,'horas');return progressEmpty();}
+  const game=e.pcKey&&(lib()||[]).find(x=>x.key===e.pcKey);
+  const art=game?.hero||e.img, date=fmtDate(e.last);
+  setBg(art,e.title);
+  trailer(game?.store==='steam'?{id:game.id}:{title:e.title});
+  const sets=achFor(e).filter(a=>a.total>0),selected=progressSeries(e,progressView);
+  if(selected&&sets[0]!==selected)sets.unshift(...sets.splice(sets.indexOf(selected),1));
+  const split=Object.entries(e.plats).filter(p=>p[1]>0).sort((a,b)=>b[1]-a[1]);
+  const actions=sets.map(a=>{
+    const pct=earnedPercent(a);
+    return `<button class="btn f awardLine${pct===100?' allGold':''}" data-act="ach|${esc(a.key)}">
+      <span>${I('trophy')} <b>${esc(achPlat(a))}</b> <span>${a.cur} / ${a.total}</span><strong>${pct}%</strong>${I('chevron-right')}</span>
+      <i><em style="width:${pct}%"></em></i></button>`;
+  }).join('');
+  return `<div class="recordPage"><div class="recordBanner" style="background-image:${art?esc(cssUrl(art))+',':''}${grad(e.title)}">
+    <div class="recordTitle"><div class="kicker">${esc(Object.keys(e.plats).map(p=>PLAT[p]?.n||p).join(' · '))}</div>
+    <h1 data-noi18n>${esc(e.title)}</h1></div></div>
+    <div class="recordDetail"><div class="recordTime">${e.total?`<b>${I('clock')}${playedTime(e.total)}</b>`:''}${date?`<span><span>Última partida</span> · ${esc(date)}</span>`:''}</div>
+    ${split.length>1?timeBreakdown(split):''}
+    ${actions?`<div class="recordAwards"><h2>Logros</h2>${actions}</div>`:`<div class="actions gameActions">${btn('Resumen','progressSheet',1,'clock')}</div>`}</div></div>`;
+}
+function allAchievements(e){return achFor(e).some(a=>a.total>0&&+a.cur>=+a.total);}
+function platformPic(f){
+  const u=String(f.avatar||'').replace(/^http:/i,'https:');
+  if(/^https:\/\//i.test(u))return u;
+  return pnPic(f);
+}
+function platformFriend(f){
+  const playing=f.state==='playing';
+  const sub=playing?[f.game||'Jugando',f.plat==='switch'&&f.device].filter(Boolean).join(' · '):f.state==='online'?'Conectado':'Desconectado';
+  const state=playing?'play':f.state==='online'?'on':'';
+  return friendRow(frKey(f),f,{cls:state,sub,avatar:platformPic(f),brand:B(FR_BR[f.plat])});
+}
+function achievementMeter(e) {
+  if(!e) return '';
+  const available=achFor(e).filter(x=>x.total>0);
+  const best=available.sort((a,b)=>b.cur/b.total-a.cur/a.total)[0];
+  if(!best) return '';
+  const pct=Math.min(100,Math.max(0,Math.round(100*best.cur/best.total)));
+  return `<span class="gameMeter" title="${esc(best.plat || 'Logros')}">${I('trophy')}${available.length>1?esc(achPlat(best)):''}<b>${Number(best.cur)||0} / ${Number(best.total)}</b><i><em style="width:${pct}%"></em></i></span>`;
+}
+function gameFacts(e,min,last) {
+  const meter=achievementMeter(e),date=fmtDate(last);
+  if(!min&&!date&&!meter)return '';
+  return `<div class="gameFacts">${min?`<span>${I('clock')}<b>${fmtH(min)}</b></span>`:''}${meter}${date?`<span class="gameLast">Última partida · ${date}</span>`:''}</div>`;
+}
+function gameStatus(store, label, active) {
+  return `<div class="kicker gameStatus">${store}<span class="${active?'ready':''}">${label}</span></div>`;
+}
+function gameProgress(e) {
+  return e?btn('Progreso','hours|'+e.key,0,'trophy'):'';
+}
+
+let consoleView='links';
+function consoleTabs() {
+  const games=consoleGames();
+  const options=[['links','Conexiones',I('tv')],['all','Mis juegos',I('library')]];
+  const platforms=CON_GROUPS.filter(([g])=>games.some(e=>Object.keys(e.plats).some(p=>conOn(p)&&conGrp(p)===g)));
+  if(platforms.length>1)for(const [g,n] of platforms) options.push([g,n,B(g==='ps'?'playstation':g)]);
+  return options;
+}
+function consoleRecord(e,group){
+  const keys=Object.keys(e.plats).filter(p=>p!=='pc'&&conOn(p)&&(group==='all'||group==='links'||conGrp(p)===group));
+  const when=p=>e.lastByPlatform?.[p]??e.last??0;
+  keys.sort((a,b)=>when(b)-when(a)||(e.plats[b]||0)-(e.plats[a]||0));
+  const cp=keys[0];
+  return {...e,cp,last:when(cp),total:keys.reduce((sum,k)=>sum+(+e.plats[k]||0),0),plats:Object.fromEntries(keys.map(k=>[k,e.plats[k]]))};
+}
+function activeConsoleGame(k){
+  const e=consoleGames().find(x=>'cg:'+x.key===k);
+  return e&&tab==='consola'&&consoleView!=='links'&&consoleView!=='all'?consoleRecord(e,consoleView):e;
+}
+function consoleEntries(){
+  if(!consoleTabs().some(([v])=>v===consoleView))consoleView='links';
+  if(consoleView==='links')return [];
+  return consoleGames().filter(e=>consoleView==='all'||Object.keys(e.plats).some(p=>conOn(p)&&conGrp(p)===consoleView))
+    .map(e=>consoleView==='all'?e:consoleRecord(e,consoleView))
+    .sort((a,b)=>(b.last||0)-(a.last||0)||a.title.localeCompare(b.title));
+}
+function consoleIcon(m){
+  return m==='cap'?I('tv'):B(m==='ps5'?'playstation':'xbox')||I('gamepad-2');
+}
+const consoleColor=m=>m==='cap'?'#65e4d8':m==='ps5'?'#77acff':'#81ec9b';
+// Dibujos vectoriales de los dispositivos. Todas las piezas comparten la misma luz.
+function deviceIllustration(m){
+  const id='hw'+m, ink=k=>`url(#${id}${k})`;
+  const metal=(k,colors,axis='x2="1" y2=".35"')=>`<linearGradient id="${id}${k}" ${axis}>${colors.map((c,i)=>`<stop offset="${i/(colors.length-1)}" stop-color="${c}"/>`).join('')}</linearGradient>`;
+  const cap=`<g transform="translate(-6 11) rotate(-12 165 118)">
+    <path d="M75 101Q21 93 23 38T-250 -12" stroke="#151e29" fill="none" stroke-width="9"/>
+    <path d="M75 99Q21 91 23 37T-250 -14" stroke="#607280" fill="none" stroke-width="1.7"/>
+    <g transform="translate(-250 -13) rotate(-17)">
+      <rect x="-45" y="-9" width="48" height="18" rx="4" fill="#141e2e" stroke="#384c62"/>
+      <rect x="-65" y="-6" width="21" height="12" rx="2" fill="#a9b5c5"/>
+      <path d="M-59 -3h6m-6 6h6" stroke="#3b495d" stroke-width="2.4"/>
+    </g>
+    <path d="M48 79l25 9v22l-25-10z" fill="#162435"/>
+    <path d="M63 87L169 49Q180 45 191 49L300 91L301 131Q301 141 292 144L167 195Q157 199 146 194L54 152Q47 149 47 141L47 100Z" fill="${ink('edge')}" stroke="#0f1824" stroke-width="1.5"/>
+    <path d="M152 158L299 101V132Q301 141 292 144L165 195Q158 198 152 196Z" fill="${ink('face')}"/>
+    <path d="M57 89L169 46Q180 42 191 46L292 86Q309 93 296 102L166 155Q156 159 145 155L53 110Q38 99 57 89Z" fill="${ink('plate')}" stroke="#8ba8b5" stroke-width="1.5"/>
+    <path d="M60 92L171 50Q181 46 191 50L288 88Q301 94 290 99L165 150Q156 154 146 150L59 108Q44 100 60 92Z" fill="${ink('brushed')}"/>
+    <path d="M85 95L172 61Q180 58 190 62L269 94" stroke="#adfaff" opacity=".25" fill="none"/>
+    <g transform="matrix(.95 .44 -1 .4 174 95)" fill="currentColor"><path d="M-24-20L21 0-24 20V9L-3 0-24-9Z"/></g>
+    <path d="M61 127l66 32" stroke="#172932" stroke-width="6" stroke-linecap="round"/>
+    <path d="M61 127l66 32" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/>
+    <g transform="translate(178 165) skewY(-22)" stroke="#8194a3" fill="#02070c">
+      <path d="M0-8h32v10l-5 5H5L0 2Z M42-8h32v10l-5 5H47l-5-5Z"/>
+      <path d="M7-1H25 M49-1H67" stroke="#bd9b58" stroke-width="2"/><rect x="83" y="-6" rx="4" width="17" height="9"/>
+    </g></g>`;
+  const ps=`<ellipse cx="176" cy="219" rx="89" ry="12" fill="#080d18"/>
+    <path d="M169 39L238 22Q213 96 222 201L153 218Z" fill="${ink('ceramic')}"/>
+    <path d="M102 32L158 50L228 28Q207 98 218 206L161 219L113 203Q119 102 102 32Z" fill="${ink('face')}"/>
+    <path d="M147 52L215 31Q193 96 211 205L168 214Q187 129 147 52" fill="#060a12"/>
+    <path d="M156 55L211 34Q189 98 208 205L180 213Q188 126 156 55" fill="${ink('edge')}"/>
+    <path d="M132 45Q160 103 146 208" stroke="#76e2ff" stroke-width="4" fill="none"/>
+    <path d="M138 45Q167 105 151 211" stroke="#1364fa" stroke-width="4" fill="none"/>
+    <path d="M90 14Q107 96 96 185L145 211Q155 104 129 42Z" fill="${ink('ceramic')}" stroke="#cddaff"/>
+    <path d="M169 51L250 9Q221 87 234 203L173 217Q189 131 169 51Z" fill="${ink('white')}" stroke="#fbfdff" stroke-width="1.5"/>
+    <path d="M169 53L250 9Q221 87 234 203" fill="none" stroke="white" opacity=".85"/>
+    <path d="M163 58Q181 125 169 208" stroke="currentColor" stroke-width="2" fill="none"/>
+    <path d="M163 147v10m-1 7v11" stroke="#8794a2" stroke-width="3" stroke-linecap="round"/>
+    <path d="M175 136L229 118M101 113L148 136" fill="none" stroke="#3b4959" stroke-width="2"/>`;
+  const xbox=`<path d="M106 34L186 51V225L106 201Z" fill="${ink('edge')}"/>
+    <path d="M186 51L252 28V203L186 225Z" fill="${ink('face')}"/>
+    <path d="M106 34L173 13L252 28L186 51Z" fill="#455457" stroke="#758387" stroke-width=".8"/>
+    <g transform="matrix(1 .207 -.89 .28 173 14)"><rect width="79" height="74" fill="${ink('vents')}"/></g>
+    <path d="M186 53V223" stroke="#869596" opacity=".4"/>
+    <path d="M124 108V184" stroke="#010406" stroke-width="3" stroke-linecap="round"/>
+    <path d="M124 108V184" stroke="#8fa0a4" stroke-width=".65" opacity=".4"/>
+    <circle cx="163" cy="65" r="8" fill="#f3ffff"/>
+    <path d="M157 61q7-3 12 9M169 61q-7-3-12 9" stroke="#273437" stroke-width="2" fill="none"/>
+    <g transform="translate(155 197) skewY(16)"><rect x="0" y="0" width="15" height="5" rx=".8" fill="#000"/><circle cx="7" cy="-9" r="2.4" fill="#0c1012"/></g>`;
+  return `<svg class="deviceArt" viewBox="0 0 330 246" aria-hidden="true">
+    <defs>
+      ${metal('edge',['#566976','#2a3644','#10161f'])}${metal('face',['#101824','#03070e'])}
+      ${metal('plate',['#819ba6','#304656','#101925'])}${metal('brushed',['#405967','#1d2b37','#0f1f28'])}
+      ${metal('white',['#8296b8','#dbe7fd','#fcfeff','#9baac0'])}${metal('ceramic',['#ecf6ff','#8d9eba','#435168'])}
+      <pattern id="${id}vents" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="3.1" fill="#0a110e"/><circle cx="4" cy="3" r="1.8" fill="#82e664"/></pattern>
+    </defs>${m==='cap'?cap:m==='ps5'?ps:xbox}</svg>`;
+}
+function sourceCard(m){
+  const live=ceLive(m), cap=m==='cap',ps=m==='ps5',unpaired=ps&&rpInfo?.ps5?.paired===false;
+  const name=cap?'Capturadora':ps?'PlayStation 5':'Xbox Series';
+  const detail=live?'En marcha':cap?ceInfo?.cap?.device||'HDMI':ps?unpaired?'Sin conectar':rpInfo?.ps5?.nick||'Remote Play':'xbox.com/play';
+  const label=live?'Volver':unpaired?'Vincular':cap?'Abrir':'Jugar';
+  const tag=cap?['HDMI',ceInfo?.cap?.size&&SIZE_N[ceInfo.cap.size]].filter(Boolean).join(' · '):'Remote Play';
+  return `<button class="deviceCard f${live?' live':''}" style="--source:${consoleColor(m)}" data-k="src:${m}" data-act="cePlay|${m}">
+    <span class="deviceBrand">${consoleIcon(m)}<span>${esc(tag)}</span></span>${deviceIllustration(m)}
+    <span class="deviceCopy"><b>${name}</b><small>${esc(detail)}</small></span>
+    <span class="deviceGo">${I(unpaired&&!live?'link':'play')}<span>${label}</span></span></button>`;
+}
+const latestOnConsole=memo(()=>consoleGames().slice().sort((a,b)=>b.last-a.last||a.title.localeCompare(b.title)).slice(0,5));
+function recentConsoles(){
+  const recent=latestOnConsole();
+  if(!recent.length)return `<div class="recentEmpty">${I('library')}<div><h2>Mis juegos</h2><p>Conecta tus cuentas para ver tus últimas partidas.</p></div>${btn('Conecta tus cuentas','tab|cuentas',1,'user-round-plus')}</div>`;
+  const cards=recent.map(e=>{
+    const action=canPlayCon(e.cp)?'conAsk|cg:'+e.key:'hours|'+e.key;
+    const time=e.plats[e.cp];
+    return `<button class="recentGame f" data-act="${esc(action)}">
+      <span class="recentCover" style="background-image:${e.img?esc(cssUrl(e.img))+',':''}${grad(e.title)}">
+      ${!e.img?I('gamepad-2'):''}<small>${esc(PLAT[e.cp]?.n||'Consola')}</small></span>
+      <b data-noi18n>${esc(e.title)}</b>${time?`<span>${playedTime(time)}</span>`:''}</button>`;
+  }).join('');
+  return `<div class="recentTop"><h2>Últimas partidas</h2><button class="f" data-act="homePane|all">Mis juegos ${I('chevron-right')}</button></div><div class="recentDeck">${cards}</div>`;
+}
+function consoleGameCard(e){
+  const p=Object.keys(e.plats).filter(p=>conOn(p));
+  const act=canPlayCon(e.cp)?'conAsk|cg:'+e.key:'hours|'+e.key;
+  return `<button class="consoleGame f" data-act="${esc(act)}" data-k="${esc('cg:'+e.key)}">${artThumb(e)}
+    <span><b data-noi18n>${esc(e.title)}</b><small>${esc(p.map(k=>PLAT[k]?.n).filter(Boolean).join(' · '))}${e.total?' · '+playedTime(e.total):''}</small></span></button>`;
+}
 function consoleHero(e) {
   setBg(e.img, e.title); trailer({ title: e.title });
-  // (las horas y los logros solo salen en Progreso)
+
   const ps = Object.keys(e.plats).filter(p => p !== 'pc' && conOn(p) && PLAT[p]).map(p => PLAT[p].n);
-  return `<div class="kicker">${I('tv')} ${ps.join(' · ')}</div><h1>${esc(e.title)}</h1>
-    ${e.last ? `<div class="stats"><span class="st">${I('clock')}Última vez: ${fmtDate(e.last)}</span></div>` : ''}
-    ${canPlayCon(e.cp) ? `<div class="actions">${btn(srcsFor(e.cp).length ? 'Jugar en la consola' : 'Jugar con Remote Play', 'conAsk|cg:' + e.key, 1, srcsFor(e.cp).length ? 'tv' : 'wifi')}</div>` : ''}${optHint('cg:' + e.key)}`;
+  const local=srcsFor(e.cp).length>0;
+  return `${gameStatus(I('tv')+' Consola',ps.join(' · '),true)}<h1>${esc(e.title)}</h1>
+    <div class="gameMeta">${mcLine({e,title:e.title})}${gameFacts(e,e.total,e.last)}</div>
+    <div class="actions gameActions">${canPlayCon(e.cp)?btn(local?'Jugar en la consola':'Jugar con Remote Play','conAsk|cg:'+e.key,1,local?'tv':'wifi'):''}${gameProgress(e)}</div>${optHint('cg:'+e.key)}`;
 }
-// ---------- mini tráilers (de fondo, sin sonido; se descargan y se guardan) ----------
 let trTimer = null, trWant = null;
 const TR_VOLS = [0.25, 0.5, 0.75, 1];
 const trVol = () => 0.15;   // volumen de los tráilers con sonido (vienen masterizados muy altos)
@@ -1977,7 +2263,7 @@ function trailer(q) {
   const k = q ? String(q.id || q.title || '') : '';
   if (k && k === trWant && (v.classList.contains('on') || (yt && yt.k === k))) return;
   trWant = k; v.classList.remove('on'); v.pause(); ytStop();
-  if (!k || (trEnded && trEnded.k === k)) return;
+  if (!k || tab==='horas' || (trEnded && trEnded.k === k)) return;
   trTimer = setTimeout(async () => {
     // Con sonido al pasar (Ajustes): directamente el tráiler completo con su sonido
     if (hoverSound()) { if (trWant === k && document.hasFocus()) trailerFull(true); return; }
@@ -2022,7 +2308,7 @@ function trViewOn() {
   return true;
 }
 // (12-12-2026, revisión legal) al salir de la pantalla completa, el de YouTube se para: no puede seguir sonando por detrás de la app (ver ytShow)
-function trViewOff() { if (!trView) return false; trView = false; document.body.classList.remove('trview'); if (fullTr && fullTr.yt) stopFull(); return true; }
+function trViewOff() { if (!trView) return false; trView = false; document.body.classList.remove('trview'); if (fullTr && (fullTr.yt||tab==='horas')) stopFull(); return true; }
 const hoverSound = () => true;   // (tráiler con sonido ya al pararte en un juego)
 async function trailerFull(hover) {
   if (gameOpen()) return;
@@ -2162,7 +2448,7 @@ const trophyRow = e => `<div class="tro">${Object.entries(TROPHY).map(([k, [n, c
 
 // ---------- secciones ----------
 // Orden y filtro de la pestaña Juegos (se guardan en los ajustes)
-const G_SORTS = [['recent', 'Recientes'], ['az', 'A-Z'], ['za', 'Z-A'], ['mc', 'Nota de Metacritic']];
+const G_SORTS = [['recent', 'Recientes'], ['az', 'A-Z'], ['za', 'Z-A'], ['mc', 'Metacritic ↓']];
 const G_FILTERS = [['all', 'Todos'], ['m:playing', 'Jugando'], ['m:done', 'Pasados'], ['inst', 'Instalados'], ['st:steam', 'Steam'], ['st:epic', 'Epic'], ['st:gog', 'GOG'], ['st:xbox', 'Xbox (PC)'], ['st:riot', 'Riot'], ['st:rockstar', 'Rockstar'], ['st:ea', 'EA'], ['st:ubisoft', 'Ubisoft'], ['st:battlenet', 'Battle.net'],
   ['c:ps', 'PlayStation'], ['c:xbox', 'Xbox'], ['c:switch', 'Nintendo Switch'], ['cat:coop', 'Cooperativo'], ['cat:online', 'Multijugador online'], ['demo', 'Demos']];
 // Categorías de cada juego (cooperativo / multijugador online): de su ficha de Steam o, si no está en Steam, de Wikidata.
@@ -2186,13 +2472,23 @@ api.on('appCover', d => {
   const el = $('launch');
   if (d) {
     launchingNow = '_vfg'; trKill(); musicLevel();
+    // Una sola apertura desde la pulsación hasta que la ventana esté preparada.
+    if(appPending?.entered && $('appTransition').classList.contains('show')){
+      const pending=appPending;
+      pending.covered=true;
+      clearTimeout(pending.timeout);
+      pending.timeout=setTimeout(()=>appFinish(pending),31000);
+      $('appTransition').querySelector('p').textContent=d.kicker||'Mejorando la imagen';
+      return;
+    }
     el.style.backgroundImage = '';
     // (el usuario: «al entrar a Spotify o Discord me sale mejorando imagen, para qué quiero que se mejore la imagen ahí») al abrir una
     // app sin la mejora, «Abriendo…»; «Mejorando la imagen», solo con la mejora (main.js / lib/apps.js mandan el texto)
     const k = d.kicker || 'Mejorando la imagen';
     el.innerHTML = `<div class="lbox"><div class="lring"></div><div class="kicker">${k === 'Abriendo…' ? I('play') : I('tv')} ${esc(k)}</div><h1>${esc(d.name || '')}</h1></div>`;
-    el.classList.add('show');
-  } else if (launchingNow === '_vfg') launchDone();
+    showLaunch(el);
+  } else if(appPending?.covered)appFinish(appPending);
+  else if (launchingNow === '_vfg') launchDone();
 });
 api.on('ceOff', what => { if (what === 'reposo') restStart(); else if (what === 'suspender') api.power('suspender'); });
 // (el usuario, en su otro PC: «el Remote Play pone que está iniciando, se cierra y vuelve al launcher») la consola se ha cerrado nada
@@ -2274,9 +2570,13 @@ function dedupe(items) {
   }
   return out;
 }
-// En «Multijugador online» y «Cooperativo», primero los que son eso de verdad (2 = de la lista, 1 = su ficha de Steam); luego, el orden elegido
-const gSort = f => { if (prefs.gSort === 'mc') mcAsk(gameItems() || []); const by = G_BY[prefs.gSort] || G_BY.recent, c = f === 'cat:online' ? 'coreOnline' : f === 'cat:coop' ? 'coreCoop' : null;
-  return c ? (a, b) => b[c] - a[c] || by(a, b) : by; };
+function gSort(f) {
+  // En cooperativo y online la prioridad de la categoría solo se usa con los demás órdenes.
+  if (prefs.gSort === 'mc') return G_BY.mc;
+  const by = G_BY[prefs.gSort] || G_BY.recent;
+  const c = f === 'cat:online' ? 'coreOnline' : f === 'cat:coop' ? 'coreCoop' : null;
+  return c ? (a, b) => b[c] - a[c] || by(a, b) : by;
+}
 // Todos los juegos (PC y consola juntos) con sus etiquetas para los filtros. null mientras se buscan.
 // Lo usan la fila del modo consola y la biblioteca del modo escritorio.
 const gameItems = memo(gameItemsRaw);
@@ -2285,7 +2585,7 @@ function gameItemsRaw() {
   if (!L0) return null;
   const L = L0.filter(g => !isHidden(g.key));
   // (Ajustes › Mis consolas: los juegos de consola pueden no salir en Juegos; siguen en Consola y en Progreso)
-  const C = prefs.conInGames === false ? [] : consoleGames();
+  const C = prefs.conInGames === false ? [] : consoleOnly();
   const U = unified();
   const ueOf = g => consoleIx().u.get(g.key) || (consoleOf(g) || {}).e;
   const pcPlats = g => { const u = ueOf(g); return new Set(['st:' + g.store, ...(u ? Object.keys(u.plats).filter(conOn).map(p => 'c:' + conGrp(p)) : [])]); };
@@ -2332,27 +2632,40 @@ function mkGhostHero(x) {
 }
 const gFiltNow = () => gFilters.some(([k]) => k === prefs.gFilt) ? prefs.gFilt : 'all';
 const byFilt = (items, f) => f === 'demo' ? items.filter(x => x.tags.has('demo')) : items.filter(x => !x.tags.has('demo') && (f === 'all' ? !x.r : x.tags.has(f)));
+const gameTitles = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
 const G_BY = {
   recent: (a, b) => b.last - a.last || a.title.localeCompare(b.title),   // (por la última vez que lo jugaste, instalado o no)
-  az: (a, b) => a.title.localeCompare(b.title, 'es', { sensitivity: 'base', numeric: true }),
-  za: (a, b) => b.title.localeCompare(a.title, 'es', { sensitivity: 'base', numeric: true }),
+  az: (a, b) => gameTitles.compare(a.title, b.title),
+  za: (a, b) => gameTitles.compare(b.title, a.title),
   time: (a, b) => b.min - a.min || b.last - a.last,
-  // (13-12-2026) por la nota de Metacritic (la que da Steam: mcOf); sin nota, al final, por nombre
-  mc: (a, b) => mcSortOf(b, 'lib') - mcSortOf(a, 'lib') || a.title.localeCompare(b.title, 'es', { sensitivity: 'base', numeric: true }),
+  // La misma nota que se muestra en la tarjeta. Sin nota, al final por título.
+  mc: (a, b) => (mcOf(b) ?? -1) - (mcOf(a) ?? -1) || G_BY.az(a, b),
 };
 // ---------- la nota de Metacritic (13-12-2026; 14-12-2026: en todos los juegos posibles) ----------
 // Solo la nota de Metacritic, nunca leída de metacritic.com (lib/storeapi.js mcScores): la de la ficha de Steam, la que da RAWG o la de Wikidata,
 // guardada 30 días en este PC. Se pide la de toda la biblioteca y la de las secciones de la Tienda nada más arrancar (mcWarm); llega por lotes (mcReady).
 // (14-12-2026, el usuario: «la insignia tapa otros iconos») en las tarjetas va en una esquina (mcShow), en la línea del nombre
-const MC = {}, MCS = {}, mcAsked = new Set();
+const MC = {}, MCS = {}, mcPlatforms = {}, mcAsked = new Set();
 // (13-12-2026) los que no son de Steam -Epic, GOG, Xbox, consola-, por su nombre: 't:<nombre>', y los de consola con su plataforma ('@ps', '@xbox',
 // '@switch': la nota de un juego de PS5 es la de PS5)
-const mcPlat = x => { if (x && x.e && x.e.plats) { const k = Object.keys(x.e.plats); if (k.includes('pc')) return ''; const g = k.map(conGrp).find(Boolean); return g || ''; }
-  const st = String((x && x.store) || ''); return st === 'ps' || st === 'xbox' ? st : st === 'nintendo' || st === 'switch' ? 'switch' : ''; };
+const mcPlat = x => { if (x?.store === 'xbox' && (x.launch?.shell || /^xbox:/.test(x.key || ''))) return ''; if (x && x.e && x.e.plats) { const k = Object.keys(x.e.plats); if (k.includes('pc')) return ''; if(k.length===1 && ['ps4','ps5','switch2'].includes(k[0])) return k[0]; const g = k.map(conGrp).find(Boolean); return g || ''; }
+  const st = String((x && x.store) || '');
+  if (st==='ps' && /^PS[45]$/i.test(x.platform || '')) return x.platform.toLowerCase();
+  if (['nintendo','switch'].includes(st) && /switch\s*2/i.test(x.platform||'')) return 'switch2';
+  return st === 'ps' || st === 'xbox' ? st : st === 'nintendo' || st === 'switch' ? 'switch' : ''; };
 const mcId = x => { const k = String((x && x.key) || ''), m = /^(?:own:)?steam:(\d+)$/.exec(k); if (m) return m[1]; if (x && !x.key && !x.store && /^\d{1,10}$/.test(String(x.id || ''))) return String(x.id);
   const t = x && baseTitle(x.title).replace(/\s+/g, ' ').trim(), p = mcPlat(x); return t && t.length <= 120 ? 't:' + t + (p ? '@' + p : '') : null; };
 const mcOf = x => { const id = mcId(x); return id && MC[id] != null ? MC[id] : null; };
-const mcPut = r => { if (!r) return false; const f = r.__f || {}; delete r.__f; Object.assign(MC, r); Object.assign(MCS, f); return Object.keys(r).length > 0; };
+const mcPut = r => {
+  if (!r) return false;
+  const {__f={},__platforms={},...values}=r;
+  Object.assign(mcPlatforms,__platforms);
+  for (const [id,score] of Object.entries(values)) {
+    MC[id] = Number.isInteger(score) && score>0 && score<=100 ? score : null;
+    MCS[id] = MC[id] ? __f[id] || '' : '';
+  }
+  return Object.keys(values).length>0;
+};
 // (lo que se le pasa: el id y, de los de Steam, su nombre y su año, para buscarlo en RAWG si Steam y Wikidata no la saben)
 function mcAsk(list, front) {
   const L = (list || []).map(x => { const id = mcId(x); return id && !mcAsked.has(id) ? { id, t: /^\d/.test(id) ? x.title : undefined, y: x.year || undefined } : null; }).filter(Boolean);
@@ -2375,7 +2688,7 @@ async function mcWarm() {
 (function mcWarmLoop() { setTimeout(() => mcWarm().catch(() => {}).then(() => { if (!mcWarmed) mcWarmLoop(); }), 2500); })();
 // (las condiciones de RAWG: donde sale una nota suya, «Datos de RAWG» con enlace a su web)
 const mcRawg = () => mcShow() && Object.values(MCS).includes('rawg') ? `<button class="chip f" data-act="rawg|">Datos de RAWG</button>` : '';
-const mcSuffix = id => ({ rawg: ' · General', general: ' · General', original: ' · Original', 'ref:PC': ' · PC', 'ref:PS': ' · PS', 'ref:PS5': ' · PS5', 'ref:Xbox Series X': ' · Xbox Series X', 'ref:Xbox': ' · Xbox', 'ref:Switch': ' · Switch' })[MCS[id]] || ({ps:' · PS', xbox:' · Xbox', switch:' · Switch'})[String(id).split('@').pop()] || ' · PC';
+const mcSuffix = id => /^ref:(?:PS4|PS5|Xbox One|Xbox Series X|Switch 2|Switch|PC|Xbox|PS)$/.test(MCS[id]) ? ' · ' + MCS[id].slice(4) : ({ rawg: ' · General', general: ' · General', original: ' · Original', 'ref:PC': ' · PC', 'ref:PS': ' · PS', 'ref:PS5': ' · PS5', 'ref:Xbox Series X': ' · Xbox Series X', 'ref:Xbox': ' · Xbox', 'ref:Switch': ' · Switch' })[MCS[id]] || ({ps:' · PS',ps4:' · PS',ps5:' · PS', xbox:' · Xbox', switch:' · Switch',switch2:' · Switch'})[String(id).split('@').pop()] || ' · PC';
 const mcLabel = x => {
   const score = mcOf(x);
   if (!mcShow()) return null;
@@ -2383,6 +2696,21 @@ const mcLabel = x => {
   return score + mcSuffix(mcId(x));
 };
 const mcCls = v => v === '—' ? 'unknown' : parseInt(v,10) >= 75 ? 'hi' : parseInt(v,10) >= 50 ? 'mid' : 'lo';
+function mcLineInner(id, fallback) {
+  const v=MC[id] || fallback;
+  if (!v) return '<span class="mcs unknown">—</span><span>Metacritic</span>';
+  const main=MC[id]?mcSuffix(id):' · PC';
+  const other=(mcPlatforms[id] || []).filter(([platform])=>!main.endsWith(' · '+platform));
+  return `<span class="mcs ${mcCls(v)}">${Number(v)}</span><span>Metacritic${main}</span>`+
+    (other.length ? '<span class="mcCompare">'+other.map(([platform,score])=>`<span>${esc(platform)} <b>${Number(score)}</b></span>`).join('')+'</span>' : '')+
+    (MCS[id]==='rawg'?'<button class="chip f" data-act="rawg|">Datos de RAWG</button>':'');
+}
+function mcLine(x, fallback) {
+  const id=mcId(x);
+  if (!id) return '';
+  mcAsk([x],true);
+  return `<div class="info mcline" data-mcid="${esc(id)}">${mcLineInner(id, fallback)}</div>`;
+}
 const mcPillD = x => { const v = mcLabel(x); return v == null ? '' : `<b class="mcs ${mcCls(v)}" data-noi18n>Metacritic ${v}</b>`; };
 // las tarjetas de la fila de la Tienda, en el orden por nota de ahora, sin rehacerlas (las carátulas no parpadean y el foco se queda)
 // (14-12-2026) el foco está en una tarjeta de la fila (te estás moviendo por ella): el elemento, o null
@@ -2397,10 +2725,7 @@ function mcFront(list, key) {
   api.metacritic(L, true, true).then(r => { if (mcPut(r)) mcRe(); }).catch(() => L.forEach(o => mcAsked.delete(o.id)));
 }
 const mcShow = () => tab === 'juegos' || tab === 'tienda';
-// (14-12-2026, el usuario, build 50: «con ordenar por nota de Metacritic todo se mueve» y «abro un juego en la Biblioteca y de repente cambia a
-// otro») cada nota que llegaba volvía a ordenar la fila o la cuadrícula mientras mirabas. Ahora el orden por nota usa la nota que tenía cada
-// juego al abrir esa pestaña o sección (mcSortOf): las que llegan después solo ponen su insignia en su sitio; el orden nuevo, al volver a
-// entrar o al cambiar el orden. mcSnap[ámbito]: Map id → nota (lib: la Biblioteca; shop:<sección>: la Tienda)
+// La tienda conserva el orden al recorrer una sección. La biblioteca usa las notas actuales.
 const mcSnap = {};
 const mcSnapReset = scope => { if (scope) delete mcSnap[scope]; else for (const k of Object.keys(mcSnap)) delete mcSnap[k]; };
 function mcSortOf(x, scope) {
@@ -2409,34 +2734,120 @@ function mcSortOf(x, scope) {
   return M.get(id);
 }
 let mcSnapSec = null;
-let mcReT = null;
+let mcReT = null, mcAutoSince = null;
+// Si al abrir la biblioteca aún no hay notas, la primera ficha es provisional.
+// En cuanto el usuario navega, la selección le pertenece.
+function mcAutoStart(unrated) {
+  mcAutoSince = prefs.gSort === 'mc' && unrated ? lastInputAt : null;
+}
+function mcFollowFirst(list) {
+  if (mcAutoSince !== lastInputAt || prefs.gSort !== 'mc' || launchingNow) return false;
+  const first = list.firstElementChild, focus = document.activeElement;
+  return first && (focus === first || (deskLib() && focus === document.body && first.dataset.k === dSel));
+}
 function mcRe() {
   for (const line of document.querySelectorAll('[data-mcid]')) {
-    const value = MC[line.dataset.mcid], badge = line.querySelector('.mcs');
-    if (value && badge) { badge.textContent = value; badge.className = 'mcs ' + mcCls(value); badge.nextElementSibling.textContent = 'Metacritic' + mcSuffix(line.dataset.mcid); }
+    if (MC[line.dataset.mcid] || tab === 'juegos') {
+      const html = mcLineInner(line.dataset.mcid);
+      if (line.innerHTML !== html) line.innerHTML = html;
+    }
   }
-  clearTimeout(mcReT);
+  // Agrupa respuestas sin aplazar la actualización si siguen llegando más notas.
+  if (mcReT) return;
   mcReT = setTimeout(() => {
-    // (14-12-2026, build 50) una nota que llega: solo su insignia, en su sitio. Nada de volver a ordenar, repintar, mover el foco ni desplazar
+    mcReT = null;
     if (tab === 'juegos') mcBadgesLib();
     else if (tab === 'tienda') cardPaint();
-  }, 600);
+  }, tab === 'juegos' && prefs.gSort === 'mc' ? 200 : 600);
 }
-// La insignia de Metacritic de las tarjetas de la Biblioteca que se ven (la fila del modo consola y la cuadrícula o lista del escritorio), en su sitio
 function mcBadgesLib() {
+  const desktop = deskLib(), list = $(desktop ? 'dGrid' : 'rail');
   const by = new Map((gameItems() || []).map(x => [x.key, x]));
-  for (const t of document.querySelectorAll('#rail [data-k], #dGrid [data-k]')) {
-    const x = by.get(t.dataset.k); if (!x) continue;
-    const v = mcLabel(x), d = !!t.closest('#dGrid'), m = t.querySelector('.mcs');
-    if (v == null) { if (m) m.remove(); continue; }
+  const rows = [], changed = new Set();
+  for (const t of list.children) {
+    const x = by.get(t.dataset.k);
+    if (!x) continue;
+    rows.push(t);
+    const v = mcLabel(x), m = t.querySelector('.mcs');
     if (m && m.textContent === 'Metacritic ' + v) continue;
-    const h = d ? mcPillD(x) : `<b class="mcs tc ${mcCls(v)}" data-noi18n>Metacritic ${v}</b>`;
+    changed.add(t);
+    const h = desktop ? mcPillD(x) : `<b class="mcs tc ${mcCls(v)}" data-noi18n>Metacritic ${v}</b>`;
     if (m) { m.outerHTML = h; continue; }
     const dt = t.querySelector('.dT'), lab = t.querySelector('.lab');
-    if (d && dt) dt.insertAdjacentHTML('beforeend', h); else if (lab) lab.insertAdjacentHTML('beforebegin', h);
+    if (desktop && dt) dt.insertAdjacentHTML('beforeend', h); else if (lab) lab.insertAdjacentHTML('beforebegin', h);
+  }
+  if (!changed.size) return;
+  if (desktop) deskLast = null;
+  else railLast.html = null;
+  if (prefs.gSort !== 'mc') return;
+
+  // El resto ya está en orden. Mover solo las tarjetas modificadas mantiene el
+  // foco, las imágenes cargadas y el vínculo de cada botón con su juego.
+  const item = t => by.get(t.dataset.k);
+  rows.sort((a, b) => G_BY.mc(item(a), item(b)));
+  const focus = document.activeElement, follow = mcFollowFirst(list);
+  let next = null, moved = false;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const t = rows[i];
+    if (changed.has(t) && t.nextElementSibling !== next) {
+      if (list.moveBefore) list.moveBefore(t, next);
+      else list.insertBefore(t, next);
+      moved = true;
+    }
+    next = t;
+  }
+  if (!moved) return;
+  if (follow || focus?.matches('[data-act="gSorts"], [data-act="gSort|mc"], [data-act="dSort|mc"]')) {
+    const first = rows[0].dataset.k;
+    if (desktop) {
+      list.scrollTop = 0;
+      if (dSel !== first) deskSelect(first);
+    } else {
+      if (follow) rows[0].focus({ preventScroll: true });
+      if (lastKey.juegos !== first) hero(first);
+      railTo(rows[0], true);
+    }
+  } else if (list.contains(focus)) {
+    if (document.activeElement !== focus) focus.focus({ preventScroll: true });
+    if (desktop) focus.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    else railTo(focus, true);
   }
 }
 api.on('mcReady', got => { if (mcPut(got)) mcRe(); });
+const appColor = a => /^#[0-9a-f]{6}$/i.test(a.c) ? a.c : '#485d97';
+const appGlyph = a => B(a.id) || (a.id==='prime' ? '<span class="appWord primeMark" data-noi18n>prime</span>' :
+  a.id==='disney' ? '<span class="appWord disneyMark" data-noi18n>Disney+</span>' : '') || I(a.local?'app-window':a.sc?'link':a.id==='chrome'?'globe':'film');
+let appPending=null;
+function appTransition(a) {
+  const box=$('appTransition'), title=a.n||'App', motion=!fxOff();
+  const source=motion&&(lastKey.apps==='app:'+a.id?$('hero').querySelector('.appStamp'):$('rail').querySelector(`[data-k="app:${CSS.escape(a.id)}"]`));
+  const from=source&&source.getBoundingClientRect();
+  const logo=appGlyph(a), wasOpen=!!a.open;
+  box.style.setProperty('--brand',appColor(a));
+  box.innerHTML=`<div class="appEmblem"><div class="appStamp">${logo}</div></div>
+    <h2 data-noi18n>${esc(title)}</h2><p>${wasOpen?'Volviendo a la app…':'Abriendo…'}</p><div class="appPulse"></div>`;
+  box.classList.add('show');
+  if(!motion)return;
+  const next=box.querySelector('.appStamp'), to=next.getBoundingClientRect();
+  if(!to.width||!next.animate)return;
+  const dx=from?.width?from.x+from.width/2-to.x-to.width/2:0;
+  const dy=from?.width?from.y+from.height/2-to.y-to.height/2:24;
+  const scale=from?.width?Math.max(.5,Math.min(1.7,from.width/to.width)):.84;
+  next.animate([
+    {transform:`translate3d(${dx}px,${dy}px,0) scale(${scale}) rotate(${from?.width?4:0}deg)`,easing:'cubic-bezier(.15,.78,.22,1)'},
+    {transform:'translate3d(0,0,0) scale(1.035)',offset:.72,easing:'ease-out'},
+    {transform:'none'}
+  ],{duration:wasOpen?250:395});
+}
+function appFinish(id) {
+  if (!appPending || (id && appPending!==id)) return;
+  const pending=appPending;
+  appPending=null;
+  clearTimeout(pending.timeout);
+  $('appTransition').classList.remove('show');
+  if(pending.covered&&launchingNow==='_vfg')launchDone();
+}
+window.addEventListener('blur',()=>{if(!appPending?.covered)appFinish();});
 const R = {
   juegos: {
     rail() {
@@ -2448,7 +2859,7 @@ const R = {
       items = byFilt(items, f);
       if (gSearch) { const q = srchN(gSearch); items = items.filter(x => srchN(x.title).includes(q));
         if (!items.length) return tile('_gsearch', 'gSearch', { title: `Nada con «${gSearch}»`, sub: 'Pulsa A para buscar otra cosa', icon: I('search'), grad: '#151a24' }); }
-      if (!items.length) return tile('_nofilt', 'noop', { title: f === 'm:playing' ? 'No estás jugando a nada' : f === 'm:done' ? 'Aún no hay juegos pasados' : 'Ningún juego con este filtro', icon: I('search'), grad: '#151a24' });
+      if (!items.length) return tile('_nofilt', 'gFilt|all', { title: f === 'm:playing' ? 'No estás jugando a nada' : f === 'm:done' ? 'Aún no hay juegos pasados' : 'Ningún juego con este filtro', icon: I('search'), grad: '#151a24' });
       items.sort(gSort(f));
       // (13-12-2026) la nota de toda la biblioteca, poco a poco y en segundo plano: primero las de los que se ven (los 24 primeros), y en la tarjeta
       mcAsk(items.slice(0, 24), true); mcAsk(items.slice(24));
@@ -2459,19 +2870,19 @@ const R = {
     hero(k) {
       if (k === '_load') { setBg(null, 'x'); return `<div class="kicker">Playnido</div><h1>Buscando tus juegos…</h1>`; }
       const gx = mkGhost(k); if (gx) return mkGhostHero(gx);
-      if (k.startsWith('cg:')) { const e = consoleGames().find(x => 'cg:' + x.key === k); return e ? consoleHero(e) : ''; }
-      if (k === '_gsearch') { setBg(null, 'x'); return `<div class="kicker">${I('search')} Buscar</div><h1>Nada con «${esc(gSearch)}»</h1><p class="info">Pulsa A para buscar otra cosa</p>`; }
+      if (k.startsWith('cg:')) { const e = activeConsoleGame(k); return e ? consoleHero(e) : ''; }
+      if (k === '_gsearch') { setBg(null, 'x'); return `<div class="kicker">${I('search')} Buscar</div><h1>Sin resultados para «${esc(gSearch)}»</h1><p class="info">Pulsa A para buscar otra cosa</p>`; }
       if (k === '_nofilt') { setBg(null, 'x'); return `<div class="kicker">Filtro</div><h1>No hay juegos aquí</h1><p class="info">${prefs.gFilt === 'm:playing' || prefs.gFilt === 'm:done' ? `Ponte en un juego (en <b>Todos</b>) y pulsa <b>Options</b> (o la tecla <b>O</b>) → <b>${prefs.gFilt === 'm:playing' ? 'Lo estoy jugando' : 'Ya me lo he pasado'}</b>.<br>` : ''}Prueba con otro filtro, o con <b>Todos</b>.</p>`; }
-      if (k === '_none') { setBg(null, 'x'); return `<div class="kicker">Biblioteca</div><h1>Aún no hay nada por aquí</h1><p class="info">No hay juegos instalados de Steam, Epic, GOG ni Xbox. Conecta tus tiendas en <b>Cuentas</b> y saldrán también los que tienes sin instalar.</p>`; }
+      if (k === '_none') { setBg(null, 'x'); return `<div class="kicker">Biblioteca</div><h1>Tu biblioteca está vacía</h1><p class="info">No hay juegos instalados de Steam, Epic, GOG ni Xbox. Conecta tus tiendas en <b>Cuentas</b> y saldrán también los que tienes sin instalar.</p>`; }
       if (k === '_addGame') { setBg(null, 'x'); return `<div class="kicker">${I('plus')} Biblioteca</div><h1>Añadir un juego</h1><p class="info">Cualquier juego de este PC que no sea de una tienda (o de una que Playnido no lee): eliges su programa (.exe o un acceso directo) y sale en tu biblioteca para abrirlo desde aquí. No cuenta horas ni sale en tu perfil: solo valen las horas de las tiendas y las consolas.</p><div class="actions">${btn('Elegir el programa', 'addGameNC', 1, 'plus')}</div><p class="info muted">Se abre la ventana de Windows para elegir el archivo: con el ratón, o con el mando moviendo el cursor.</p>`; }
       const g = lib().find(x => x.key === k); if (!g) return '';
-      setBg(g.hero, g.title); trailer(g.store === 'steam' ? { id: g.id } : { title: g.title });
-      // (las horas y los logros solo salen en Progreso)
-      const lp = fmtDate(libLast(g));
-      const con = consoleOf(g);
-      return `<div class="kicker">${esc(STORE[g.store])}${con ? ' · ' + PLAT[con.cp].n : ''} · ${g.installed ? 'Instalado' : 'No instalado'}${running.has(g.key) ? ' · <span class="ok">Jugando ahora</span>' : ''}</div><h1>${esc(baseTitle(g.title))}</h1>
-        ${lp ? `<div class="stats"><span class="st">${I('clock')}Última vez: ${lp}</span></div>` : ''}
-        <div class="actions">${g.custom ? playBtn(g) + btn('Quitar de Playnido', 'customDel|' + g.key, 0, 'trash-2') : g.installed ? playBtn(g) : btn('Instalar', 'install|' + g.key, 1, 'download') + (con && canPlayCon(con.cp) ? btn(`Jugar en ${PLAT[con.cp].n}`, 'conAsk|pc:' + g.key, 0, 'tv') : '')}${g.installed ? foBtn(g) : ''}</div>${optHint(g.key)}`;
+      setBg(g.hero || g.tile, g.title); trailer(g.store === 'steam' ? { id: g.id } : { title: g.title });
+      const con=consoleOf(g), e=consoleIx().u.get(g.key)||con?.e, live=running.has(g.key);
+      const store=(B(g.store)||I('gamepad-2'))+esc(STORE[g.store]||'Biblioteca')+(con?' · '+PLAT[con.cp].n:'');
+      const status=live?'Jugando ahora':g.installed?'Instalado':'No instalado';
+      return `${gameStatus(store,status,live||g.installed)}<h1>${esc(baseTitle(g.title))}</h1>
+        <div class="gameMeta">${mcLine(g)}${gameFacts(e,libMin(g),libLast(g))}</div>
+        <div class="actions gameActions">${g.custom ? playBtn(g) + btn('Quitar de Playnido', 'customDel|' + g.key, 0, 'trash-2') : g.installed ? playBtn(g) : btn('Instalar', 'install|' + g.key, 1, 'download') + (con && canPlayCon(con.cp) ? btn(`Jugar en ${PLAT[con.cp].n}`, 'conAsk|pc:' + g.key, 0, 'tv') : '')}${g.installed ? foBtn(g) : ''}${gameProgress(e)}</div>${optHint(g.key)}`;
     },
   },
   amigos: {
@@ -2480,68 +2891,49 @@ const R = {
       return frSrc === 'pn' ? pnRail() : R.amigos.platRail();
     },
     platRail() {
-      if (!accounts.psn && !accounts.steam && !accounts.xbox && !accounts.nsf) return tile('_noacc', 'tab|cuentas', { wide: 1, title: 'Conecta una cuenta', sub: 'PlayStation, Steam o Switch', icon: I('user-round-plus'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' });
-      if (!friends) return loadingTile('Buscando a tus amigos…');
-      if (!friends.length) return tile('_none', 'noop', { wide: 1, title: 'No hay amigos', sub: 'Agrégalos en PlayStation, Steam o tu Switch', icon: I('user-round-plus'), grad: '#151a24' });
-      // (el usuario: «en amigos, separa Steam de Nintendo, PlayStation, Epic, Xbox…») una pestaña por plataforma, delante de la lista
-      const ps = FR_PLATS.filter(p => friends.some(x => x.plat === p));
-      if (frPlat !== 'all' && !ps.includes(frPlat)) frPlat = 'all';
-      const tabs = ps.length > 1 ? [['all', 'Todos', friends.length]].concat(ps.map(p => [p, FR_PN[p] || p, friends.filter(x => x.plat === p).length]))
-        .map(([p, n, c]) => tile('frp:' + p, 'frPlat|' + p, { wide: 1, title: n, sub: `${c} · ${nOn(friends.filter(x => (p === 'all' || x.plat === p) && x.state !== 'offline').length)}`, icon: p === 'all' ? I('users') : B(FR_BR[p] || p) || I('users'), grad: frPlat === p ? 'linear-gradient(135deg,#1d3f7a,#4a7ce0)' : 'linear-gradient(135deg,#141822,#2a3142)', cls: frPlat === p ? 'on' : '' })).join('') : '';
-      return frSorted().filter(f => frPlat === 'all' || f.plat === frPlat).map(f => tile(frKey(f), 'focusHero', { img: f.avatar && f.avatar.replace(/^http:/, 'https:'), noArt: 1, cls: 'friend', title: f.name, plats: [f.plat === 'psn' ? 'ps' : f.plat], badge: f.state === 'playing' ? f.game : f.state === 'online' ? 'Conectado' : '', dim: f.state === 'offline', grad: '#151a24' })).join('');
+      if (!accounts.psn && !accounts.steam && !accounts.xbox && !accounts.nsf)
+        return friendPrompt('_noacc', 'Conecta una cuenta', 'PlayStation, Steam, Xbox o Switch', 'user-round-plus', 'tab|cuentas');
+      if (!friends) return friendPrompt('_load', 'Buscando a tus amigos…', '', 'refresh-cw', 'noop');
+      if (!friends.length && accounts.nsf && loadFriends.nsfErr)
+        return friendPrompt('_none', 'No se pudo actualizar Switch', 'Reintentar', 'refresh-cw', 'frRetry');
+      if (!friends.length) return friendPrompt('_none', 'No hay amigos', 'Otras plataformas', 'users');
+      if (frPlat === 'switch' && accounts.nsf && !friends.some(x=>x.plat==='switch'))
+        return friendPrompt('_none', 'Nintendo Switch', loadFriends.nsfErr ? 'No se pudo actualizar la lista' : 'Sin amigos visibles', 'users');
+      if (frPlat !== 'all' && !friends.some(x=>x.plat===frPlat)) frPlat = 'all';
+      return frSorted().filter(f => frPlat === 'all' || f.plat === frPlat).map(platformFriend).join('');
     },
     hero(k) {
-      if (k === 'frs:pn' || k === 'frs:plat') { setBg(null, 'amigos');
-        return k === 'frs:pn' ? `<div class="kicker">Amigos</div><h1>Amigos de Playnido</h1><p class="info">Tus amigos que usan Playnido, con un código: a qué juegan, sus horas y sus logros de todas sus plataformas.</p><div class="actions">${btn('Ver', 'frSrc|pn', 1, 'users')}</div>`
-          : `<div class="kicker">Amigos</div><h1>Otras plataformas</h1><p class="info">Tus amigos de PlayStation, Steam y Xbox, de las cuentas que conectes en Cuentas.</p><div class="actions">${btn('Ver', 'frSrc|plat', 1, 'users')}</div>`; }
-      if (k.startsWith('pn:')) return pnHero(k);
-      return R.amigos.platHero(k);
+      if (k.startsWith('pn:f:') || k.startsWith('pn:in:') || k.startsWith('pn:out:')) return pnHero(k);
+      if (k.startsWith('fr:')) return R.amigos.platHero(k);
+      setBg(null, 'amigos');
+      const body = k.startsWith('pn:') ? pnHero(k) : k === '_load' ? '<h1>Buscando a tus amigos…</h1>' :
+        `<h1>¿Quién está jugando?</h1><p class="info">Tus amigos de PlayStation, Steam, Xbox y Nintendo Switch.</p>
+         <div class="actions">${btn('Cuentas', 'tab|cuentas', 1, 'link')}${loadFriends.nsfErr ? btn('Reintentar Switch','frRetry',0,'refresh-cw') : ''}</div>`;
+      return `<div class="friendIntro"><div class="introSymbol">${I(k === 'pn:_off' ? 'wifi-off' : 'users')}</div>${body}</div>`;
     },
     platHero(k) {
-      if (k.startsWith('frp:')) { setBg(null, 'amigos'); const p = k.slice(4), l = (friends || []).filter(x => p === 'all' || x.plat === p);
-        return `<div class="kicker">Amigos</div><h1>${p === 'all' ? 'Todos' : esc(FR_PN[p] || p)}</h1><p class="info">${l.filter(x => x.state === 'playing').length} jugando · ${nOn(l.filter(x => x.state !== 'offline').length)} · ${l.length} en total</p><div class="actions">${btn('Ver', 'frPlat|' + p, 1, 'users')}</div>${p === 'all' ? '<p class="info muted">Epic Games no deja que otras apps vean tu lista de amigos, así que esos no pueden salir aquí.' + (accounts.nsf ? '' : '<br>Los de Nintendo Switch salen si conectas Amigos de Switch en Cuentas.') + '</p>' : ''}`; }
-      if (k === '_noacc' || k === '_none' || k === '_load') { setBg(null, 'amigos'); return `<div class="kicker">Amigos</div><h1>¿Quién está jugando?</h1><p class="info">Tus amigos de <b>PlayStation</b>, <b>Steam</b> y <b>Nintendo Switch</b>: quién está en línea, a qué juega y cómo va. Si alguien se pone a jugar, te avisamos.<br>${k === '_noacc' ? 'Conecta PlayStation, Steam o Amigos de Switch en <b>Cuentas</b> para verlos.' : k === '_load' ? 'Cargando…' : 'Los que agregues en PlayStation o Steam aparecerán aquí.'}</p>`; }
       const f = (friends || []).find(x => frKey(x) === k); if (!f) return '';
-      const pn = f.plat === 'psn' ? 'PlayStation' : f.plat === 'xbox' ? 'Xbox' : f.plat === 'switch' ? 'Nintendo' : 'Steam';
-      if (f.state === 'playing') { setBg(f.gameImg || f.avatar, f.game); trailer({ title: f.game }); } else setBg(null, f.name);
-      const st = f.state === 'playing' ? `<span class="st ok">${I('play')}Jugando a <b>${esc(f.game)}</b>${f.device ? ' · ' + esc(f.device) : ''}</span>`
-        : f.state === 'online' ? `<span class="st ok">Conectado${f.device ? ' · ' + esc(f.device) : ''}</span>`
-        : `<span class="st">${I('clock')}${f.last ? 'Última vez: ' + fmtDate(f.last) : esc(f.lastText || 'Desconectado')}</span>`;
-      return `<div class="kicker">${pn}${f.plat !== 'steam' && f.device ? ' · ' + esc(f.device) : ''}</div><h1>${esc(f.name)}</h1>
-        <div class="stats">${st}</div>
-        <div class="actions">${f.plat === 'switch' ? '' : btn('Ver su progreso', 'frProg|' + k, 1, 'trophy')}${f.plat === 'steam' ? btn('Abrir el chat de Steam', 'frChat|' + k, 0, 'message-circle') : ''}${btn(frMuted(k) ? 'Avisos: desactivados' : 'Avisos: activados', 'frMute|' + k, 0, frMuted(k) ? 'volume-x' : 'volume-2')}</div>${f.plat === 'steam' && f.state === 'playing' ? frJoinCheck(k, f) : ''}
-        ${prefs.frNotif === false ? '<p class="info muted">Los avisos de amigos están desactivados para todos en <b>Ajustes</b>.</p>' : ''}`;
+      const state = f.state === 'playing' ? 'play' : f.state === 'online' ? 'on' : '';
+      const status = state === 'play' ? 'Jugando' : state ? 'Conectado' : f.last ? 'Última vez: ' + fmtDate(f.last) : f.lastText || 'Desconectado';
+      setBg(null, 'amigos');
+      if (state === 'play' && f.game) trailer({ title: f.game });
+      const steam = f.plat === 'steam';
+      if (steam && state === 'play') frJoinCheck(k, f);
+      return friendProfile(f, {
+        network:f.plat, label:FR_PN[f.plat] || f.plat, state, status, device:state && f.device,
+        art:state === 'play' && f.gameImg, game:state === 'play' && f.game,
+        actions:(f.plat === 'switch' ? '' : btn('Ver su progreso', 'frProg|' + k, 1, 'trophy')) +
+          (steam ? btn('Abrir el chat de Steam', 'frChat|' + k, 0, 'message-circle') : '') + friendAlerts(k),
+        extra:prefs.frNotif === false ? '<p class="info muted">Los avisos de amigos están desactivados para todos en <b>Ajustes</b>.</p>' : ''
+      });
     },
   },
   horas: {
     rail() {
       if (!games) return loadingTile('Cargando horas…');
-      return tile('_all', 'focusHero', { wide: 1, title: 'Resumen', sub: 'Todas las plataformas', icon: I('clock'), grad: 'linear-gradient(135deg,#1b2440,#4a68c9)' }) +
-        unified().map(e => { const ac = achFor(e); return tile(e.key, ac.length === 1 ? 'ach|' + ac[0].key : 'focusHero', { img: e.img, title: e.title, badge: (e.total ? fmtH(e.total) : 'Jugado') + (ac.length ? ` · ${ac[0].pct || 0} %` : '') }); }).join('');
+      return progressItems().map(progressCard).join('') || `<button class="recordRow recordNone f" data-k="_none" data-act="${unified().length?'homePane|time':'tab|cuentas'}">${I(unified().length?'clock':'user-round-plus')}${unified().length?'Más jugados':'Conecta tus cuentas'}</button>`;
     },
-    hero(k) {
-      if (k === '_load') return R.juegos.hero(k);
-      const list = unified();
-      if (k === '_all') {
-        setBg(null, 'horas');
-        const by = {};
-        for (const e of list) for (const [p, v] of Object.entries(e.plats)) by[p] = (by[p] || 0) + (v || 0);
-        const rows = Object.entries(by).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([p, v]) => ({ n: PLAT[p].n, c: PLAT[p].c, m: v }));
-        const off = [!accounts.psn && { n: 'PlayStation', c: PLAT.ps5.c, off: 'Sin conectar' }, !accounts.xbox && { n: 'Xbox', c: PLAT.xbox.c, off: 'Sin conectar' }, !accounts.nintendo && { n: 'Switch', c: PLAT.switch.c, off: 'Sin conectar' }].filter(Boolean);
-        return `<div class="kicker">Progreso · horas jugadas</div><h1>${fmtH(rows.reduce((a, r) => a + r.m, 0))} en total</h1>${bars([...rows, ...off])}
-          ${(() => { const al = achievements(), ts = accounts.psn && accounts.psn.trophySummary; return al.length ? `<p class="info"><b>${al.reduce((s, a) => s + (a.cur || 0), 0)}</b> logros conseguidos en ${al.length === 1 ? '1 juego' : al.length + ' juegos'}${ts ? ` · Nivel PlayStation <b>${ts.level}</b>` : ''}</p>${ts ? trophyRow(ts.earned || {}) : ''}` : ''; })()}
-          <p class="info">Elige un juego para ver sus horas y sus logros.</p>`;
-      }
-      const e = list.find(x => x.key === k); if (!e) return '';
-      const g = e.pcKey && (lib() || []).find(x => x.key === e.pcKey);
-      setBg(g ? g.hero : e.img, e.title); trailer(g && g.store === 'steam' ? { id: g.id } : { title: e.title });
-      const rows = Object.entries(e.plats).map(([p, v]) => ({ n: PLAT[p].n, c: PLAT[p].c, m: v }));
-      const ach = achFor(e);
-      return `<div class="kicker">Horas jugadas${rows.length > 1 ? ` · ${rows.length} plataformas` : ''}</div><h1>${esc(e.title)}${e.total ? ': ' + fmtH(e.total) : ''}</h1>${bars(rows)}
-        ${ach.map(a => progress(a.pct, `Logros de ${achPlat(a)}: ${a.cur} de ${a.total}`)).join('')}
-        <p class="info">${e.last ? `Última vez: ${fmtDate(e.last)}` : ''}</p>
-        <div class="actions">${ach.map(a => btn(`Ver logros de ${esc(achPlat(a))}`, 'ach|' + a.key, 1, 'trophy')).join('')}</div>`;
-    },
+    hero: progressHero,
   },
   logros: {
     rail() {
@@ -2571,11 +2963,11 @@ const R = {
   tienda: {
     rail() {
       if (sec !== 'chollos') cholloHold = null;   // (los chollos se quedan en su sitio solo mientras sigues en su sección)
-      if (sec !== mcSnapSec) { mcSnapReset('shop:' + sec); mcSnapSec = sec; }   // (el orden por nota, con las notas de ahora: al entrar en la sección)
+      if (sec !== mcSnapSec) { priceRank.clear(); mcSnapReset('shop:' + sec); mcSnapSec = sec; }   // (el orden por nota, con las notas de ahora: al entrar en la sección)
       // (el usuario: "quita Instant Gaming y demás de Claves; que abra la sección de canjear clave del launcher respectivo") solo canjear:
       // una casilla por tienda, que pide la clave y abre su página de canjear (la de Steam, Epic, PlayStation…) con la clave ya puesta
       if (sec === 'saldo') return giftRail();
-      if (sec === 'claves') return giftRail() + REDEEM.map(([id, n, br]) => tile('k:' + id, 'redeemFor|' + id, { wide: 1, title: 'Canjear en ' + n, sub: 'Escribe la clave y se abre su página de canjear', icon: (br && B(br)) || I('key'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' })).join('');
+      if (sec === 'claves') return REDEEM.map(([id, n, br]) => tile('k:' + id, 'redeemFor|' + id, { wide: 1, title: 'Canjear en ' + n, sub: microsoftKey(id) ? 'Introduce el código en Microsoft' : 'Escribe la clave y se abre su página de canjear', icon: (br && B(br)) || I('key'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' })).join('');
       if (sec === 'buscar') {
         const s = shop['buscar:' + searchTerm];
         return tile('_search', 'search', { wide: 1, title: searchTerm ? `Buscar otra vez` : 'Buscar un juego', sub: searchTerm ? `«${searchTerm}»` : 'Con el teclado en pantalla', icon: I('search'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' }) +
@@ -2618,7 +3010,8 @@ const R = {
     hero(k) {
       if (k === '_load') { setBg(null, 'tienda'); return `<div class="kicker">Tienda</div><h1>Cargando juegos…</h1>`; }
       if (k === '_err') { setBg(null, 'err'); return `<div class="kicker">Tienda</div><h1>No se ha podido cargar</h1><p class="info">${esc(shopErr[sec] || '')}</p>`; }
-      if (k === '_search') { setBg(null, 'buscar'); return `<div class="kicker">Tienda</div><h1>Busca cualquier juego</h1><p class="info">Pulsa <b>A</b> y escribe el nombre.</p>`; }
+      if (k === '_search') return searchIntro();
+      if (k === '_chollo0') { setBg(null,'ofertas'); return '<div class="kicker">Claves</div><h1>'+(cholloBusy?'Comparando precios…':'Sin chollos por ahora')+'</h1><p class="info">Aquí aparecen claves que cuestan al menos un '+CH_PCT+' % menos que en tiendas oficiales.</p><div class="actions">'+btn('Ver ofertas','sec|ofertas',1,'discount')+'</div>'; }
       if (k === '_watch0') { setBg(null, 'seguimiento'); return `<div class="kicker">Tienda · Seguimiento</div><h1>Tu lista de seguimiento</h1><p class="info">Los juegos que quieres tener a la vista, con sus precios de todas las tiendas. Para añadir uno, en su ficha de la Tienda pulsa «Añadir a Seguimiento».</p>`; }
       if (k.startsWith('g:')) {
         const gk = k.slice(2), G = GIFT[gk]; if (!G) return '';
@@ -2630,6 +3023,7 @@ const R = {
       if (k.startsWith('k:')) {
         const x = REDEEM.find(z => 'k:' + z[0] === k); if (!x) return '';
         setBg(null, 'claves');
+        if (microsoftKey(x[0])) return `<div class="kicker">Tienda · Claves</div><h1>Canjear en ${esc(x[1])}</h1><p class="info">Escribe el código en la web de Microsoft. Si es un juego de PC, instálalo desde tu biblioteca y actualiza la lista.</p><div class="actions wrap">${btn('Canjear en Microsoft','redeemFor|ms',1,'key')}${btn('Abrir biblioteca','msLibrary',0,'library')}${btn('Actualizar juegos','refreshMS',0,'refresh-cw')}</div>`;
         return `<div class="kicker">Tienda · Claves</div><h1>Canjear una clave de ${esc(x[1])}</h1><p class="info">Pulsa <b>A</b>, escribe la clave con el teclado en pantalla (con o sin guiones) y se abre la página de canjear de ${esc(x[1])} con tu cuenta, con la clave ya puesta (si no se puede, queda copiada).</p>
           <div class="actions">${btn('Canjear en ' + esc(x[1]), 'redeemFor|' + x[0], 1, 'key')}</div>`;
       }
@@ -2657,7 +3051,8 @@ const R = {
       const owned = ownedWhere(id, d.title || x.title);
       const p = d.price || x.price;
       const buy = [];
-      if (!heroSoft) trailer(x.store ? { title: x.title, year: x.year } : { id });   // (al ponerse al día no: volvería a empezar su espera)
+      if (!heroSoft) trailer(x.store ? { title: x.title, year: x.year } : { id });
+      if (!storeExpanded()) return storeIntro(x,d,owned);
       {
         // Todas las ofertas en la moneda de tu región, ordenadas (la más barata va primero y marcada): gameOffers, lo mismo que enseña su
         // tarjeta de la fila (12-12-2026: antes cada una lo calculaba a su manera y no coincidían)
@@ -2705,8 +3100,8 @@ const R = {
       }
       // (11-12-2026: Instant Gaming, siempre a mano, también mientras se buscaban los precios: un botón «Ver precio en Instant Gaming». 12-12-2026,
       // el usuario: «¿por qué das la opción de ver precio si no hay stock?»: ya no; su precio sale en su tarjeta en cuanto llega, si lo tiene)
-      return `<div class="kicker">${x.platform ? esc(x.platform) + (d.genres && d.genres.length ? ' · ' : '') : ''}${d.genres && d.genres.length ? esc(d.genres.slice(0, 3).join(' · ')) : x.platform ? '' : 'Tienda'}${owned.length ? ` · <span class="ok">${I('circle-check')}Ya lo tienes en ${esc(owned.join(', '))}</span>` : ''}</div><h1>${esc(baseTitle(d.title || x.title))}</h1>
-        ${(() => { mcAsk([x], true); const v = d.mc != null ? d.mc : mcOf(x); if (d.mc != null && !x.store) { MC[String(x.id)] = d.mc; MCS[String(x.id)] = 'steam'; } return v != null ? `<p class="info mcline" data-mcid="${esc(mcId(x) || '')}"><span class="mcs ${v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo'}">${v}</span><span>${d.mc == null ? 'Metacritic' + mcSuffix(mcId(x)) : 'Metacritic · PC'}</span>${d.mc == null && MCS[mcId(x)] === 'rawg' ? `<button class="chip f" data-act="rawg|">Datos de RAWG</button>` : ''}</p>` : `<p class="info mcline" data-mcid="${esc(mcId(x) || '')}"><span class="mcs unknown">—</span><span>Metacritic</span></p>`; })()}
+      return `<div class="offerTop">${btn("Volver a la tienda","storeBack",0,"chevron-left")}<span>Comparar precios</span></div><div class="kicker">${x.platform ? esc(x.platform) + (d.genres && d.genres.length ? ' · ' : '') : ''}${d.genres && d.genres.length ? esc(d.genres.slice(0, 3).join(' · ')) : x.platform ? '' : 'Tienda'}${owned.length ? ` · <span class="ok">${I('circle-check')}Ya lo tienes en ${esc(owned.join(', '))}</span>` : ''}</div><h1>${esc(baseTitle(d.title || x.title))}</h1>
+        ${mcLine(x,!x.store ? d.mc : null)}
         ${buy.many ? '' : `<p class="info clamp">${p ? `<span class="big">${eur(p.final)}</span>${p.discount ? ` <span class="strike">${eur(p.initial)}</span> (−${p.discount} %)` : ''}<br>` : ''}${esc(d.desc || '')}</p>`}
         <div class="actions buy">${buy.join('')}</div>`;
     },
@@ -2714,35 +3109,21 @@ const R = {
   consola: {
     rail() {
       if (!ceInfo) return loadingTile('Preparando la consola…');
-      const C = consoleGames().slice().sort((x, y) => (y.last || 0) - (x.last || 0) || x.title.localeCompare(y.title));
-      // Un icono por cada forma de jugar: la capturadora y el Remote Play de la PS5 y de la Xbox (lo que tengas activado)
-      const card = m => {
-        const live = ceLive(m), sc = SRC[m];
-        return `<button class="ceBig f src-${m} ${live ? 'live' : ''} ${srcList().length > 1 ? 'duo' : ''}" data-k="src:${m}" data-act="cePlay|${m}">
-        <span class="screen"><span class="scan"></span>${m === 'cap' ? I('tv') : m === 'ps5' ? B('playstation') : B('xbox')}${live ? '<span class="rec"></span>' : ''}</span>
-        <span class="ceText"><em>${esc(sc.n)}</em><b>${live ? 'Volver' : 'Jugar'}</b><small>${live ? 'Sigue en marcha' : esc(sc.sub)}</small></span></button>`;
-      };
-      const srcs = !ceInfo.path ? tile('ceMissing', 'noop', { wide: 1, title: 'Consola no disponible', icon: I('triangle-alert'), grad: '#151a24' })
-        // (el usuario: «da opción de quitar el Remote Play si tengo capturadora») la tarjeta de añadirlo se quita en Ajustes › Remote Play
-        // (prefs.rpHide; se sigue pudiendo añadir desde allí); y solo sale con las consolas que tienes
-        : srcList().map(card).join('') + (!rpAny() && !prefs.rpHide && ['ps5', 'xbox'].some(rpOwned) ? tile('rpAdd', 'rpAdd', { title: 'Remote Play', sub: ['ps5', 'xbox'].filter(rpOwned).map(k => k === 'ps5' ? 'PS5' : 'Xbox').join(' o ') + ' por la red', icon: I('plus'), grad: 'linear-gradient(135deg,#0b1a33,#2a5bd7)' }) : '');
-      return srcs + (C.length ? C.map(e => tile('cg:' + e.key, 'conAsk|cg:' + e.key, { img: e.img, title: e.title, plats: platIcons(Object.keys(e.plats).filter(p => p !== 'pc' && conOn(p))), grad: '#151a24' })).join('')
-        : tile('_noCon', 'tab|cuentas', { wide: 1, title: 'Sin juegos de consola', sub: 'Conecta tus cuentas', icon: I('log-in'), grad: '#151a24' }));
+
+      const C=consoleEntries();
+      const empty=tile('_noCon','tab|cuentas',{wide:1,title:'Conecta tus cuentas',sub:'Añade tus juegos de consola',icon:I('log-in'),grad:'#151a24'});
+      if(consoleView!=='links')return C.map(consoleGameCard).join('') || empty;
+      if(!ceInfo.path)return tile('ceMissing', 'focusHero', {wide:1,title:'Consola no disponible',icon:I('triangle-alert'),grad:'#151a24'});
+      const addRemote=!rpAny()&&!prefs.rpHide&&['ps5','xbox'].some(rpOwned);
+      return srcList().map(sourceCard).join('')+(addRemote?`<button class="deviceCard deviceAdd f" data-k="rpAdd" data-act="rpAdd">${I('plus')}<b>Remote Play</b><small>${['ps5','xbox'].filter(rpOwned).map(k=>k==='ps5'?'PS5':'Xbox').join(' · ')}</small></button>`:'');
     },
     hero(k) {
-      if (k.startsWith('cg:')) { const e = consoleGames().find(x => 'cg:' + x.key === k); return e ? consoleHero(e) : ''; }
+      if (k.startsWith('cg:')) { const e = activeConsoleGame(k); return e ? consoleHero(e) : ''; }
       setBg(null, 'consola-ce');
       if (k === '_load') return `<div class="kicker">Consola</div><h1>Preparando la consola…</h1>`;
       if (k === 'ceMissing') return `<div class="kicker">${I('tv')} Consola</div><h1>${capInst && !capInst.error ? 'Instalando Playnido Capture' : 'Falta el programa de la consola'}</h1><p class="info">Sin él no se puede poner la consola en pantalla, ni con capturadora ni con Remote Play.</p>${capFaltaHtml()}<div class="actions wrap">${capFaltaBtns(1)}</div>`;
       if (k === '_noCon') return `<div class="kicker">${I('tv')} Consola</div><h1>Aún no hay juegos de consola</h1><p class="info">Conecta PlayStation, Xbox o Nintendo en <b>Cuentas</b> y aparecerán aquí, del último que jugaste al primero.</p>`;
-      if (k === 'rpAdd') return `<div class="kicker">${I('wifi')} Remote Play</div><h1>Tu consola, por la red</h1><p class="info">${['ps5', 'xbox'].filter(rpOwned).map(x => x === 'ps5' ? 'La <b>PS5</b>' : 'La <b>Xbox Series</b>').join(' o ')} en este PC sin capturadora, con el mismo mando y el mismo menú. Se prepara una vez y ya.</p>
-        <p class="info muted">¿No lo quieres? Quita esta tarjeta en <b>Ajustes › Remote Play</b>.</p>`;
-      const m = k.startsWith('src:') ? k.slice(4) : 'cap', on = ceLive(m), n = consoleGames().length;
-      const what = m === 'cap' ? 'A pantalla completa, casi sin retraso y con la imagen afinada por la gráfica del PC.'
-        : m === 'ps5' ? (rpInfo && rpInfo.ps5 && !rpInfo.ps5.paired ? 'Falta vincularla con este PC. Pulsa <b>A</b>: son dos pasos y solo se hace una vez.' : `${rpInfo && rpInfo.ps5 && rpInfo.ps5.nick ? `<b>${esc(rpInfo.ps5.nick)}</b>, por` : 'Por'} la red de casa. Si está en reposo, entra en cuanto la enciendas.`)
-        : 'Por la red de casa, a través de xbox.com/play. La primera vez pide tu cuenta de Microsoft.';
-      return `<div class="kicker">${I(SRC[m].icon)} ${esc(SRC[m].kicker)}${on ? ' · <span class="ok">En marcha</span>' : ''}</div><h1>${on ? 'La consola sigue abierta' : m === 'cap' ? 'Jugar en la consola' : m === 'ps5' ? 'PS5 por Remote Play' : 'Xbox por Remote Play'}</h1>
-        <p class="info">${on ? 'Pulsa <b>A</b> para volver.' : what}</p>`;
+      return recentConsoles();
     },
   },
   cuentas: {
@@ -2750,18 +3131,23 @@ const R = {
       const acc = k => {
         const a = ACC_INFO[k], s = accounts[k];
         const n = s ? (s.owned ? s.owned.length : (s.games || []).length) : 0;
-        return tile('acc:' + k, 'focusHero', { wide: 1, title: a.n, sub: busy[k] ? 'Conectando…' : s ? `${s.user || 'Conectada'}${a.friends ? '' : ` · ${n} ${n === 1 ? 'juego' : 'juegos'}`}` : 'Sin conectar', icon: a.icon(), grad: a.grad, badge: a.group });
+        return tile('acc:' + k, 'focusHero', { wide: 1, cls:s?'isLinked':'', title: a.n, sub: busy[k] ? 'Conectando…' : s ? `${s.user || 'Conectada'}${a.friends ? '' : ` · ${n} ${n === 1 ? 'juego' : 'juegos'}`}` : 'Sin conectar', icon: B(FR_BR[k])||a.icon(), grad: a.grad, badge: a.group });
       };
       // (12-12-2026, el usuario: «en Cuentas faltan EA y otras que sí salen en Canjear claves») las plataformas de PLATS, en su orden (las
       // mismas que Tienda › Claves): las que se conectan, con su cuenta (ACC_INFO; Nintendo con la de sus amigos de Switch); las que no tienen
       // forma oficial de conectarse (EA, Ubisoft, Microsoft Store), con sus juegos instalados y la web de su cuenta (pl:). Una cuenta que no
       // estuviese en PLATS, al final: que no se pierda ninguna
       const inP = new Set(PLATS.flatMap(p => p.acc || []));
-      return PLATS.map(p => p.acc ? p.acc.filter(k => ACC_INFO[k]).map(acc).join('')
-        : tile('pl:' + p.id, 'focusHero', { wide: 1, title: p.n, sub: platSub(p), icon: (p.br && B(p.br)) || I('store'), grad: p.grad, badge: 'PC' })).join('') +
-        Object.keys(ACC_INFO).filter(k => !inP.has(k)).map(acc).join('');
+      const cards=PLATS.map(p => p.acc ? p.acc.filter(k => ACC_INFO[k]&&accountMatches(k)).map(acc).join('')
+        : !['pc','all'].includes(accountView)?'':tile('pl:' + p.id, 'focusHero', { wide: 1, title: p.n, sub: platSub(p), icon: (p.br && B(p.br)) || I('store'), grad: p.grad, badge: 'PC' })).join('') +
+        Object.keys(ACC_INFO).filter(k => !inP.has(k)&&accountMatches(k)).map(acc).join('');
+      return cards||tile('_noLink','homePane|all',{title:'Ver todas',icon:I('layers'),grad:'#2f6fd9'});
     },
     hero(k) {
+      if(k==='_noLink'){
+        setBg(null,'cuentas');
+        return `<div class="kicker">Cuentas</div><h1>Sin cuentas conectadas</h1><div class="actions">${btn('Ver todas','homePane|all',1,'layers')}</div>`;
+      }
       if (k.startsWith('pl:')) {
         const p = PLATS.find(z => z.id === k.slice(3)); setBg(null, 'cuenta-' + k.slice(3));
         if (!p) return '';
@@ -2769,7 +3155,7 @@ const R = {
         // (sin inventar nada: sus juegos instalados -los que Playnido ya encuentra en este PC-, la web de su cuenta dentro de Playnido -con el
         // mando, como las tiendas- y canjear una clave suya, lo mismo que en Tienda › Claves)
         return `<div class="kicker">Tienda de PC · ${esc(p.n)}</div><h1>${esc(p.n)}</h1><p class="info">${esc(p.what)}<br><br>${platSub(p)}</p>
-          <div class="actions wrap">${n ? btn('Ver sus juegos', 'accGames|' + p.store, 1, 'library') : ''}${btn('Ver mi cuenta', 'accWeb|' + p.id, !n, 'globe')}${btn('Canjear una clave', 'redeemFor|' + p.id, 0, 'key')}</div>
+          <div class="actions wrap">${n ? btn('Ver sus juegos', 'accGames|' + p.store, 1, 'library') : ''}${p.id === 'ms' ? btn('Actualizar juegos','refreshMS',0,'refresh-cw') + btn('Abrir biblioteca','msLibrary',0,'library') : ''}${btn('Ver mi cuenta', 'accWeb|' + p.id, !n, 'globe')}${btn('Canjear una clave', 'redeemFor|' + p.id, 0, 'key')}</div>
           <p class="info muted">Su web se abre dentro de Playnido y se maneja con el mando.</p>`;
       }
       const id = k.slice(4), a = ACC_INFO[id], s = accounts[id];
@@ -2783,37 +3169,18 @@ const R = {
       if (a.friends) return `<div class="kicker">${a.n} · conectada</div><h1>${esc(s.user || 'Tu cuenta')}</h1>
         <p class="info">${s.friends != null ? `<b>${s.friends}</b> <span>amigos</span><br>` : ''}Salen en la pestaña Amigos. La lista se pide solo cuando la miras, a través de nxapi-znca-api.</p>
         <div class="actions">${btn('Ver amigos', 'tab|amigos', 1, 'users')}${btn('Qué es nxapi-znca-api', 'nsfInfo', 0, 'info')}${btn('Desconectar', 'disconnect|' + id, 0, 'log-out')}</div>`;
-      const n = s.owned ? s.owned.length : (s.games || []).length;
       const extra = id === 'nintendo' && s.source === 'control' ? '<br>Ahora las horas salen de Control Parental, que solo guarda parte de tu historial. Pulsa <b>Mejorar horas</b> para usar el historial completo de tu cuenta.' : '';
-      return `<div class="kicker">${a.n} · conectada</div><h1>${esc(s.user || 'Tu cuenta')}</h1>
-        <p class="info"><b>${n}</b> ${n === 1 ? 'juego' : 'juegos'}${s.synced ? `<br>Actualizado: ${new Date(s.synced).toLocaleString(i18n.loc())}` : ''}${extra}</p>
-        <div class="actions">${id === 'nintendo' && s.source === 'control' ? btn('Mejorar horas', 'connect|nintendo', 1, 'log-in') : ''}${btn('Actualizar', 'sync', !(id === 'nintendo' && s.source === 'control'), 'refresh-cw')}${btn('Desconectar', 'disconnect|' + id, 0, 'log-out')}</div>`;
+      const canBrowse=a.group==='PC'&&lib()?.some(g=>g.store===id);
+      return `${accountOverview(id,s)}
+        <p class="info">${s.synced ? `Actualizado · ${new Date(s.synced).toLocaleString(i18n.loc())}` : ''}${extra}</p>
+        <div class="actions">${id === 'nintendo' && s.source === 'control' ? btn('Mejorar horas', 'connect|nintendo', 1, 'log-in') : ''}${btn('Actualizar', 'sync', !(id === 'nintendo' && s.source === 'control'), 'refresh-cw')}${canBrowse?btn('Ver sus juegos','accGames|'+id,0,'library'):''}${btn('Desconectar', 'disconnect|' + id, 0, 'log-out')}</div>`;
     },
   },
-  // (el usuario: «un apartado de noticias de videojuegos y otro de noticias en general, todo guapo») dos pestañitas delante y las
-  // noticias con su foto; la elegida, de fondo y con su resumen; A la abre entera en su web
-  noticias: {
-    rail() {
-      // (el usuario: «en noticias, en vez de poner Videojuegos y Actualidad pegados, pon una encima de otra con sus noticias a su
-      // derecha, y noticias de todo tipo») una fila por tema: su nombre a la izquierda y sus noticias a la derecha. Cada fila se carga
-      // por su cuenta; un tema sin medios en tu región no sale (lib/news.js: todos, de los periódicos de tu región)
-      return NEWS_CATS.filter(([v]) => newsList[v] !== null).map(([v]) => newsRow(v)).join('');
-    },
-    hero(k) {
-      k = String(k || '');
-      if (k.startsWith('nv:') || k.startsWith('nl:')) { setBg(null, 'noticias'); const c = newsCat(k.slice(3));
-        return `<div class="kicker">${I('list')} Noticias</div><h1>${c[1]}</h1><p class="info">${c[2]}</p><p class="info muted">De periódicos y webs de tu región (Ajustes › Región). Muévete a la derecha para ver sus noticias y pulsa una para leerla entera en su web.</p>`; }
-      const [, v, i] = k.split(':'), n = (newsList[v] || [])[+i];
-      if (!n) { setBg(null, 'noticias'); return '<div class="kicker">Noticias</div><h1>Noticias</h1>'; }
-      setBg(n.img, n.title);
-      return `<div class="kicker">${esc(n.src)} · ${newsAgo(n.when)}</div><h1 class="sm">${esc(n.title)}</h1>${n.sum ? `<p class="info">${esc(n.sum)}</p>` : ''}
-        <div class="actions">${btn('Leer la noticia', 'newsOpen|' + v + ':' + i, 1, 'globe')}</div><p class="info muted" data-noi18n>${esc((n.link.match(/^https?:\/\/(?:www\.)?([^/]+)/) || [])[1] || '')}</p>`;
-    },
-  },
+  noticias: { rail:newsRail, hero:newsHero },
   apps: {
     rail() {
       if (!appsList) { preloadApps(); return loadingTile('Tus apps'); }
-      const t = a => tile('app:' + a.id, 'openApp|' + a.id, { wide: 1, title: a.n, sub: a.sub, icon: B(a.id) || I(a.id === 'prime' || a.id === 'disney' ? 'film' : a.sc ? 'link' : a.id === 'chrome' ? 'globe' : 'app-window'), grad: a.g });
+      const t = a => tile('app:' + a.id, 'openApp|' + a.id, { wide: 1, cls:'appTile', title: a.n, badge:a.open ? 'En uso' : '', icon: appGlyph(a), grad: a.g });
       // (el usuario: «debajo de Chrome, una pestañita de accesos directos») la pestaña de accesos directos: las webs guardadas como apps
       if (appsView === 'sc') return tile('scBack', 'appsView|main', { wide: 1, title: 'Volver a las apps', icon: I('arrow-back'), grad: 'linear-gradient(135deg,#141822,#2a3142)' }) +
         appsList.filter(a => a.sc).map(t).join('') +
@@ -2842,15 +3209,22 @@ const R = {
       if (k === 'scNew') return `<div class="kicker">${I('link')} Accesos directos</div><h1>Añadir acceso directo</h1><p class="info">Escribe la dirección de la web (twitch.tv, por ejemplo). También se puede crear desde el menú rápido (botón central › Apps) con la página que tengas abierta en Chrome.</p><div class="actions">${btn('Añadir', 'scNew', 1, 'plus')}</div>`;
       const a = (appsList || []).find(x => 'app:' + x.id === k);
       if (!a) return `<div class="kicker">Apps</div><h1>Apps</h1>`;
-      const how = a.sc ? `Se abre ${esc(a.sub.split(' · ')[0])} a pantalla completa, en Chrome.`
-        : a.id === 'chrome' ? 'El navegador entero, con sus pestañas y su barra de direcciones. Con el mando haces de ratón; desde el menú rápido puedes guardar la página que tengas abierta como acceso directo.'
-        : a.how === 'tv' ? 'Se abre dentro de Playnido, con la versión de YouTube para teles: se maneja con la cruceta, como en una consola. <b>View</b> vuelve a Playnido.'
-        : a.how === 'web' ? 'Se abre dentro de Playnido, como las tiendas.'
-        : a.how === 'app' ? 'Se abre su app de Windows (la tienes instalada), a pantalla completa.'
-        : 'Se abre su web oficial a pantalla completa (en Chrome o Edge, que tienen lo necesario para ver series y películas). Si instalas su app, se usará la app.';
-      return `<div class="kicker">${a.sc ? 'Acceso directo' : 'Apps' + (a.installed ? ' · Instalada' : '')}</div><h1>${esc(a.n)}</h1><p class="info">${how}</p>
-        <div class="actions">${btn('Abrir', 'openApp|' + a.id, 1, 'play')}${a.sc ? btn('Quitar acceso directo', 'scDel|' + a.id, 0, 'trash-2') : ''}</div>${vfgBtns(a)}
-        <p class="info muted">Con el mando: stick izquierdo = ratón · <b>A</b> clic · <b>B</b> atrás · <b>Y</b> teclado · stick derecho = desplazar. <b>Botón central</b>: menú rápido (desde ahí, volver a Playnido o cerrarla).${prefs.appsIdle !== false ? ' Si no la usas en 10 minutos (ni suena), se cierra sola para no gastar memoria.' : ''}</p>`;
+      const tv = a.how==='tv';
+      const source = a.local ? 'Programa de Windows' : a.sc ? 'Acceso directo' : a.how==='app' ? 'Aplicación de Windows' :
+        tv ? 'Versión para TV' : a.id==='chrome' ? 'Navegador' : a.how==='web' ? 'En Playnido' : 'Web oficial';
+      const guide = tv ? [['d-pad','Mover'],['A','Elegir'],['B','Atrás'],['View','Volver a Playnido']] :
+        [[prefs.appPad===false?'d-pad':'L',prefs.appPad===false?'Mover':'Cursor'],['A','Elegir'],['B','Atrás'],['Y','Teclado'],['R','Desplazar']];
+      const color=appColor(a);
+      $('bg').style.background = `radial-gradient(ellipse at 75% 37%, ${color}66,transparent 46%),linear-gradient(124deg,#0b0f19 22%,#151c2d 66%,#080b12)`;
+      return `<div class="appFeature" style="--brand:${color}">
+        <div class="appHeroArt" aria-hidden="true"><div class="appOrbit"></div><div class="appStamp">${appGlyph(a)}</div></div>
+        <div class="kicker">${I(a.open?'circle-check':a.sc?'link':'app-window')}${a.open?'En uso · ':''}${source}</div>
+        <h1 data-noi18n>${esc(a.n)}</h1>
+        <p class="appDesc">${esc(a.id==='youtube'?'Vídeos, música y directos':a.id==='chrome'?'Tus páginas y pestañas a pantalla completa':a.sub || source)}</p>
+        <div class="actions">${btn(a.open?'Continuar':'Abrir '+esc(a.n),'openApp|'+a.id,1,'play')}${a.sc?btn('Quitar acceso directo','scDel|'+a.id,0,'trash-2'):''}</div>${vfgBtns(a)}
+        <div class="appGuide">${guide.map(([key,label])=>`<span><b data-noi18n>${key==='d-pad'?'✚':key}</b>${label}</span>`).join('')}</div>
+        ${tv?'':'<p class="appHint">Botón central para volver a Playnido o cerrar la app.</p>'}
+      </div>`;
     },
   },
   ajustes: {
@@ -2858,30 +3232,29 @@ const R = {
       // (12-12-2026, el usuario: quitar de Ajustes «Buscar juegos», «Cuentas», «Ir al escritorio» y «Apps») los juegos se buscan solos al
       // arrancar y al volver a Playnido (gamesRescan); las cuentas tienen su pestaña; Windows, en Apagar › Volver a Windows; lo de las apps,
       // en la pestaña Apps (su tarjeta «Ajustes de las apps»)
-      return tile('shops', 'focusHero', { wide: 1, title: 'Tiendas del comparador', sub: shopCount(), icon: I('store'), grad: 'linear-gradient(135deg,#0f2a1c,#2f9a5c)' }) +
-        tile('cons', 'focusHero', { wide: 1, title: 'Mis consolas', sub: CON_GROUPS.filter(g => myGroups().includes(g[0])).map(g => g[1]).join(' · ') || 'Ninguna', icon: I('gamepad-2'), grad: 'linear-gradient(135deg,#0d1f3a,#2f6fd9)' }) +
-        tile('capture', 'focusHero', { wide: 1, title: 'Capturadora', sub: !capOn() ? 'No tengo' : capInst && !capInst.error ? 'Instalándose…' : ceInfo && !ceInfo.path ? 'Falta el programa de captura' : 'Tengo capturadora', icon: I('tv'), grad: 'linear-gradient(135deg,#1a1030,#6a3fd0)' }) +
-        tile('remote', 'focusHero', { wide: 1, title: 'Remote Play', sub: rpAny() ? ['ps5', 'xbox'].filter(rpOn).map(k => k === 'ps5' ? 'PS5' : 'Xbox').join(' · ') : 'Sin añadir', icon: I('wifi'), grad: 'linear-gradient(135deg,#0b1a33,#2a5bd7)' }) +
-        tile('bt', 'focusHero', { wide: 1, title: 'Bluetooth', sub: btSub(), icon: I('bluetooth'), grad: 'linear-gradient(135deg,#0a1a3a,#1f5fd0)' }) +
-        // (el usuario: "añade Wi‑Fi, sonido… a los ajustes del launcher") se abren en el menú de Playnido, sin ventanas de Windows
-        tile('wifi', 'qcPanel|wifi', { wide: 1, title: 'Wi‑Fi', sub: 'Redes y conexión', icon: I('wifi'), grad: 'linear-gradient(135deg,#0b1a33,#2a7ad7)' }) +
-        // (el usuario: «resoluciones, hercios, HDR… de la propia app, en un apartado de pantalla»)
-        tile('display', 'focusHero', { wide: 1, title: 'Pantalla', sub: dispSub(), icon: I('monitor'), grad: 'linear-gradient(135deg,#0d1a2e,#2f5fa8)' }) +
-        // (el usuario: «que pueda poner que quiero llegar a esos fps») los juegos de PC a los FPS elegidos: lib/fpsobjetivo.js
-        tile('fpsobj', 'focusHero', { wide: 1, title: 'FPS objetivo', sub: foSub(), icon: I('gauge'), grad: 'linear-gradient(135deg,#1c1030,#7a3fd0)' }) +
-        tile('sound', 'qcPanel|sound', { wide: 1, title: 'Sonido', sub: 'Volumen y salida de audio', icon: I('volume-2'), grad: 'linear-gradient(135deg,#1a1030,#5a3fd0)' }) +
-        // (el usuario: «apartado donde se ve nuestro almacenamiento como esta de lleno con iconos y asi»)
-        tile('storage', 'focusHero', { wide: 1, title: 'Almacenamiento', sub: stoSub(), icon: I('hard-drive'), grad: 'linear-gradient(135deg,#0d2030,#2a86b8)' }) +
-        tile('hidden', 'focusHero', { wide: 1, title: 'Juegos que no tengo', sub: (n => n === 1 ? '1 juego quitado' : `${n} juegos quitados`)(Object.values(marks()).filter(m => m.s === 'hidden').length), icon: I('eye-off'), grad: 'linear-gradient(135deg,#2a1a10,#b0703a)' }) +
-        (ui.forced ? '' : tile('uimode', 'uiToggle', { wide: 1, title: 'Modo de Playnido', sub: desk() ? 'Escritorio' : ui.anchor === false ? 'Consola, como una app' : 'Consola', icon: I(desk() ? 'monitor' : ui.anchor === false ? 'app-window' : 'gamepad-2'), grad: 'linear-gradient(135deg,#1a2238,#5a6fd9)' })) +
-        tile('startup', 'startup', { wide: 1, title: 'Iniciar con Windows', sub: START_N[startInfo.mode] || '…', icon: I('power'), grad: 'linear-gradient(135deg,#102a28,#1f9a8a)' }) +
-        tile('frNotif', 'frNotif', { wide: 1, title: 'Avisos de amigos', sub: prefs.frNotif !== false ? 'Activados' : 'Desactivados', icon: I('user-round-plus'), grad: 'linear-gradient(135deg,#10243f,#3a7ad9)' }) +
-        tile('lang', 'focusHero', { wide: 1, title: 'Idioma', sub: langName(i18n.lang()), icon: I('languages'), grad: 'linear-gradient(135deg,#1a1030,#8a3fd0)' }) +
-        tile('region', 'focusHero', { wide: 1, title: 'Región', sub: regionName(regionInfo.cur), icon: I('globe'), grad: 'linear-gradient(135deg,#0f2433,#2a8ad0)' }) +
-        tile('update', 'focusHero', { wide: 1, title: 'Buscar actualizaciones', sub: upd.info && upd.info.available ? `Nueva: Playnido ${upd.info.latest}` : `Playnido ${upd.version || ''}`, icon: I(upd.info && upd.info.available ? 'download' : 'refresh-cw'), grad: 'linear-gradient(135deg,#0f2a1c,#2ab07a)' }) +
-        tile('fb', 'focusHero', { wide: 1, title: 'Ideas y problemas', sub: (fbList || []).some(t => t.fresh) ? 'Tienes respuestas nuevas' : 'Habla con el desarrollador', icon: I('chat'), grad: 'linear-gradient(135deg,#0f2a22,#2fa37a)' }) +
-        tile('affil', 'focusHero', { wide: 1, title: 'Enlaces de afiliado', sub: prefs.affiliate !== false ? 'Activados' : 'Desactivados', icon: I('ticket'), grad: 'linear-gradient(135deg,#2a1a10,#d0903a)' }) +
-        tile('about', 'focusHero', { wide: 1, title: 'Acerca de y licencias', sub: 'Términos, privacidad y licencias', icon: I('info'), grad: 'linear-gradient(135deg,#141a2a,#5a6f9a)' });
+      const panels={
+        shops:()=>tile('shops', 'focusHero', { wide: 1, title: 'Tiendas del comparador', sub: shopCount(), icon: I('store'), grad: 'linear-gradient(135deg,#0f2a1c,#2f9a5c)' }),
+        cons:()=>tile('cons', 'focusHero', { wide: 1, title: 'Mis consolas', sub: CON_GROUPS.filter(g => myGroups().includes(g[0])).map(g => g[1]).join(' · ') || 'Ninguna', icon: I('gamepad-2'), grad: 'linear-gradient(135deg,#0d1f3a,#2f6fd9)' }),
+        capture:()=>tile('capture', 'focusHero', { wide: 1, title: 'Capturadora', sub: !capOn() ? 'No tengo' : capInst && !capInst.error ? 'Instalándose…' : ceInfo && !ceInfo.path ? 'Falta el programa de captura' : 'Tengo capturadora', icon: I('tv'), grad: 'linear-gradient(135deg,#1a1030,#6a3fd0)' }),
+        remote:()=>tile('remote', 'focusHero', { wide: 1, title: 'Remote Play', sub: rpAny() ? ['ps5', 'xbox'].filter(rpOn).map(k => k === 'ps5' ? 'PS5' : 'Xbox').join(' · ') : 'Sin añadir', icon: I('wifi'), grad: 'linear-gradient(135deg,#0b1a33,#2a5bd7)' }),
+        bt:()=>tile('bt', 'focusHero', { wide: 1, title: 'Bluetooth', sub: btSub(), icon: I('bluetooth'), grad: 'linear-gradient(135deg,#0a1a3a,#1f5fd0)' }),
+        wifi:()=>tile('wifi', 'qcPanel|wifi', { wide: 1, title: 'Wi‑Fi', sub: 'Redes y conexión', icon: I('wifi'), grad: 'linear-gradient(135deg,#0b1a33,#2a7ad7)' }),
+        display:()=>tile('display', 'focusHero', { wide: 1, title: 'Pantalla', sub: dispSub(), icon: I('monitor'), grad: 'linear-gradient(135deg,#0d1a2e,#2f5fa8)' }),
+        fpsobj:()=>tile('fpsobj', 'focusHero', { wide: 1, title: 'FPS objetivo', sub: foSub(), icon: I('gauge'), grad: 'linear-gradient(135deg,#1c1030,#7a3fd0)' }),
+        sound:()=>tile('sound', 'qcPanel|sound', { wide: 1, title: 'Sonido', sub: 'Volumen y salida de audio', icon: I('volume-2'), grad: 'linear-gradient(135deg,#1a1030,#5a3fd0)' }),
+        storage:()=>tile('storage', 'focusHero', { wide: 1, title: 'Almacenamiento', sub: stoSub(), icon: I('hard-drive'), grad: 'linear-gradient(135deg,#0d2030,#2a86b8)' }),
+        hidden:()=>tile('hidden', 'focusHero', { wide: 1, title: 'Juegos que no tengo', sub: (n => n === 1 ? '1 juego quitado' : `${n} juegos quitados`)(Object.values(marks()).filter(m => m.s === 'hidden').length), icon: I('eye-off'), grad: 'linear-gradient(135deg,#2a1a10,#b0703a)' }),
+        uimode:()=>(ui.forced ? '' : tile('uimode', 'uiToggle', { wide: 1, title: 'Modo de Playnido', sub: desk() ? 'Escritorio' : ui.anchor === false ? 'Consola, como una app' : 'Consola', icon: I(desk() ? 'monitor' : ui.anchor === false ? 'app-window' : 'gamepad-2'), grad: 'linear-gradient(135deg,#1a2238,#5a6fd9)' })),
+        startup:()=>tile('startup', 'startup', { wide: 1, title: 'Iniciar con Windows', sub: START_N[startInfo.mode] || '…', icon: I('power'), grad: 'linear-gradient(135deg,#102a28,#1f9a8a)' }),
+        frNotif:()=>tile('frNotif', 'frNotif', { wide: 1, title: 'Avisos de amigos', sub: prefs.frNotif !== false ? 'Activados' : 'Desactivados', icon: I('user-round-plus'), grad: 'linear-gradient(135deg,#10243f,#3a7ad9)' }),
+        lang:()=>tile('lang', 'focusHero', { wide: 1, title: 'Idioma', sub: langName(i18n.lang()), icon: I('languages'), grad: 'linear-gradient(135deg,#1a1030,#8a3fd0)' }),
+        region:()=>tile('region', 'focusHero', { wide: 1, title: 'Región', sub: regionName(regionInfo.cur), icon: I('globe'), grad: 'linear-gradient(135deg,#0f2433,#2a8ad0)' }),
+        update:()=>tile('update', 'focusHero', { wide: 1, title: 'Buscar actualizaciones', sub: upd.info && upd.info.available ? `Nueva: Playnido ${upd.info.latest}` : `Playnido ${upd.version || ''}`, icon: I(upd.info && upd.info.available ? 'download' : 'refresh-cw'), grad: 'linear-gradient(135deg,#0f2a1c,#2ab07a)' }),
+        fb:()=>tile('fb', 'focusHero', { wide: 1, title: 'Ideas y problemas', sub: (fbList || []).some(t => t.fresh) ? 'Tienes respuestas nuevas' : 'Habla con el desarrollador', icon: I('chat'), grad: 'linear-gradient(135deg,#0f2a22,#2fa37a)' }),
+        affil:()=>tile('affil', 'focusHero', { wide: 1, title: 'Enlaces de afiliado', sub: prefs.affiliate !== false ? 'Activados' : 'Desactivados', icon: I('ticket'), grad: 'linear-gradient(135deg,#2a1a10,#d0903a)' }),
+        about:()=>tile('about', 'focusHero', { wide: 1, title: 'Acerca de y licencias', sub: 'Términos, privacidad y licencias', icon: I('info'), grad: 'linear-gradient(135deg,#141a2a,#5a6f9a)' })
+      };
+      return settingTab()[3].map(key=>panels[key]()).join('');
     },
     hero(k) {
       setBg(null, 'ajustes');
@@ -2906,7 +3279,7 @@ const R = {
       if (k === 'capture') {
         const cfg = capOn() && ceInfo && ceInfo.path ? capCfgHtml() : '';
         return `<div class="kicker">Ajustes · Capturadora</div><h1 class="sm">Capturadora</h1><p class="info">${capOn()
-          ? 'Cómo llegan la imagen y el sonido. FPS, HDR y generación de fotogramas se ajustan con la consola abierta.'
+          ? 'Abre el menú rápido con el botón central y entra en Consola para ajustar los FPS, el HDR y los reflejos de Enhanced RT. Enhanced FG necesita una pantalla a 100 Hz o más.'
           : 'Sin capturadora, la consola solo se juega por Remote Play (si lo usas). Tus juegos de consola, horas y logros se siguen viendo.'}</p>${capFaltaHtml()}
           <div class="actions wrap">${btn('Tengo capturadora', 'capSet|1', capOn(), capOn() ? 'check' : 'tv')}${btn('No tengo capturadora', 'capSet|0', !capOn(), !capOn() ? 'check' : 'power-off')}${capFaltaBtns(1)}</div>${capOn() ? rpOfferHtml() : ''}${ceInfo && ceInfo.path ? capCompsHtml() : ''}
           ${cfg}${cfg ? rtxHtml() : ''}${cfg && ceInfo.running ? '<p class="info muted">Cierra la consola para cambiar esto.</p>' : ''}
@@ -2954,7 +3327,7 @@ const R = {
     hero(k) {
       setBg(null, 'ajustes');
       const t = PW.find(p => p[0] === k) || PW[0];
-      return `<div class="kicker">Apagar</div><h1>${t[1]}</h1><p class="info">${t[4]}</p>`;
+      return `<div class="powerView"><span style="--power:${accentOf(t[3])}">${I(t[2])}</span><div><div class="kicker">Apagar</div><h1>${t[1]}</h1><p class="info">${t[4]}</p></div></div>`;
     },
   },
 };
@@ -3106,6 +3479,8 @@ function secMerge(k, L) {
   N.push(...old.slice(old.n0).filter(x => !have.has(x.id)));
   Object.assign(N, { when: Date.now(), n0: L.length, page: old.page, skipped: old.skipped });
   shop[k] = N;
+  // Al refrescar una sección mixta conservar las consolas y la agrupación de ediciones.
+  if ((prefs.sSort && prefs.sSort !== 'store') || k==='ofertas' || k==='populares' || baseTitle.group(N).length!==N.length) { render(); return; }
   const by = new Map([...rail.children].map(t => [t.dataset.k, t])), box = document.createElement('div');
   let at = rail.firstElementChild;
   for (const x of N) {
@@ -3147,16 +3522,13 @@ async function shopFill(k) {
   if (!L) return;
   keyFill(k);   // (11-12-2026: y las webs de claves de la fila)
   if (fillBusy[k]) return;
-  const ids = L.filter(x => x.pst === 'wait').map(x => x.id);
+  const ids = [...new Set(L.filter(x => x.pst === 'wait').map(x => x.id))].slice(0,40);
   if (!ids.length) return;
   fillBusy[k] = true;
   let r = null;
   try { r = await api.storePrices(ids); } catch {} finally { fillBusy[k] = false; }
   const asked = new Set(ids);
-  // (13-12-2026, el usuario: «hay muchísimos juegos al ir pasando hacia la derecha que les pone sin precio aún») lo que no ha llegado porque Steam no
-  // ha contestado a tiempo -va una petición detrás de otra y, pasando deprisa, las páginas se ponen en cola- o ha pedido que se le deje en paz (429)
-  // se quedaba para siempre en «Sin precio aún»: solo se volvían a pedir los «aún llegando». Ahora se vuelve a pedir solo, cada vez más tarde (8 s,
-  // 16 s, 32 s… y como mucho 2 min; nunca antes de lo que pidió Steam -retry-), hasta 5 veces; mientras, «Buscando precio…»
+  // Solo se reintentan respuestas incompletas, respetando la pausa que pida Steam.
   for (const x of L) if (x.pst === 'wait' && asked.has(x.id)) { const v = r && r[x.id]; if (v && v.price) { x.price = v.price; delete x.pst; delete x.pr; } else if (v && v.pst && v.pst !== 'wait' && v.pst !== 'off') x.pst = v.pst; else priceAgain(k, x, v && v.retry); }
   cardPaint();
   if (shop[k] && shop[k].some(x => x.pst === 'wait')) setTimeout(() => shopFill(k), 0);   // (los de una página -o la lista de ahora, secMerge- que llegó mientras tanto)
@@ -3167,7 +3539,7 @@ function priceAgain(k, x, ms) {
   if (x.pr > 5) { x.pst = 'off'; return; }
   x.pst = 'retry';
   if (againT[k]) return;
-  againT[k] = setTimeout(() => { againT[k] = 0; for (const y of shop[k] || []) if (y.pst === 'retry') y.pst = 'wait'; shopFill(k); }, Math.min(120e3, Math.max(+ms || 0, 8e3 * 2 ** (x.pr - 1))));
+  againT[k] = setTimeout(() => { againT[k] = 0; for (const y of shop[k] || []) if (y.pst === 'retry') y.pst = 'wait'; shopFill(k); }, Math.max(+ms || 0, Math.min(120e3, 1500 * 2 ** (x.pr - 1))));
 }
 // (12-12-2026) lo que va llegando -Steam, GOG, las consolas, las claves…- se pinta junto, como mucho una vez por fotograma: en la ficha que se ve y en la
 // tarjeta de ese juego (sin id: en todas las de la fila)
@@ -3318,6 +3690,7 @@ async function moreSec(k) {
   if (add.some(x => x.pst === 'wait')) setTimeout(() => shopFill(k), 0);   // (los precios que no llegaron con la página)
   else setTimeout(() => keyFill(k), 0);   // (11-12-2026: y las webs de claves de la página nueva)
   if (tab !== 'tienda' || sec !== k || inDetail() || !add.length) return;
+  if (prefs.sSort && prefs.sSort !== 'store') { render(); return; }
   const rail = $('rail');
   const visible = new Set(baseTitle.group([...(conMix(k, true) || []), ...shop[k]]));
   const shown = new Set([...rail.querySelectorAll('[data-k^="s:"]')].map(t => t.dataset.k.slice(2)));
@@ -3371,7 +3744,7 @@ async function watchToggle(id) {
   prefs = await api.prefs({ marks: m, hidden: [], watchSnap: snap });
   mkPush(key, key, was ? '' : 'watch', title, x.tile);
   sound('tab');
-  if (sec === 'seguimiento' && tab === 'tienda') { const t = $('rail').querySelector(`[data-k="s:${CSS.escape(id)}"]`), nb = t && (t.nextElementSibling || t.previousElementSibling); if (was && nb) lastKey.tienda = nb.dataset.k; render(); }
+  if (sec === 'seguimiento' && tab === 'tienda') { if(was) leaveComparison(); const t = $('rail').querySelector(`[data-k="s:${CSS.escape(id)}"]`), nb = t && (t.nextElementSibling || t.previousElementSibling); if (was && nb) lastKey.tienda = nb.dataset.k; render(); }
   else heroRefresh('s:' + id);
   toast(was ? `${title}: quitado de Seguimiento` : `${title}: añadido a Seguimiento`);
 }
@@ -3533,7 +3906,7 @@ function heroRefresh(k) {
     for (const [b] of L) if (b._mv) { b._mv.cancel(); b._mv = null; }
     L.map(([b, y]) => [b, y - b.getBoundingClientRect().top]).forEach(([b, dy]) => { if (Math.abs(dy) > 2) b._mv = b.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { duration: 180, easing: 'ease-out' }); });
   });
-  if (inHero && document.activeElement !== a) {
+  if (inHero && document.activeElement !== a && a.dataset.act!=='showOffers') {
     // (su tarjeta ya sin botón -Key4Games sin clave de este juego-: el botón más cercano, no el primero de la ficha)
     const near = el => { const r = el.getBoundingClientRect(), d = f => { const q = f.getBoundingClientRect(); return Math.hypot(q.left + q.width / 2 - r.left - r.width / 2, q.top + q.height / 2 - r.top - r.height / 2); }; return [...h.querySelectorAll('.f')].sort((x, y) => d(x) - d(y))[0]; };
     const b = (act && h.querySelector(`[data-act="${CSS.escape(act)}"]`)) || (card && card.isConnected && (card.querySelector('.f') || near(card))) || h.querySelector('.f');
@@ -3615,7 +3988,7 @@ async function loadCe() {
   // (Playnido Capture instalándose sola en segundo plano: Ajustes lo dice, en vez de «Falta instalar» con su botón)
   if (ceInfo && ceInfo.capAuto && (ceInfo.capAuto.busy || ceInfo.capAuto.error) && !capInst) capInst = { av: ceInfo.capAuto.av || null, pct: ceInfo.capAuto.pct || 0, mb: ceInfo.capAuto.mb || 0, stage: ceInfo.capAuto.stage || 'download', auto: true, comps: !!ceInfo.capAuto.comps, ...(ceInfo.capAuto.error ? { error: ceInfo.capAuto.error } : {}) };
   // (la pestaña Consola, pintada antes de tener los datos de la consola, se quedaba para siempre en «Preparando la consola…»)
-  if (tab === 'consola' && $('rail').querySelector('[data-k="_load"]')) render();
+  if (tab === 'consola' && (consoleView==='links'||$('rail').querySelector('[data-k="_load"]'))) render();
 }
 
 async function showAch(key) {
@@ -3649,26 +4022,29 @@ async function showAch(key) {
 // como en las consolas: Ⓧ borrar (mantener: sigue borrando) · Ⓨ espacio · LT mayúsculas · Vista pegar · Start / RT aceptar · Ⓑ cerrar.
 // Antes solo había mayúsculas y seis minúsculas (a-f): ahora todas, con la tecla ⇧ (o LT)
 let kb = { text: '', onDone: null, upper: false };
-const KB_ROWS = ['1234567890', 'qwertyuiop', 'asdfghjklñ', 'zxcvbnm-_.', '@#:/+&?!*='];
 const kbCase = c => kb.upper ? c.toUpperCase() : c;
-// opts.secret: una contraseña (sale con puntos; «Ver» la enseña); opts.back: B vuelve a donde se estaba (no cierra sin más)
-const kbTxt = () => kb.secret && !kb.reveal ? '•'.repeat(kb.text.length) : kb.text;
 function keyboard(title, help, onDone, initial, opts) {
-  kb = { text: initial || '', onDone, upper: false, secret: !!(opts && opts.secret), reveal: false, back: opts && opts.back };
-  overlay(`<h2>${esc(title)}</h2><p>${help}</p><div class="field ${kb.secret ? 'secret' : ''}" id="kbf">${esc(kbTxt()) || '&nbsp;'}</div>
-    <div class="kb">${KB_ROWS.join('').split('').map(c => `<button class="key f" data-act="key|${esc(c)}">${esc(kbCase(c))}</button>`).join('')}
-    <button class="key f span2" data-act="key|SHIFT">⇧ Mayús</button><button class="key f span2" data-act="key|SP">Espacio</button>${kb.secret ? `<button class="key f span2" data-act="key|SHOW">${I('eye')} Ver</button>` : '<button class="key f span2" data-act="key|PASTE">Pegar</button>'}<button class="key f span2" data-act="key|DEL">Borrar</button><button class="key f span2 ok" data-act="key|OK">Aceptar</button></div>
-    <p class="hint kbhint"><span><b>Ⓧ</b> borrar</span> · <span><b>Ⓨ</b> espacio</span> · <span><b>LT</b> mayúsculas</span> · <span><b>Vista</b> ${kb.secret ? 'ver' : 'pegar'}</span> · <span><b>Start</b> / <b>RT</b> aceptar</span> · <span><b>Ⓑ</b> ${kb.back ? 'volver' : 'cerrar'}</span></p>`);
+  kb = { text: initial || '', onDone, upper: false, secret: !!opts?.secret, reveal: false, back: opts?.back };
+  overlay(PlayKeys.layout(title, help, kb));
+  updateKeyboard();
+}
+function updateKeyboard() {
+  PlayKeys.update($('kbf'), kb.text, kb.upper, kb.secret, kb.reveal);
 }
 async function kbKey(v) {
   if (v === 'DEL') kb.text = [...kb.text].slice(0, -1).join('');   // (un emoji pegado ocupa dos letras: se borra entero)
   else if (v === 'SP') kb.text += ' ';
-  else if (v === 'SHIFT') { kb.upper = !kb.upper; document.querySelectorAll('.kb .key[data-act^="key|"]').forEach(b => { const c = b.dataset.act.slice(4); if (c.length === 1) b.textContent = kbCase(c); }); sound('toggle'); return; }
-  else if (v === 'SHOW') { kb.reveal = !kb.reveal; const b = document.querySelector('.kb [data-act="key|SHOW"]'); if (b) b.innerHTML = I(kb.reveal ? 'eye-off' : 'eye') + (kb.reveal ? ' Ocultar' : ' Ver'); sound('toggle'); }
-  else if (v === 'PASTE') kb.text += (await api.clipboard()) || '';
+  else if (v === 'SHIFT') { kb.upper = !kb.upper; sound('toggle'); }
+  else if (v === 'SHOW') { kb.reveal = !kb.reveal; sound('toggle'); }
+  else if (v === 'PASTE') {
+    const target = kb, turn = ovN;
+    const text = await api.clipboard().catch(() => '');
+    if (target !== kb || turn !== ovN) return;
+    kb.text += text || '';
+  }
   else if (v === 'OK') { const t = kb.text, cb = kb.onDone; kb.text = ''; kb.back = null; closeOv(); cb && cb(t); return; }
   else kb.text += kbCase(v);
-  $('kbf').textContent = kbTxt() || ' ';
+  updateKeyboard();
 }
 
 // ---------- Bluetooth: emparejar mandos, auriculares, teclados… (gestor nativo native/bt, ver main.js) ----------
@@ -3730,16 +4106,21 @@ function rpHtml() {
   // remote de esa consola») solo las consolas de Mis consolas; cada una se quita con «Quitar», y todo Remote Play con el último botón
   const ownPs = rpOwned('ps5'), ownXb = rpOwned('xbox');
   const ps5G = !ownPs ? '' : `<div class="cfgGroup"><div class="cfgLab">${B('playstation')} PlayStation 5 · ${ps5St}</div><div class="actions cfg">${rpOn('ps5') ? btn('En Consola', 'rpTog|ps5', 1, 'check') + (p && p.available ? btn(p.paired ? 'Volver a vincular' : 'Vincular la PS5', 'rpPair', !p.paired, 'link') : '') + btn('Quitar', 'rpTog|ps5', 0, 'x') : btn('Añadir a Consola', 'rpAdd|ps5', 0, 'plus')}</div></div>`;
+  const video = ownPs && p?.available && rpOn('ps5') ? `<div class="cfgGroup rpQuality">
+    <div class="cfgLab">${I('monitor-play')} Vídeo de PS5 · 1080p a 60 FPS · ${Number(p.bitrate || 30000)/1000} Mb/s</div>
+    <div class="actions cfg">${[[15000,'Ahorro · 15'],[30000,'Equilibrio · 30'],[45000,'Calidad · 45']].map(([rate,t])=>btn(t+' Mb/s','rpBitrate|'+rate,p.bitrate===rate,p.bitrate===rate?'check':'')).join('')}</div>
+    <p class="info muted">Con una red estable, Calidad conserva más detalle en movimiento. Si hay saltos, prueba Ahorro. Se aplica al conectar.</p>
+    </div>` : '';
   const xbG = !ownXb ? '' : `<div class="cfgGroup"><div class="cfgLab">${B('xbox')} Xbox Series · vía xbox.com/play</div><div class="actions cfg">${rpOn('xbox') ? btn('En Consola', 'rpTog|xbox', 1, 'check') + btn('Quitar', 'rpTog|xbox', 0, 'x') : btn('Añadir a Consola', 'rpAdd|xbox', 0, 'plus')}</div></div>`;
   const none = !ownPs && !ownXb ? `<p class="info">No tienes PlayStation ni Xbox en Mis consolas: Remote Play es para PS5 y Xbox Series.</p>` : '';
   const hideAll = rpAny() || !prefs.rpHide ? `<div class="cfgGroup"><div class="cfgLab">${I('eye-off')} No uso Remote Play</div><div class="actions cfg">${btn('Quitar Remote Play de Consola', 'rpHideAll', 0, 'x')}</div></div>`
     : `<div class="cfgGroup"><div class="cfgLab">${I('eye-off')} Remote Play quitado de Consola</div><div class="actions cfg">${btn('Volver a enseñarlo', 'rpShowAll', 0, 'eye')}</div></div>`;
   return `<div class="kicker">Ajustes · Consola</div><h1 class="sm">Remote Play</h1>
     <p class="info">${ownPs && ownXb ? 'La <b>PS5</b> o la <b>Xbox Series</b>' : ownXb ? 'La <b>Xbox Series</b>' : 'La <b>PS5</b>'} en este PC por la red de casa, sin capturadora. Sale en la pestaña <b>Consola</b>.${noCe ? '<br><b>Falta el programa de la consola en este PC.</b>' : ''}</p>
-    ${none}${ps5G}${xbG}${ownPs || ownXb ? hideAll : ''}
+    ${none}${ps5G}${video}${xbG}${ownPs || ownXb ? hideAll : ''}
     <p class="info muted">Por la red hay algo más de retraso que con capturadora. Con cable de red en la consola y en el PC va mucho mejor.</p>`;
 }
-async function loadRp() { rpInfo = await api.rpInfo(); if (tab === 'ajustes' && lastKey.ajustes === 'remote') { const was = document.activeElement && document.activeElement.dataset.act; hero('remote'); const b = was && [...$('hero').querySelectorAll('.f')].find(e => e.dataset.act === was); b && b.focus(); } }
+async function loadRp() { rpInfo = await api.rpInfo(); if(tab==='consola'&&consoleView==='links')render(); if (tab === 'ajustes' && lastKey.ajustes === 'remote') { const was = document.activeElement && document.activeElement.dataset.act; hero('remote'); const b = was && [...$('hero').querySelectorAll('.f')].find(e => e.dataset.act === was); b && b.focus(); } }
 // Emparejar la PS5: 1) su IP (se busca en tu red; si no sale, se escribe), 2) el PIN de 8 cifras que da la PS5. El ID de cuenta sale
 // solo de tu cuenta de PlayStation (Cuentas)
 async function rpPairStart() {
@@ -3850,11 +4231,12 @@ async function tileArt(t, u) {
   const fake = /\/portrait\.png(\?|$)/i.test(u);
   const r = fake ? 0 : await imgRatio(u);
   if (portrait(r)) { put(u); return; }
+  if(r)put(u);
   const title = t.dataset.title;
   let c = title ? coverCache[title] : '';
   if (c && typeof c === 'object') c = '';   // (no se encontró hace poco)
   else if (c === undefined) {
-    c = (await api.coverArt(title)) || '';
+    try { c = (await api.coverArt(title)) || ''; } catch { c = ''; }
     if (c && !portrait(await imgRatio(c))) c = '';
     coverCache[title] = c || { t: Date.now() }; try { localStorage.coverCache3 = JSON.stringify(coverCache); } catch {}
   }
@@ -3866,10 +4248,12 @@ async function tileArt(t, u) {
 // y la pantalla se paraba más de una décima
 const artYa = [], artLuego = []; let artOn = false;
 function artNext() {
-  for (let n = 0; n < 4 && artYa.length;) { const [t, u] = artYa.shift(); if (!t.isConnected) continue; tileArt(t, u); n++; }
+  // En la cuadrícula se ven varias filas a la vez. Arrancar primero las descargas visibles.
+  const limit=document.body.classList.contains('libraryGrid')?10:4;
+  for (let n = 0; n < limit && artYa.length;) { const [t, u] = artYa.shift(); if (!t.isConnected) { t.dataset.img=u; continue; } tileArt(t, u); n++; }
   if (artYa.length) { requestAnimationFrame(artNext); return; }
   // (las que aún no se ven, de una en una: la gráfica tarda más en cargarlas que Playnido en pedirlas)
-  while (artLuego.length) { const [t, u] = artLuego.shift(); if (!t.isConnected) continue; tileArt(t, u); break; }
+  while (artLuego.length) { const [t, u] = artLuego.shift(); if (!t.isConnected) { t.dataset.img=u; continue; } tileArt(t, u); break; }
   if (artLuego.length) setTimeout(artNext, 40); else artOn = false;
 }
 const lazy = new IntersectionObserver(es => {
@@ -3892,7 +4276,7 @@ const desk = () => ui.mode === 'escritorio';
 const deskLib = () => desk() && tab === 'juegos';
 let dSel = null, dQuery = '', dMouse = false;
 const D_NAV = { juegos: ['library', 'Biblioteca'], consola: ['tv', 'Consola'], amigos: ['users', 'Amigos'], horas: ['trophy', 'Progreso'], tienda: ['store', 'Tienda'], noticias: ['list', 'Noticias'], cuentas: ['log-in', 'Cuentas'], ajustes: ['settings', 'Ajustes'], apps: ['play', 'Apps'] };   // (apps: sin ella el menú lateral ponía «apps» en minúscula)
-const D_SORTS = [['recent', 'Recientes'], ['az', 'A-Z'], ['za', 'Z-A'], ['time', 'Tiempo jugado'], ['mc', 'Nota de Metacritic']];
+const D_SORTS = [['recent', 'Recientes'], ['az', 'A-Z'], ['za', 'Z-A'], ['time', 'Tiempo jugado'], ['mc', 'Metacritic ↓']];
 const D_GROUPS = [['Biblioteca', k => k === 'all' || k === 'inst' || k.startsWith('m:') || k === 'demo'], ['Categorías', k => k.startsWith('cat:')], ['Tiendas', k => k.startsWith('st:')], ['Consolas', k => k.startsWith('c:')]];
 const dLazy = new IntersectionObserver(es => {
   for (const e of es) if (e.isIntersecting) { const t = e.target, u = t.dataset.img; if (u) { delete t.dataset.img; tileArt(t, u); } dLazy.unobserve(t); }
@@ -3937,10 +4321,14 @@ function deskList() {
   const grid = $('dGrid'), items = deskItems(), view = prefs.dView === 'list' ? 'list' : 'grid';
   const hadFocus = document.activeElement && document.activeElement.closest('#dGrid') ? document.activeElement.dataset.k : null;
   const st = grid.scrollTop;
-  grid.className = 'dGrid ' + view; if (!items || !items.length) deskLast = null;
+  grid.className = 'dGrid ' + view; if (!items || !items.length) { deskLast = null; dSel = null; }
   if (!items) { grid.innerHTML = `<div class="dMsg"><span class="spin">${I('refresh-cw')}</span> Buscando tus juegos…</div>`; $('dCount').textContent = ''; deskDetail(); return; }
   $('dCount').textContent = `${items.length} ${items.length === 1 ? 'juego' : 'juegos'}`;
-  if (items.length && !items.some(x => x.key === dSel)) dSel = items[0].key;
+  if (prefs.gSort === 'mc') mcAsk(items);
+  if (items.length && (!items.some(x => x.key === dSel) || mcFollowFirst(grid))) {
+    if (!dSel) mcAutoStart(!mcOf(items[0]));
+    dSel = items[0].key;
+  }
   if (!items.length) grid.innerHTML = `<div class="dMsg">${dQuery ? `Ningún juego con «${esc(dQuery)}»` : gFiltNow() === 'all' ? 'No se encontraron juegos. Conecta tus tiendas en <b>Cuentas</b>.' : 'Ningún juego con este filtro'}</div>`;
   // (12-12-2026, «mejora la fluidez») si la cuadrícula sale igual que estaba, se deja (con sus carátulas puestas) y solo se mueve lo elegido: se construía entera
   // -500 carátulas, hasta 190 ms- cada vez que se volvía a Biblioteca o llegaban datos
@@ -3972,7 +4360,7 @@ function deskDetail() {
     <div class="dInfo"><h2>${esc(x.title)}</h2><dl class="dFacts">${w ? `<dt>Tienda</dt><dd>${esc(w)}</dd>` : ''}<dt>Estado</dt><dd>No está en este PC</dd><dt>Lista</dt><dd>${MARK_N[x.r.s]}</dd></dl>
       <div class="actions sm">${btn(x.r.s === 'done' ? 'Quitar de Pasados' : 'Quitar de Jugando', `dMark|${x.key}|none`, 0, 'x')}</div></div>`; return; }
   const g = x.g, e = x.e, bg = g ? (g.hero || g.tile) : e.img, m = markOf(x.key);
-  const con = g ? consoleOf(g) : null, u = g ? unified().find(z => z.pcKey === g.key) : e;
+  const con = g ? consoleOf(g) : null, u = g ? consoleIx().u.get(g.key)||con?.e : e;
   const facts = [];
   if (g) facts.push(['Tienda', esc(STORE[g.store] || g.store) + (g.family ? ' (familia)' : '')], ['Estado', running.has(g.key) ? '<span class="ok">Jugando ahora</span>' : g.installed ? 'Instalado' : 'No instalado']);
   else facts.push(['Plataformas', Object.keys(e.plats).filter(p => p !== 'pc' && conOn(p) && PLAT[p]).map(p => PLAT[p].n).join(' · ')]);
@@ -3983,7 +4371,7 @@ function deskDetail() {
     : canPlayCon(e.cp) ? btn(srcsFor(e.cp).length ? 'Jugar en la consola' : 'Jugar con Remote Play', 'conAsk|' + x.key, 1, srcsFor(e.cp).length ? 'tv' : 'wifi') : '';
   const mk = (s, on, off, ic) => m === s ? btn(on, `dMark|${x.key}|none`, 0, 'check') : btn(off, `dMark|${x.key}|${s}`, 0, ic);
   d.innerHTML = `<div class="dHero" style='background-image:${bg ? cssUrl(bg) + ',' : ''}${grad(x.title)}'></div>
-    <div class="dInfo"><h2>${esc(x.title)}</h2>
+    <div class="dInfo"><h2>${esc(x.title)}</h2><div class="dSummary">${mcLine(x)}${achievementMeter(u)}</div>
       ${main ? `<div class="actions">${main}${g && g.custom ? btn('Quitar de Playnido', 'customDel|' + g.key, 0, 'trash-2') : ''}${g ? foBtn(g) : ''}</div>` : ''}
       ${g && g.noCount ? `<p class="ncTag">${I('eye-off')}Añadido a mano: no cuenta horas ni perfil</p>` : ''}
       <dl class="dFacts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
@@ -4004,7 +4392,7 @@ async function setUi(m, anchor) {
   render();
 }
 // (con el teclado o el mando, ponerse en un juego lo elige; con el ratón, al hacer clic)
-document.addEventListener('pointerdown', () => { dMouse = true; }, true);
+document.addEventListener('pointerdown', () => { dMouse = true; lastInputAt = Date.now(); }, true);
 document.addEventListener('keydown', () => { dMouse = false; }, true);
 document.addEventListener('focusin', e => { const c = e.target.closest && e.target.closest('#dGrid [data-k]'); if (c && !dMouse && c.dataset.k !== dSel) deskSelect(c.dataset.k); });
 document.addEventListener('dblclick', e => {
@@ -4019,33 +4407,190 @@ document.addEventListener('contextmenu', e => {
 document.getElementById('dq').addEventListener('input', e => { dQuery = e.target.value; deskList(); });
 document.querySelector('.dSearch span').innerHTML = I('search');
 
+
+
+
+let accountView='all';
+const accountTabs=[['all','Todas','layers'],['pc','PC','monitor'],['console','Consola','gamepad-2'],['linked','Conectadas','link']];
+function accountMatches(id){
+  if(accountView==='all')return true;
+  if(accountView==='linked')return !!accounts[id];
+  return ACC_INFO[id]?.group===(accountView==='pc'?'PC':'Consola');
+}
+function accountOverview(id,s){
+  const n=s.owned?.length??s.games?.length??0;
+  const min=(s.owned||s.games||[]).reduce((t,g)=>t+Math.max(0,Number(g.minutes)||0),0);
+  const a=ACC_INFO[id];
+  return `<div class="accountOverview"><div class="accountLogo">${a.icon()}</div>
+    <div><div class="kicker">${esc(a.n)} · Conectada</div><h1>${esc(s.user||'Tu cuenta')}</h1></div></div>
+    <div class="accountCount"><span>${I('library')}<b>${n}</b>${n===1?'juego':'juegos'}</span>${min?`<span>${I('clock')}<b>${fmtH(min)}</b></span>`:''}</div>`;
+}
+const SETTING_TABS=[
+  ['game','Juegos','gamepad-2',['fpsobj','display','storage','hidden','shops']],
+  ['console','Consola','tv',['cons','capture','remote']],
+  ['devices','Dispositivos','bluetooth',['bt','wifi','sound']],
+  ['app','Playnido','settings',['startup','uimode','frNotif','lang','region']],
+  ['help','Ayuda','info',['update','fb','about','affil']]
+];
+const settingTab=()=>SETTING_TABS.find(([, , , keys])=>keys.includes(lastKey.ajustes))||SETTING_TABS[0];
+let progressView='time', progressOrigin=null;
+const progressTabs=[['time','Más jugados','clock'],['recent','Recientes','rotate-ccw'],['near','A punto','trending-up'],['complete','Completados','trophy']];
+function homePanes(){
+  if(tab==='consola'&&ceInfo)return consoleTabs();
+  if(tab==='ajustes')return SETTING_TABS;
+  if(tab==='cuentas')return accountTabs;
+  if(tab==='horas'&&games)return progressTabs;
+  return [];
+}
+function activePane(){
+  if(tab==='ajustes')return settingTab()[0];
+  if(tab==='cuentas')return accountView;
+  return tab==='horas'?progressView:consoleView;
+}
+function homeBar(){
+  const pages=homePanes();
+  if(!pages.length)return '';
+  const menu=pages.map(([k,n,icon])=>navChip(n,'homePane|'+k,tab==='consola'?icon:I(icon),activePane()===k)).join('');
+  const extra=tab==='horas'&&unified().length?navChip('Resumen','progressSheet',I('layers'),false):
+    tab==='consola'?navChip('Ajustes','consoleSettings',I('settings'),false):'';
+  return subLt(`<span class="chipGrp homeTabs">${menu}</span>`)+(extra?`<span class="paneExtra">${extra}</span>`:'');
+}
+function openPane(v){
+  const pages=homePanes(), oldIndex=pages.findIndex(([k])=>k===activePane());
+  const pane=pages.find(([k])=>k===v);
+  if(!pane)return;
+  if(tab==='ajustes')lastKey.ajustes=pane[3][0];
+  if(tab==='cuentas'){accountView=v;lastKey.cuentas=null;}
+  if(tab==='consola'){consoleView=v;lastKey.consola=v==='links'&&ceInfo?.running?'src:'+(ceInfo.mode||'cap'):null;}
+  if(tab==='horas'){progressView=v;lastKey.horas=null;}
+  sound('tab');render();backToRail();
+  const direction=Math.sign(pages.indexOf(pane)-oldIndex);
+  if(direction&&!fxOff())moveIn($('rail'),direction*18,0,205);
+}
+function progressItems(){
+  const list=unified();
+  if(progressView==='recent')return list.slice().sort((a,b)=>b.last-a.last);
+  if(progressView==='complete')return list.filter(allAchievements);
+  if(progressView==='near')return list.map(e=>({e,a:progressSeries(e,'near')})).filter(x=>x.a)
+    .sort((x,y)=>(x.a.total-x.a.cur)-(y.a.total-y.a.cur)||y.a.cur-x.a.cur).map(x=>x.e);
+  return list;
+}
+let libraryGrid=false;
+try { libraryGrid=localStorage.getItem('library.view')==='grid'; } catch {}
+function libraryViewButton(){
+  const title=libraryGrid?'Vista de carrusel':'Vista de cuadrícula';
+  return `<button class="chip f ${libraryGrid?'on':''}" data-act="libView" title="${title}" aria-label="${title}" aria-pressed="${libraryGrid}">${I(libraryGrid?'layers':'layout-grid')}</button>`;
+}
+function railHeading(){
+  const header=$('railHeader'),rail=$('rail');
+  if(!header)return;
+  const count=rail.childElementCount;
+  const first=rail.firstElementChild?.dataset.k;
+  let label='',n=0;
+  if(tab==='juegos'&&first&&!first.startsWith('_')){
+    const cur=gFiltNow();
+    label=cur==='all'?'Mi biblioteca':gFilters.find(([k])=>k===cur)?.[1];
+    if(gSearch)label='Resultados';
+    n=count;
+  }
+  if(tab==='horas'){header.innerHTML=first==='_load'?'':progressHeader();return;}
+  if(tab==='amigos'){
+    const people=frSrc==='pn' ? pnData?.friends || [] : (friends || []).filter(f=>frPlat==='all'||f.plat===frPlat);
+    const on=people.filter(f=>frSrc==='pn'?pnOnline(f):f.state==='playing'||f.state==='online').length;
+    header.innerHTML=`<h2>Amigos</h2><b>${people.length}</b><i></i>${people.length ? `<span class="friendCount">${nOn(on)}</span>` : ''}`;
+    return;
+  }
+  if(tab==='consola'&&count>0&&first!=='_load'){
+    label=consoleView==='links'?'':'Últimas partidas';
+    n=consoleView==='links'||first==='_noCon'?0:count;
+  }
+  header.innerHTML=label?`<h2>${esc(label)}</h2>${n?`<b>${n}</b>`:''}<i></i>`:'';
+}
+function verticalRail(){
+  return document.body.classList.contains('libraryGrid')||tab==='ajustes'||tab==='cuentas'||tab==='horas'||tab==='amigos';
+}
+function sectionMove(el,dir){
+  if(tab==='consola'&&consoleView==='links'&&el&&$('rail').querySelector('.deviceCard')){
+    let to=null;
+    if(dir==='d'&&el.closest('#sub'))to=$('rail').querySelector(`[data-k="${CSS.escape(lastKey.consola||'')}"]`)||$('rail').querySelector('.f');
+    if(dir==='d'&&el.closest('#rail')){
+      const mid=t=>t.getBoundingClientRect().left+t.offsetWidth/2;
+      const pos=mid(el);
+      let distance=Infinity;
+      for(const game of $('hero').querySelectorAll('.recentGame')){
+        const dx=Math.abs(mid(game)-pos);
+        if(dx<distance){distance=dx;to=game;}
+      }
+      if(!to)to=$('hero').querySelector('.f');
+    }
+    if(dir==='r'&&el.closest('.recentDeck')&&!el.nextElementSibling)to=$('hero').querySelector('.recentTop .f');
+    if((dir==='l'||dir==='d')&&el.closest('.recentTop'))to=$('hero').querySelector('.recentGame:last-child');
+    if(dir==='u'&&el.closest('.recentDeck,.recentEmpty,.recentTop'))to=$('rail').querySelector(`[data-k="${CSS.escape(lastKey.consola||'')}"]`)||$('rail').querySelector('.f');
+    if(to){sound('move');to.focus({preventScroll:true});return true;}
+  }
+  if(!el||inDetail()||!verticalRail())return false;
+  const grid=tab==='juegos',rail=$('rail');
+  const focus=b=>{
+    if(!b){bump(el,dir);return true;}
+    trEnded=null;sound('move');b.focus({preventScroll:true});return true;
+  };
+  if(!el.closest('#rail')){
+    if(dir==='d'&&el.closest('#sub'))return focus(rail.querySelector('.selected')||rail.querySelector('.f'));
+    if(!grid&&dir==='l'&&el.closest('#hero')){
+      const r=el.getBoundingClientRect();
+      const neighbor=[...$('hero').querySelectorAll('.f')].some(other=>{
+        if(other===el||!other.offsetParent)return false;
+        const b=other.getBoundingClientRect();
+        return b.right<r.left+2 && Math.min(b.bottom,r.bottom)-Math.max(b.top,r.top)>4;
+      });
+      if(!neighbor)return focus(rail.querySelector('.selected'));
+    }
+    return false;
+  }
+  if(!grid){
+    if(dir==='r')return focus([...$('hero').querySelectorAll('.f')].find(t=>t.offsetParent));
+    if(dir==='l')return desk()?false:focus($('tabs').querySelector('.on'));
+    if(dir==='u'&&!el.previousElementSibling)return focus($('sub').querySelector('.on')||$('tabs').querySelector('.on')||$('dNav').querySelector('.on'));
+    return focus(dir==='u'?el.previousElementSibling:el.nextElementSibling);
+  }
+  if(dir==='l'||dir==='r')return focus(dir==='l'?el.previousElementSibling:el.nextElementSibling);
+  const columns=getComputedStyle(rail).gridTemplateColumns.split(' ').length;
+  let next=el;
+  for(let i=0;i<columns;i++)next=dir==='u'?next?.previousElementSibling:next?.nextElementSibling;
+  if(!next&&dir==='u')return focus($('sub').querySelector('.on')||$('sub').querySelector('.f'));
+  if(!next&&el.offsetTop<rail.lastElementChild.offsetTop)next=rail.lastElementChild;
+  return focus(next);
+}
 let railLast = { html: null, tab: null, n: -1 };
 const railCache = new Map();
 function render() {
+  if (tab !== 'horas') progressOrigin = null;
+  if (storeExpanded() && tab!=='tienda') document.body.classList.remove('shopDetail');
   if (tab === 'energia' && desk()) tab = 'ajustes';
   if (tab === 'consola' && !conOK()) tab = 'juegos';   // (antes de pintar el escritorio: si no, salía la fila del modo consola en vez de la biblioteca)
   meChip();
   document.body.classList.toggle('desk', desk());
   document.body.classList.toggle('dlib', deskLib());
+  if(tab!=='juegos'||desk()) document.body.classList.remove('gdetail');
+  if(tab!=='juegos'||desk())document.body.classList.remove('libraryGrid');
+  if (tab !== 'juegos' || prefs.gSort !== 'mc') mcAutoSince = null;
   if (desk()) { deskRender(); if (tab === 'juegos') { document.body.dataset.tab = tab; return; } }
   ceButton();
-  // (dónde estaba la píldora blanca, para que se deslice a la pestaña nueva: tabPillPut)
-  // (12-12-2026, «mejora la fluidez») medir obliga a colocar toda la página: antes de cambiar nada (aún está colocada) y, lo de las pestañas y los filtros, una sola
-  // vez con todo ya escrito; antes se colocaba hasta tres veces por cambio de pestaña, dos de ellas con la fila de la pestaña que ya no iba a verse
-  { const po = $('tabs').querySelector('.tab.on'), pm = $('tabs').querySelector('.tab:not(.on)'); tabPillFrom = po ? { l: po.offsetLeft, w: po.offsetWidth, k: po.dataset.act, c: pm ? getComputedStyle(pm).color : null } : null; }
   document.body.dataset.tab = tab;
   // (arriba, en las pestañas o en los filtros: si se pinta lo mismo con datos que llegan solos -carátulas, cuentas, precios…-, se sigue en el mismo
   // botón; antes cada dato te bajaba a la fila. Al cambiar de pestaña, de sección o de filtro, a la fila como siempre)
-  const view = [tab, tab === 'tienda' ? sec : tab === 'juegos' ? prefs.gFilt + '|' + gSearch : tab === 'amigos' ? frSrc + frPlat : ''].join('|'), fa = document.activeElement;
+  const view = [tab, tab==='noticias' ? newsView : tab === 'tienda' ? secKey() : tab === 'juegos' ? prefs.gFilt + '|' + gSearch : tab === 'amigos' ? frSrc + frPlat : ''].join('|'), fa = document.activeElement;
   const topAct = view === render.view && fa && fa.closest && fa.closest('#tabs, #sub, #dNav') ? fa.dataset.act : '';
+  if (tab === 'amigos' && accounts.nsf && view !== render.view && frSrc === 'plat') queueMicrotask(() => loadFriends(true));
   render.view = view;
-  $('tabs').innerHTML = tabList().map(([k, l]) => `<button class="tab f ${k === tab ? 'on' : ''}" data-act="tab|${k}">${l}</button>`).join('');
   if (paintT && tab === 'tienda' && railLast.tab === tab) cardFlush();   // (los precios que estaban a punto de pintarse)
   // (si la fila sale igual que la última vez -datos que llegan solos y no la cambian-, no se vuelve a construir: con cientos de juegos
   // eran 50-100 ms de tirón y las carátulas parpadeaban al volver a cargarse)
   const railEl = $('rail'), prevTab = railLast.tab;
-  if (prevTab !== tab) { cholloHold = null; if (tab === 'juegos') mcSnapReset('lib'); if (tab === 'tienda') mcSnapSec = null; }
-  const fa0 = prevTab === tab ? railNav() : null, fIdx = fa0 ? [...railEl.children].indexOf(fa0.closest('#rail > *')) : -1;
+  if (prevTab !== tab) { cholloHold = null; if (tab === 'tienda') mcSnapSec = null; }
+  const hasPanes=tab==='ajustes'||tab==='consola'||tab==='horas'||tab==='cuentas';
+  const fa0 = prevTab === tab && !(tab === 'juegos' && !lastKey.juegos) && !(hasPanes&&railLast.pane!==activePane()) && !(tab==='tienda' && railLast.sec!==secKey()) ? railNav() : null, fIdx = fa0 ? [...railEl.children].indexOf(fa0.closest('#rail > *')) : -1;
+  const followFirst = tab === 'juegos' && mcFollowFirst(railEl);
   const rh = R[tab].rail();
   if (rh !== railLast.html || tab !== railLast.tab || railEl.childElementCount !== railLast.n) {
     // (las filas grandes -cientos de juegos- se guardan al cambiar de pestaña: al volver, si no han cambiado, se ponen tal cual, con
@@ -4060,10 +4605,15 @@ function render() {
     if (c && c.html === rh) railEl.replaceChildren(c.frag); else railEl.innerHTML = rh;
     railLast = { html: rh, tab, n: railEl.childElementCount };
   }
-  $('sub').innerHTML = tab === 'tienda' ? subLt(storeBar())
+  if(tab==='tienda') railLast.sec=secKey();
+  if(hasPanes)railLast.pane=activePane();
+  document.body.classList.toggle('libraryGrid',libraryGrid&&tab==='juegos'&&!railEl.firstElementChild?.dataset.k.startsWith('_'));
+  railHeading();
+  $('sub').innerHTML = tab === 'tienda' ? storeBar()
     // (el orden y los filtros, cada uno en su grupo: si los filtros no caben, bajan a otra línea debajo de los filtros, no de Recientes)
-    : tab === 'juegos' && lib() ? subLt(gamesBar()) : tab === 'amigos' ? friendsBar() : '';
-  tabsScroll();
+    : tab==='noticias' ? newsBar()
+    : tab === 'juegos' && lib() ? gamesBar() : tab === 'amigos' ? friendsBar() : homeBar();
+  if (!desk()) renderTabs();
   subFit();
   if (prevTab && prevTab !== tab) tabEnter(prevTab, tab);
   for (const t of $('rail').querySelectorAll('[data-img]')) lazy.observe(t);
@@ -4071,9 +4621,10 @@ function render() {
   // (14-12-2026: la tarjeta que tenía el foco antes de repintar -lastKey se pone un momento después al moverse deprisa y volvía unas atrás-)
   const fk = fa0 && fa0.closest('#rail > *'), want = (fk && fk.dataset.k && $('rail').querySelector(`[data-k="${CSS.escape(fk.dataset.k)}"]`) ? fk.dataset.k : null) || lastKey[tab];
   // (14-12-2026: si la tarjeta elegida ya no está en la fila repintada, la que ha quedado en su sitio; antes, la primera)
-  const el = (want && $('rail').querySelector(`[data-k="${CSS.escape(want)}"]`)) || (fIdx >= 0 && $('rail').children.length ? [...$('rail').children].slice(0, fIdx + 1).reverse().find(t => t.classList.contains('f')) : null) || $('rail').querySelector('.f');
+  const el = followFirst ? railEl.firstElementChild : (want && $('rail').querySelector(`[data-k="${CSS.escape(want)}"]`)) || (fIdx >= 0 && $('rail').children.length ? [...$('rail').children].slice(0, fIdx + 1).reverse().find(t => t.classList.contains('f')) : null) || $('rail').querySelector('.f');
   // (si estabas en los botones de la ficha, un repintado por datos que llegan solos -amigos, cuentas, apps…- ya no te devuelve a la
   // fila: la ficha se pinta con lo nuevo y sigues en el mismo botón)
+  if (tab === 'juegos' && (!want || want.startsWith('_'))) mcAutoStart(el?.querySelector('.mcs.unknown'));
   const a = document.activeElement, act = a && a.closest && a.closest('#hero') && a.dataset.act;
   if (act && el && el.dataset.k === want) {
     const h = $('hero'), st = h.scrollTop;
@@ -4090,16 +4641,30 @@ function render() {
 let railGoal = 0, railAnim = 0, railPos = 0, railVel = 0, railT = 0;
 function railTo(el, instant) {
   if (el.closest('.nRow')) return newsRailTo(el, instant);
+  if(verticalRail()){
+    const rail=$('rail');
+    cancelAnimationFrame(railAnim);railAnim=0;
+    if(instant||fxOff()){
+      const g=glides.get(rail); if(g?.raf){cancelAnimationFrame(g.raf);g.raf=0;}
+      rail.scrollTop=el.offsetTop-(rail.clientHeight-el.offsetHeight)*.36;
+    }else listGlide(rail,el);
+    return;
+  }
   const r = $('rail');
   railGoal = Math.max(0, Math.min(el.offsetLeft + el.offsetWidth / 2 - r.clientWidth / 2, r.scrollWidth - r.clientWidth));
-  if (instant) { cancelAnimationFrame(railAnim); railAnim = 0; railVel = 0; r.scrollLeft = railPos = railGoal; return; }
+  if (instant || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { cancelAnimationFrame(railAnim); railAnim = 0; railVel = 0; r.scrollLeft = railPos = railGoal; return; }
   if (!railAnim) { railPos = r.scrollLeft; railVel = 0; railT = performance.now(); railAnim = requestAnimationFrame(railStep); }
 }
 function railStep(now) {
-  const r = $('rail'), dt = Math.min(0.04, Math.max(0, (now - railT) / 1000)), K = 120, C = 2 * Math.sqrt(K);
+  const r = $('rail'), dt = Math.min(.08, Math.max(0, (now - railT) / 1000));
   railT = now;
-  railVel += (K * (railGoal - railPos) - C * railVel) * dt;
-  railPos += railVel * dt;
+  railGoal = Math.max(0,Math.min(railGoal, r.scrollWidth - r.clientWidth));
+  // Solución exacta del muelle crítico, independiente de los Hz del monitor.
+  const x = railPos - railGoal, w = 17, damping = Math.exp(-w*dt);
+  if (railVel*x > 0) railVel = 0;
+  const v = railVel + w*x;
+  railPos = railGoal + (x + v*dt)*damping;
+  railVel = (railVel - w*v*dt)*damping;
   if (Math.abs(railGoal - railPos) < 0.5 && Math.abs(railVel) < 8) { r.scrollLeft = railPos = railGoal; railVel = 0; railAnim = 0; return; }
   r.scrollLeft = railPos;
   railAnim = requestAnimationFrame(railStep);
@@ -4115,6 +4680,11 @@ function hero(k) {
   const changed = lastKey[tab] !== k && !!$('hero').innerHTML;
   if (lastKey[tab] !== k) $('hero').scrollTop = 0;
   lastKey[tab] = k; trCalled = false;
+  if(verticalRail()){
+    const rail=$('rail');
+    rail.querySelector('.selected')?.classList.remove('selected');
+    rail.querySelector(`[data-k="${CSS.escape(k)}"]`)?.classList.add('selected');
+  }
   // (la misma ficha otra vez, con datos nuevos y uno de sus botones elegido: se sigue en él o, si ya no está, en el que ocupa su sitio. Antes se
   // perdía y el mando bajaba a la fila: tras «Buscar actualizaciones», un precio que llega, un ajuste cambiado desde el menú rápido…)
   const h = $('hero'), a = document.activeElement, at = tab + '|' + k, was = hero.at === at && a && a !== h && h.contains(a) ? { act: a.dataset.act, i: [...h.querySelectorAll('.f')].indexOf(a) } : null;
@@ -4128,6 +4698,13 @@ function hero(k) {
 }
 // (11-12-2026, pasada de interfaz) Al pasar de una cosa a otra en la fila, lo de arriba entra con un fundido corto y sube un poco,
 // en vez de cambiar de golpe (como en las consolas). No se repite si lo de arriba solo se vuelve a pintar con datos nuevos
+// Movimiento corto de entrada. Una segunda pulsación reemplaza la animación en curso.
+function moveIn(el,x,y,ms=230){
+  if(!el?.animate||fxOff())return;
+  el._arrival?.cancel();
+  el._arrival=el.animate([{opacity:.42,translate:x+'px '+y+'px'},{opacity:1,translate:'0px 0px'}],
+    {duration:ms,easing:'cubic-bezier(.17,.8,.25,1)'});
+}
 function heroIn() {
   const h = $('hero'); if (fxOff() || !h.animate || (h._in && h._in.tab && h._in.playState === 'running')) return;
   if (h._in) h._in.cancel();
@@ -4138,9 +4715,9 @@ function tabEnter(a, b) {
   const h = $('hero'); if (fxOff() || !h.animate) return;
   const L = tabList().map(x => x[0]), d = L.indexOf(b) < L.indexOf(a) ? -1 : 1, E = 'cubic-bezier(.2,.85,.25,1)';
   if (h._in) h._in.cancel();
-  $('rail').animate([{ opacity: 0, transform: `translateX(${d * 4}vw)` }, { opacity: 1, transform: 'none' }], { duration: 420, easing: E });
-  h._in = h.animate([{ opacity: 0, transform: `translateX(${d * 1.6}vw)` }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 40, easing: E, fill: 'backwards' }); h._in.tab = true;
-  const s = $('sub'); if (s && s.innerHTML) s.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
+  moveIn($('rail'),d*Math.min(42,innerWidth*.033),0,265);
+  h._in = h.animate([{ opacity: 0, transform: `translateX(${d * 1.6}vw)` }, { opacity: 1, transform: 'none' }], { duration: 265, delay: 20, easing: E, fill: 'backwards' }); h._in.tab = true;
+  const s = $('sub'); if(s?.innerHTML)moveIn(s,d*12,0,200);
 }
 // Si lo de arriba no cabe (Ajustes con muchas opciones, la lista de países…), antes se cortaba a media línea detrás de la fila; ahora
 // se difumina por el borde por el que sigue y se puede bajar (con el stick derecho o al ir con la cruceta a lo de abajo)
@@ -4154,18 +4731,23 @@ function heroFit() {
   new MutationObserver(q).observe(h, { childList: true, subtree: true, characterData: true });
   if (window.ResizeObserver) new ResizeObserver(q).observe(h); })();
 function backToRail() {
-  document.body.classList.remove('gdetail');   // (se cierra la ficha del juego)
+  leaveComparison();
+  if(document.body.classList.contains('gdetail')){
+    document.body.classList.remove('gdetail');
+    moveIn($('rail'),0,16,210);
+  }
   if (deskLib()) { const c = $('dGrid').querySelector(`[data-k="${CSS.escape(dSel || '')}"]`) || $('dGrid').querySelector('.f'); c && c.focus({ preventScroll: false }); return; }
   const el = $('rail').querySelector(`[data-k="${CSS.escape(lastKey[tab] || '')}"]`) || $('rail').querySelector('.f');
   el && el.focus({ preventScroll: true });
 }
 document.addEventListener('focusin', e => {
   const t = e.target;
-  if (t.closest('#hero') && trQ && ['juegos', 'consola', 'amigos', 'horas', 'tienda'].includes(tab)) trailerFull();
-  if (t.closest('#rail') || t.closest('#tabs') || t.closest('#sub')) document.body.classList.remove('gdetail');
+  if (t.closest('#hero') && trQ && ['juegos', 'consola', 'amigos', 'tienda'].includes(tab)) trailerFull();
+  if (t.closest('#rail, #tabs, #sub, #dNav')) { document.body.classList.remove('gdetail'); leaveComparison(); }
   if (t.closest('#rail')) {
     if (!hoverSound() && stopFull()) { trWant = null; trailer(trQ); }
-    if (lastKey[tab] !== t.dataset.k || !$('hero').innerHTML) hero(t.dataset.k);
+    if(tab==='consola'&&consoleView==='links'&&t.matches('.deviceCard')&&$('hero').querySelector('.recentDeck,.recentEmpty'))lastKey.consola=t.dataset.k;
+    else if (lastKey[tab] !== t.dataset.k || !$('hero').innerHTML) hero(t.dataset.k);
     else if (tab === 'tienda' && heroIt && heroIt.kept) { heroIt.kept = false; heroRefresh(t.dataset.k); }   // (al salir de la ficha: sus tiendas, por orden -shopRows-)
     railTo(t);
     if (tab === 'tienda' && t.dataset.k && t.dataset.k.startsWith('s:')) { const all = $('rail').children; if ([...all].indexOf(t) >= all.length - 10) moreSec(sec); }
@@ -4205,13 +4787,26 @@ let ovN = 0;   // (cada ventana que se abre o se cierra: lo que llega tarde solo
 function overlay(html, noFocus) {
   const a = document.activeElement; ovN++;
   ovStack.push({ e: a, act: a && a.closest && a.closest('#hero') ? a.dataset.act : '' });
-  $('panel').className = 'panel'; $('panel').innerHTML = html; $('ov').classList.add('show');
+  const pane=$('panel'), nested=$('ov').classList.contains('show');
+  if(!nested&&!fxOff()){
+    const origin=a?.closest('.f')?.getBoundingClientRect();
+    const x=origin?(origin.x+origin.width/2-innerWidth/2)*.055:0;
+    const y=origin?(origin.y+origin.height/2-innerHeight/2)*.06:14;
+    pane.style.setProperty('--from-x',Math.round(x)+'px');
+    pane.style.setProperty('--from-y',Math.round(y)+'px');
+  }
+  pane.className='panel';pane.innerHTML=html;pane.scrollTop=0;$('ov').classList.add('show');
+  if(nested&&!noFocus)moveIn(pane,0,9,180);
   if (!noFocus) { const f = $('panel').querySelector('.f'); f && f.focus(); }
   else if (a && a !== document.body && !$('panel').contains(a)) a.blur();   // («Cargando…»: el botón de detrás no se queda elegido -otra Ⓐ lo pulsaba-)
 }
 function closeOv() {
   if (!$('ov').classList.contains('show')) return false;
-  ovGhost(); ovN++;
+  if ($('panel').querySelector('#kbf')) {
+    kb.text = ''; kb.reveal = false; kb.onDone = kb.back = null;
+    $('panel').replaceChildren();
+  } else ovGhost();
+  ovN++;
   $('ov').classList.remove('show');
   // (una ventana abierta desde otra deja apuntado un botón que ya no existe: se vuelve al último que siga ahí o, si la ficha se ha pintado otra
   // vez mientras tanto, a ese mismo botón. Antes bajaba a la fila y la ficha del juego se cerraba)
@@ -4228,7 +4823,12 @@ function ovGhost() {
   for (const e of g.querySelectorAll('iframe,video,audio,webview')) e.remove();
   o.after(g);
   const end = () => g.remove();
-  g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-in' }).onfinish = end; setTimeout(end, 500);
+  const panel=g.querySelector('.panel');
+  if(panel){
+    panel.scrollTop=$('panel').scrollTop;
+    panel.animate([{transform:'none'},{transform:'translateY(8px) scale(.978)'}],{duration:148,easing:'ease-in',fill:'forwards'});
+  }
+  g.animate([{opacity:1},{opacity:0}],{duration:150,easing:'ease-out'}).onfinish=end;setTimeout(end,420);
 }
 
 // ---------- elegir un programa de este PC (Añadir un juego / Añadir un programa) ----------
@@ -4289,14 +4889,31 @@ function progAdd(k, p) {
 // ---------- acciones ----------
 async function act(a) {
   const [k, v, w] = a.split('|');
-  if (k === 'noop') return;
+  if (k === 'noop' || appPending) return;
   if (!['tab', 'key', 'sec', 'gSort', 'gFilt', 'dSel', 'dFilt', 'dSort', 'dView'].includes(k)) sound('select');
   if (FO_ACTS.has(k)) return foAct(k, v, w);   // (FPS objetivo: Ajustes y la ficha del juego)
   // modo escritorio
+  if(k==='sourceSetup'){
+    closeOv();tab='ajustes';lastKey.ajustes=v==='cap'?'capture':v==='groups'?'cons':'remote';render();
+    if(lastKey.ajustes==='remote')loadRp();
+    return;
+  }
+  if(k==='progressSheet'){overlay(progressSummary());return;}
+  if(k==='consoleSettings'){
+    overlay(`<div class="kicker">${I('tv')} Consola</div><h2>Ajustes</h2><div class="actions pick">
+      ${btn('Mis consolas','sourceSetup|groups',1,'gamepad-2')}${btn('Capturadora','sourceSetup|cap',0,'tv')}${btn('Remote Play','sourceSetup|remote',0,'wifi')}</div>`);return;
+  }
+  if(k==='homePane'){openPane(v);return;}
+  if(k==='libView'){
+    libraryGrid=!libraryGrid;
+    try{localStorage.setItem('library.view',libraryGrid?'grid':'rail');}catch{}
+    sound('toggle');render();backToRail();return;
+  }
   if (k === 'dSel') { const again = v === dSel; deskSelect(v, again && !dMouse); if (again && !dMouse) return; sound('move'); return; }
   if (k === 'dFilt' || k === 'dSort' || k === 'dView') {
     if (k === 'dFilt') try { localStorage.setItem('gFilt', v); } catch {}
     prefs = await api.prefs({ [{ dFilt: 'gFilt', dSort: 'gSort', dView: 'dView' }[k]]: v }); sound('toggle'); lastKey.juegos = null;
+    if (k === 'dSort' && v === 'mc') { dSel = null; $('dGrid').scrollTop = 0; }
     deskRender(); const c = document.querySelector(`#desk [data-act="${k}|${CSS.escape(v)}"]`); c && c.focus({ preventScroll: true }); return;
   }
   if (k === 'dMark') { optKey = v; await act('mark|' + w); return; }
@@ -4325,12 +4942,11 @@ async function act(a) {
     if (!firstSetup()) { if (rebootLater) rebootHint(); else toast(`Iniciar con Windows: ${START_N[r.mode]}`); }
     return;
   }
-  if (k === 'tab') { closeOv(); tab = v; sound('tab'); render.view = null; render(); if (v === 'juegos' || v === 'consola') loadCe(); if (v === 'consola') { api.ceWarm(); if (rpAny()) loadRp(); } if (v === 'ajustes') loadRp(); }
-  else if (k === 'genres') overlay(`<div class="kicker">${I('layers')} Tienda</div><h2>Géneros</h2>
-    <div class="actions wrap pick">${SEC_GEN.map(g => btn(secName(g), 'secPick|' + g, g === sec, g === sec ? 'check' : '')).join('')}</div>
-    <div class="actions pick">${btn('Cerrar', 'close', 0)}</div>`);
-  else if (k === 'secPick') { closeOv(); sec = v; sound('tab'); render(); const c = $('sub').querySelector('[data-act="genres"]'); c && c.focus(); }
-  else if (k === 'sec') { sec = v; sound('tab'); render.view = null; render(); if (v === 'buscar' && !searchTerm) act('search'); }
+  if (k === 'tab') { closeOv(); progressOrigin = null; tab = v; sound('tab'); render.view = null; render(); if (v === 'juegos' || v === 'consola') loadCe(); if (v === 'consola') { api.ceWarm(); if (rpAny()) loadRp(); } if (v === 'ajustes') loadRp(); }
+  else if (k === 'showOffers') openComparison();
+  else if (k === 'storeBack') backToRail();
+  else if (k === 'storeBrowse') browseSheet(v);
+  else if (k === 'secPick' || k === 'sec') enterSection(v);
   else if (k === 'gStores') gPickOv('Juegos', 'Tiendas', [['all', 'Todas'], ...gFilters.filter(f => f[0].startsWith('st:'))], 'gFiltOv', gFiltNow(), x => x === 'all' ? I('layout-grid') : gStoreIco(x));
   else if (k === 'gCats') gPickOv('Juegos', 'Categorías', [['all', 'Todas'], ...gFilters.filter(f => ['cat:coop', 'cat:online', 'demo'].includes(f[0]))], 'gFiltOv', gFiltNow(), x => G_ICO[x]);
   else if (k === 'gSorts') gPickOv('Juegos', 'Ordenar', G_SORTS, 'gSortOv', prefs.gSort || 'recent', x => G_SORT_ICO[x]);
@@ -4342,7 +4958,6 @@ async function act(a) {
   }
   else if (k === 'gSort' || k === 'gFilt') {
     if (k === 'gFilt') try { localStorage.setItem('gFilt', v); } catch {}
-    if (k === 'gSort') mcSnapReset('lib');
     prefs = await api.prefs({ [k]: v }); sound('toggle'); lastKey.juegos = null; render();
     const c = $('sub').querySelector(`[data-act="${k}|${CSS.escape(v)}"]`); c && c.focus();
   }
@@ -4443,7 +5058,9 @@ async function act(a) {
     prefs = await api.prefs({ frMute: [...m] }); sound('toggle');
     const f = (friends || []).find(x => frKey(x) === key) || (key.startsWith('pn:') && pnFind(key.slice(3)));
     toast(`${f ? f.name : 'Amigo'}: avisos ${m.has(key) ? 'desactivados' : 'activados'}`);
-    hero(key); const b = $('hero').querySelector(`[data-act="frMute|${CSS.escape(key)}"]`); b && b.focus();
+    const selected = key.startsWith('pn:') ? 'pn:f:' + key.slice(3) : key;
+    if (tab !== 'amigos' || lastKey.amigos !== selected) return;
+    hero(selected); const b = $('hero').querySelector(`[data-act="frMute|${CSS.escape(key)}"]`); b && b.focus();
   }
   else if (k === 'setupCon') {
     const cur = new Set(myGroups()); cur.has(v) ? cur.delete(v) : cur.add(v);
@@ -4532,7 +5149,7 @@ async function act(a) {
     if (v !== regionInfo.cur) {
       const r = await api.setRegion(v); regionInfo.cur = (r && r.cur) || v; regionInfo.currency = (r && r.currency) || regionInfo.currency;
       // (las noticias, otra vez de internet y de los periódicos de la nueva región; lo que estuviera llegando de la de antes no se pone)
-      newsGen++; for (const c of new Set([...Object.keys(newsList), ...Object.keys(newsBusy)])) { delete newsList[c]; delete newsBusy[c]; }
+      newsReset();
       for (const o of [consP, details, shopKnown, keyP, tOff, igPC, igPP, shop, shopErr, shopOld, shopEnd]) for (const id in o) delete o[id];
       shopNew();
     }
@@ -4582,8 +5199,17 @@ async function act(a) {
   }
   else if (k === 'dispKeep') { closeOv(); await api.displayKeep(v === '1'); dispLoad(true); }
   else if (k === 'rtxSet') { const r = await api.ceRtx(v === '1'); if (r) rtxInfo = r; if (r && r.error) { sound('error'); toast(r.error); } else sound('toggle'); if (tab === 'ajustes' && lastKey.ajustes === 'capture') { hero('capture'); const b = $('hero').querySelector(`[data-act="rtxSet|${v}"]`); b && b.focus(); } }
-  else if (k === 'newsReload') { delete newsList[v]; delete newsBusy[v]; newsFill(v); }
-  else if (k === 'newsOpen') { const [c, i] = String(v).split(':'), n = (newsList[c] || [])[+i]; if (n) { sound('launch'); api.openNews(n.link); } }
+  else if (k === 'newsReload') newsReload(v);
+  else if (k === 'newsView') newsSwitch(v);
+  else if (k === 'newsMore') newsMore(v);
+  else if (k === 'newsSave') newsSave(v);
+  else if (k === 'newsTopics') newsTopics();
+  else if (k === 'newsJump') newsJump(v);
+  else if (k === 'newsOpen') {
+    const n=newsCards.get(v);
+    if (n) { sound('launch'); api.openNews(n.link); }
+  }
+  else if (k === 'frRetry') { loadFriends(true); toast('Actualizando amigos…'); }
   else if (k === 'frSrc' || k === 'frTab') { frSrc = k === 'frTab' ? 'plat' : 'pn'; if (k === 'frTab') frPlat = v; sound('tab'); render(); const b = $('sub').querySelector(`[data-act="${k}|${v}"]`); b && b.focus(); }
   else if (/^pn[A-Z]/.test(k)) pnAct(k, v, w);
   else if (k === 'meOpen') meOpen();
@@ -4652,38 +5278,57 @@ async function act(a) {
   else if (k === 'scDel') { await api.scDel(v); appsList = await api.apps(); sound('toggle'); toast('Acceso directo quitado'); render(); }
   else if (k === 'openApp') {
     const a = (appsList || []).find(x => x.id === v);
+    if (!a) return toast('Esta app ya no está disponible');
+    const pending = appPending = {v};
+    const origin=document.activeElement;
+    if(!fxOff()&&origin?.matches('.btn,.appTile'))origin.animate([{scale:'1'},{scale:'.965'},{scale:'1'}],{duration:175,easing:'ease-out'});
+    pending.timeout=setTimeout(()=>appFinish(pending),12000);
     // (el usuario: «al abrir Discord o así, que pregunte en qué monitor») con más de una pantalla, se elige dónde (Playnido se queda en la suya)
     const wh = w == null ? await api.appWhere(v).catch(() => null) : null;
+    if (pending!==appPending) return;
     if (wh && wh.ask) {
+      appFinish(pending);
       overlay(`<div class="kicker">${I('monitor')} ${esc(a ? a.n : 'App')}</div><h2>¿En qué pantalla?</h2><p>Playnido se queda en la suya. Luego se puede pasar de una a otra desde el menú rápido (Ventanas).</p>
         <div class="actions wrap pick">${wh.displays.map(d => btn(`Pantalla ${d.i + 1} · ${d.w}×${d.h}${d.here ? ' (la de Playnido)' : ''}`, 'openApp|' + v + '|' + d.i, !d.here, 'monitor')).join('')}${btn('Cancelar', 'close', 0, 'x')}</div>`);
       return;
     }
     if (w != null) closeOv();
-    toast(`Abriendo ${a ? a.n : 'la app'}…`);
-    const r = await api.openApp(v, w == null ? null : +w);
-    if (r && r.error) { sound('error'); toast(r.error); }
+    pending.entered=true;
+    appTransition(a);
+    const r = await api.openApp(v, w == null ? null : +w).catch(()=>({error:'No se pudo abrir '+a.n}));
+    if (r?.error) { appFinish(pending); sound('error'); toast(r.error); }
+    else if (pending===appPending&&!pending.covered) {
+      clearTimeout(pending.timeout);
+      pending.timeout=setTimeout(()=>appFinish(pending), r?.waitForFocus ? 8000 : r?.inside || fxOff() ? 100 : 350);
+    }
   }
   // (12-12-2026) Cuentas › EA, Ubisoft, Microsoft Store: la web de su cuenta, dentro de Playnido (con el mando, como las tiendas), y sus juegos
   // instalados (Juegos con el filtro de esa tienda)
   else if (k === 'accWeb') { const p = PLATS.find(z => z.id === v); if (p && p.web) { toast(`Abriendo ${p.n}…`); await api.openSite(p.web); } }
   else if (k === 'accGames') {
-    const f = 'st:' + v; try { localStorage.setItem('gFilt', f); } catch {}
+    const f = 'st:' + v; gSearch=''; dQuery=''; $('dq').value='';
+    try { localStorage.setItem('gFilt', f); } catch {}
     prefs = await api.prefs({ gFilt: f }); lastKey.juegos = null; tab = 'juegos'; sound('tab'); render(); loadCe();
   }
+  else if (k === 'refreshMS') await refreshMS();
+  else if (k === 'msLibrary') {
+    msReturn = 'library';
+    try { await api.msLibrary(); } catch { msReturn = ''; toast('No se pudo abrir Microsoft Store.'); }
+  }
+  else if (k === 'redeemFor' && microsoftKey(v)) {
+    msReturn = 'redeem';
+    try { await api.redeemKey(v); } catch { msReturn = ''; toast('No se pudo abrir Microsoft.'); }
+  }
   else if (k === 'redeemFor') { const x = REDEEM.find(z => z[0] === v); if (x) keyboard('Canjear en ' + x[1], 'Escribe la clave tal cual (con o sin guiones).', async q => { q = q.trim().toUpperCase(); if (!q) return; toast(`Abriendo la página para canjear de ${x[1]}… (la clave también está copiada)`); await api.redeemKey(v, q); }); }
-  else if (k === 'redeemAsk') keyboard('Canjear una clave', 'Escribe la clave tal cual (con o sin guiones).', q => {
-    q = q.trim().toUpperCase(); if (!q) return;
-    redeemCode = q;
-    overlay(`<div class="kicker">${I('key')} Canjear una clave</div><h2>¿Dónde es la clave?</h2><p><b>${esc(q)}</b></p>
-      <div class="actions wrap pick">${REDEEM.map(([id, n, br], i) => `<button class="btn f ${!i ? 'pri' : ''}" data-act="redeemGo|${id}">${br ? B(br) : I('store')}${esc(n)}</button>`).join('')}${btn('Cancelar', 'close', 0)}</div>`);
-  });
-  else if (k === 'redeemGo') { closeOv(); if (!redeemCode) return; toast('Abriendo la página para canjear… (la clave también está copiada)'); await api.redeemKey(v, redeemCode); redeemCode = null; }
+
   else if (k === 'frNotif') { prefs = await api.prefs({ frNotif: prefs.frNotif === false }); sound('toggle'); render(); }
   else if (k === 'focusHero') {
     // Juegos: al pulsar A en un juego se abre su ficha (el tráiler casi a pantalla completa y el botón de jugar)
     const det = tab === 'juegos' && document.activeElement && document.activeElement.closest('#rail');
-    if (det) document.body.classList.add('gdetail');
+    if (det) {
+      document.body.classList.add('gdetail');
+      moveIn($('hero'),0,18,240);
+    }
     const b = $('hero').querySelector('.btn.f');
     if (b) b.focus(); else document.body.classList.remove('gdetail');
   }
@@ -4718,11 +5363,11 @@ async function act(a) {
     else if (!lr) { starting = null; launchDone(); sound('error'); toast('No se ha podido abrir'); }
   }
   else if (k === 'conAsk') {
-    if (v.startsWith('cg:')) { const e = consoleGames().find(x => 'cg:' + x.key === v); if (e) askConsole(e.title, e.cp, e.img); }
+    if (v.startsWith('cg:')) { const e = activeConsoleGame(v); if (e) askConsole(e.title, e.cp, e.img); }
     else if (v.startsWith('pc:')) { const g = lib().find(z => z.key === v.slice(3)), con = g && consoleOf(g); if (g) askConsole(g.title, con && con.cp, g.hero || g.tile); }
   }
   else if (k === 'install') { const g = (lib() || []).find(z => z.key === v); if (!g) return; if (g.store !== 'steam') toast(`Abriendo ${STORE[g.store]} para instalar ${g.title}…`); await api.install({ store: g.store, id: g.id, ns: g.ns, cat: g.cat, url: g.url }); }
-  else if (k === 'hours') { lastKey.horas = v; tab = 'horas'; render(); }
+  else if (k === 'hours') openGameProgress(v);
   else if (k === 'ach') showAch(v);
   else if (k === 'gSearch') keyboard('Buscar en tus juegos', 'Escribe el nombre (o parte). Déjalo vacío para verlos todos.', q => {
     gSearch = String(q || '').trim(); lastKey.juegos = null; sound('tab'); render.view = null; render();
@@ -4730,14 +5375,7 @@ async function act(a) {
   else if (k === 'gSearchOff') { gSearch = ''; lastKey.juegos = null; render(); }
   else if (k === 'search') keyboard('Buscar juego', 'Escribe el nombre del juego.', async q => {
     q = q.trim(); if (!q) return;
-    searchTerm = q; sec = 'buscar'; toast('Buscando…');
-    const r = await api.storeSearch(q);
-    shop['buscar:' + q] = r.items || [];
-    await shopLearn(shop['buscar:' + q]);
-    setTimeout(() => shopFill('buscar:' + q), 0);   // (10-12-2026: los precios que aún no habían llegado)
-    if (r.error) toast(r.error); else if (!r.items.length) toast('No hay resultados');
-    lastKey.tienda = r.items && r.items[0] ? 's:' + r.items[0].id : '_search';
-    render.view = null; render();
+    runSearch(q);
   }, searchTerm);
   else if (k === 'reloadSec') { delete shopErr[sec]; delete shop[sec]; render(); }
   else if (k === 'buy') {
@@ -4769,7 +5407,18 @@ async function act(a) {
     const r = await api.openStore(oa);
     if (r && r.down) shopDown(shopName('ig'), oa);
   }
-  else if (k === 'sSort') { mcSnapReset(); cholloHold = null; prefs = await api.prefs({ sSort: prefs.sSort === 'mc' ? 'store' : 'mc' }); sound('toggle'); render(); }
+  else if (k === 'sSort') browseSheet('sort');
+  else if (k === 'sortStore' && SHOP_SORTS.some(([id])=>id===v)) {
+    closeOv();
+    prefs = await api.prefs({sSort:v});
+    mcSnapReset(); priceRank.clear(); cholloHold=null;
+    if (tab==='tienda') {
+      sound('toggle'); render.view=null; railLast.sec=null;
+      lastKey.tienda=null;
+      render();
+      if(sec==='buscar') $('rail').querySelector('[data-k^="s:"]')?.focus({preventScroll:true});
+    }
+  }
   else if (k === 'shopForce') { closeOv(); const a = shopForceA; shopForceA = null; if (a) { toast(`Abriendo ${shopName(a.storeID)}…`); await api.openStore({ ...a, force: true }); } }
   else if (k === 'cePlay') {
     // v = cap | ps5 | xbox (sin nada: la primera que tengas)
@@ -4863,6 +5512,20 @@ async function act(a) {
     if (tab === 'ajustes') { hero('remote'); const b = $('hero').querySelector(`[data-act="${hide ? 'rpShowAll' : 'rpHideAll'}"]`); b && b.focus(); }
     toast(hide ? 'Remote Play quitado de Consola' : 'Remote Play vuelve a salir en Consola');
   }
+  else if (k === 'rpBitrate') {
+    const ps=rpInfo?.ps5;
+    if (!ps || ps.rateBusy) return;
+    ps.rateBusy=true;
+    const rate=await api.rpBitrate(+v).catch(()=>null);
+    ps.rateBusy=false;
+    if (!rate) { sound('error'); return toast('No se pudo guardar la calidad de vídeo'); }
+    if (rpInfo?.ps5) rpInfo.ps5.bitrate=rate;
+    if (tab==='ajustes' && lastKey.ajustes==='remote') {
+      hero('remote');
+      $('hero').querySelector('[data-act="rpBitrate|'+rate+'"]')?.focus();
+      sound('toggle');
+    }
+  }
   else if (k === 'rpTog') {
     if ($('ov').classList.contains('show')) closeOv();   // (también desde el aviso de la Xbox: «No tengo Xbox: quitarla»)
     const rp = Object.assign({}, prefs.rp || {}); rp[v] = !rp[v];
@@ -4950,7 +5613,9 @@ async function act(a) {
     render();
   });
   else if (k === 'sync') { toast('Actualizando…'); const r = await api.accountsSync(); accounts = r; const e = Object.values(r.errors || {})[0]; e ? (sound('error'), toast(e)) : toast('Actualizado'); render(); }
-  else if (k === 'disconnect') { accounts = await api.disconnect(v); toast('Cuenta desconectada'); render(); }
+  else if (k === 'disconnect') { accounts = await api.disconnect(v);
+    if (v === 'nsf') { loadFriends.nsfErr = null; friends = friends?.filter(f=>f.plat!=='switch') || []; loadFriends(); }
+    toast('Cuenta desconectada'); render(); }
   else if (k === 'key') kbKey(v);
   else if (k === 'rescan') { toast('Buscando juegos…'); await loadGames(); toast(games.length === 1 ? '1 juego instalado' : `${games.length} juegos instalados`); }
   else if (k === 'qcPanel') { sound('select'); await api.openQc(v); }
@@ -5022,13 +5687,17 @@ async function act(a) {
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { if (b.tagName === 'A') e.preventDefault(); act(b.dataset.act); } });
 
 // ---------- pantalla de "Abriendo…" (mientras se abre un juego, en vez de ver Steam) ----------
+function showLaunch(el){
+  el.classList.remove('leaving');
+  el.classList.add('show');
+}
 function launchScreen(g) {
   launchingNow = g.key; trKill(); musicLevel();
   const el = $('launch'), img = g.hero || g.tile;
   el.style.backgroundImage = img ? cssUrl(img) : '';
   // (lnote: lo que está haciendo Steam -o el lanzador del juego- para abrirlo; ver api.on('launchNote'))
-  el.innerHTML = `<div class="lbox"><div class="lring"></div><div class="kicker">${esc(STORE[g.store] || '')}</div><h1>Abriendo ${esc(g.title)}…</h1><p class="info lnote" hidden></p><p class="info lcancel"><b>B</b> para cancelar</p></div>`;
-  el.classList.add('show');
+  el.innerHTML = `<div class="lbox"><div class="lring"></div><div class="kicker">${I("play")} Iniciando${STORE[g.store] ? " · " + esc(STORE[g.store]) : ""}</div><h1>${esc(baseTitle(g.title))}</h1><p class="info lnote" hidden></p><p class="info lcancel"><b>B</b> para cancelar</p></div>`;
+  showLaunch(el);
   // (11-12-2026: en cada intento se vuelve a avisar si Steam lo está actualizando, aunque ya se avisara antes)
   delete steamUpdPct[g.key]; padFwd = false;
 }
@@ -5038,7 +5707,7 @@ function conLaunchScreen(kicker, title, img, m) {
   const el = $('launch');
   el.style.backgroundImage = img ? cssUrl(img) : '';
   el.innerHTML = `<div class="lbox"><div class="lring"></div><div class="kicker">${m === 'ps5' ? B('playstation') : m === 'xbox' ? B('xbox') : I('tv')} ${esc(kicker)}</div><h1>${esc(title)}</h1><p class="info"><b>B</b> para volver</p></div>`;
-  el.classList.add('show');
+  showLaunch(el);
   clearTimeout(conLaunchScreen.t);
   conLaunchScreen.t = setTimeout(() => { if (launchingNow === '_ce') launchDone(); }, 20000);
 }
@@ -5062,27 +5731,84 @@ api.on('closing', d => {
   launchingNow = '_cl'; starting = null; trKill(); musicLevel();
   el.style.backgroundImage = img ? cssUrl(img) : '';
   el.innerHTML = `<div class="lbox closing"><div class="lring"></div><div class="kicker">${ce ? I('tv') : I('gamepad-2')} ${ce ? 'Consola' : 'Juego'}</div><h1>${esc(`Cerrando ${name}…`)}</h1></div>`;
-  el.classList.add('show');
+  showLaunch(el);
   closingT = setTimeout(() => { if (launchingNow === '_cl') launchDone(); }, 25000);
 });
 function launchDone() {
   if (!launchingNow) return;
-  launchingNow = null; $('launch').classList.remove('show'); musicLevel();
+  const el=$('launch');
+  if(launchingNow==='_ce')clearTimeout(conLaunchScreen.t);
+  launchingNow=null;
+  if(el.classList.contains('show')&&!fxOff()&&document.hasFocus()){
+    el.classList.add('leaving');
+    clearTimeout(launchDone.exit);
+    launchDone.exit=setTimeout(()=>el.classList.remove('leaving'),180);
+  }
+  el.classList.remove('show');musicLevel();
+}
+
+function openGameProgress(id) {
+  // La clave unificada de Progreso puede diferir de la de la tarjeta de la biblioteca.
+  const desktop = deskLib(), grid = $(desktop ? 'dGrid' : 'rail');
+  const panel = $(desktop ? 'dDet' : 'hero');
+  progressOrigin = tab === 'juegos' ? {
+    desktop, key: desktop ? dSel : lastKey.juegos,
+    detail: document.body.classList.contains('gdetail'),
+    action: panel.contains(document.activeElement) ? document.activeElement.dataset.act : null,
+    left: grid.scrollLeft, top: grid.scrollTop, panelTop: panel.scrollTop
+  } : null;
+  progressView = 'time';
+  lastKey.horas = id;
+  tab = 'horas';
+  render();
+}
+
+function returnToLibrary() {
+  const from = progressOrigin;
+  tab = 'juegos';
+  if (desk()) dSel = from.key;
+  else lastKey.juegos = from.key;
+  render();
+  const desktop = deskLib(), grid = $(desktop ? 'dGrid' : 'rail');
+  const card = grid.querySelector(`[data-k="${CSS.escape(from.key || '')}"]`);
+  if (!card || desktop !== from.desktop) { backToRail(); return; }
+  const panel = $(desktop ? 'dDet' : 'hero');
+  const button = from.action && panel.querySelector(`[data-act="${CSS.escape(from.action)}"]`);
+  if (!from.detail) {
+    grid.scrollLeft = from.left;
+    grid.scrollTop = from.top;
+    // Si cambió el orden mientras mirábamos los logros, seguimos al juego.
+    const r = card.getBoundingClientRect(), box = grid.getBoundingClientRect();
+    if (r.bottom <= box.top || r.top >= box.bottom || r.left >= box.right || r.right <= box.left) {
+      if (desktop) card.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      else railTo(card, true);
+    }
+  }
+  if (from.detail && button) document.body.classList.add('gdetail');
+  (button || card).focus({ preventScroll: true });
+  panel.scrollTop = from.panelTop;
+  if (button) padReveal(button);
 }
 function back() {
+  if (appPending) { appFinish(); return; }
   if (launchingNow === '_cl') { launchDone(); sound('back'); return; }   // (cerrándose: sigue, sin tapar Playnido)
   if (launchingNow) { if (launchingNow !== '_ce') { api.cancelLaunch(); starting = null; } launchDone(); sound('back'); return; }
   // (en el creador de avatar, B primero vuelve a la columna de partes; desde ahí, sale)
-  if (avOn() && document.activeElement.closest('.avRight, .avBtns')) { const c = $('panel').querySelector('.avCat.on'); if (c) { c.focus(); sound('back'); return; } }
+  if (avOn() && document.activeElement.closest('.avRight, .avBtns, .avBadge')) { const c = $('panel').querySelector('.avCat.on'); if (c) { c.focus(); sound('back'); return; } }
   if (kb.back && $('ov').classList.contains('show') && $('kbf')) { const f = kb.back; kb.back = null; kb.text = ''; closeOv(); sound('back'); f(); return; }
   if (meForm && $('panel').querySelector('.accForm')) meForm = null;
   if (closeOv()) { sound('back'); return; }
+  if (tab === 'horas' && progressOrigin) { sound('back'); returnToLibrary(); return; }
+  if (storeExpanded()) { sound('back'); backToRail(); return; }
   if (!document.activeElement.closest('#rail')) { sound('back'); backToRail(); }
 }
 function move(dir) {
-  if (launchingNow) return;
+  if (launchingNow || appPending) return;
   const sc = $('ov').classList.contains('show') ? $('panel') : document;
-  const els = [...sc.querySelectorAll('.f')].filter(e => e.offsetParent && !(inDetail() && !e.closest('#hero')));
+  if(sc===document && sectionMove(document.activeElement,dir))return;
+  if (tab==='noticias' && sc===document && newsMove(document.activeElement,dir)) return;
+  const els = [...sc.querySelectorAll('.f')].filter(e => e.offsetParent && !(inDetail() && !e.closest('#hero')) &&
+    !(sc===document && verticalRail() && e.closest('#rail') && !e.classList.contains('selected')));
   const cur = document.activeElement;
   // (14-12-2026: sin nada elegido -la tarjeta se ha repintado-, la última elegida de la fila; antes, la primera)
   if (!els.includes(cur)) { (els.find(e => e.closest('#rail') && e.dataset.k && e.dataset.k === lastKey[tab]) || els.find(e => e.closest('#rail')) || els[0])?.focus(); return; }
@@ -5189,18 +5915,23 @@ const frKey = f => 'fr:' + f.plat + ':' + f.id;
 const frMuted = k => (prefs.frMute || []).includes(k);   // (amigos de los que no quieres avisos)
 const FR_ORDER = { playing: 0, online: 1, offline: 2 };
 // Amigos por plataforma (la pestaña elegida: 'all' o una de FR_PLATS)
-let frPlat = 'all';
+let frPlat = 'all', friendRequest = 0;
 const FR_PLATS = ['psn', 'steam', 'xbox', 'switch', 'nintendo', 'epic'];
-const FR_PN = { psn: 'PlayStation', steam: 'Steam', xbox: 'Xbox', switch: 'Nintendo', nintendo: 'Nintendo', epic: 'Epic Games' };
+const FR_PN = { psn: 'PlayStation', steam: 'Steam', xbox: 'Xbox', switch: 'Switch / Switch 2', nintendo: 'Nintendo', epic: 'Epic Games' };
 const FR_BR = { psn: 'playstation', steam: 'steam', xbox: 'xbox', switch: 'switch', nintendo: 'switch', epic: 'epic' };
 const frSorted = () => (friends || []).slice().sort((a, b) => FR_ORDER[a.state] - FR_ORDER[b.state] || (b.last || 0) - (a.last || 0) || a.name.localeCompare(b.name));
-async function loadFriends() {
+async function loadFriends(interaction = false) {
   clearTimeout(frTimer);
+  const request = ++friendRequest;
   if (accounts.psn || accounts.steam || accounts.xbox || accounts.nsf) {
     try {
-      const r = await api.friends();
+      const visible = tab === 'amigos' && frSrc === 'plat' && !document.hidden && !document.body.classList.contains('dormant');
+      const r = await api.friends(visible && !!accounts.nsf && (interaction || !loadFriends.nsfErr));
+      if (request !== friendRequest) return;
+      if (!accounts.nsf) r.list = r.list.filter(f=>f.plat !== 'switch');
       // (los de Switch fallaban sin decir nada: se avisa una vez, mirando Amigos)
       if (r.errors && r.errors.nsf && tab === 'amigos' && loadFriends.nsfErr !== r.errors.nsf) { loadFriends.nsfErr = r.errors.nsf; toast('Amigos de Switch: ' + r.errors.nsf); }
+      if (visible && !r.errors?.nsf && (interaction || !loadFriends.nsfErr)) loadFriends.nsfErr = null;
       const https = u => u ? String(u).replace(/^http:/, 'https:') : u;
       for (const f of r.list) { f.avatar = https(f.avatar); f.gameImg = https(f.gameImg); }
       const now = new Map(r.list.filter(f => f.state === 'playing').map(f => [frKey(f), f]));
@@ -5218,11 +5949,11 @@ async function loadFriends() {
       try { localStorage.setItem('frNotified', JSON.stringify(frNotified)); } catch {}
       frPrev = new Map([...now].map(([k, f]) => [k, f.game]));
       friends = r.list; pnLinkUpdate();
-      if (tab === 'amigos' && !$('ov').classList.contains('show')) { const a = document.activeElement, inRail = a && a.closest('#rail'); if (inRail || !a || a === document.body) render(); else { const h = R.amigos.rail(); $('rail').innerHTML = h; railLast = { html: h, tab, n: $('rail').childElementCount }; for (const t of $('rail').querySelectorAll('[data-img]')) lazy.observe(t); } }
+      if (tab === 'amigos' && !$('ov').classList.contains('show')) render();
     } catch {}
   }
   // (13-12-2026, «tarda mucho en detectar a qué está jugando alguien») cada 30 s; mirando Amigos, cada 20 s (PlayStation: de una vez, lib/consoles.js)
-  frTimer = setTimeout(loadFriends, tab === 'amigos' && !document.body.classList.contains('dormant') ? 20000 : 30000);
+  if (request === friendRequest) frTimer = setTimeout(loadFriends, tab === 'amigos' && !document.body.classList.contains('dormant') ? 20000 : 30000);
 }
 function frNotify(f) {
   const where = f.plat === 'psn' ? (f.device || 'PlayStation') : f.plat === 'xbox' ? (f.device || 'Xbox') : f.plat === 'switch' ? (f.device || 'Switch') : 'Steam';
@@ -5660,7 +6391,7 @@ async function pnLoad() {
         pnPrevPlay = now;
         if (newIn) { sound('select'); toast(`${newIn.name} quiere ser tu amigo en Playnido`); }
       } else if (r && r.status === 401) { pnSt = await api.pnState(); pnData = null; meChip(); }   // (sesión cerrada desde otro PC o contraseña cambiada)
-      if (tab === 'amigos' && frSrc === 'pn' && !$('ov').classList.contains('show')) { const a = document.activeElement; if (!a || a === document.body || a.closest('#rail')) { const k = a && a.dataset && a.dataset.k; render(); const b = k && $('rail').querySelector(`[data-k="${k}"]`); b && b.focus(); } }
+      if (tab === 'amigos' && frSrc === 'pn' && !$('ov').classList.contains('show')) render();
     }
   } catch {}
   // (cada 2 minutos con Playnido a la vista; si no, cada 10: para que el servidor gratuito dé para mucha gente)
@@ -5670,47 +6401,79 @@ setTimeout(pnLoad, 5000);
 const pnSyncSoon = () => { clearTimeout(pnSyncSoon.t); pnSyncSoon.t = setTimeout(() => { if (pnSt && pnSt.on && games) api.pnSync(pnStatus()); }, 3000); };
 const swTile = (k, act, on, o) => tile(k, act, { wide: 1, grad: on ? 'linear-gradient(135deg,#1d3f7a,#4a7ce0)' : 'linear-gradient(135deg,#141822,#2a3142)', cls: on ? 'on' : '', ...o });
 // Avatar de un amigo de Playnido: su inicial sobre un degradado de un color propio (sale de su id: siempre el mismo)
-const PN_AVS = /^https:\/\/api\.dicebear\.com\/9\.x\/(lorelei|notionists)\/svg\?[\w=&,%.-]+$/;
-const pnPic = f => f && typeof f.avatar === 'string' && window.PNAV && PNAV.valid(f.avatar) ? PNAV.url(f.avatar) : f && typeof f.avatar === 'string' && PN_AVS.test(f.avatar) ? f.avatar : pnAv(f);
+const pnPic = f => PNAV.url(PNAV.profile(f?.avatar,f?.name));
 // Dónde juega: la tienda de PC (Steam, Epic…) o la consola; con su icono
 const pnWhere = p => p.plat === 'pc' ? (PI[p.store] ? PI[p.store][1] : 'PC') : PLAT[p.plat] ? PLAT[p.plat].n : '';
-const pnWhereIco = p => p.plat === 'pc' ? (PI[p.store] ? platIco(p.store) : '') : platIco(platIcons([p.plat])[0]);
 const pnRecIcons = r => platIcons([...(r.store ? [r.store] : []), ...(r.plats || []).filter(x => x !== 'pc')]).map(platIco).join('');
 // Ficha de un amigo de Playnido: el avatar redondo en el centro, el nombre y el estado debajo; jugando, el arte del juego de fondo
-const pnTile = (k, f, o = {}) => `<button class="tile f pnt ${o.cls || ''} ${o.dim ? 'dim' : ''}" data-k="${esc(k)}" data-act="${esc(o.act || 'focusHero')}"${o.art ? ` style="--gart:${esc(cssUrl(o.art))}"` : ''}>
-  ${o.art ? '<span class="gart"></span>' : ''}<span class="pav"><img src="${esc(pnPic(f))}" alt="" loading="lazy"><i class="pdot"></i></span>
-  <div class="lab">${esc(f.name)}<span>${esc(o.sub || '')}</span></div></button>`;
-function pnAv(f) {
-  const h = hue(f.id || f.name), l = String(f.name || '?').trim().charAt(0).toUpperCase() || '?';
-  const x = l.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
-  return 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h},72%,60%)"/><stop offset="1" stop-color="hsl(${(h + 50) % 360},70%,32%)"/></linearGradient></defs><rect width="200" height="200" fill="url(#g)"/><text x="100" y="134" font-family="Segoe UI,Arial,sans-serif" font-size="104" font-weight="700" fill="#fff" text-anchor="middle">${x}</text></svg>`);
+function friendRow(k, f, o = {}) {
+  const avatar = o.icon ? I(o.icon) : `<img src="${esc(o.avatar || pnPic(f))}" alt="" loading="lazy">`;
+  return `<button class="friendRow f ${o.cls || ''}" data-k="${esc(k)}" data-act="${esc(o.act || 'focusHero')}">
+    <span class="pav">${avatar}${o.icon ? '' : '<i></i>'}</span>
+    <span class="friendLabel"><b ${o.icon ? '' : 'data-noi18n'}>${esc(f.name)}</b>
+    <small>${o.cls === 'play' ? I('play') : ''}<span>${esc(o.sub || '')}</span></small></span>
+    <span class="friendNetwork">${o.brand || I(o.cls === 'req' ? 'user-round-plus' : 'chevron-right')}</span></button>`;
 }
-// Barra de arriba de Amigos (como los filtros de Juegos): Playnido · PlayStation, Steam, Xbox… · Añadir amigo · Tu código
+function friendPrompt(k, name, sub, icon, act = 'focusHero') {
+  return friendRow(k, { name }, { cls: 'prompt', sub, icon, act });
+}
+function friendProfile(f, { network, label, art, state, status, game, device, actions, extra = '' }) {
+  const brand = network ? B(FR_BR[network]) : I('users');
+  return `<div class="friendPage" data-network="${esc(network || 'pn')}">
+    <div class="friendBanner" ${art ? `style="background-image:${esc(cssUrl(art))}"` : ''}>
+      ${art ? '' : `<div class="friendStamp">${brand}</div>`}
+      <div class="frHead networkHead">
+        <img class="frAv" src="${esc(network ? platformPic(f) : pnPic(f))}" alt="">
+        <div><div class="kicker">${brand}${esc(label)}</div><h1 data-noi18n>${esc(f.name)}</h1></div>
+      </div>
+    </div>
+    <div class="friendBody">
+      <div class="frSt ${state}"><i></i><span>${esc(status)}</span>${device ? `<span class="friendDevice">${esc(device)}</span>` : ''}</div>
+      ${game ? `<h2 data-noi18n>${esc(game)}</h2>` : ''}
+      <div class="actions friendActions">${actions}</div>${extra}
+    </div></div>`;
+}
+function friendAlerts(k) {
+  const muted = frMuted(k);
+  return btn(muted ? 'Avisos: desactivados' : 'Avisos: activados', 'frMute|' + k, 0, muted ? 'volume-x' : 'volume-2');
+}
 function friendsBar() {
-  const chip = (act, label, on, ico, extra) => `<button class="chip f ${on ? 'on' : ''}" data-act="${act}">${ico || ''}${label}${extra || ''}</button>`;
-  const grp = l => l.length ? `<span class="chipGrp">${l.join('')}</span>` : '';
-  const n = pnData ? pnData.friends.length : 0, inc = pnData ? pnData.incoming.length : 0;
-  const pn = [chip('frSrc|pn', 'Playnido', frSrc === 'pn', I('users'), n || inc ? `<span class="cnt">${n}${inc ? ' +' + inc : ''}</span>` : '')];
-  if (pnOffline && frSrc === 'pn') pn.push(`<span class="offTag">${I('wifi-off')}Sin conexión</span>`);
-  const ps = friends ? FR_PLATS.filter(p => friends.some(x => x.plat === p)) : [];
-  const plat = !(accounts.psn || accounts.steam || accounts.xbox || accounts.nsf) ? [chip('frTab|all', 'Otras plataformas', frSrc === 'plat', I('gamepad-2'))]
-    : (ps.length > 1 ? [chip('frTab|all', 'Todos', frSrc === 'plat' && frPlat === 'all', I('layout-grid'))] : []).concat((ps.length ? ps : ['psn']).filter(p => ps.length || accounts.psn).map(p => chip('frTab|' + p, FR_PN[p] || p, frSrc === 'plat' && (frPlat === p || ps.length === 1), B(FR_BR[p]) ? `<span class="bico">${B(FR_BR[p])}</span>` : I('users'), friends ? `<span class="cnt">${friends.filter(x => x.plat === p).length}</span>` : '')));
-  const end = frSrc === 'pn' && pnSt && pnSt.on ? `<span class="chipGrp end">${chip('pnAdd', 'Añadir amigo', 0, I('user-round-plus'))}${chip('pnMe', 'Tu código', 0, I('key'), `<span class="cnt code">${esc(pnSt.code)}</span>`)}</span>` : '';
-  return [grp(pn), grp(plat)].filter(Boolean).join('<span class="chipSep"></span>') + end;
+  const chip = (act, label, on, ico, extra = '') =>
+    `<button class="chip f ${on ? 'on' : ''}" data-act="${act}" title="${esc(label)}" aria-label="${esc(label)}"${act.includes('|') ? ` aria-pressed="${on}"` : ''}>${ico}<span class="cl">${esc(label)}</span>${extra}</button>`;
+  const count = n => `<span class="cnt">${n}</span>`;
+  const n = pnData?.friends.length || 0, inc = pnData?.incoming.length || 0;
+  const pn = chip('frSrc|pn', 'Playnido', frSrc === 'pn', I('users'), (n ? count(n) : '') + (inc ? `<span class="inviteCount">+${inc}</span>` : ''));
+  const ps = FR_PLATS.filter(p => friends?.some(x => x.plat === p) || (p === 'switch' && accounts.nsf));
+  const plat = ps.length === 1 ? [] : [chip('frTab|all', ps.length ? 'Todos' : 'Otras plataformas', frSrc === 'plat' && (!ps.length || frPlat === 'all'), I('layout-grid'))];
+  for (const p of ps) {
+    plat.push(chip('frTab|' + p, FR_PN[p], frSrc === 'plat' && (frPlat === p || ps.length === 1),
+      B(FR_BR[p]) || I('gamepad-2'), count((friends || []).filter(x => x.plat === p).length)));
+  }
+  let end = '';
+  if (frSrc === 'pn') {
+    if (pnOffline) end += `<span class="offTag">${I('wifi-off')}Sin conexión</span>`;
+    if (pnSt?.on) end += chip('pnAdd', 'Añadir amigo', false, I('user-round-plus')) + chip('pnMe', 'Tu código', false, I('key'), pnSt.code ? `<span class="cnt code" data-noi18n>${esc(pnSt.code)}</span>` : '');
+  } else if (accounts.nsf && loadFriends.nsfErr) {
+    end = chip('frRetry','Reintentar Switch',false,I('refresh-cw'));
+  }
+  return subLt(`<span class="chipGrp">${pn}</span><span class="chipSep"></span><span class="chipGrp">${plat.join('')}</span>`) +
+    (end ? `<span class="chipGrp end">${end}</span>` : '');
 }
 function pnRail() {
-  if (!pnSt) return loadingTile('Cargando…');
-  if (!pnSt.ready) return tile('pn:_soon', 'focusHero', { wide: 1, title: 'Amigos de Playnido', sub: 'Muy pronto', icon: I('users'), grad: '#151a24' });
-  if (!pnSt.on) return tile('pn:_on', 'focusHero', { wide: 1, title: 'Activar amigos de Playnido', sub: 'Con un código, sin cuentas', icon: I('user-round-plus'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' });
-  if (!pnData) return pnOffline ? tile('pn:_off', 'focusHero', { wide: 1, title: 'Sin conexión', sub: 'Tus amigos de Playnido saldrán al volver internet', icon: I('wifi-off'), grad: '#151a24' }) : loadingTile('Buscando a tus amigos…');
-  const fr = f => { const p = pnPlaying(f);
-    return pnTile('pn:f:' + f.id, f, { cls: p ? 'play' : pnOnline(f) ? 'on' : '', dim: !pnOnline(f), art: p && pnHttps(p.img), sub: p ? p.title : pnOnline(f) ? 'Conectado' : 'Desconectado' }); };
+  if (!pnSt) return friendPrompt('_load', 'Cargando…', '', 'refresh-cw', 'noop');
+  if (!pnSt.ready) return friendPrompt('pn:_soon', 'Amigos de Playnido', 'Muy pronto', 'users');
+  if (!pnSt.on) return friendPrompt('pn:_on', 'Crear mi perfil', 'Amigos de Playnido', 'user-round-plus');
+  if (!pnData) return pnOffline ? friendPrompt('pn:_off', 'Sin conexión', 'Amigos de Playnido', 'wifi-off') :
+    friendPrompt('_load', 'Buscando a tus amigos…', '', 'refresh-cw', 'noop');
   const pg = pnPingsList();
-  let h = pg.length ? tile('pn:_pings', 'pnPings', { title: 'Avisos', sub: pg.length === 1 ? `${pg[0].f.name} · ${PN_PN[pg[0].plat]}` : `${pg.length} solicitudes`, icon: I('bell'), badge: String(pg.length), cls: 'pnPg', grad: 'linear-gradient(160deg,#3a2a0a,#a87412)' }) : '';
-  h += pnData.incoming.map(r => pnTile('pn:in:' + r.id, r, { cls: 'req', sub: 'Quiere ser tu amigo' })).join('');
-  h += pnSorted().map(fr).join('');
-  h += pnData.outgoing.map(r => pnTile('pn:out:' + r.id, r, { dim: 1, sub: 'Solicitud enviada' })).join('');
-  if (!pnData.friends.length && !pnData.incoming.length) h = tile('pn:_first', 'pnAdd', { wide: 1, title: 'Añade a tu primer amigo', sub: 'Con su usuario o su código de Playnido', icon: I('user-round-plus'), grad: 'linear-gradient(135deg,#10243f,#2f6fd9)' }) + h;
+  let h = pg.length ? friendPrompt('pn:_pings','Avisos',pg.length === 1 ? `${pg[0].f.name} · ${PN_PN[pg[0].plat]}` : `${pg.length} solicitudes`, 'bell','pnPings') : '';
+  h += pnData.incoming.map(r => friendRow('pn:in:' + r.id, r, { cls: 'req', sub: 'Quiere ser tu amigo' })).join('');
+  h += pnSorted().map(f => {
+    const p = pnPlaying(f);
+    return friendRow('pn:f:' + f.id, f, { cls:p ? 'play' : pnOnline(f) ? 'on' : '', sub:p ? p.title : pnOnline(f) ? 'Conectado' : 'Desconectado' });
+  }).join('');
+  h += pnData.outgoing.map(r => friendRow('pn:out:' + r.id, r, { sub: 'Solicitud enviada' })).join('');
+  if (!pnData.friends.length && !pnData.incoming.length) h = friendPrompt('pn:_first', 'Añade a tu primer amigo', 'Con su usuario o su código de Playnido', 'user-round-plus', 'pnAdd') + h;
   return h;
 }
 // Los avisos que valen: de un amigo de Playnido, y en una plataforma en la que aún no lo tienes (si ya sí, se borra solo)
@@ -5733,27 +6496,28 @@ function pnPings() {
 // escenario, las partes en una columna, cada parte con sus pestañas (forma / color), cada opción con su nombre, paletas pensadas para
 // cada cosa (pieles reales, pelo natural y de fantasía…) y una barra de luz para afinar el color. Al pasar por una opción ya se ve puesta.
 const AV_N = {
-  head: ['Redonda', 'Ovalada', 'Cuadrada', 'Ancha', 'Corazón'],
+  head: ['Redonda', 'Ovalada', 'Cuadrada', 'Ancha', 'Corazón', 'Diamante', 'Afinada'],
   mark: ['Nada', 'Colorete', 'Pecas', 'Cicatriz', 'Lunar', 'Pintura', 'Estrellas', 'Tirita', 'Pecas en la nariz'],
-  eyes: ['Puntos', 'Grandes', 'Felices', 'Dormilones', 'Guiño', 'Anime', 'Enfadados', 'Estrellas', 'Corazones', 'Cerrados', 'Píxel', 'Pestañas', 'Decididos', 'Cansados'],
+  lip: ['Natural','Cereza','Ciruela','Melocotón','Canela','Mora','Rosa','Carmín'],
+  eyes: ['Almendrados', 'Grandes', 'Felices', 'Dormilones', 'Guiño', 'Anime', 'Enfadados', 'Estrellas', 'Corazones', 'Cerrados', 'Píxel', 'Pestañas', 'Decididos', 'Cansados'],
   eyeS: ['Pequeños', 'Normales', 'Grandes'], eyeD: ['Juntos', 'Normal', 'Separados'],
   eyeY: ['Muy arriba', 'Arriba', 'En su sitio', 'Abajo', 'Muy abajo'], mouthY: ['Muy arriba', 'Arriba', 'En su sitio', 'Abajo', 'Muy abajo'],
-  brows: ['Sin cejas', 'Rectas', 'Arqueadas', 'Enfadadas', 'Preocupadas', 'Gruesas', 'Una arriba'],
-  nose: ['Sin nariz', 'Botón', 'Perfil', 'Redonda', 'Pequeña'],
+  brows: ['Sin cejas', 'Rectas', 'Arqueadas', 'Enfadadas', 'Preocupadas', 'Gruesas', 'Una arriba', 'Con corte', 'Finas'],
+  nose: ['Sin nariz', 'Botón', 'Perfil', 'Redonda', 'Pequeña', 'Recta', 'Ancha'],
   mouth: ['Sonrisa', 'Dientes', 'Sorpresa', 'Seria', 'Pícara', 'Lengua', 'Triste', 'Gatuna', 'Carcajada', 'Apretada', 'Colmillos', 'Nerviosa', 'Silbando', 'Contenta'],
-  hair: ['Calvo', 'Corto', 'Rapado', 'De punta', 'Raya al lado', 'Rizos', 'Afro', 'Moño', 'Melena', 'Coleta', 'Cresta', 'Media melena', 'Flequillo', 'Coletas', 'Despeinado', 'Muy largo', 'Tupé', 'Mullet', 'Bob', 'Trenzas', 'Moños', 'Rapado a los lados', 'Corte degradado', 'Cortinilla', 'Corte lobo', 'Rastas', 'Moño alto', 'Coleta alta', 'Pixie', 'Ondas largas', 'Twists', 'Bob con flequillo'],
+  hair: ['Calvo', 'Corto', 'Rapado', 'De punta', 'Raya al lado', 'Rizos', 'Afro', 'Moño', 'Melena', 'Coleta', 'Cresta', 'Media melena', 'Flequillo', 'Coletas', 'Despeinado', 'Muy largo', 'Tupé', 'Mullet', 'Bob', 'Trenzas', 'Moños', 'Rapado a los lados', 'Corte degradado', 'Cortinilla', 'Corte lobo', 'Rastas', 'Moño alto', 'Coleta alta', 'Pixie', 'Ondas largas', 'Twists', 'Bob con flequillo', 'Flequillo al viento', 'Ondas abiertas', 'Rizo corto', 'Raya al medio', 'Tupé alto', 'Bob recto', 'Trenzas largas', 'Asimétrico', 'Ondas cortas', 'Dos rodetes', 'Rizos con volumen', 'Melena ondulada', 'Moño deportivo', 'Pixie largo'],
   hairM: ['Sin mechas', 'Una mecha', 'Mechas delante'],
   beard: ['Sin barba', 'Sombra', 'Bigote', 'Perilla', 'Barba', 'Patillas', 'Bigotón', 'Barba larga'],
   hat: ['Nada', 'Gorra', 'Gorro', 'Cascos', 'Corona', 'Cinta', 'Orejas de gato', 'Cuernos', 'Aureola', 'Mago', 'Pañuelo', 'Sombrero', 'Gorra al revés', 'Flor', 'Diadema', 'Gorro de pescador', 'Gorro beanie', 'Pinzas'],
-  glass: ['Sin gafas', 'Redondas', 'Cuadradas', 'De sol', 'Visera', 'Corazón', 'Parche', 'Monóculo', 'De pasta'],
-  top: ['Camiseta', 'Sudadera', 'Camisa', 'Cuello de pico', 'Jersey', 'Chaqueta', 'Con dibujo', 'Peto', 'De equipo', 'Cuello alto', 'Tirantes'],
+  glass: ['Sin gafas', 'Redondas', 'Cuadradas', 'De sol', 'Visera', 'Corazón', 'Parche', 'Monóculo', 'De pasta', 'Mariposa', 'Hexagonales', 'Aviador'],
+  top: ['Camiseta', 'Sudadera', 'Camisa', 'Cuello de pico', 'Jersey', 'Chaqueta', 'Con dibujo', 'Peto', 'De equipo', 'Cuello alto', 'Tirantes', 'Universitaria', 'Bicolor', 'Bomber', 'Deportiva', 'Cazadora', 'Cortavientos', 'Punto', 'Chándal'],
   build: ['Delgado', 'Normal', 'Ancho'],
   acc: ['Nada', 'Bufanda', 'Pajarita', 'Collar', 'Cascos al cuello', 'Pañuelo', 'Mochila'],
   ear: ['Sin pendientes', 'Botón', 'Aros', 'Colgantes'], earS: ['Normales', 'Pequeñas', 'De elfo', 'Grandes'],
   blush: ['Sin colorete', 'Con colorete'],
-  bgP: ['Liso', 'Círculo', 'Lunares', 'Rayas', 'Ondas', 'Horizonte', 'Cuadros', 'Confeti', 'Trama'],
-  // (el usuario: «que parezca menos IA») cómo se dibuja: a mano (trazo que tiembla y grano de papel), limpio o como pegatina
-  style: ['A mano', 'Limpio', 'Pegatina', 'Realista', 'Cómic'], tilt: ['Muy ladeada', 'Ladeada', 'Recta', 'Ladeada', 'Muy ladeada'],
+  bgP: ['Liso', 'Círculo', 'Lunares', 'Rayas', 'Ondas', 'Horizonte', 'Cuadros', 'Confeti', 'Trama', 'Órbita', 'Diagonal', 'Ola', 'Arco', 'Cumbres', 'Ciudad', 'Neón', 'Planetas'],
+  pose: ['De frente','Hacia la izquierda','Hacia la derecha','Mira a la izquierda','Mira a la derecha'],
+  tilt: ['Muy ladeada', 'Ladeada', 'Recta', 'Ladeada', 'Muy ladeada'],
 };
 // Paletas: cada cosa con sus colores
 const AV_PALS = {
@@ -5766,6 +6530,9 @@ const AV_PALS = {
 // Cada combinación modifica solo su grupo, sin añadir campos al perfil guardado.
 const AV_SETS = {
   outfits: [
+    ['Viaje',15,'665044','ffda9d',0,'38527e',0,'e7b378'],['Montaña',16,'295272','fff3d4',0,'245549',0,'e49764'],
+    ['Punto',17,'6c394b','e9c485',0,'907352',0,'751439'],['Entreno',18,'144758','f28877',0,'777777',0,'fff3d4'],
+    ['Baloncesto',11,'273653','f4e4cc',0,'283453',0,'f0ce84'],['Circuito',14,'145450','5dd6bf',0,'35214e',0,'f2d074'],['Atardecer',12,'753744','ee946b',0,'224955',0,'e39278'],
     ['Campus', 5,'223759','f3dfb2',0,'223759',0,'223759'],
     ['Pista', 8,'a93132','fff2da',1,'a93132',0,'a93132'],
     ['Estudio', 9,'252931','d8cfbf',0,'252931',4,'df893d'],
@@ -5782,29 +6549,36 @@ const AV_SETS = {
     ['Pícaro',12,6,4,0],['Sonrisa',11,2,1,1],['Sereno',9,2,0,0]
   ].map(([label,eyes,brows,mouth,blush]) => [label,{eyes,brows,mouth,blush}]),
   papers: [
-    ['Arcilla',1,'b54734','efad75'],['Tinta',4,'182e43','3a6380'],['Oliva',3,'586342','8d995d'],
+    ['Cumbres',13,'174466','ffb375'],['Ciudad',14,'423a74','ed93a3'],['Neón',15,'18585a','ffca75'],['Planetas',16,'312450','f89675'],
+    ['Marina',9,'075862','99dec1'],['Cobre',10,'e2754c','ffdb7b'],['Lavanda',12,'615098','e3bcd2'],['Arcilla',1,'b54734','efad75'],['Tinta',4,'182e43','3a6380'],['Oliva',3,'586342','8d995d'],
     ['Piscina',6,'387e83','76bfba'],['Arena',2,'e6c594','987453'],['Ciruela',8,'4a2a46','996686'],
     ['Sol',5,'f4b044','cd542f'],['Hielo',1,'8ea8ca','d7e5ef'],['Carbón',0,'303136','55555d']
   ].map(([label,bgP,bg,bg2]) => [label,{bgP,bg,bg2}])
 };
 const AV_CATS = [
-  ['looks', 'Estilos', 'palette', [['style','Trazo'],['outfits','Conjuntos'],['faces','Expresiones'],['papers','Fondos']]],
-  ['cara', 'Cara', 'smile', [['head', 'Forma'], ['skin', 'Piel', 'skin'], ['earS', 'Orejas'], ['blush', 'Colorete'], ['mark', 'Marcas'], ['markC', 'Color de las marcas', 'any'], ['ear', 'Pendientes'], ['earC', 'Color de los pendientes', 'any']]],
+  ['looks', 'Galería', 'palette', [['outfits','Conjuntos'],['faces','Expresiones'],['papers','Fondos']]],
+  ['saved', 'Mis diseños', 'star', [['collection','En este equipo']]],
+  ['cara', 'Cara', 'smile', [['head', 'Forma'], ['pose','Pose'], ['skin', 'Piel', 'skin'], ['earS', 'Orejas'], ['blush', 'Colorete'], ['mark', 'Marcas'], ['markC', 'Color de las marcas', 'any'], ['ear', 'Pendientes'], ['earC', 'Color de los pendientes', 'any']]],
   ['ojos', 'Ojos', 'eye', [['eyes', 'Ojos'], ['eyeC', 'Color', 'eye'], ['eyeS', 'Tamaño'], ['eyeD', 'Separación'], ['eyeY', 'Altura'], ['brows', 'Cejas']]],
-  ['boca', 'Boca', 'message-circle', [['mouth', 'Boca'], ['mouthY', 'Altura'], ['nose', 'Nariz']]],
+  ['boca', 'Boca', 'message-circle', [['mouth', 'Boca'], ['mouthY', 'Altura'], ['nose', 'Nariz'], ['lip', 'Labios']]],
   ['pelo', 'Pelo', 'scissors', [['hair', 'Peinado'], ['hairC', 'Color', 'hair'], ['hairM', 'Mechas'], ['hairMC', 'Color de las mechas', 'hair'], ['beard', 'Barba'], ['beardC', 'Color de la barba', 'hair']]],
-  ['ropa', 'Ropa', 'shirt', [['top', 'Prenda'], ['topC', 'Color', 'any'], ['top2', 'Detalles', 'any'], ['build', 'Cuerpo'], ['acc', 'Cuello'], ['accC', 'Color del cuello', 'any']]],
+  ['ropa', 'Ropa', 'shirt', [['top', 'Prenda'], ['topC', 'Color', 'any'], ['top2', 'Detalles', 'any'], ['build', 'Cuerpo'], ['tilt', 'Postura'], ['acc', 'Cuello'], ['accC', 'Color del cuello', 'any']]],
   ['extras', 'Complementos', 'crown', [['hat', 'Cabeza'], ['hatC', 'Color', 'any'], ['glass', 'Gafas'], ['glassC', 'Color de las gafas', 'any']]],
-  ['fondo', 'Fondo', 'image', [['bgP', 'Estilo'], ['bg', 'Color', 'any'], ['bg2', 'Segundo color', 'any']]],
-  ['dibujo', 'Dibujo', 'brush', [['style', 'Trazo'], ['tilt', 'Postura']]],
+  ['fondo', 'Fondo', 'image', [['bgP', 'Motivo'], ['bg', 'Color', 'any'], ['bg2', 'Segundo color', 'any']]],
 ];
 let avEd = null;
 // (las miniaturas, de cerca: la parte que se está cambiando)
-const AV_VB = { hairM: '0 -6 200 125', eyes: '52 62 96 60', eyeS: '52 62 96 60', eyeD: '52 62 96 60', brows: '52 56 96 60', glass: '46 60 104 65', mouth: '64 96 72 45', nose: '68 84 64 40', beard: '30 72 140 88', hair: '0 -6 200 125', hat: '0 -34 200 125', head: '0 22 200 125', mark: '44 72 112 70', ear: '18 64 164 102', top: '0 80 200 125',
+const AV_VB = { pose:'12 10 176 176', lip:'64 103 72 45', hairM: '0 -7 200 125', eyes: '38 58 124 78', eyeS: '38 58 124 78', eyeD: '38 58 124 78', brows: '52 56 96 60', glass: '32 55 136 85', mouth: '64 96 72 45', nose: '68 84 64 40', beard: '30 72 140 88', hair: '0 -7 200 125', hat: '0 -34 200 125', head: '0 22 200 125', mark: '44 72 112 70', ear: '18 64 164 102', top: '0 80 200 125',
   eyeY: '36 44 128 80', mouthY: '40 60 120 75', earS: '10 40 180 112', blush: '44 72 112 70', build: '0 80 200 125', acc: '20 112 160 100', tilt: '0 10 200 125' };
 function avOpen() {
-  const cur = pnSt && pnSt.avatar && PNAV.valid(pnSt.avatar) ? PNAV.decode(pnSt.avatar) : PNAV.random();
-  avEd = { o: cur, cat: 'looks', sub: 0, undo: [], redo: [] };
+  const cur = PNAV.profile(pnSt?.avatar,pnSt?.name);
+  const shelf=localProfileKey('avatar.shelf');
+  let saved=[];
+  try {
+    const data=JSON.parse(localStorage.getItem(shelf));
+    if (Array.isArray(data)) saved=Array.from(new Set(data.filter(PNAV.valid).map(id=>PNAV.encode({...PNAV.decode(id),style:3})))).slice(0,24);
+  } catch {}
+  avEd = { o: { ...cur, style:3 }, cat: 'looks', sub: 0, undo: [], redo: [], shelf,saved };
   overlay('<div></div>', true); avRender();
 }
 const avIsCol = k => (PNAV.F.find(x => x[0] === k) || [])[1] === 'c';
@@ -5815,8 +6589,16 @@ const avView = o => avEd && avEd.cat === 'pelo' && (AV_CATS.find(x => x[0] === '
   : avEd && avEd.cat === 'ojos' ? { ...o, glass: 0 } : o;
 function avPanel() {
   const { o, cat } = avEd, c = AV_CATS.find(x => x[0] === cat), [k, , pal] = c[3][avEd.sub] || c[3][0];
+  if (k==='collection') {
+    const id=PNAV.encode(o), exists=avEd.saved.includes(id);
+    return `<div class="avCollection"><div class="avShelf">${btn(exists?'Quitar de mis diseños':'Añadir este diseño','avPinHere',!exists,exists?'x':'plus')}<span>${avEd.saved.length} / 24</span></div>
+      <p>Prueba un diseño con A. Pulsa «Guardar» cuando quieras usarlo en tu perfil.</p>
+      <div class="avGridOpts">${avEd.saved.map((value,i)=>`<button class="avOpt f ${id===value?'on':''}" data-act="avRestore|${i}" aria-pressed="${id===value}">
+        <span class="avTh"><img src="${PNAV.url(value)}" alt="" loading="lazy"></span><span class="avNm">Diseño ${i+1}</span></button>`).join('')}</div>
+    </div>`;
+  }
   if (AV_SETS[k]) {
-    return '<div class="avGridOpts avLooks">' + AV_SETS[k].map(([label, patch], i) => {
+    return '<div class="avGridOpts avLooks" style="--rows:'+Math.ceil(AV_SETS[k].length/4)+'">' + AV_SETS[k].map(([label, patch], i) => {
       const active = Object.entries(patch).every(([key,v]) => o[key] === v);
       return `<button class="avOpt f ${active ? 'on' : ''}" data-act="avLook|${k}|${i}" aria-pressed="${active}"><span class="avTh"><img src="${PNAV.url({...o,...patch})}" alt=""></span><span class="avNm">${label}</span></button>`;
     }).join('') + '</div>';
@@ -5834,8 +6616,6 @@ function avPanel() {
     return `<div class="avSws">${sw}</div><div class="avMix">${mix}</div><div class="avHex"><i style="background:#${o[k]}"></i>#${o[k].toUpperCase()}</div><div class="avLtLab"><span>Más oscuro</span><span>Más claro</span></div><div class="avLts">${bar}</div>`;
   }
   const names = AV_N[k] || [];
-  if (k === 'style') return '<div class="avGridOpts avStyles">' + [4,1,0,2,3].map(i =>
-    `<button class="avOpt f ${o.style===i?'on':''}" data-act="avSet|style|${i}"><span class="avTh"><img src="${PNAV.url({...o,style:i})}" alt=""></span><span class="avNm">${names[i]}</span></button>`).join('') + '</div>';
   return `<div class="avGridOpts">${names.map((n, i) => `<button class="avOpt f ${o[k] === i ? 'on' : ''}" data-act="avSet|${k}|${i}">
     <span class="avTh"><img src="${PNAV.url(avView({ ...o, ...(k === 'hairM' && (!o.hair || o.hair === 2) ? { hair: 1 } : {}), [k]: i }), AV_VB[k])}" alt="" loading="lazy"></span><span class="avNm">${n}</span></button>`).join('')}</div>`;
 }
@@ -5843,7 +6623,7 @@ function avRender(focus) {
   const { o, cat } = avEd, c = AV_CATS.find(x => x[0] === cat);
   const p = $('panel'); p.className = 'panel avPanel';
   p.innerHTML = `<div class="avEd">
-    <div class="avStage"><div class="avHeading">Tu avatar</div><img class="avBig" src="${PNAV.url(avView(o))}" alt="Vista previa del avatar"><div class="avBadge"><img src="${PNAV.url(o)}" alt=""><span>${esc(pnSt?.name || 'Perfil')}</span></div>
+    <div class="avStage"><div class="avHeading"></div><img class="avBig" src="${PNAV.url(avView(o))}" alt="Vista previa del avatar"><div class="avBadge"><img src="${PNAV.url(o)}" alt=""><span>${esc(pnSt?.name || 'Perfil')}</span><button class="avPin f" data-act="avPin" aria-pressed="${avEd.saved.includes(PNAV.encode(o))}" title="Mis diseños" aria-label="Mis diseños">${I('star')}</button></div>
       <div class="avBtns">${btn('Al azar', 'avRnd', 0, 'shuffle')}${[['avUndo','Deshacer','undo-2',avEd.undo],['avRedo','Rehacer','redo',avEd.redo]].map(([action,label,icon,list]) => `<button class="btn f avHist" data-act="${action}" title="${label}" aria-label="${label}" aria-disabled="${!list.length}">${I(icon)}</button>`).join('')}${btn('Guardar', 'avSave', 1, 'check')}</div></div>
     <div class="avCats">${AV_CATS.map(([k2, t, ic]) => `<button class="avCat f ${k2 === cat ? 'on' : ''}" data-act="avCat|${k2}">${I(ic)}<span>${t}</span></button>`).join('')}</div>
     <div class="avRight"><div class="avSubs">${c[3].map(([, t], i) => `<button class="avSub f ${i === avEd.sub ? 'on' : ''}" data-act="avSub|${i}">${t}</button>`).join('')}</div>
@@ -5852,10 +6632,11 @@ function avRender(focus) {
   const f = focus && p.querySelector(`[data-act="${focus}"]`) || p.querySelector('.avBody .on') || p.querySelector(`[data-act="avCat|${cat}"]`);
   f && f.focus({ preventScroll: true }); f && f.scrollIntoView && f.closest('.avBody') && f.scrollIntoView({ block: 'nearest' });
   // al pasar por una opción, se ve puesta en el avatar grande (con A se queda). (addEventListener: «onfocusin» no existe y no hacía nada)
-  p.firstElementChild.addEventListener('focusin', e => { const b = e.target.closest('[data-act^="avSet|"],[data-act^="avLook|"]'), big = p.querySelector('.avBig'); if (!big) return;
+  p.firstElementChild.addEventListener('focusin', e => { const b = e.target.closest('[data-act^="avSet|"],[data-act^="avLook|"],[data-act^="avRestore|"]'), big = p.querySelector('.avBig'); if (!big) return;
+    p.querySelector('.avHeading').textContent = b && !b.classList.contains('on') ? 'Vista previa' : '';
     if (!b) { big.src = PNAV.url(avView(avEd.o)); return; }
     const [action, k2, v2] = b.dataset.act.split('|');
-    const change = action === 'avLook' ? AV_SETS[k2][v2][1] : { [k2]: avIsCol(k2) ? v2 : +v2 };
+    const change = action === 'avRestore'?PNAV.decode(avEd.saved[+k2]):action === 'avLook' ? AV_SETS[k2][v2][1] : { [k2]: avIsCol(k2) ? v2 : +v2 };
     big.src = PNAV.url(avView({ ...avEd.o, ...change })); });
 }
 function avAct(k, v, w) {
@@ -5865,6 +6646,20 @@ function avAct(k, v, w) {
   const a = [k, v, w].filter(x => x != null).join('|');
   if (k === 'avCat') { avEd.cat = v; avEd.sub = 0; return avRender('avCat|' + v); }
   if (k === 'avSub') { avEd.sub = +v; return avRender('avSub|' + v); }
+  if(k==='avPin' || k==='avPinHere'){
+    const id=PNAV.encode(avEd.o), removing=avEd.saved.includes(id);
+    if (!removing && avEd.saved.length>=24) return toast('Quita un diseño antes de añadir otro.');
+    const saved=removing?avEd.saved.filter(value=>value!==id):[id,...avEd.saved];
+    try { localStorage.setItem(avEd.shelf,JSON.stringify(saved)); }
+    catch {return toast('No se pudo guardar el diseño en este equipo.');}
+    avEd.saved=saved;
+    sound('toggle');toast(removing?'Diseño quitado de la colección':'Añadido a Mis diseños');
+    return avRender(k);
+  }
+  if(k==='avRestore' && avEd.saved[+v]){
+    if(PNAV.encode(avEd.o)!==avEd.saved[+v]) {push();avEd.o=PNAV.decode(avEd.saved[+v]);sound('toggle');}
+    return avRender(a);
+  }
   if (k === 'avMix' && avIsCol(v)) {
     const [i,step] = w.split(':').map(Number), hex = avEd.o[v];
     const value = Math.min(255, Math.max(0,parseInt(hex.slice(i*2,i*2+2),16) + step));
@@ -5877,8 +6672,12 @@ function avAct(k, v, w) {
     if (Object.entries(patch).some(([key,val]) => avEd.o[key] !== val)) { push(); Object.assign(avEd.o, patch); sound('toggle'); }
     return avRender(a);
   }
-  if (k === 'avSet') { push(); if (v === 'style') avEd.styleSet = 1; avEd.o[v] = avIsCol(v) && /^[0-9a-f]{6}$/.test(w) ? w : +w; sound('toggle'); return avRender(avIsCol(v) ? `avSet|${v}|${avEd.o[v]}` : a); }
-  if (k === 'avRnd') { push(); avEd.o = avEd.styleSet ? { ...PNAV.random(), style: avEd.o.style } : PNAV.random(); sound('toggle'); return avRender(document.activeElement && document.activeElement.closest('.avBody') ? null : 'avRnd'); }
+  if (k === 'avSet') {
+    const value=avIsCol(v) && /^[0-9a-f]{6}$/.test(w) ? w : +w;
+    if(avEd.o[v]!==value) { push(); avEd.o[v]=value; sound('toggle'); }
+    return avRender(a);
+  }
+  if (k === 'avRnd') { push(); avEd.o = PNAV.random(); sound('toggle'); return avRender(document.activeElement && document.activeElement.closest('.avBody') ? null : 'avRnd'); }
   if (k === 'avUndo') { if (avEd.undo.length) { avEd.redo.push(avEd.o); avEd.o = avEd.undo.pop(); } return avRender('avUndo'); }
   if (k === 'avRedo') { if (avEd.redo.length) { avEd.undo.push(avEd.o); avEd.o = avEd.redo.pop(); } return avRender('avRedo'); }
   if (k === 'avSave') return (async () => { const ed = avEd; if (ed.busy) return; ed.busy = 1; const r = await api.pnAvatar(PNAV.encode(ed.o)).catch(() => ({ error: 'no' })); ed.busy = 0; if (r.error) return pnErr(r); if (avEd !== ed) return;
@@ -5895,7 +6694,6 @@ function avPad(ed) {
   if (ed(6) || ed(7)) { const c = AV_CATS.find(x => x[0] === avEd.cat), n = c[3].length; sound(ed(7) ? 'tabR' : 'tabL');
     avEd.sub = (avEd.sub + (ed(7) ? 1 : -1) + n) % n; return avRender(); }
 }
-const pnHead = (f, kicker, st) => `<div class="frHead"><img class="frAv" src="${esc(pnPic(f))}" alt=""><div><div class="kicker">${kicker}</div><h1>${esc(f.name)}</h1>${st || ''}</div></div>`;
 function pnHero(k) {
   setBg(null, 'amigos');
   const steps = (a, b, c) => `<div class="steps"><div><b>1</b><span>${a}</span></div><div><b>2</b><span>${b}</span></div><div><b>3</b><span>${c}</span></div></div>`;
@@ -5911,13 +6709,16 @@ function pnHero(k) {
     <p class="info">Tu usuario es <b data-noi18n>${esc(pnSt.name)}</b> y tu código ${esc(pnSt.code)}: pásaselo para que te agregue él.</p><div class="actions">${btn('Escribir su usuario o código', 'pnAdd', 1, 'keyboard')}</div>`;
   const id = k.split(':')[2];
   if (k.startsWith('pn:in:')) { const r = pnData.incoming.find(x => x.id === id); if (!r) return '';
-    return pnHead(r, 'Solicitud de amistad', '<div class="frSt req"><i></i>Quiere ser tu amigo en Playnido</div>') + `<p class="info">Si aceptas, los dos veréis a qué jugáis, vuestras horas y vuestros logros.</p><div class="actions">${btn('Aceptar', 'pnYes|' + id, 1, 'check')}${btn('Rechazar', 'pnNo|' + id, 0, 'x')}</div>`; }
+    return friendProfile(r, { label:'Solicitud de amistad', state:'req', status:'Quiere ser tu amigo en Playnido',
+      extra:'<p class="info">Si aceptas, los dos veréis a qué jugáis, vuestras horas y vuestros logros.</p>',
+      actions:btn('Aceptar', 'pnYes|' + id, 1, 'check') + btn('Rechazar', 'pnNo|' + id, 0, 'x') }); }
   if (k.startsWith('pn:out:')) { const r = pnData.outgoing.find(x => x.id === id); if (!r) return '';
-    return pnHead(r, 'Solicitud enviada', '<div class="frSt"><i></i>Esperando a que acepte</div>') + `<div class="actions">${btn('Cancelar la solicitud', 'pnDel2|' + id, 0, 'x')}</div>`; }
+    return friendProfile(r, { label:'Solicitud enviada', state:'', status:'Esperando a que acepte',
+      actions:btn('Cancelar la solicitud', 'pnDel2|' + id, 0, 'x') }); }
   const f = pnFind(id); if (!f) return '';
   const s = f.status || {}, p = pnPlaying(f), on = pnOnline(f);
-  if (p && pnHttps(p.img)) { setBg(pnHttps(p.img), p.title); trailer({ title: p.title }); } else setBg(null, f.name);
-  const st = p ? `<div class="frSt play"><i></i>Jugando a ${esc(p.title)}${pnWhere(p) ? `<span class="where">${pnWhereIco(p)}<span>${esc(pnWhere(p))}</span></span>` : ''}</div>` : on ? '<div class="frSt on"><i></i>Conectado</div>' : `<div class="frSt"><i></i>${f.seen ? `Visto por última vez: ${fmtDate(f.seen / 1000)}` : 'Desconectado'}</div>`;
+  if (p) trailer({ title:p.title });
+  const status = p ? 'Jugando' : on ? 'Conectado' : f.seen ? 'Visto por última vez: ' + fmtDate(f.seen / 1000) : 'Desconectado';
   // Horas por plataforma en una sola barra de colores, con la leyenda debajo
   const rows = Object.entries(s.hours || {}).filter(([pl, v]) => PLAT[pl] && v > 0).sort((a, b) => b[1] - a[1]);
   const tot = rows.reduce((a, r) => a + r[1], 0);
@@ -5929,8 +6730,12 @@ function pnHero(k) {
   const recent = rec.length ? `<div class="frRecent">${rec.map(r => `<div class="rc"><img src="${esc(r.img)}" alt="" loading="lazy"><span class="rpl">${pnRecIcons(r)}</span>${r.ach && r.ach.total ? `<i class="rp"><i style="width:${Math.min(100, r.ach.pct || 0)}%"></i></i>` : ''}<span>${r.min ? fmtH(r.min) : ''}</span></div>`).join('')}</div>` : '';
   const miss = pnMissing(f), nm = s.names || {};
   const missH = miss.length ? `<div class="frMiss"><span>No lo tienes agregado en</span>${miss.map(p => `<button class="mp f" data-act="pnSend|${esc(f.id)}|${p}">${platIco(PN_PI[p])}<b>${PN_PN[p]}</b>${nm[p] ? `<span>${esc(nm[p])}</span>` : ''}<em>${I('user-round-plus')}Enviar solicitud</em></button>`).join('')}</div>` : '';
-  return pnHead(f, 'Amigo de Playnido', st + missH) + `<div class="frCols"><div>${stats}${stack}</div>${recent}</div>` +
-    `<div class="actions">${btn('Ver sus últimos juegos', 'pnProg|' + id, 1, 'trophy')}${btn(frMuted('pn:' + id) ? 'Avisos: desactivados' : 'Avisos: activados', 'frMute|pn:' + id, 0, frMuted('pn:' + id) ? 'volume-x' : 'volume-2')}${btn('Quitar amigo', 'pnDel|' + id, 0, 'trash-2')}</div>`;
+  return friendProfile(f, {
+    label:'Amigo de Playnido', art:p && pnHttps(p.img), state:p ? 'play' : on ? 'on' : '', status,
+    game:p?.title, device:p && pnWhere(p),
+    actions:btn('Ver sus últimos juegos', 'pnProg|' + id, 1, 'trophy') + friendAlerts('pn:' + id) + btn('Quitar amigo', 'pnDel|' + id, 0, 'trash-2'),
+    extra:missH + (tot || s.ach?.cur || ts.level || earned.platinum || recent ? `<div class="frCols"><div>${stats}${stack}</div>${recent}</div>` : '')
+  });
 }
 // Tu código (desde la barra de arriba): el código en grande, tu nombre y lo de desactivar
 // (el usuario: «debería aparecer mi avatar y mi perfil para configurarlo en la esquina de arriba») tu perfil, siempre a mano
@@ -5939,7 +6744,7 @@ function meChipHtml() {
   if (!pnSt || !pnSt.on) return `<span class="meAv none">${I('user-round-plus')}</span><span class="meN">Crear perfil</span>${y}`;
   return `<img class="meAv" src="${esc(pnPic({ id: 'me', name: pnSt.name, avatar: pnSt.avatar }))}" alt=""><span class="meN">${esc(pnSt.name)}</span>${y}`;
 }
-function meChip() { const c = $('meChip'); if (!c) return; if (!pnSt && !meChip.asked) { meChip.asked = 1; api.pnState().then(s => { if (!pnSt) pnSt = s; meChip(); if (desk()) deskNav(); }).catch(() => {}); } const h = meChipHtml(); if (h !== meChip.h) c.innerHTML = meChip.h = h; c.hidden = desk(); }
+function meChip() { const c = $('meChip'); if (!c) return; if (!pnSt && !meChip.asked) { meChip.asked = 1; api.pnState().then(s => { if (!pnSt) pnSt = s; meChip(); if (desk()) deskNav(); }).catch(() => {}); } const h = meChipHtml(); if (h !== meChip.h) { c.innerHTML = meChip.h = h; c.title = pnSt?.on ? pnSt.name : 'Crear perfil'; } c.hidden = desk(); }
 let meWait = 0;
 function meOpen() {
   if (pnSt && pnSt.on) return pnMe();
@@ -6487,15 +7292,7 @@ async function pnAct(k, v, w) {
   else if (k === 'pnPingNo') { await api.pnPingClear(v, w); closeOv(); await pnLoad(); render(); }
   else if (k === 'pnPings') pnPings();
   // (avatares ilustrados de DiceBear, estilos con licencia CC0: no son fotos de nadie)
-  else if (k === 'pnAvPick') {
-    closeOv();
-    const base = (pnData && pnData.me ? pnData.me.id : 'pn').slice(0, 8), bg = 'backgroundColor=b6e3f4,c0aede,d1d4f9,ffd5dc,ffdfbf';
-    const list = [].concat(...['lorelei', 'notionists'].map(st => Array.from({ length: 8 }, (_, i) => `https://api.dicebear.com/9.x/${st}/svg?seed=${base}${st[0]}${i}&${bg}`)));
-    overlay(`<h2>Elige tu avatar</h2><div class="avGrid">${list.map(u => `<button class="avPick f ${u === pnSt.avatar ? 'on' : ''}" data-act="pnAvSet|${esc(u)}"><img src="${esc(u)}" alt=""></button>`).join('')}
-      <button class="avPick f ${pnSt.avatar ? '' : 'on'}" data-act="pnAvSet|"><img src="${esc(pnAv({ id: base, name: pnSt.name }))}" alt=""></button></div>
-      <p class="hint">Avatares ilustrados de DiceBear. El último es tu inicial.</p>`);
-  }
-  else if (k === 'pnAvSet') { closeOv(); const u = v || ''; const r = await api.pnAvatar(u); if (r.error) return pnErr(r); after('Avatar cambiado'); }
+  else if (k === 'pnAvPick') { closeOv(); avOpen(); }
 }
 
 // ---------- Ideas y problemas: hablar con el desarrollador (lib/pnserver.js) ----------
@@ -6678,12 +7475,14 @@ function unRefresh(key) {
 api.on('uninst', unUpdate);
 // (la ventana recargada a medias de uno: cómo va)
 api.uninstState().then(s => { if (s && !unJob) { unJob = { ...s }; unBadge(); } }).catch(() => {});
-const inDetail = () => document.body.classList.contains('gdetail') && !$('ov').classList.contains('show');   // (ficha del juego abierta: LB/RB y las pestañas quietos)
+const storeExpanded = () => document.body.classList.contains('shopDetail');
+const inDetail = () => (storeExpanded() || document.body.classList.contains('gdetail')) && !$('ov').classList.contains('show');   // (ficha del juego abierta: LB/RB y las pestañas quietos)
 // (con los primeros pasos delante no: los cerraban y la configuración se quedaba a medias hasta la próxima vez que se abriera Playnido)
 function cycle(n) { if (launchingNow || inDetail() || ($('ov').classList.contains('show') && $('panel').querySelector('[data-setup]'))) return; closeOv(); const T = tabList(), i = T.findIndex(t => t[0] === tab); tab = T[(i + n + T.length) % T.length][0]; sound(n > 0 ? 'tabR' : 'tabL'); render(); if (tab === 'juegos') loadCe(); if (tab === 'consola') { loadCe(); api.ceWarm(); if (rpAny()) loadRp(); } if (tab === 'ajustes') loadRp(); }
 // (el usuario: "la barra de arriba de los filtros es horrible") la barra de la Tienda en una línea, por grupos: lo de descubrir, las tiendas
 // (con su logo), los géneros en un solo botón que abre la lista, y Buscar a la derecha. LB / RB siguen pasando por todas
-const SEC_MAIN = [['populares', 'star'], ['ofertas', 'discount'], ['chollos', 'price-tag'], ['novedades', 'news'], ['seguimiento', 'eye'], ['claves', 'key'], ['saldo', 'wallet']];
+const SEC_MAIN = [['populares', 'star'], ['ofertas', 'discount'], ['novedades', 'news'], ['seguimiento', 'eye']];
+const SEC_EXTRA = [['chollos','price-tag'],['claves','key'],['saldo','wallet']];
 const SEC_PLAT = [['nintendo', 'switch'], ['playstation', 'playstation'], ['xbox', 'xbox'], ['epic', 'epic'], ['gog', 'gog']];
 const SEC_GEN = ['accion', 'aventura', 'rpg', 'shooter', 'deportes', 'carreras', 'estrategia', 'simulacion', 'terror', 'indie'];
 const secName = k => (SECS.find(x => x[0] === k) || [])[1] || k;
@@ -6818,9 +7617,69 @@ function tilePrices(x) {
 const artW = (u, w) => u && /^https:\/\/store-images\.s-microsoft\.com\/[^?]+$/.test(u) ? `${u}?q=90&w=${w}` : u;
 const tileImg = x => Math.min(210, Math.max(120, innerWidth / 10)) * devicePixelRatio > 330 ? x.tile2 || artW(x.tile, 640) : artW(x.tile, 400);
 const bgImg = x => innerWidth * devicePixelRatio > 2000 ? x.hero : artW(x.hero, 1920);
-const shopTile = x => { const t = tilePrices(x); mcAsk([x]); return tile('s:' + x.id, 'focusHero', { img: tileImg(x), wideArt: x.wideArt, title: baseTitle(x.title), badge: t.badge, bico: t.ico, badge2: t.k2, mc: mcLabel(x), cls: 'pr' + (t.dc ? ' dc' : '') }); };
+const shopTile = x => { const t = tilePrices(x); mcAsk([x]); return tile('s:' + x.id, 'showOffers', { img: tileImg(x), wideArt: x.wideArt, title: baseTitle(x.title), badge: t.badge, bico: t.ico, badge2: t.k2, mc: mcLabel(x), cls: 'pr' + (t.dc ? ' dc' : '') }); };
 // (13-12-2026) la Tienda ordenada por la nota de Metacritic (prefs.sSort = 'mc'), en las secciones de juegos de Steam
-const sSorted = L => { if (prefs.sSort !== 'mc') return L; const sc = 'shop:' + sec; return L.slice().sort((a, b) => mcSortOf(b, sc) - mcSortOf(a, sc)); };
+
+const SHOP_SORTS = [['store','Orden de la tienda','store'], ['low','Precio más bajo','price-tag'], ['sale','Mayor descuento','discount'], ['mc','Nota de Metacritic','star'], ['az','Título de la A a la Z','list']];
+const priceRank = new Map(), sectionFocus = new Map();
+let searchStatus = null;
+function sSorted(list) {
+  const order=prefs.sSort;
+  if (!order || order === 'store') return list;
+  const scope='shop:'+sec;
+  if (order==='mc') return list.slice().sort((a,b)=>mcSortOf(b,scope)-mcSortOf(a,scope));
+  if (order==='az') return list.slice().sort((a,b)=>a.title.localeCompare(b.title,i18n.loc(),{sensitivity:'base',numeric:true}));
+  // Congelar las posiciones mientras llegan precios. Volver a ordenar actualiza el orden.
+  if (!['low','sale'].includes(order)) return list;
+  const rank = x => {
+    const key = order+'|'+x.id;
+    if (!priceRank.has(key)) {
+      const {off,key:deal}=priceSum(x);
+      const offer=deal && (!off || deal.eur<off.eur) ? deal : off;
+      priceRank.set(key,offer && Number.isFinite(offer.eur) ? (order==='sale' ? -(+offer.disc || 0) : offer.eur) : Infinity);
+    }
+    return priceRank.get(key);
+  };
+  return list.slice().sort((a,b)=>rank(a)-rank(b));
+}
+function enterSection(next) {
+  if (!SECS.some(([key])=>key===next)) return;
+  closeOv();
+  leaveComparison();
+  if (lastKey.tienda && !lastKey.tienda.startsWith('_')) sectionFocus.set(secKey(),lastKey.tienda);
+  sec=next;
+  lastKey.tienda=sectionFocus.get(secKey()) || null;
+  render.view=null; sound('tab'); render();
+  if (next==='buscar') act('search');
+}
+async function runSearch(query) {
+  const request = searchStatus = {query,busy:true,gen:shopGen};
+  const key='buscar:'+query;
+  searchTerm=query;
+  priceRank.clear();
+  lastKey.tienda='_search';
+  sec='buscar'; render.view=null; render();
+  const response=await api.storeSearch(query).catch(()=>null);
+  if (request!==searchStatus || request.gen!==shopGen) return;
+  request.busy=false;
+  request.failed=!!response?.error || !Array.isArray(response?.items);
+  const items=shop[key]=request.failed ? [] : response.items;
+  if (items.length) {
+    shopLearn(items).then(()=>{if(request.gen===shopGen && shop[key]===items) shopFill(key);}).catch(()=>{});
+  }
+  if (tab!=='tienda' || secKey()!==key) return;
+  lastKey.tienda=items.length?'s:'+items[0].id:'_search';
+  render.view=null;render();
+}
+function searchIntro(){
+  setBg(null,'buscar');
+  const results=shop[secKey()] || [];
+  const title=!searchTerm?'Busca un juego':searchStatus?.busy?'Buscando…':searchStatus?.failed?'No se pudo completar la búsqueda':!results.length?'Sin resultados':'Resultados de búsqueda';
+  return `<div class="kicker">Tienda · Buscar</div><h1>${title}</h1>
+    <p class="info">${searchTerm?'«'+esc(searchTerm)+'»':'Escribe el nombre o parte del título.'}</p>
+    <div class="actions">${btn(searchTerm?'Cambiar búsqueda':'Buscar','search',1,'search')}</div>`;
+}
+
 // (el usuario: "mejora también la barra de filtros de los juegos, como en la tienda") una línea por grupos: lo tuyo (Todos, Jugando, Pasados,
 // Instalados) y las consolas a la vista, con icono; las tiendas y las categorías en un botón cada una que abre su lista; el orden a la derecha
 const G_ICO = { all: I('layout-grid'), 'm:playing': I('play'), 'm:done': I('circle-check'), inst: I('hard-drive'), 'c:ps': B('playstation'), 'c:xbox': B('xbox'), 'c:switch': B('switch'),
@@ -6830,46 +7689,116 @@ const gStoreIco = k => B(k.slice(3)) || I('store');
 function gamesBar() {
   const cur = gFiltNow(), have = new Set(gFilters.map(f => f[0]));
   const name = k => (G_FILTERS.find(f => f[0] === k) || [])[1] || k;
-  const chip = k => `<button class="chip f ${k === cur ? 'on' : ''}" data-act="gFilt|${k}" title="${esc(name(k))}">${G_ICO[k] || ''}<span class="cl">${name(k)}</span></button>`;
+  const chip = k => `<button class="chip f ${k === cur ? 'on' : ''}" data-act="gFilt|${k}" aria-pressed="${k === cur}" title="${esc(name(k))}">${G_ICO[k] || ''}<span class="cl">${name(k)}</span></button>`;
   const grp = l => l.length ? `<span class="chipGrp">${l.join('')}</span>` : '';
   const pick = (act, ico, label, list) => { if (!list.length) return ''; const on = list.includes(cur);
-    return `<button class="chip f ${on ? 'on' : ''}" data-act="${act}">${on ? (act === 'gStores' ? gStoreIco(cur) : G_ICO[cur] || ico) : ico}${on ? name(cur) : label}<span class="caret">▾</span></button>`; };
+    return `<button class="chip f ${on ? 'on' : ''}" data-act="${act}" aria-haspopup="dialog" title="${esc(on ? name(cur) : label)}">${on ? (act === 'gStores' ? gStoreIco(cur) : G_ICO[cur] || ico) : ico}<span class="cl">${on ? name(cur) : label}</span><span class="caret">▾</span></button>`; };
   const mine = ['all', 'm:playing', 'm:done', 'inst'].filter(k => have.has(k)).map(chip);
   const cons = ['c:ps', 'c:xbox', 'c:switch'].filter(k => have.has(k)).map(chip);
   const stores = gFilters.filter(f => f[0].startsWith('st:')).map(f => f[0]);
   const cats = ['cat:coop', 'cat:online', 'demo'].filter(k => have.has(k));
   const so = prefs.gSort || 'recent';
   const groups = [grp(mine), cons.length ? `<span class="chipGrp pl">${cons.join('')}</span>` : '', grp([pick('gStores', I('store'), 'Tiendas', stores), pick('gCats', I('layers'), 'Categorías', cats)].filter(Boolean))].filter(Boolean);
-  const srch = gSearch ? `<button class="chip f on" data-act="gSearch">${I('search')}<span class="cl">«${esc(gSearch)}»</span></button><button class="chip f" data-act="gSearchOff" title="Quitar la búsqueda">${I('x')}</button>`
-    : `<button class="chip f" data-act="gSearch">${I('search')}<span class="cl">Buscar</span></button>`;
-  return groups.join('<span class="chipSep"></span>') +
-    `<span class="chipGrp end">${mcRawg()}${srch}<button class="chip f" data-act="gSorts">${G_SORT_ICO[so] || ''}${(G_SORTS.find(x => x[0] === so) || G_SORTS[0])[1]}<span class="caret">▾</span></button></span>`;
+  const srch = gSearch ? `<button class="chip f on" data-act="gSearch" title="${esc(gSearch)}">${I('search')}<span class="cl">«${esc(gSearch)}»</span></button><button class="chip f" data-act="gSearchOff" title="Quitar la búsqueda">${I('x')}</button>`
+    : `<button class="chip f" data-act="gSearch" title="Buscar">${I('search')}<span class="cl">Buscar</span></button>`;
+  return subLt(groups.join('<span class="chipSep"></span>')) +
+    `<span class="chipGrp end">${mcRawg()}${srch}<button class="chip f" data-act="gSorts">${G_SORT_ICO[so] || ''}${(G_SORTS.find(x => x[0] === so) || G_SORTS[0])[1]}<span class="caret">▾</span></button>${libraryViewButton()}</span>`;
 }
 function gPickOv(kicker, title, list, act, curV, ico) {
   overlay(`<div class="kicker">${I('library')} ${kicker}</div><h2>${title}</h2>
     <div class="actions wrap pick">${list.map(([k, l]) => `<button class="btn f ${k === curV ? 'p' : ''}" data-act="${act}|${k}">${ico(k) || ''}${esc(l)}${k === curV ? I('check') : ''}</button>`).join('')}</div>
     <div class="actions pick">${btn('Cerrar', 'close', 0)}</div>`);
 }
-function storeBar() {
-  const chip = (k, ic) => `<button class="chip f ${k === sec ? 'on' : ''}" data-act="sec|${k}" title="${esc(secName(k))}">${ic || ''}<span class="cl">${secName(k)}</span></button>`;
-  const g = SEC_GEN.includes(sec);
-  return `<span class="chipGrp">${SEC_MAIN.map(([k, i]) => chip(k, I(i))).join('')}</span><span class="chipSep"></span>` +
-    `<span class="chipGrp pl">${SEC_PLAT.map(([k, b]) => chip(k, B(b))).join('')}</span><span class="chipSep"></span>` +
-    `<span class="chipGrp"><button class="chip f ${g ? 'on' : ''}" data-act="genres">${I('layers')}${g ? secName(sec) : 'Géneros'}<span class="caret">▾</span></button></span>` +
-    `<span class="chipGrp end">${mcRawg()}<button class="chip f ${prefs.sSort === 'mc' ? 'on' : ''}" data-act="sSort" title="Ordenar">${I('star')}<span class="cl">${prefs.sSort === 'mc' ? 'Nota de Metacritic' : 'Orden de la tienda'}</span></button>${chip('buscar', I('search'))}</span>`;
+
+function navChip(label, action, icon, active, expand=false) {
+  return `<button class="chip f ${active?'on':''}" data-act="${esc(action)}" title="${esc(label)}" aria-label="${esc(label)}"${expand?' aria-haspopup="dialog"':''}>${icon || ''}<span class="cl">${esc(label)}</span>${expand?'<span class="caret">▾</span>':''}</button>`;
 }
+function storeBar() {
+  const section=SEC_PLAT.some(([k])=>k===sec) || SEC_GEN.includes(sec);
+  const extra=SEC_EXTRA.some(([k])=>k===sec);
+  const order=SHOP_SORTS.find(([id])=>id===prefs.sSort) || SHOP_SORTS[0];
+  const tabs=SEC_MAIN.map(([k,icon])=>navChip(secName(k),'sec|'+k,I(icon),sec===k)).join('');
+  return `${subLt('<span class="chipGrp shopTabs">'+tabs+'</span>')}
+    <span class="chipSep"></span><span class="chipGrp">${navChip(section?secName(sec):'Explorar','storeBrowse|catalog',I('layers'),section,true)}
+    ${navChip(extra?secName(sec):'Claves y saldo','storeBrowse|keys',I('key'),extra,true)}</span>
+    <span class="chipGrp end">${mcRawg()}${['saldo','claves'].includes(sec)?'':navChip(order[0]==='store'?'Ordenar':order[1],'sSort',I('sliders-horizontal'),order[0]!=='store',true)}
+    ${navChip('Buscar','sec|buscar',I('search'),sec==='buscar')}</span>`;
+}
+function browseSheet(group){
+  const grid=(title,rows)=>`<h3>${title}</h3><div class="catalogGrid">${rows.map(([key,icon])=>`<button class="btn f ${key===sec?'pri':''}" data-act="secPick|${key}">${icon || ''}${secName(key)}</button>`).join('')}</div>`;
+  const pane = group==='catalog' ? `<h2>Explorar</h2>${grid('Plataformas y tiendas',SEC_PLAT.map(([key,brand])=>[key,B(brand)]))}${grid('Géneros',SEC_GEN.map(k=>[k]))}` :
+    group==='keys'?`<h2>Claves y saldo</h2><div class="shopChoices">${[
+      ['claves','key','Canjear un código','Activa un juego o una tarjeta en tu cuenta.'],
+      ['saldo','wallet','Tarjetas de saldo','Consulta importes y precios para tu región.'],
+      ['chollos','price-tag','Chollos en claves','Encuentra juegos de PC por debajo del precio oficial.']
+    ].map(([k,ico,title,sub])=>`<button class="btn f ${sec===k?'pri':''}" data-act="secPick|${k}">${I(ico)}<span>${title}<small>${sub}</small></span>${I('chevron-right')}</button>`).join('')}</div>`:
+    `<h2>Ordenar juegos</h2><div class="shopChoices">${SHOP_SORTS.map(([id,label,ico])=>btn(label,'sortStore|'+id,(prefs.sSort||'store')===id,ico)).join('')}</div>
+    <p class="info muted">Se usan los precios disponibles. Vuelve a elegir el orden para incluir las ofertas que hayan llegado después.</p>`;
+  overlay(`<div class="kicker">${I('store')} Tienda</div><div class="shopSheet">${pane}</div><div class="actions pick">${btn('Cerrar','close',0,'x')}</div>`);
+}
+function storeIntro(x,d,owned){
+  const {off,key}=priceSum(x), wm=markOf(watchKey(x));
+  const genre=[x.platform, ...(d.genres||x.genres||[]).slice(0,3)].filter(Boolean);
+  const title=baseTitle(d.title || x.title);
+  const price=(offer,kind,icon)=>`<div class="shopRate ${icon}Rate"><div>${I(icon)}<span>${kind}</span></div>
+    <strong>${esc(sumPrice(offer))}</strong>${offer.disc>0?`<b>−${Number(offer.disc)} %</b>`:''}
+    <span>${esc(offer.name || shopName(offer.id))}${offer.kplat?' · '+esc((IG_PLATS.find(p=>p[0]===offer.kplat)||[])[1] || offer.kplat):''}${offer.adj?' *':''}</span></div>`;
+  const old=d.steamAt || (d.stale && d.pricesAt) || shopOld[sec] || Object.values(consP[x.id] || {}).find(c=>c.retry&&c.o)?.at;
+  return `<div class="shopFeature">
+    <div class="kicker">${esc(genre.length?genre.join(' · '):secName(sec))}${owned.length?`<span class="ok">${I('circle-check')} Ya lo tienes en ${esc(owned.join(', '))}</span>`:''}</div>
+    <h1 class="${title.length>28?'long':''}" title="${esc(title)}" data-noi18n>${esc(title)}</h1>
+    ${mcLine(x,!x.store ? d.mc : null)}
+    ${d.desc || x.desc?`<p class="shopBlurb" data-noi18n>${esc(d.desc || x.desc)}</p>`:''}
+    <div class="shopRates">${off?price(off,'Tienda oficial','store'):''}${key?price(key,'Clave','key'):''}
+      ${!off&&!key?`<div class="shopPending">${d.soon||x.pst==='soon'?'Próximamente':x.pst==='wait'||d.rowOnly||d.need?.length?WAIT_TXT():'Sin precio confirmado'}</div>`:''}</div>
+    ${old?`<small class="shopOld">${I('clock')} Precios guardados · ${esc(new Date(old).toLocaleDateString(i18n.loc()))}</small>`:''}
+    ${off?.adj||key?.adj?'<small class="shopOld">* Incluye el descuento de afiliado y los gastos de la tienda.</small>':''}
+    <div class="actions">${btn('Comparar precios','showOffers',1,'store')}
+      ${!wm||wm==='watch'?btn(wm?'Quitar de Seguimiento':'Seguir juego','watch|'+x.id,0,wm?'eye-off':'eye'):''}
+    </div></div>`;
+}
+function openComparison(){
+  const k=lastKey.tienda;
+  if (tab!=='tienda' || !k?.startsWith('s:') || storeExpanded()) return;
+  document.body.classList.add('shopDetail');
+  const h=$('hero');
+  h.scrollTop=0; heroRefresh(k);
+  const target=h.querySelector('.bgrid .f') || h.querySelector('.actions .f') || h.querySelector('.offerTop .f');
+  target?.focus({preventScroll:true});
+  if (target) heroReveal(target);
+  heroIn();
+}
+function leaveComparison(){
+  if(!storeExpanded()) return;
+  document.body.classList.remove('shopDetail');
+  $('hero').scrollTop=0;
+  if(tab==='tienda' && lastKey.tienda?.startsWith('s:')) heroRefresh(lastKey.tienda);
+}
+
 // (el usuario: «en las pestañas de Tienda y Juegos -Populares, Ofertas; Todos, Jugando…- pon como arriba lo de RB, pero con LT y RT»)
 // LT / RT pasan por las secciones de la Tienda y por los filtros de Juegos, y se dice a los lados de su barra
 const subLt = h => h && !desk() ? `<span class="lb lt">LT</span>${h}<span class="lb lt">RT</span>` : h;
 function cycleSec(n) {
   if (inDetail() || $('ov').classList.contains('show')) return;
+  if (tab==='noticias') return newsCycle(n);
+  if (tab === 'amigos') {
+    const buttons = [...$('sub').querySelectorAll('[data-act^="frSrc|"], [data-act^="frTab|"]')];
+    if (!buttons.length) return;
+    const i = buttons.findIndex(b => b.classList.contains('on'));
+    return act(buttons[(Math.max(0,i) + n + buttons.length) % buttons.length].dataset.act);
+  }
+  const panes=homePanes();
+  if(panes.length){
+    const i=panes.findIndex(([k])=>k===activePane());
+    return openPane(panes[(Math.max(i,0)+n+panes.length)%panes.length][0]);
+  }
   // (el usuario: «en género al darle a RT o LT cambia de géneros; hay que darle a la A para elegir géneros, no con LT y RT, y en lo de
   // tiendas pasa lo mismo») LT / RT solo pasan por los botones que se ven en la barra; los géneros, las tiendas y las categorías se
   // eligen abriendo su lista con A. Desde un género (o una tienda), LT / RT siguen desde donde está su botón
   if (tab === 'tienda') {
-    const l = [...SEC_MAIN.map(x => x[0]), ...SEC_PLAT.map(x => x[0])];
+    const l = SEC_MAIN.map(x=>x[0]);
     let i = l.indexOf(sec); if (i < 0) i = n > 0 ? l.length - 1 : l.length;
-    sec = l[(i + n + l.length) % l.length]; sound('tab'); render(); return;
+    enterSection(l[(i + n + l.length) % l.length]); return;
   }
   if (tab === 'juegos' && lib() && gFilters.length > 1) {
     const l = gFilters.map(f => f[0]).filter(k => !k.startsWith('st:') && !k.startsWith('cat:') && k !== 'demo');
@@ -6884,6 +7813,11 @@ function cycleSec(n) {
 
 document.addEventListener('keydown', e => {
   // (escribiendo en el buscador del modo escritorio, las teclas son para escribir; Esc lo vacía y sale)
+  if(appPending){
+    if(['Escape','Backspace'].includes(e.key))back();
+    if(!e.altKey&&!e.ctrlKey&&!e.metaKey)e.preventDefault();
+    return;
+  }
   if (e.target && e.target.id === 'dq') {
     if (e.key === 'Escape') { e.preventDefault(); if (e.target.value) { e.target.value = ''; dQuery = ''; deskList(); } else backToRail(); }
     else if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); backToRail(); }
@@ -6896,7 +7830,7 @@ document.addEventListener('keydown', e => {
   const kbOpen = $('ov').classList.contains('show') && $('kbf');
   if (kbOpen && e.ctrlKey && e.key.toLowerCase() === 'v') { e.preventDefault(); kbKey('PASTE'); return; }
   if (kbOpen && e.key === 'Enter') { e.preventDefault(); kbKey('OK'); return; }
-  if (kbOpen && e.key.length === 1 && !e.ctrlKey) { e.preventDefault(); kb.text += e.key; $('kbf').textContent = kbTxt(); return; }
+  if (kbOpen && e.key.length === 1 && !e.ctrlKey) { e.preventDefault(); kb.text += e.key; updateKeyboard(); return; }
   if (kbOpen && e.key === 'Backspace') { e.preventDefault(); kbKey('DEL'); return; }
   if (d) { e.preventDefault(); move(d); }
   else if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); back(); }
@@ -6946,6 +7880,7 @@ function poll(t) {
   // (12-12-2026, el usuario: «Al cerrar Discord o cualquier app no reabras el juego xd…») al recuperar el foco, o tras un rato sin mirar el
   // mando (escondida o tapada, la ventana no pinta), lo que ya está pulsado no cuenta como pulsación nueva: el Ⓐ de «Cerrar la app» del menú
   // rápido llegaba a Playnido, con «Jugar» elegido, y volvía a abrir el juego
+  if (!!gp !== poll.con) padStatus(!!gp);
   const foc = document.hasFocus();
   if (gp && ((foc && !poll.foc) || t - (poll.lt || 0) > 1000)) prev = gp.buttons.map(b => b.pressed);
   poll.foc = foc; poll.lt = t;
@@ -6965,7 +7900,6 @@ function poll(t) {
     prev = gp.buttons.map(b => b.pressed);
   } else if (gp && document.hasFocus()) {
     // (12-12-2026, «mejora la fluidez») solo la primera vez: se volvía a escribir en cada fotograma, y con el mando puesto la pantalla no paraba de pintarse
-    if (!poll.con) { poll.con = true; $('pad').innerHTML = `${I('gamepad-2')} Conectado`; }
     const p = i => gp.buttons[i] && gp.buttons[i].pressed, ed = i => p(i) && !prev[i];
     if (gp.buttons.some((b, i) => b.pressed && !prev[i]) || gp.axes.some(a => Math.abs(a) > 0.5)) { curHide(); lastInputAt = Date.now(); }   // (con el mando, sin cursor)
     // (rescate: Vista + Menú a la vez, o Ⓑ mantenido 3 s -ver uiRescue-)
@@ -6988,7 +7922,9 @@ function poll(t) {
       prev = gp.buttons.map(b => b.pressed); requestAnimationFrame(poll); return;
     }
     // (en el creador de avatar los botones son suyos: LB/RB parte, LT/RT pestaña, X al azar, Y deshacer, Menú guardar)
+    if(appPending){if(ed(1))back();held=null;prev=gp.buttons.map(b=>b.pressed);pollNext(t);return;}
     if (avOn() && [2, 3, 4, 5, 6, 7, 9].some(ed)) { avPad(ed); prev = gp.buttons.map(b => b.pressed); requestAnimationFrame(poll); return; }
+    if (ed(2) && !launchingNow && tab==='noticias' && !$('ov').classList.contains('show') && lastKey.noticias?.startsWith('n:')) newsSave(lastKey.noticias.slice(2));
     if (ed(2) && !launchingNow && ['juegos', 'consola', 'amigos', 'horas', 'tienda'].includes(tab)) trViewOn();
     if (ed(0) && !launchingNow && document.activeElement.dataset.act) act(document.activeElement.dataset.act);
     if (ed(1)) back();
@@ -7004,7 +7940,9 @@ function poll(t) {
     const d = p(14) || ax < -0.5 ? 'l' : p(15) || ax > 0.5 ? 'r' : p(12) || ay < -0.5 ? 'u' : p(13) || ay > 0.5 ? 'd' : null;
     if (d) { if (held !== d || t > next) { move(d); next = t + (held === d ? 110 : 320); held = d; } } else held = null;
     const ry = gp.axes[3] || 0;
-    if (Math.abs(ry) > 0.25 && !launchingNow) padScroll(Math.sign(ry) * Math.pow(Math.abs(ry), 1.6) * 26);
+    const scrollDt = Math.max(0, Math.min(42, t - (poll.scrollAt ?? (t - 16.67))));
+    poll.scrollAt = t;
+    if (Math.abs(ry) > .22 && !launchingNow) padScroll(Math.sign(ry) * Math.pow((Math.abs(ry)-.22)/.78,1.45) * 1.55 * scrollDt);
     prev = gp.buttons.map(b => b.pressed);
   } else if (gp) prev = gp.buttons.map(b => b.pressed);
   pollNext(t);
@@ -7295,6 +8233,7 @@ api.on('returned', async () => {
 // (si Playnido estaba en negro esperando la animación de vuelta -tras «Volver a la app»-, al cerrar la web entra ya: nunca en negro)
 api.on('browser-closed', () => {
   sound('back');
+  if (msReturn === 'redeem') { msReturn = ''; refreshMS(); }
   // (11-12-2026: al volver de la página de Steam para vincularla -modo consola-, el mando sigue en su ventana de Playnido, no en la lista de juegos)
   const sf = stmF && $('ov').classList.contains('show') && $('panel').querySelector('.stmFlow');
   if (sf) { const b = sf.querySelector('[data-act="stmOpenB"]') || sf.querySelector('.f'); b && b.focus(); if (stmF && !stmF.busy) stmPoll(stmF); }
@@ -7309,7 +8248,7 @@ api.on('account', d => {
   if (d.stage === 'ok') {
     busy[d.kind] = false; accounts = d.status; sound('launch');
     if (d.status && d.status.nsfWarn) toast(`${ACC_INFO[d.kind].n} conectada, pero la lista no ha llegado: ${d.status.nsfWarn}`); else toast(`${ACC_INFO[d.kind].n} conectada`);
-    if (ACC_INFO[d.kind].friends) { friends = null; loadFriends(); }
+    if (ACC_INFO[d.kind].friends) { friends = null; loadFriends.nsfErr = null; loadFriends(); }
   }
   if (d.stage === 'error') { busy[d.kind] = false; sound('error'); toast(`${ACC_INFO[d.kind].n}: ${d.error}`); }
   render(); accSetupRefresh(); if (d.stage !== 'syncing') accSetupBack();
@@ -7327,7 +8266,7 @@ async function gamesRescan() {
   games = g;
   if (['juegos', 'consola'].includes(tab) && !inDetail() && !$('ov').classList.contains('show')) render();
 }
-window.addEventListener('focus', () => { gamesRescan(); });
+window.addEventListener('focus', () => { if (msReturn === 'library') { msReturn = ''; refreshMS(); } else if (!msReturn) gamesRescan(); });
 // (11-12-2026, el usuario: «al salir de cualquier sitio hay que darle hacia abajo con el joystick para seleccionar algo en la pantalla del
 // launcher; que se ponga algo de encima siempre») al volver a Playnido (de una app, un juego, el menú rápido, una web, una ventana de
 // Playnido…) siempre hay algo elegido: lo de antes si sigue a la vista; si no, en una ventana abierta lo primero de ella y, sin ventana, la
@@ -7363,7 +8302,14 @@ api.on('updProgress', p => { upd.prog = p; updRefresh(); const o = $('updOvTxt')
 
 function clock() { $('time').textContent = new Date().toLocaleTimeString(i18n.loc(), { hour: '2-digit', minute: '2-digit' }); }
 clock(); setInterval(clock, 15000);
-$('pad').innerHTML = `${I('gamepad-2')} Sin mando`;
+function padStatus(connected) {
+  poll.con = connected;
+  const pad = $('pad');
+  pad.title = connected ? 'Conectado' : 'Sin mando';
+  pad.classList.toggle('connected', connected);
+  pad.innerHTML = I('gamepad-2') + '<span>' + pad.title + '</span>';
+}
+padStatus(false);
 
 (async () => {
   prefs = Object.assign({ sound: true, music: true }, await api.prefs());
@@ -7408,94 +8354,46 @@ $('pad').innerHTML = `${I('gamepad-2')} Sin mando`;
 // (sin conexión, las portadas de internet de los amigos no cargan: que no salga el icono de imagen rota)
 document.addEventListener('error', e => { const t = e.target; if (t && t.tagName === 'IMG' && t.closest && t.closest('.frRecent, .pgRow')) t.classList.add('broken'); }, true);
 
-// (el usuario: «arregla el desplazamiento, que Ajustes y Apagar están tapados por Crear perfil») la fila de secciones se desplaza
-// sola para que la sección en la que estás se vea siempre entera (al pasar con LB / RB o con la cruceta)
-// (11-12-2026, pasada de interfaz) Antes se veían trozos de pestañas en los bordes («Noti», «gos»), difuminados, y en Noticias la
-// pestaña elegida quedaba medio tapada por el difuminado. Ahora solo se ven pestañas enteras: la fila empieza justo en una pestaña y
-// se corta justo después de la última que cabe (la flecha «+N» va pegada a ella); la elegida -o la que tiene el foco- siempre entera.
-// tabsGoal: adónde va el desplazamiento suave que está en marcha (para que dos llamadas seguidas no se peleen)
-// (var y no let: render() puede llamar aquí al arrancar, antes de que el script llegue a estas líneas)
-var tabsGoal = null, tabsBusy = 0;
-function tabsLayout() {
-  const w = $('tabs'); if (!w || desk()) return;
-  i18n.now();
-  const tabs = [...w.querySelectorAll('.tab')]; if (!tabs.length) return;
-  const a = document.activeElement, want = a && a.classList && a.classList.contains('tab') && w.contains(a) ? a : w.querySelector('.tab.on');
-  const cs = getComputedStyle(w), pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0;
-  let first = 0, last = tabs.length - 1, S = 0;
-  // (hasta tres vueltas: la flecha «+N» que aparece o se va cambia el sitio que queda para las pestañas)
-  for (let pass = 0; pass < 3; pass++) {
-    w.style.maxWidth = '';
-    const avail = w.clientWidth, pos = tabs.map(t => [t.offsetLeft, t.offsetLeft + t.offsetWidth]), wi = tabs.indexOf(want);
-    S = tabsGoal != null ? tabsGoal : w.scrollLeft;
-    if (wi >= 0) { if (pos[wi][0] - pl < S) S = pos[wi][0] - pl; else if (pos[wi][1] + pr > S + avail) S = pos[wi][1] + pr - avail; }
-    first = 0; while (first < tabs.length - 1 && pos[first][0] - pl < S - 1) first++;
-    S = first ? pos[first][0] - pl : 0;
-    // (el mismo píxel de margen que arriba: con 0,5 la pestaña elegida podía quedarse fuera por seis décimas, y no se veía en cuál estabas)
-    last = first; while (last + 1 < tabs.length && pos[last + 1][1] + pr <= S + avail + 1.01) last++;
-    const hadL = $('tabMoreL').classList.contains('on'), hadR = $('tabMoreR').classList.contains('on');
-    tabsMore(tabs, first, last);
-    if (last < tabs.length - 1) w.style.maxWidth = Math.ceil(pos[last][1] + pr - S) + 'px';
-    if (hadL === first > 0 && hadR === last < tabs.length - 1) break;
-  }
-  tabs.forEach((t, i) => t.classList.toggle('cut', i < first || i > last));
-  if (Math.abs(w.scrollLeft - S) > 1) { tabsGoal = S; tabsBusy = performance.now(); w.scrollLeft = S; } else tabsGoal = null;
-  tabPillPut();
-}
-// (la flecha con cuántas secciones quedan por ese lado, con sus nombres al pasar el ratón)
-function tabsMore(tabs, first, last) {
-  const put = (id, on, list, html) => { const e = $(id); if (!e) return; const was = e.classList.contains('on'); e.classList.toggle('on', on); if (on) { e.innerHTML = html; e.title = list.map(t => t.textContent.trim()).join(' · '); } else if (was) e.innerHTML = ''; };
-  put('tabMoreR', last < tabs.length - 1, tabs.slice(last + 1), `+${tabs.length - 1 - last}${I('chevron-right')}`);
-  put('tabMoreL', first > 0, tabs.slice(0, first), `${I('chevron-left')}+${first}`);
-}
-function tabsScroll() { tabsLayout(); }
-function tabsEdge() { tabsLayout(); }
-// (sin animaciones con «menos efectos» o con el ajuste de Windows de reducir el movimiento)
 function fxOff() { return document.body.classList.contains('lowfx') || matchMedia('(prefers-reduced-motion: reduce)').matches; }
-// La píldora blanca de la pestaña elegida es una sola que se desliza de una pestaña a otra (antes saltaba de golpe); el nombre de la
-// nueva pasa de gris a oscuro mientras llega. tabPillFrom: dónde estaba (render() lo apunta antes de volver a pintar las pestañas)
-var tabPillFrom = null;
-function tabPillPut() {
-  const w = $('tabs'), on = w && w.querySelector('.tab.on'); if (!on) return;
-  let p = w.querySelector(':scope > .tabPill'); if (!p) { p = document.createElement('i'); p.className = 'tabPill'; w.prepend(p); }
-  const to = { l: on.offsetLeft, w: on.offsetWidth };
-  p.style.cssText = `left:${to.l}px;top:${on.offsetTop}px;width:${to.w}px;height:${on.offsetHeight}px`;
-  w.classList.add('pilled');
-  const f = tabPillFrom; tabPillFrom = null;
-  if (f && f.k !== on.dataset.act && !fxOff() && p.animate) {
-    p.animate([{ transform: `translateX(${f.l - to.l}px)`, width: f.w + 'px' }, { transform: 'translateX(0)', width: to.w + 'px' }], { duration: 360, easing: 'cubic-bezier(.3,.9,.25,1)' });
-    if (f.c) on.animate([{ color: f.c }, { color: getComputedStyle(on).color }], { duration: 320, easing: 'ease-out' });
+
+function renderTabs() {
+  const nav = $('tabs'), sections = tabList();
+  const keys = sections.map(([k]) => k).join('|');
+  if (nav.dataset.sections !== keys) {
+    nav.dataset.sections = keys;
+    nav.innerHTML = sections.map(([k, label, icon]) =>
+      `<button class="tab f" data-act="tab|${k}">${I(icon)}<span>${label}</span><i aria-hidden="true"></i></button>`
+    ).join('');
+  }
+  const prev = nav.querySelector('.on'), next = nav.querySelector(`[data-act="tab|${tab}"]`);
+  if (!next || prev === next) return;
+  prev?.classList.remove('on');
+  prev?.removeAttribute('aria-current');
+  next.classList.add('on');
+  next.setAttribute('aria-current', 'page');
+  if (prev && !fxOff()) {
+    const dx = prev.offsetLeft + prev.offsetWidth / 2 - next.offsetLeft - next.offsetWidth / 2;
+    const dy = prev.offsetTop - next.offsetTop;
+    next.querySelector('i').animate([
+      { transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }
+    ], { duration: 245, easing: 'cubic-bezier(.22,.85,.25,1)' });
   }
 }
-// («+N»: va a la primera sección que no se ve por ese lado)
-for (const [id, dx] of [['tabMoreR', 1], ['tabMoreL', -1]]) { const e = $(id); if (e) e.onclick = () => {
-  const tabs = [...$('tabs').querySelectorAll('.tab')], vis = tabs.filter(t => !t.classList.contains('cut')); if (!vis.length) return;
-  const t = tabs[dx > 0 ? tabs.indexOf(vis[vis.length - 1]) + 1 : tabs.indexOf(vis[0]) - 1]; if (t) { t.focus({ preventScroll: true }); tabsLayout(); } }; }
-$('tabs') && $('tabs').addEventListener('scroll', () => { clearTimeout(tabsEdge.t); tabsEdge.t = setTimeout(() => {
-  const w = $('tabs'); if (!w) return;
-  // (el desplazamiento suave que se pidió aquí: al llegar, nada que hacer; mientras va, se le deja)
-  if (tabsGoal != null) { if (Math.abs(w.scrollLeft - tabsGoal) <= 1) { tabsGoal = null; return; } if (performance.now() - tabsBusy < 700) return; tabsGoal = null; }
-  tabsLayout();
-}, 90); }, { passive: true });
-// (lo de la derecha -Crear perfil, el mando, la hora- cambia de ancho sin que cambie la ventana: se vuelve a repartir el sitio)
-if (window.ResizeObserver && document.querySelector('.tabsWrap')) new ResizeObserver(() => { clearTimeout(tabsLayout.r); tabsLayout.r = setTimeout(tabsLayout, 60); }).observe(document.querySelector('.tabsWrap'));
-
-// (el usuario: «arregla en la tienda que lo de buscar no cabe en la pantalla») si la barra de filtros no cabe, los botones se quedan
-// solo con su icono: primero los de plataformas / consolas y, si aún no cabe, todos menos el elegido (con pantallas o escalas pequeñas)
 function subFit() {
   const s = $('sub'); if (!s) return;
   i18n.now();
-  s.classList.remove('t1', 't2');
+  s.classList.remove('t1', 't2', 'wrapFilters');
   // (no cabe = se sale por la derecha o algo baja a otra línea)
   // (o se mete en el margen derecho de la pantalla)
   const over = () => { if (s.scrollWidth > s.clientWidth + 2) return true; const k = [...s.children].filter(e => e.offsetParent); if (!k.length) return false;
     const end = s.getBoundingClientRect().right - parseFloat(getComputedStyle(s).paddingRight || 0) + 2;
     return k[k.length - 1].getBoundingClientRect().right > end || (k.length > 1 && k[k.length - 1].offsetTop > k[0].offsetTop + 4); };
-  if (desk() || !over()) return;
+  if ((desk() && !['tienda','noticias','amigos'].includes(tab)) || !over()) return;
   s.classList.add('t1');
   if (over()) s.classList.add('t2');
+  if (['juegos','amigos'].includes(tab) && s.classList.contains('t2') && over()) s.classList.add('wrapFilters');
 }
-addEventListener('resize', () => { try { subFit(); tabsScroll(); } catch {} });
+addEventListener('resize', () => { try { subFit(); } catch {} });
 
 // ---------- Noticias por temas (una fila cada uno) ----------
 const NEWS_CATS = [
@@ -7508,43 +8406,192 @@ const NEWS_CATS = [
   ['science', 'Ciencia', 'Descubrimientos, espacio y salud', 'flask-conical', '#123a4a,#2f86b0'],
   ['culture', 'Cultura', 'Cine, series, música y libros', 'clapperboard', '#4a1f45,#a8459c'],
 ];
-function newsItems(v) {
-  const l = newsList[v];
-  if (l === undefined) return tile('nl:' + v, 'noop', { wide: 1, title: 'Buscando noticias…', icon: `<span class="spin">${I('refresh-cw')}</span>`, grad: '#151a24' });
-  if (!l || !l.length) return tile('nl:' + v, 'newsReload|' + v, { wide: 1, title: 'No hay noticias ahora', sub: 'Pulsa para mirar otra vez', icon: I('refresh-cw'), grad: '#151a24' });
-  return l.map((n, i) => tile(`n:${v}:${i}`, `newsOpen|${v}:${i}`, n.img ? { wide: 1, img: n.img, title: n.title, sub: n.src + ' · ' + newsAgo(n.when), cls: 'news' }
-    : { wide: 1, title: n.title, sub: n.src + ' · ' + newsAgo(n.when), grad: 'linear-gradient(135deg,#1b2440,#3b4f8f)', cls: 'news' })).join('');
+
+const newsCards=new Map(), articleKeys=new Map();
+const newsTimes={}, newsSize={}, newsAtView={};
+let newsView='home', savedNews=[], savedKey='', newsSequence=0, newsPaint=0;
+function newsReset(){
+  newsGen++; clearTimeout(newsPaint); newsPaint=0;
+  for(const obj of [newsList,newsBusy,newsTimes,newsAtView,newsSize]) for(const key of Object.keys(obj)) delete obj[key];
+  newsCards.clear();articleKeys.clear();lastKey.noticias=null;
 }
-function newsCat(v) { return NEWS_CATS.find(x => x[0] === v) || NEWS_CATS[0]; }
-function newsRow(v) {
-  const c = newsCat(v);
-  newsFill(v, true);
-  return `<div class="nRow" data-v="${v}">${tile('nv:' + v, 'newsReload|' + v, { title: c[1], sub: c[2], icon: I(c[3]), grad: `linear-gradient(135deg,${c[4]})`, cls: 'nCat' })}<div class="nList">${newsItems(v)}</div></div>`;
+function newsKey(n){
+  const key=n.category+'|'+n.url;
+  if (!articleKeys.has(key)) articleKeys.set(key,String(++newsSequence));
+  return articleKeys.get(key);
 }
-// (cada tema se pide por su cuenta y, al llegar, solo se cambia su fila: las demás no se mueven ni pierden dónde estabas)
-function newsFill(v, quiet) {
-  if (newsList[v] !== undefined || newsBusy[v]) { if (!quiet && tab === 'noticias') newsPut(v); return; }
-  newsBusy[v] = 1;
-  if (!quiet && tab === 'noticias') newsPut(v);
-  // (si mientras llegan se cambia de región, estas ya no valen: las de la nueva se piden aparte)
-  const gen = newsGen;
-  api.news(v).then(x => x, () => []).then(x => { if (gen !== newsGen) return; newsList[v] = x === null ? null : x || []; newsBusy[v] = 0; if (tab === 'noticias') newsPut(v); });
+const localProfileKey=name=>name+'.'+(pnSt?.code || 'local');
+function newsLibrary(){
+  const key=localProfileKey('news.shelf');
+  if (key===savedKey) return;
+  if (savedKey) delete newsAtView.saved;
+  savedKey=key; savedNews=[];
+  try {savedNews=PNBulletin.read(localStorage.getItem(key),NEWS_CATS.map(c=>c[0]));} catch {}
 }
-function newsPut(v) {
-  const row = $('rail').querySelector(`.nRow[data-v="${v}"]`);
-  if (newsList[v] === null) { if (row) { const had = row.contains(document.activeElement); row.remove(); if (had) backToRail(); } return; }
-  const box = row && row.querySelector('.nList'); if (!box) return;
-  const had = box.contains(document.activeElement);
-  box.innerHTML = newsItems(v); box.scrollLeft = 0;
-  for (const t of box.querySelectorAll('[data-img]')) lazy.observe(t);
-  if (had) { const el = box.querySelector(`[data-k="${CSS.escape(lastKey.noticias || '')}"]`) || box.querySelector('.f'); if (el) { el.focus({ preventScroll: true }); hero(el.dataset.k); } }
+function newsSave(id){
+  const n=newsCards.get(id);
+  if (!n) return;
+  newsLibrary();
+  const found=savedNews.some(x=>x.url===n.url);
+  const items=found?savedNews.filter(x=>x.url!==n.url):[n,...savedNews];
+  if (items.length>100) return toast('Tienes 100 noticias guardadas. Quita una para añadir otra.');
+  try {localStorage.setItem(savedKey,JSON.stringify(items));}
+  catch { return toast('No se pudo guardar la lista en este equipo.'); }
+  savedNews=items;
+  if (found && newsView==='saved') {
+    const cards=[...$('rail').querySelectorAll('.story')], at=cards.findIndex(c=>c.dataset.k===lastKey.noticias);
+    lastKey.noticias=(cards[at+1]||cards[at-1])?.dataset.k || null;
+  }
+  sound('toggle'); render(); toast(found?'Noticia eliminada de Guardadas':'Guardada en este equipo');
 }
-// La fila elegida se pone a la vista (hacia arriba o abajo) y, dentro de ella, la noticia elegida (hacia los lados)
-function newsRailTo(el, instant) {
-  const r = $('rail'), row = el.closest('.nRow'), l = el.closest('.nList'), b = instant ? 'auto' : 'smooth', pad = 28;
-  if (l) { const a = l.getBoundingClientRect(), q = el.getBoundingClientRect();
-    if (q.left < a.left + pad) l.scrollTo({ left: l.scrollLeft - (a.left + pad - q.left), behavior: b });
-    else if (q.right > a.right - pad) l.scrollTo({ left: l.scrollLeft + q.right - (a.right - pad), behavior: b }); }
-  if (row) { const a = r.getBoundingClientRect(), q = row.getBoundingClientRect();
-    if (q.top < a.top || q.bottom > a.bottom) r.scrollTo({ top: r.scrollTop + q.top - a.top - (q.top < a.top ? 0 : Math.max(0, a.height - q.height)), behavior: b }); }
+function newsSwitch(mode){
+  if (!['home','latest','saved'].includes(mode)) return;
+  closeOv();
+  newsAtView[newsView]=lastKey.noticias;
+  lastKey.noticias=mode===newsView?null:newsAtView[mode]||null;
+  newsView=mode;render.view=null; sound('tab');render();
 }
+function newsBar(){
+  const bar= [['home','Portada','news'],['latest','Últimas','clock'],['saved','Guardadas','star']].map(([mode,label,icon])=>navChip(label,'newsView|'+mode,I(icon),newsView===mode)).join('');
+  return `${subLt('<span class="chipGrp">'+bar+'</span>')}${newsView==='saved'?'':`<span class="chipSep"></span>${navChip('Temas','newsTopics',I('layers'),false,true)}
+    <span class="chipGrp end">${navChip('Actualizar','newsReload|all',I('refresh-cw'),false)}</span>`}`;
+}
+function newsTopics(){
+  const topics=NEWS_CATS.filter(([v])=>newsList[v]!==null);
+  overlay(`<div class="kicker">${I('news')} Noticias</div><h2>Temas</h2>
+    <div class="catalogGrid topicsGrid">${topics.map(([v,label,,icon])=>`<button class="btn f" data-act="newsJump|${v}">${I(icon)}<span>${label}</span></button>`).join('')}</div>
+    <div class="actions pick">${btn('Cerrar','close',0,'x')}</div>`);
+}
+function newsJump(v){
+  closeOv();
+  if (newsView!=='home') newsSwitch('home');
+  const next=$('rail').querySelector(`.nRow[data-v="${CSS.escape(v)}"] .f`);
+  if (next) { sound('move'); next.focus({preventScroll:true}); }
+}
+function newsCycle(n){
+  const modes=['home','latest','saved'];
+  newsSwitch(modes[(modes.indexOf(newsView)+n+modes.length)%modes.length]);
+}
+function newsFill(v,force=false){
+  if(newsBusy[v] || newsList[v]===null || (!force && newsList[v]!==undefined && (!newsTimes[v] || Date.now()-newsTimes[v]<900000))) return;
+  const gen=newsGen;
+  newsBusy[v]=true;
+  api.news(v,force).catch(()=>[]).then(data=>{
+    if(gen!==newsGen) return;
+    const stories=Array.isArray(data)?PNBulletin.unique(data.map(n=>PNBulletin.article(n,v))):[];
+    if (data===null) newsList[v]=null;
+    else if (stories.length || !newsList[v]?.length) newsList[v]=stories;
+    const selected=newsCards.get(lastKey.noticias?.slice(2));
+    if (newsView==='home' && newsList[v]?.length && (lastKey.noticias==='empty:'+v ||
+        (selected?.category===v && !newsList[v].some(story=>story.url===selected.url)))) {
+      lastKey.noticias='n:'+newsKey(newsList[v][0]);
+    }
+    newsBusy[v]=false; newsTimes[v]=Date.now();
+    // Agrupar las respuestas que llegan juntas. Mantener el artículo mientras se esté leyendo.
+    if (tab==='noticias' && newsView!=='saved' && !newsPaint) newsPaint=setTimeout(()=>{
+      newsPaint=0;
+      if(tab==='noticias' && newsView!=='saved') render();
+    },75);
+  });
+}
+function newsReload(v){
+  for(const [id] of NEWS_CATS) if (v===id || v==='all') newsFill(id,true);
+  toast('Actualizando noticias…');
+}
+function storyTile(n){
+  const id=newsKey(n), c=newsCat(n.category), saved=savedNews.some(s=>s.url===n.url);
+  newsCards.set(id,n);
+  return `<button class="story f" data-k="n:${id}" data-act="newsOpen|${id}" style="--topic:${c[4].split(',')[1]}">
+    <span class="nThumb wide${n.img?' img':''}" ${n.img?`data-img="${esc(n.img)}"`:''} style="background-image:linear-gradient(145deg,${c[4]})">${I(c[3])}</span>
+    <span class="nText"><span class="nMeta"><b data-noi18n>${esc(n.src)}</b><span>${newsAgo(n.when)}</span></span>
+    <span class="nTitle" data-noi18n>${esc(n.title)}</span></span>${saved?`<i class="nSaved">${I('star')}</i>`:''}</button>`;
+}
+function newsCat(v){return NEWS_CATS.find(c=>c[0]===v)||NEWS_CATS[0];}
+function newsRow(v,list){
+  const c=newsCat(v),size=newsSize[v]||12;
+  const inside=list?.length ? list.slice(0,size).map(storyTile).join('')+
+    (list.length>size?`<button class="f moreNews" data-k="more:${v}" data-act="newsMore|${v}">Ver más ${I('chevron-right')}</button>`:'') :
+    `<button class="f moreNews" data-k="empty:${v}" data-act="newsReload|${v}">${I('refresh-cw')}${newsBusy[v]?'Buscando noticias…':'Volver a intentar'}</button>`;
+  return `<div class="nRow" data-v="${v}" style="--topic:${c[4].split(',')[1]}">
+    <div class="nTopic">${I(c[3])}<span>${c[1]}</span></div><div class="nList">${inside}</div></div>`;
+}
+function newsMore(v){
+  const size=newsSize[v]||(v==='latest'?24:12);
+  newsSize[v]=size+12;
+  const item=v==='latest'?PNBulletin.latest(Object.values(newsList))[size]:newsList[v]?.[size];
+  if (item) lastKey.noticias='n:'+newsKey(item);
+  render();
+}
+function newsRail(){
+  newsLibrary();
+  newsCards.clear();
+  if(newsView!=='saved') for(const [v] of NEWS_CATS) newsFill(v);
+  if(newsView==='home'){
+    const rows=NEWS_CATS.filter(([v])=>newsList[v]!==null);
+    if(rows.length) return rows.map(([v])=>newsRow(v,newsList[v])).join('');
+  } else {
+    const items=newsView==='saved'?savedNews:PNBulletin.latest(Object.values(newsList));
+    const max=newsView==='saved'?100:newsSize.latest||24;
+    if(items.length) {
+      let html='';
+      for(let i=0;i<Math.min(max,items.length);i+=4) html+=`<div class="nRow timeline"><div class="nList">${items.slice(i,i+4).map(storyTile).join('')}</div></div>`;
+      if (items.length>max) html+='<div class="nRow timeline"><div class="nList"><button class="f moreNews" data-k="more:latest" data-act="newsMore|latest">Ver más noticias</button></div></div>';
+      return html;
+    }
+  }
+  const saved=newsView==='saved';
+  return `<div class="nRow timeline"><div class="nList"><button class="moreNews f" data-k="empty:${newsView}" data-act="${saved?'newsView|home':'newsReload|all'}">${I(saved?'news':'refresh-cw')}${saved?'Ir a Portada':'Actualizar noticias'}</button></div></div>`;
+}
+function newsHero(k){
+  const [kind,id]=String(k||'').split(':'),n=kind==='n' && newsCards.get(id);
+  const c=newsCat(n?.category || id), theme=c[4].split(',')[1];
+  setBg(null,'noticias');
+  if(!n) {
+    const saved=newsView==='saved', more=kind==='more', loading=!!newsBusy[id] || (id==='latest' && Object.values(newsBusy).some(Boolean));
+    const title=saved?'Tu lista de lectura':more?'Más titulares':loading?'Buscando noticias…':'No hay noticias ahora';
+    return `<div class="nFeature empty"><div><div class="kicker">${I('news')} ${saved?'Guardadas':id==='latest'?'Últimas':c[1]}</div><h1>${title}</h1>
+      <p class="nIntro">${saved?'Abre una noticia y pulsa «Guardar» para leerla más tarde en este equipo.':more?'Continúa explorando las noticias de esta sección.':loading?'Consultando los medios de tu región.':'Puedes volver a intentarlo o elegir otro tema.'}</p></div></div>`;
+  }
+  const saved=savedNews.some(s=>s.url===n.url), text=n.sum && n.sum!==n.title ? n.sum:'';
+  const date=newsAgo(n.when);
+  return `<article class="nFeature" style="--topic:${theme}">
+    <div class="nCover" style="background-image:linear-gradient(140deg,${c[4]})">${I(c[3])}${n.img?`<img alt="" decoding="async" referrerpolicy="no-referrer" src="${esc(n.img)}">`:''}</div>
+    <div class="nCopy"><div class="nBy"><span>${I(c[3])}${c[1]}</span><b data-noi18n>${esc(n.src)}</b>${date?`<time>${date}</time>`:''}</div>
+    <h1 class="${n.title.length>95?'long':''}" title="${esc(n.title)}" data-noi18n>${esc(n.title)}</h1>
+    ${text?`<p class="nIntro" data-noi18n>${esc(text)}</p>`:''}
+    <div class="actions">${btn('Leer noticia','newsOpen|'+id,1,'globe')}${btn(saved?'Quitar de guardadas':'Guardar','newsSave|'+id,0,saved?'check':'star')}</div></div></article>`;
+}
+$('hero').addEventListener('error',e=>{if(e.target.matches?.('.nCover img')) e.target.remove();},true);
+function newsMove(el,dir){
+  const row=el.closest('.nRow');
+  if(!row) return false;
+  const vertical=dir==='u'||dir==='d';
+  let target=dir==='r'?el.nextElementSibling:el.previousElementSibling;
+  if (vertical){
+    const neighbour=dir==='u'?row.previousElementSibling:row.nextElementSibling;
+    if (!neighbour && dir==='u') { target=$('hero').querySelector('.actions .f') || $('sub').querySelector('.chip.on'); }
+    else if (!neighbour) target=null;
+    else {
+      const x=el.getBoundingClientRect().left;
+      const options=[...neighbour.querySelectorAll('.f')];
+      target=options.reduce((a,b)=>Math.abs(a.getBoundingClientRect().left-x)<=Math.abs(b.getBoundingClientRect().left-x)?a:b);
+    }
+  }
+  if(target) {sound('move'); target.focus({preventScroll:true});} else bump(el,dir);
+  return true;
+}
+function newsRailTo(el,instant){
+  const rail=$('rail'),row=el.closest('.nRow'),list=el.closest('.nList');
+  const behavior=instant || fxOff()?'instant':'smooth';
+  if(list){
+    const edge=list.getBoundingClientRect(),box=el.getBoundingClientRect();
+    const x=box.left<edge.left+8?box.left-edge.left-10:box.right>edge.right-8?box.right-edge.right+10:0;
+    if (x) list.scrollTo({left:list.scrollLeft+x,behavior});
+  }
+  if(row){
+    const r=rail.getBoundingClientRect(), box=row.getBoundingClientRect();
+    const y=box.top<r.top?box.top-r.top:box.bottom>r.bottom?box.bottom-r.bottom:0;
+    if (y || instant) rail.scrollTo({top:rail.scrollTop+y,behavior});
+  }
+}
+

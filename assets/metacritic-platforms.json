@@ -78,5 +78,106 @@
         "source": "https://store.steampowered.com/app/254700/"
       }
     }
+  },
+  {
+    "title": "No Man's Sky",
+    "steam": "275850",
+    "scores": {
+      "pc": {
+        "score": 61,
+        "platform": "PC",
+        "source": "https://www.metacritic.com/game/no-mans-sky/critic-reviews/?platform=pc"
+      },
+      "ps": {
+        "score": 71,
+        "platform": "PS4",
+        "source": "https://www.metacritic.com/game/no-mans-sky/critic-reviews/?platform=playstation-4"
+      },
+      "ps5": {
+        "score": 82,
+        "platform": "PS5",
+        "source": "https://www.metacritic.com/game/no-mans-sky/critic-reviews/?platform=playstation-5"
+      },
+      "xbox": {
+        "score": 77,
+        "platform": "Xbox One",
+        "source": "https://www.metacritic.com/game/no-mans-sky/critic-reviews/?platform=xbox-one"
+      },
+      "switch": {
+        "score": 83,
+        "platform": "Switch",
+        "source": "https://www.metacritic.com/game/no-mans-sky/critic-reviews/?platform=nintendo-switch"
+      },
+      "switch2": {
+        "score": 91,
+        "platform": "Switch 2",
+        "source": "https://www.metacritic.com/game/no-mans-sky/critic-reviews/?platform=nintendo-switch-2"
+      }
+    }
+  },
+  {
+    "title": "S.T.A.L.K.E.R. 2: Heart of Chornobyl",
+    "steam": "1643320",
+    "aliases": [
+      "STALKER 2",
+      "S.T.A.L.K.E.R. 2",
+      "STALKER 2 Heart of Chornobyl",
+      "STALKER 2 Heart of Chernobyl",
+      "S.T.A.L.K.E.R. 2 Heart of Chernobyl"
+    ],
+    "scores": {
+      "pc": {
+        "score": 73,
+        "platform": "PC",
+        "source": "https://www.metacritic.com/game/stalker-2-heart-of-chornobyl/critic-reviews/?platform=pc"
+      },
+      "ps": {
+        "score": 80,
+        "platform": "PS5",
+        "source": "https://www.metacritic.com/game/stalker-2-heart-of-chornobyl/critic-reviews/?platform=playstation-5"
+      },
+      "xbox": {
+        "score": 73,
+        "platform": "Xbox Series X",
+        "source": "https://www.metacritic.com/game/stalker-2-heart-of-chornobyl/critic-reviews/?platform=xbox-series-x"
+      }
+    }
+  },
+  {
+    "title": "Alien: Isolation",
+    "steam": "214490",
+    "aliases": [],
+    "scores": {
+      "pc": {
+        "score": 81,
+        "platform": "PC",
+        "source": "https://www.metacritic.com/game/alien-isolation/critic-reviews/?platform=pc"
+      },
+      "ps": {
+        "score": 79,
+        "platform": "PS4",
+        "source": "https://www.metacritic.com/game/alien-isolation/critic-reviews/?platform=playstation-4"
+      },
+      "xbox": {
+        "score": 78,
+        "platform": "Xbox One",
+        "source": "https://www.metacritic.com/game/alien-isolation/critic-reviews/?platform=xbox-one"
+      },
+      "switch": {
+        "score": 83,
+        "platform": "Switch",
+        "source": "https://www.metacritic.com/game/alien-isolation/critic-reviews/?platform=nintendo-switch"
+      }
+    }
+  },
+  {
+    "title": "No Man's Sky Beyond",
+    "scores": {
+      "ps": {
+        "score": 83,
+        "platform": "PS4",
+        "source": "https://en.wikipedia.org/wiki/No_Man%27s_Sky#Reception"
+      }
+    }
   }
 ]

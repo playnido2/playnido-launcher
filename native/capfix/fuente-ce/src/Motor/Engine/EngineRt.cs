@@ -283,6 +283,9 @@ namespace ConsoleEnhancer.Motor
             rtColor = rtHE = rtFMv = rtNoisy = rtFilt = rtCCol = rtRefl = rtDen = rtSob = null;
             for (int i = 0; i < 2; i++) { Bury(rtLum[i]); Bury(rtCLum[i]); Bury(rtCMv[i]); Bury(rtHist[i]); Bury(rtHud[i]); rtLum[i] = rtCLum[i] = rtCMv[i] = rtHist[i] = rtHud[i] = null; Bury(rtFs[i]); Bury(rtFlk[i]); rtFs[i] = rtFlk[i] = null; }
             rtReady = false; rtValid = false; rtInRef = null; rtOutRef = null; rtLvSeen = -1; rtCfgHash = 0;
+            rtLastCapture = 0;
+            Array.Clear(rtTsPend, 0, rtTsPend.Length);
+            rtMsN = 0; rtMsMax = rtMsSum = 0;
         }
         int rtCfgHash;
         int rtLvSeen = -1;   // (1.3.7) el perfil (rt_nivel) con el que se acumulo la historia
@@ -412,7 +415,8 @@ namespace ConsoleEnhancer.Motor
         }
 
         // En RenderFrame tras RecordDvc (inColor en NON_PIXEL_SHADER_RESOURCE; solo imagenes nuevas)
-        void RecordRt(bool newFrame)
+        long rtLastCapture;
+        void RecordRt(int slot)
         {
             if (!s.Rt || rtBroken)
             {
@@ -420,9 +424,14 @@ namespace ConsoleEnhancer.Motor
                 rtOnSaid = false;
                 return;
             }
-            if (!newFrame || inColor == null || inW < 64 || inH < 64) return;
+            if (frameReset) rtValid = false;
+            if (slot < 0 || inColor == null || inW < 64 || inH < 64) return;
             try { if (!RtEnsure()) return; }
             catch (Exception ex) { rtBroken = true; Log.Write("Enhanced RT no disponible: " + ex.Message + " (se sigue sin el en esta sesion)"); try { RtFree(); } catch { } return; }
+            long now = slotArrival[slot];
+            double hz = (s.FpsNum > 0 ? (double)s.FpsNum / Math.Max(1, s.FpsDen) : 59.94) * ModoFactor;
+            if (CaptureHistory.Interrupted(rtLastCapture, now, 1000.0 / Math.Max(1.0, hz))) rtValid = false;
+            rtLastCapture = now;
             if (!rtOnSaid)
             {
                 rtOnSaid = true;
@@ -435,10 +444,30 @@ namespace ConsoleEnhancer.Motor
             // (1.3.7) y ante cualquier cambio de ajuste del efecto (fuerza, oclusion, luz, radio, rayos, desoclusion...): la historia acumulada con otros valores no se mezcla
             unchecked
             {
-                float[] cf = { s.RtStrength, s.RtAo, s.RtGi, s.RtRadius, s.RtHeight, s.RtRelief, s.RtShadow, s.RtTint, s.RtTope, s.RtBorde, s.RtDesoc, s.RtDesocL, s.RtDesocC, s.RtDesocV, s.RtFiltEdge, s.RtDirs, s.RtSteps, s.RtFiltStep, s.RtHud ? 1 : 0, s.RtHistMax, s.RtHistLuma, s.RtHistFlow, s.RtHistSobel, s.RtSigma, s.RtAtrous ? 1 : 0, s.RtEnvelope ? 1 : 0, s.RtHalo ? (s.RtHalo2 ? 2 + s.RtHaloAo : 1) : 0, s.RtSil, s.RtHudStrict ? 1 : 0, s.RtOutline, s.RtLocal, s.RtSpread, s.RtSpreadAo, s.RtFlk, s.RtFlkLo, s.RtFlkHi, s.RtFlkAten, s.RtFlkVel };
+                // Sin matrices temporales ni redondeo de ajustes en cada imagen.
                 int hh = 17;
-                for (int i = 0; i < cf.Length; i++) hh = hh * 31 + (int)(cf[i] * 1000f);
-                if (rtCfgHash != hh) { if (rtCfgHash != 0) rtValid = false; rtCfgHash = hh; }
+                hh = hh * 31 + s.RtStrength.GetHashCode(); hh = hh * 31 + s.RtAo.GetHashCode(); hh = hh * 31 + s.RtGi.GetHashCode();
+                hh = hh * 31 + s.RtRadius.GetHashCode(); hh = hh * 31 + s.RtHeight.GetHashCode(); hh = hh * 31 + s.RtRelief.GetHashCode();
+                hh = hh * 31 + s.RtShadow.GetHashCode(); hh = hh * 31 + s.RtTint.GetHashCode(); hh = hh * 31 + s.RtTope.GetHashCode();
+                hh = hh * 31 + s.RtBorde.GetHashCode(); hh = hh * 31 + s.RtDesoc.GetHashCode(); hh = hh * 31 + s.RtDesocL.GetHashCode();
+                hh = hh * 31 + s.RtDesocC.GetHashCode(); hh = hh * 31 + s.RtDesocV.GetHashCode(); hh = hh * 31 + s.RtFiltEdge.GetHashCode();
+                hh = hh * 31 + s.RtDirs.GetHashCode(); hh = hh * 31 + s.RtSteps.GetHashCode(); hh = hh * 31 + s.RtFiltStep.GetHashCode();
+                hh = hh * 31 + s.RtHud.GetHashCode(); hh = hh * 31 + s.RtHistMax.GetHashCode(); hh = hh * 31 + s.RtHistLuma.GetHashCode();
+                hh = hh * 31 + s.RtHistFlow.GetHashCode(); hh = hh * 31 + s.RtHistSobel.GetHashCode(); hh = hh * 31 + s.RtSigma.GetHashCode();
+                hh = hh * 31 + s.RtAtrous.GetHashCode(); hh = hh * 31 + s.RtEnvelope.GetHashCode(); hh = hh * 31 + s.RtHalo.GetHashCode();
+                hh = hh * 31 + s.RtSil.GetHashCode(); hh = hh * 31 + s.RtHudStrict.GetHashCode(); hh = hh * 31 + s.RtOutline.GetHashCode();
+                hh = hh * 31 + s.RtLocal.GetHashCode(); hh = hh * 31 + s.RtSpread.GetHashCode(); hh = hh * 31 + s.RtSpreadAo.GetHashCode();
+                hh = hh * 31 + s.RtFlk.GetHashCode(); hh = hh * 31 + s.RtFlkLo.GetHashCode(); hh = hh * 31 + s.RtFlkHi.GetHashCode();
+                hh = hh * 31 + s.RtFlkAten.GetHashCode(); hh = hh * 31 + s.RtFlkVel.GetHashCode(); hh = hh * 31 + s.RtHalo2.GetHashCode();
+                hh = hh * 31 + s.RtHaloAo.GetHashCode(); hh = hh * 31 + s.RtMovEstable.GetHashCode(); hh = hh * 31 + s.RtVecMotor.GetHashCode();
+                hh = hh * 31 + s.RtClip.GetHashCode(); hh = hh * 31 + s.RtSalto.GetHashCode(); hh = hh * 31 + s.RtThick.GetHashCode();
+                hh = hh * 31 + s.RtContact.GetHashCode(); hh = hh * 31 + s.RtRefl.GetHashCode(); hh = hh * 31 + s.RtReflRange.GetHashCode();
+                hh = hh * 31 + s.RtBias.GetHashCode(); hh = hh * 31 + s.RtStart.GetHashCode(); hh = hh * 31 + s.RtTurn.GetHashCode();
+                hh = hh * 31 + s.RtLimit.GetHashCode(); hh = hh * 31 + s.RtSmooth.GetHashCode(); hh = hh * 31 + s.RtGiroV.GetHashCode();
+                hh = hh * 31 + s.RtFar.GetHashCode(); hh = hh * 31 + s.RtUp.GetHashCode(); hh = hh * 31 + s.RtOscuroAuto.GetHashCode();
+                hh = hh * 31 + s.RtRodilla.GetHashCode(); hh = hh * 31 + s.RtRodillaMedia.GetHashCode(); hh = hh * 31 + s.RtDebug.GetHashCode();
+                hh = hh * 31 + s.RtPost.GetHashCode();
+                if (rtCfgHash != hh) { rtValid = false; rtCfgHash = hh; }
             }
             int fi = rfFi;
             if (rtTsPend[fi])

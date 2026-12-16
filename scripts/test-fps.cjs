@@ -155,3 +155,89 @@ test('unmapped frame generation selector keeps the driver off until verified',t=
   assert.equal(plan(e33).pick.fg,null);
   config.fpsObj.fg = false;
 });
+
+test('Expedition 33 with user OptiScaler selects supported inputs and outputs',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const os=require('../lib/optiscaler');
+  t.mock.method(os,'installed',()=>true);
+  t.mock.method(os,'isAuto',()=>false);
+  t.mock.method(os,'canFg',()=>true);
+  const g={key:'steam:1903340',store:'steam',id:'1903340',title:'Clair Obscur: Expedition 33'};
+  config.fpsObj.fg = true;
+  for (const [vendor,fam] of [['intel','arc'],['amd','rdna3'],['nvidia','rtx40']]) {
+    const gpu=state.caps.gpu={vendor,fam,idx:.8};
+    state.games[g.key]={tech:{ac:[],dlss:true,xess:true}};
+    const p=plan(g);
+    assert.equal(p.up,'os');
+    assert.equal(p.upName,'dlss');
+    assert.equal(p.pendingUp,false);
+    const conf=fps._t.osConf(p,gpu,state.games[g.key].tech);
+    assert.notEqual(os._t.confSets({},conf).Upscalers.Dx12Upscaler,'xess');
+  }
+});
+
+test('FPS stability keeps sustained drops, ignores isolated loading and an initial idle cap',()=>{
+  const m=require('../lib/fpsmodel');
+  const idle=Array(40).fill({fps:60,gpu:24});
+  const play=Array.from({length:120},(_,i)=>({fps:i<20 ? 95 : 120,gpu:98}));
+  const noisy=idle.concat(play);
+  noisy[110]={fps:4,gpu:4};
+  const clean=m.cleanSession([...noisy,{fps:NaN},{fps:Infinity}]);
+  assert.equal(clean.length,119);
+  assert.equal(m.cleanSession(idle).length,40);
+  const v=m.sessionStats(clean.map(z=>({base:z.fps/2,out:z.fps})),120);
+  assert.equal(v.lowBase,48); assert.equal(v.low,95); assert.equal(v.high,120);
+  assert.equal(v.rough,true); assert.equal(v.threshold,114);
+  assert.equal(v.sustained,20); assert.equal(v.ready,false);
+  const sample={...v,n:119,base:60,out:120};
+  const p={T:120,pick:{base:60,mult:2,fg:'dlssg',out:120},src:'meas',observed:sample,sameMeasurement:true};
+  assert.equal(m.forecast(p).low,95);
+  assert.equal(m.forecast(p).short,true);
+  const recent={...p,observed:{...sample,target:120,high:123}};
+  assert.equal(m.forecast(recent).high,123);
+  const capped={...recent,driverMax:75};
+  assert.ok(m.forecast(capped).projected);
+  assert.equal(m.forecast(capped).high,75);
+  assert.equal(m.targetSuggestion({...recent,observed:{...sample,target:90}},[60,90]),null);
+  assert.ok(m.forecast({...p,sameMeasurement:false}).projected);
+  assert.equal(m.sessionStats(Array(100).fill({base:103,out:103}),120).reached,0);
+});
+test('Stability prioritises repeat dips even with a 120 FPS median and isolates preferences', t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {runs,learn}=fps._t;
+  screen={w:2560,h:1440,hz:120};
+  state.caps.gpu={vendor:'nvidia',name:'RTX 4060 Ti',fam:'rtx40',idx:1.2};
+  config.fpsObj.fg=false;
+  const gs=config.fpsObj.games[game.key]={priority:'stable'};
+  const s=state.games[game.key]={tech:{ac:[]},cfgAuto:{file:'graphics.ini',fields:{
+    res:{key:'ini|RenderScale'},ql:{keys:['ini|ShadowQuality']}}}};
+  const p=plan(game);
+  s.stepSig=p.sig;s.step='native';s.q={sig:p.qSig,drop:0};
+  const samples=Array.from({length:100},(_,i)=>({gpu:98,fps:i<16?91:120}));
+  runs.set(game.key,{out:true,title:game.title,plan:plan(game),t0:Date.now()-400000,samples});
+  try {learn(game.key);} finally {runs.delete(game.key);}
+  assert.equal(s.meas.native.out,120);
+  assert.equal(s.meas.native.low,91);
+  assert.ok(plan(game).resPct<100);
+  gs.priority='response';config.fpsObj.fg=true;
+  assert.notEqual(plan(game).sig,p.sig);
+  assert.equal(plan(game).fgWant,false);
+  gs.priority='bogus';
+  assert.equal(plan(game).priority,'balanced');
+  delete gs.priority;
+});
+
+test('suggest a sustainable frame cap only from same settings or a known limit',()=>{
+  const {targetSuggestion} = require('../lib/fpsmodel');
+  const p={T:120,pick:{mult:1},sameMeasurement:true,observed:{n:100,low:91,out:115,rough:true}};
+  const steps=[30,45,60,90,120,165];
+  assert.deepEqual(targetSuggestion(p,steps),{fps:90,reason:'session'});
+  p.sameMeasurement=false;
+  assert.equal(targetSuggestion(p,steps),null);
+  p.lock=60;
+  assert.deepEqual(targetSuggestion(p,steps),{fps:60,reason:'cap'});
+  p.pick.mult=2;
+  assert.equal(targetSuggestion(p,steps),null);
+  p.gameMax=45;p.slow=true;p.floor=60;
+  assert.equal(targetSuggestion(p,steps),null);
+});

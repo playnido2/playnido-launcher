@@ -4,7 +4,7 @@
 // Las filas son las del menú de la propia consola (las lee y las cambia ella: lib/ce.js orden / OrdenesPlaynido.cs), con sus nombres,
 // valores y explicaciones: lo que la consola no deja elegir ahora no sale o sale con su motivo. Como en su menú, nada cambia hasta «Aplicar»:
 // mientras se elige, cada cambio se prueba (la consola dice cómo queda: elegir VFG trae su multiplicador) y «Aplicar» lo pone todo a la vez
-// y vuelve a la imagen. RTX HDR y la nitidez (para todos los juegos, en el .ini) se guardan al momento y valen al volver a abrir la consola.
+// y vuelve a la imagen. RTX HDR se guarda al momento y se aplica al volver a abrir la consola.
 // Lo usa renderer/qc.js: QCAP.body() dentro de la tarjeta «Consola», QCAP.load() al verla y QCAP.act() para sus botones (cap…).
 (() => {
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -16,11 +16,14 @@
   const sec = s => { s = String(s || '').toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
   const juego = j => String(j || '').replace(/^(PS5|PS4|Xbox|Switch 2|Switch|Consola)\s*:\s*/i, '');
   const redraw = () => { try { if (typeof window.redraw === 'function') window.redraw('ce'); } catch {} };
-  function pide(a) { return window.qc.call('cap', a); }
+  async function pide(a) {
+    try { return await window.qc.call('cap', a) || { error: 'La consola no ha contestado' }; }
+    catch (e) { return { error: e?.message || 'La consola no ha contestado' }; }
+  }
   function toma(r) {
     if (!r) return;
     if (r.error) msg = ['No se ha podido:', r.error];
-    if (r.e !== undefined) st = r.e || st || false;
+    if (r.e) st = r.e;
     if (r.globales) glob = r.globales;
   }
   async function load() {
@@ -28,7 +31,7 @@
     st = null; glob = null; cambios = []; busy = false; msg = null; gNota = false;
     const r = await pide({ op: 'estado' });
     if (g !== gen) return;
-    toma(r); if (r && !r.e && !r.error) st = false;
+    toma(r); if (!r.e) st = false;
     redraw();
   }
   // (13-12-2026, el usuario: «estando en el GTA 6 he abierto el menú y al volver al menú de la PS5 seguía sin cambiarse al modo menú home hasta
@@ -36,31 +39,44 @@
   // consola, sus filas y botones. Sin cambios a medio elegir (eso no se pisa)
   let vivoBusy = false;
   async function vivo() {
-    if (busy || vivoBusy || cambios.length || !st) return;
+    if (busy || vivoBusy || cambios.length || st === null) return;
     vivoBusy = true; const g = gen;
     try {
       const r = await pide({ op: 'estado' });
       if (g !== gen || busy || cambios.length || !r || r.error || !r.e) return;
-      const a = JSON.stringify([st.enMenu, st.juego, st.fuente, (st.filas || []).map(f => [f.id, f.sel, f.activa]), st.botones, st.puede, st.porque]),
-        b = JSON.stringify([r.e.enMenu, r.e.juego, r.e.fuente, (r.e.filas || []).map(f => [f.id, f.sel, f.activa]), r.e.botones, r.e.puede, r.e.porque]);
+      const key = e => JSON.stringify([e.enMenu, e.juego, e.fuente, e.filas, e.botones, e.puede, e.porque]);
+      const changed = !st || key(st) !== key(r.e) || (r.globales && JSON.stringify(glob) !== JSON.stringify(r.globales));
       if (r.globales) glob = r.globales;
-      if (a !== b) { st = r.e; redraw(); }
+      if (changed) { st = r.e; msg = null; redraw(); }
     } catch {} finally { vivoBusy = false; }
   }
   // Un paso a la izquierda o a la derecha en una fila (salta lo que la consola no deja elegir)
   async function paso(id, d) {
     if (busy || !st) return;
     const f = (st.filas || []).find(x => x.id === id); if (!f || !f.activa) return;
+    if (!Array.isArray(f.vals) || !f.vals.length || ![-1, 1].includes(d)) return;
     let i = f.sel;
-    for (let k = 0; k < f.vals.length; k++) { i = (i + d + f.vals.length) % f.vals.length; if (!f.bloq[i]) break; }
+    for (let k = 0; k < f.vals.length; k++) { i = (i + d + f.vals.length) % f.vals.length; if (!f.bloq?.[i]) break; }
     if (i === f.sel) { window.sfx && sfx('error'); return; }
-    cambios = cambios.filter(c => c[0] !== id).concat([[id, f.vals[i]]]);
+    const previous = cambios, before = f.sel;
+    // El motor evalúa los pares en orden. Primero modo y tecnología, después sus opciones.
+    const order = new Map(st.filas.map((row, index) => [row.id, index]));
+    cambios = cambios.filter(c => c[0] !== id).concat([[id, f.vals[i]]]).sort((a, b) => order.get(a[0]) - order.get(b[0]));
+    msg = null;
     f.sel = i; busy = true; redraw();
     const g = gen, r = await pide({ op: 'probar', pares: cambios });
     if (g !== gen) return;
-    busy = false; toma(r);
-    // (lo que ya está como estaba, fuera de la lista: «Aplicar» sale solo si queda algo distinto)
-    if (st && st.filas) cambios = cambios.filter(c => { const x = st.filas.find(y => y.id === c[0]); return x && x.sel !== x.orig; });
+    busy = false;
+    if (r.error || !r.e?.filas || (r.e.res && !/^(probado|ok)/.test(r.e.res))) {
+      f.sel = before; cambios = previous;
+      msg = [r.error || r.e?.res || 'La consola no ha contestado'];
+    } else {
+      toma(r);
+      cambios = cambios.filter(([key, val]) => {
+        const x = st.filas.find(y => y.id === key);
+        return x && x.activa !== false && x.sel !== x.orig && x.vals[x.sel] === val;
+      });
+    }
     redraw();
   }
   async function aplicar() {
@@ -69,7 +85,7 @@
     const g = gen, r = await pide({ op: 'set', pares: cambios });
     if (g !== gen) return;
     busy = false; toma(r);
-    const res = st && st.res || '';
+    const res = !r.error && r.e?.res || '';
     if (/^ok/.test(res)) { cambios = []; msg = ['Hecho']; }
     else msg = res.startsWith('espera') ? ['Ahora no se puede:', res.replace(/^espera:\s*/, '')] : res.startsWith('no') ? ['No se ha podido:', res.replace(/^no:\s*/, '')] : r && r.error ? msg : ['La consola no ha contestado'];
     redraw();
@@ -77,7 +93,10 @@
   async function global(id, d) {
     const g = (glob || []).find(x => x.id === id); if (!g || busy) return;
     const i = (g.vals.indexOf(g.val) + d + g.vals.length) % g.vals.length;
-    busy = true; const r = await pide({ op: 'global', id, v: g.vals[i] }); busy = false;
+    busy = true;
+    const token = gen, r = await pide({ op: 'global', id, v: g.vals[i] });
+    if (token !== gen) return;
+    busy = false;
     toma(r); if (!r || !r.error) gNota = true;
     redraw();
   }
@@ -91,12 +110,12 @@
     busy = false; toma(r);
     // (el botón PS cambia de juego a menú: se mira otra vez en cuanto la consola lo note)
     setTimeout(vivo, 1200); setTimeout(vivo, 3500);
-    const res = st && st.res || '';
+    const res = !r.error && r.e?.res || '';
     if (!/^ok/.test(res)) msg = res.startsWith('no') ? ['No se ha podido:', res.replace(/^no:\s*/, '')] : r && r.error ? msg : ['La consola no ha contestado'];
     redraw();
   }
   function fila(f, act) {
-    const v = f.txts[f.sel] != null ? f.txts[f.sel] : f.vals[f.sel];
+    const v = f.txts?.[f.sel] ?? f.vals[f.sel];
     const cambiada = f.sel !== f.orig && f.orig !== undefined;
     const bq = f.bloq && f.bloq[f.sel];
     const sub = [f.nota, f.linea, bq].filter(Boolean).map(esc).join(' · ');
@@ -109,20 +128,20 @@
   }
   function body() {
     if (st === null) return '<p class="muted">Mirando los ajustes de la consola…</p>';
-    if (st === false) return '<p class="muted">Esta versión de la consola no deja cambiar sus ajustes desde aquí: hazlo en su menú (un toque al botón central con la imagen delante).</p>';
-    const head = `<div class="sub"><span>${esc(FUENTE[st.fuente] || 'Consola')}</span> · ${st.enMenu ? '<span>En el menú de la consola</span>' : st.juego ? '<span>Juego:</span> <b>' + esc(juego(st.juego)) + '</b>' : '<span>Juego sin reconocer</span>'}</div>`;
+    if (st === false) return `<p class="muted">${msg ? msg.map(esc).join(' ') : 'Esperando los ajustes de la consola…'}</p><div class="row">${btn('Reintentar', 'capUndo', '', 'refresh-cw')}</div>`;
+    const head = `<div class="sub capSource"><span>${esc(FUENTE[st.fuente] || 'Consola')}</span> · ${st.enMenu ? '<span>En el menú de la consola</span>' : st.juego ? '<b>' + esc(juego(st.juego)) + '</b>' : '<span>Juego sin reconocer</span>'}</div>`;
     let h = '', last = null;
-    for (const f of (st.filas || []).filter(x => x.id !== 'de_vignette')) {   // (13-12-2026: De-Vignette quitado; una consola de antes aún la da)
-      if (f.seccion !== last) { last = f.seccion; h += `<div class="sub" style="margin:1.2vh 0 .4vh">${esc(sec(f.seccion))}</div>`; }
+    for (const f of (st.filas || []).filter(x => x.id !== 'de_vignette' && x.vals?.length)) {   // (13-12-2026: De-Vignette quitado; una consola de antes aún la da)
+      if (f.seccion !== last) { last = f.seccion; h += `<div class="sub capGroup">${esc(sec(f.seccion))}</div>`; }
       h += fila(f, 'capF');
     }
     if (glob && glob.length) {
-      h += `<div class="sub" style="margin:1.2vh 0 .4vh">Para todos los juegos</div>` + glob.map(g => fila({ id: g.id, nombre: g.nombre, vals: g.vals, txts: g.txts, sel: g.vals.indexOf(g.val), orig: g.vals.indexOf(g.val), bloq: [] }, 'capG')).join('');
+      h += `<div class="sub capGroup">Para todos los juegos</div>` + glob.map(g => fila({ id: g.id, nombre: g.nombre, vals: g.vals, txts: g.txts, sel: g.vals.indexOf(g.val), orig: g.vals.indexOf(g.val), bloq: [] }, 'capG')).join('');
       if (gNota) h += '<p class="muted">Guardado: se nota la próxima vez que se abra la consola.</p>';
     }
     const why = st.enMenu ? '<span>Los ajustes de imagen se cambian dentro de cada juego.</span>' : st.puede === 'si' ? '' : st.porque ? '<span>Ahora no se puede aplicar:</span> <span>' + esc(st.porque) + '</span>' : '';
     const bts = (st.botones || []).length ? `<div class="row" style="margin-top:1vh">${st.botones.map(b => btn(esc(b.nombre), 'capB|' + b.id, '', 'gamepad-2')).join('')}</div>` : '';
-    const pie = cambios.length ? `<div class="row" style="margin-top:1vh">${btn(busy ? 'Aplicando…' : 'Aplicar', 'capApply', 'p', 'check')}${btn('Descartar', 'capUndo', '', 'x')}</div>` : '';
+    const pie = cambios.length ? `<div class="row" style="margin-top:1vh">${btn(busy ? msg?.[0] || 'Comprobando…' : 'Aplicar', 'capApply', 'p', 'check')}${btn('Descartar', 'capUndo', '', 'x')}</div>` : '';
     return head + (why ? `<p class="muted">${why}</p>` : '') + (msg ? `<p class="muted">${msg.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '') + pie + bts +
       `<div class="body"><div class="scroll"><div class="list">${h || '<span class="muted">Nada que ajustar ahora.</span>'}</div></div></div>`;
   }

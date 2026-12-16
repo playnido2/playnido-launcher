@@ -508,6 +508,8 @@ void main(uint3 id : SV_DispatchThreadID)
     int2 p = int2(id.xy);
     float2 pc = float2(p) + 0.5;
     float4 n = Noisy.Load(int3(p, 0));
+    float toneN = Tone(ColN.Load(int3(p, 0)).rgb);
+    if ((Valid & 1) == 0) { Hist[p] = n; Hud[p] = float4(0, 1, 0, toneN); return; }
     float4 m1 = 0, m2 = 0; float lmin = 9, lmax = -9;
     float4 vmin = 9, vmax = -9;   // (1.3.5, SOMBRAS) caja (AABB) de la vecindad 3x3
     float3 y1 = 0, y2 = 0, ymin = 9, ymax = -9;   // (1.3.6) lo mismo del color en YCoCg
@@ -521,14 +523,14 @@ void main(uint3 id : SV_DispatchThreadID)
     m1 /= 9; m2 /= 9; y1 /= 9; y2 /= 9;
     float4 sd = sqrt(max(m2 - m1 * m1, 0));
     float3 ysd = sqrt(max(y2 - y1 * y1, 0));
-    float toneN = Tone(ColN.Load(int3(p, 0)).rgb);
-    if ((Valid & 1) == 0) { Hist[p] = n; Hud[p] = float4(0, 1, 0, toneN); return; }
     float2 mv = MvAt(pc);
-    float mvMax = length(mv);
+    float mvMax = length(mv), mvDiff = 0;
     [unroll] for (int k = 0; k < 4; k++)
     {
         float2 o = float2(k & 1 ? 12 : -12, k & 2 ? 12 : -12);
-        mvMax = max(mvMax, length(MvAt(pc + o)));
+        float2 localMv = MvAt(pc + o);
+        mvMax = max(mvMax, length(localMv));
+        mvDiff = max(mvDiff, length(localMv - mv));
     }
     float lc = LcAt(p), l0 = Lp.Load(int3(p, 0));
     float gr = max(max(abs(lc - LcAt(p + int2(1, 0))), abs(lc - LcAt(p + int2(-1, 0)))), max(abs(lc - LcAt(p + int2(0, 1))), abs(lc - LcAt(p + int2(0, -1)))));
@@ -545,14 +547,11 @@ void main(uint3 id : SV_DispatchThreadID)
     }
     // (1.3.6, ghosting) desoclusion: los vectores de los 4 vecinos (a 12 px) difieren de el de aqui = borde de algo que se mueve contra el fondo,
     // lo destapado no tiene historia valida; y movimiento rapido: los vectores fallan y la historia arrastra texturas viejas
-    float mvDiff = 0;
-    [unroll] for (int k5 = 0; k5 < 4; k5++)
-        mvDiff = max(mvDiff, length(MvAt(pc + float2(k5 & 1 ? 12 : -12, k5 & 2 ? 12 : -12)) - mv));
     float disoc = saturate((mvDiff - 1.5) / 4.0);
     float fast = saturate((mvMax - 6.0) / 14.0);
     float2 mu = hud > 0.5 ? float2(0, 0) : mv;
     float2 pp = pc + mu;
-    bool ok = pp.x >= 0 && pp.y >= 0 && pp.x <= WW && pp.y <= WH;
+    bool ok = all(pp >= 0.5) && all(pp <= float2(WW, WH) - 0.5);
     float2 uvp = pp / float2(WW, WH);
     float lr = Lp.SampleLevel(L, uvp, 0);
     // (1.3.7) en lo oscuro la luma casa por poco aunque la historia sea de otra cosa (retencion extra = estelas): tolerancia relativa a la luma
@@ -564,7 +563,8 @@ void main(uint3 id : SV_DispatchThreadID)
     // vectores van de ahora a la anterior, asi que uv_prev = uv - (movimiento real), con el signo y la escala de los vectores de este motor): si la luma o
     // el tono cambian de golpe (el cielo que se descubre tras la silueta oscura) la superficie es otra y la historia se tira ENTERA (peso 0). Igual con el
     // flujo rapido (giro): alli los vectores fallan y la historia arrastra siluetas. Des = rt_desoc (0 = apagado), Rj = flujo (px de trabajo), tono, luma.
-    float chP = HudP.SampleLevel(L, uvp, 0).w;
+    float4 prevHud = HudP.SampleLevel(L, uvp, 0);
+    float chP = prevHud.w;
     if (Des > 0)
     {
         float kD = 1.0 / max(Des, 0.05);
@@ -584,9 +584,9 @@ void main(uint3 id : SV_DispatchThreadID)
     // la tira; el salto de luma tolera el detalle de la textura (medio pixel de reproyeccion en un borde); y donde queda poca historia, lo de
     // ahora entra alisado con su vecindad 3x3 en vez de tal cual
     bool movEst = (Valid & 0x20000000u) != 0;
-    float len = ok ? min(HudP.SampleLevel(L, uvp, 0).y + 1, MaxLen) : 1;
+    float len = ok ? min(prevHud.y + 1, MaxLen) : 1;
     len = lerp(len, 1, saturate(max(disoc * 0.9, fast * (movEst ? 0.35 : 0.8))));
-    float spPrev = ok ? HudP.SampleLevel(L, uvp, 0).z : hp.z;
+    float spPrev = ok ? prevHud.z : hp.z;
     // (1.3.5, SOMBRAS, rt_salto = P1 > 0) saltos bruscos (la senal HDMI en 2D: cortes, destellos, arranques de giro): la luma reproyectada se aparta
     // de la de ahora, o la velocidad salta contra la suavizada de antes -> la historia casi no pesa (alfa hacia 1), el recorte se aprieta
     // y ademas se limita a la caja (min / max) de la vecindad 3x3
@@ -748,6 +748,8 @@ void main(uint3 id : SV_DispatchThreadID)
     float2 mv = Mv.SampleLevel(L, pc / 8.0 / float2(FBW, FBH), 0).xy;
     float2 pp = pc + mv;
     bool ok = pp.x >= 0.5 && pp.y >= 0.5 && pp.x <= WW - 0.5 && pp.y <= WH - 0.5;
+    // Un borde recién visible no hereda ni el factor de sombra ni el parpadeo.
+    if (!ok) { Out[p] = c; Flk[p] = 0; return; }
     float2 isz = 1.0 / float2(WW, WH), uvp = pp * isz;
     float lc = Lc.Load(int3(p, 0)), lr = Lp.SampleLevel(L, uvp, 0);
     float m = 0, mp = 0, lmin = 9, lmax = -9;
@@ -761,14 +763,20 @@ void main(uint3 id : SV_DispatchThreadID)
     }
     m /= 9; mp /= 9;
     // el cambio de este punto que la vecindad explica (la textura sigue ahi y sus puntos cambian); si cambia la media es otra cosa
-    float inst = max(abs(lc - lr) - 1.5 * abs(m - mp), 0.0);
-    if (lr < lmin - 0.04 || lr > lmax + 0.04) ok = false;
-    float fp = ok ? FlkP.SampleLevel(L, uvp, 0) : 0.0;
-    float fe = ok ? lerp(fp, inst, inst > fp ? 0.5 : 0.12) : inst;
+    // Un cambio de luz en todo el bloque no es parpadeo de un píxel aislado.
+    float change = abs(m - mp);
+    if (lr < lmin - 0.04 || lr > lmax + 0.04 || change >= 0.12)
+    {
+        Out[p] = c; Flk[p] = 0; return;
+    }
+    float confidence = 1.0 - smoothstep(0.03, 0.12, change);
+    float inst = max(abs(lc - lr) - 1.5 * change, 0.0);
+    float fp = FlkP.SampleLevel(L, uvp, 0);
+    float fe = confidence * lerp(fp, inst, inst > fp ? 0.5 : 0.12);
     Flk[p] = fe;
     float s = smoothstep(Lo, Hi, fe);
     float slow = 1.0 - smoothstep(0.5 * Vmax, Vmax, length(mv));
-    float w = ok ? K * s * slow : 0.0;
+    float w = K * s * slow * confidence;
     float4 h = Prev.SampleLevel(L, uvp, 0);
     h.rgb = clamp(h.rgb, fmin - 0.06, fmax + 0.06);
     float3 r = lerp(c.rgb, h.rgb, w);
@@ -957,49 +965,66 @@ void main(uint3 id : SV_DispatchThreadID)
     }
     float3 kk = lerp(1, k3, saturate(Str * prot));
     float3 r = pow(kk, 1.0 / 2.2);
-    // (1.3.4, nivel Alto) REFLEJO en lo liso de la mitad de abajo (suelo mojado, agua, charcos, suelos pulidos): sin profundidad, el
-    // borde de arriba de la zona lisa es donde se apoya lo que se refleja (la linea de contacto); el reflejo es lo de encima de esa linea en
-    // espejo (a la misma distancia), mas borroso cuanto mas lejos de ella y con mas fuerza cerca (Fresnel: el suelo se ve rasante cerca del
-    // horizonte). Solo en zonas lisas, no muy claras, sin HUD ni bordes fuertes; si la zona lisa no tiene borde arriba cerca, nada.
+    // Reflejo de pantalla. Sólo proyectar un borde horizontal sobre una zona
+    // uniforme inferior. La interfaz, las bandas negras y la geometría con
+    // movimiento propio no deben convertirse en un espejo.
     float4 rf = 0;
     float2 isz = 1.0 / float2(WW, WH);
-    float v = (p.y + 0.5) * isz.y;
-    if (Refl > 0 && v > 0.42 && l0 < 0.72 && Dbg == 0)
+    float2 center = float2(p) + 0.5;
+    float v = center.y * isz.y;
+    [branch] if (Refl > 0 && Dbg == 0 && v > 0.46 && l0 > 0.035 && l0 < 0.82 && prot > 0.05)
     {
-        float lv = 0, lm = 0;
-        [unroll] for (int k2 = 0; k2 < 4; k2++)
+        float speed = Hud.Load(int3(p, 0)).z;
+        float flat = (1.0 - smoothstep(0.018, 0.062, abs(lsum / 9.0 - l0))) *
+                     (1.0 - smoothstep(0.025, 0.105, max(he0.y, sg * 0.5)));
+        float surface = flat * smoothstep(0.46, 0.63, v) * smoothstep(0.035, 0.095, l0)
+                        * (1.0 - smoothstep(0.66, 0.82, l0)) * (1.0 - smoothstep(6.0, 27.0, speed));
+        [branch] if (surface > 0.03)
         {
-            int2 o = k2 == 0 ? int2(3, 0) : k2 == 1 ? int2(-3, 0) : k2 == 2 ? int2(0, 3) : int2(0, -3);
-            float lq = Col.Load(int3(clamp(p + o, int2(0, 0), int2(WW - 1, WH - 1)), 0)).a;
-            lm += lq; lv += abs(lq - l0);
-        }
-        float liso = (1 - smoothstep(0.015, 0.05, lv * 0.25)) * (1 - smoothstep(0.03, 0.08, he0.y)) * smoothstep(0.42, 0.55, v);
-        if (liso > 0.01)
-        {
-            float stp = RRange * WH / 20.0;
-            float yb = -1;
-            [loop] for (int j = 1; j <= 20; j++)
+            float rangePx = max(1.0, RRange * WH);
+            float rise = max(1.0, rangePx / 16.0);
+            float hit = -1;
+            // Primero localizar el cambio de superficie y después refinar la
+            // posición para que el reflejo no salte un paso entero al moverse.
+            [loop] for (int j = 1; j <= 16; j++)
             {
-                float2 q = float2(p.x + 0.5, p.y + 0.5 - j * stp);
-                if (q.y < 1) break;
-                float4 cq = Col.SampleLevel(L, q * isz, 0);
-                float eq = He.SampleLevel(L, q * isz, 0).y;
-                if (abs(cq.a - l0) > 0.1 || eq > 0.09) { yb = q.y + stp * 0.5; break; }
+                float y = center.y - j * rise;
+                if (y < 0.36 * WH) break;
+                float lq = Col.SampleLevel(L, float2(center.x,y) * isz, 0).a;
+                if (abs(lq - l0) > 0.095) { hit = y; break; }
             }
-            if (yb > 0)
+            if (hit > 0)
             {
-                float dd = p.y + 0.5 - yb;                       // distancia a la linea de contacto (px de trabajo)
-                float2 qm = float2(p.x + 0.5, yb - dd);
-                float dn = saturate(dd / (RRange * WH));
-                if (qm.y > 1)
+                float bottom = hit + rise;
+                [unroll] for (int b = 0; b < 3; b++)
                 {
-                    float3 cs = Col.SampleLevel(L, qm * isz, 0).rgb;
-                    float3 cb = CCol.SampleLevel(L, qm * isz, 0).rgb;
-                    float3 rc = lerp(cs, cb, saturate(dn * 1.6));   // (mas borroso lejos de la linea)
-                    float hm = Hud.SampleLevel(L, qm * isz, 0).x;
-                    float fres = 0.2 + 0.8 * pow(1 - dn, 2);
-                    float w = Refl * liso * fres * (1 - smoothstep(0.85, 1.0, dn)) * prot * (1 - smoothstep(0.25, 0.6, hm));
-                    rf = float4(rc, saturate(w));
+                    float mid = 0.5 * (hit + bottom);
+                    float lq = Col.SampleLevel(L, float2(center.x,mid) * isz, 0).a;
+                    if (abs(lq - l0) > 0.095) hit = mid; else bottom = mid;
+                }
+                float dd = center.y - (hit + bottom) * 0.5;
+                float dn = saturate(dd / rangePx);
+                float2 mirror = float2(center.x, center.y - 2.0 * dd) * isz;
+                float2 contact = float2(center.x, hit - 1.0) * isz;
+                float2 side = float2(3.0 * isz.x, 0);
+                float left = Col.SampleLevel(L, contact - side, 0).a;
+                float right = Col.SampleLevel(L, contact + side, 0).a;
+                // Un solo trazo vertical o una letra no forman una superficie.
+                float support = smoothstep(0.045, 0.105, min(abs(left - l0), abs(right - l0)));
+                float4 sourceMask = Hud.SampleLevel(L, mirror, 0);
+                float4 lineMask = Hud.SampleLevel(L, contact, 0);
+                float visible = 1.0 - smoothstep(0.15, 0.55, max(sourceMask.x, lineMask.x));
+                visible *= 1.0 - smoothstep(2.0, 9.0, abs(sourceMask.z - speed));
+                visible *= smoothstep(0.025, 0.085, mirror.y) * (1.0 - smoothstep(0.68, 1.0, dn));
+                float amount = saturate(Refl) * surface * prot * visible * support * (0.18 + 0.82 * (1-dn) * (1-dn));
+                [branch] if (amount > 0.002)
+                {
+                    float2 spread = float2(0, (1.0 + 5.0 * dn) * isz.y);
+                    float3 sharp = Col.SampleLevel(L, mirror, 0).rgb;
+                    float3 soft = CCol.SampleLevel(L, mirror, 0).rgb * 0.5 +
+                        (CCol.SampleLevel(L, mirror + spread, 0).rgb + CCol.SampleLevel(L, mirror - spread, 0).rgb) * 0.25;
+                    float3 rc = lerp(sharp, soft, saturate(0.24 + 1.45 * dn));
+                    rf = float4(rc * amount, amount);
                 }
             }
         }
@@ -1042,7 +1067,11 @@ void main(uint3 id : SV_DispatchThreadID)
             float2 bs = float2(x == 0 ? 0.75 - t.x * t.x : 0.5 * (0.5 + x * t.x) * (0.5 + x * t.x), y == 0 ? 0.75 - t.y * t.y : 0.5 * (0.5 + y * t.y) * (0.5 + y * t.y));
             float k0 = bs.x * bs.y * (exp(-max(0, abs(f.a - ly) - 0.12) * 12.0) + 2e-3) + 1e-7;
             acc += f.rgb * k0; ws += k0;
-            if (RefOn != 0) accR += Ref.Load(q) * k0;
+            if (RefOn != 0)
+            {
+                float rangeWeight = 1.0 - smoothstep(0.045, 0.16, abs(f.a - ly));
+                accR += Ref.Load(q) * (k0 * rangeWeight);
+            }
         }
     float3 k = acc / ws;
     if (Dbg == 0)
@@ -1068,7 +1097,8 @@ void main(uint3 id : SV_DispatchThreadID)
     if (RefOn != 0)
     {
         float4 rr = accR / ws;
-        if (rr.a > 0.002) r = pow(lerp(pow(saturate(r), 2.2), rr.rgb, rr.a), 1.0 / 2.2);
+        // Color premultiplicado para no oscurecer los límites de la máscara.
+        if (rr.a > 0.002) r = pow(max(pow(saturate(r), 2.2) * (1.0 - rr.a) + rr.rgb, 0), 1.0 / 2.2);
     }
     if (Dbg == 1 || Dbg == 2) r = k;
     else if (Dbg == 3) r = lerp(c.rgb, float3(1, 0, 0), k.x);

@@ -100,7 +100,7 @@ namespace ConsoleEnhancer
                         ajFilas.Clear();
                         FilaAjuste cap = new FilaAjuste { Id = "cap", Nombre = Tx.T("Captura", "Capture") };
                         cap.Poner(new List<string> { "1920x1080", "3840x2160" }, new List<string> { "1080p", "4K" }, "3840x2160", "3840x2160");
-                        FilaAjuste mo = new FilaAjuste { Id = "modo", Nombre = Tx.T("Modo", "Mode") };
+                        FilaAjuste mo = new FilaAjuste { Id = "modo", Nombre = Tx.T("Captura", "Capture") }; // Playnido: fps
                         mo.Poner(new List<string> { "30", "60" }, new List<string> { "30 fps", "60 fps" }, "30", "30");
                         FilaAjuste fg = new FilaAjuste { Id = "fg", Nombre = Tx.T("Generación de fotogramas", "Frame generation") };
                         fg.Poner(SiNo(), SiNoTxt(), "1", "1");

@@ -10,6 +10,21 @@ const tt = s => (I18N && I18N[s]) || s;
 let APP = null;
 try { APP = ipcRenderer.sendSync('pad:mode'); } catch {}
 ipcRenderer.on('pad:mode', (e, m) => { APP = m; });
+// El preload conserva el mando en su mundo aislado. El formulario de Microsoft
+// no debe procesar también la cruceta (cambia de casilla en códigos de un solo uso).
+if (!APP?.app && /(^|\.)(?:login\.live\.com|account\.live\.com|account\.microsoft\.com|login\.microsoftonline\.com|login\.microsoft\.com|redeem\.microsoft\.com)$/i.test(location.hostname)) {
+  try {
+    require('electron').contextBridge.executeInMainWorld({ func: () => {
+      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [null,null,null,null] });
+    } });
+  } catch {}
+}
+window.addEventListener('keydown', e => {
+  if (oskOn && /^Arrow(Left|Right|Up|Down)$/.test(e.key) && performance.now() - directionAt < 200) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}, true);
 const padOn = () => !APP || !APP.app || !!APP.on;
 
 // Las "claves de acceso" (passkeys) abren una ventana de Windows que no se maneja con mando.
@@ -104,7 +119,7 @@ const KEYS = [
 ];
 
 let host, ui, ring, cursor, osk, hint, cur = null, curs = { x: 0, y: 0, on: false, t: 0 };
-let padAt = -1e9;   // (la última vez que se tocó el mando)
+let directionAt = -1e9, padAt = -1e9;   // (la última vez que se tocó el mando)
 let oskOn = false, oskR = 1, oskC = 0, shift = false, prev = [], held = null, next = 0;
 
 function build() {
@@ -120,14 +135,25 @@ function build() {
   .osk.top{top:16px;bottom:auto}
   .ver{position:fixed;right:18px;top:18px;pointer-events:auto;cursor:pointer;background:#f3f6fb;color:#05070b;font:700 16px "Segoe UI",sans-serif;padding:12px 20px;border-radius:999px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
   .ver b{display:inline-grid;place-items:center;min-width:28px;height:24px;border-radius:12px;margin-right:8px;font-size:12px;padding:0 6px}
-  .pv{background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.15);border-radius:12px;padding:10px 14px;margin-bottom:12px;color:#f3f6fb;font:700 20px Consolas,monospace;min-height:26px;max-width:720px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-  .osk{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);background:#10151f;border:1px solid rgba(255,255,255,.15);border-radius:20px;padding:16px;display:none;box-shadow:0 20px 60px rgba(0,0,0,.6)}
-  .row{display:flex;gap:6px;margin-bottom:6px;justify-content:center}
-  .k{min-width:54px;height:46px;display:grid;place-items:center;border-radius:12px;background:rgba(255,255,255,.1);color:#f3f6fb;font:700 20px "Segoe UI",sans-serif}
-  .k.on{background:#f3f6fb;color:#05070b;transform:scale(1.08)}
-  .k.wide{min-width:420px}
-  .k.mid{min-width:170px}
-  .oh{margin-top:6px;text-align:center;color:#aab4c8;font:600 14px "Segoe UI",sans-serif}
+  .osk{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);display:none;box-sizing:border-box;
+    width:min(94vw,116vh,1320px);padding:clamp(10px,2.1vh,32px);border:1px solid #d5e7ff29;border-radius:clamp(14px,2.7vh,36px);
+    background:radial-gradient(ellipse at 86% 0%,#263d5e,transparent 58%),linear-gradient(125deg,#142238,#0c1421);
+    color:#f4f8ff;box-shadow:0 2vh 6vh #01061270;font:600 clamp(12px,min(1.7vw,2.4vh),32px)/1.2 "Segoe UI",sans-serif;
+    --gap:clamp(4px,.72vh,12px);direction:ltr;letter-spacing:normal;text-align:left}
+  .pv{padding:.49em .7em;border-radius:.6em;background:#070e1caa;box-shadow:inset 0 0 0 1px #acd5ff50;
+    font-size:1.08em;white-space:pre;overflow:hidden;margin-bottom:1.5vh}
+  .pv::after{content:'';display:inline-block;width:2px;height:1em;vertical-align:-.1em;background:#86cdff;margin-left:.11em}
+  .row{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:var(--gap);margin-bottom:var(--gap)}
+  .row.end{grid-template-columns:3fr 7fr;margin-top:1.3vh}
+  .k{height:clamp(24px,5.55vh,90px);display:grid;place-items:center;border-radius:clamp(6px,1vh,14px);
+    background:#d8eaff16;box-shadow:inset 0 0 0 1px #d7edff0f;transition:background .1s,box-shadow .1s;line-height:1}
+  .pv+.row .k{background:#6c9cde29;color:#c0ddff}
+  .k.tool{background:#070e1b70;font-size:.88em}
+  .k.active{color:#9ed6ff;background:#38639a}
+  .k.accept{background:#98d2ff;color:#08182c}
+  .osk .row .k.on{background:#eff7ff;color:#071122;box-shadow:0 0 0 1px #101e34,0 0 0 3px #80beff}
+  .oh{padding-top:.56vh;text-align:center;color:#c5d6ec;font-size:.78em;font-weight:550;line-height:1.45}
+  @media(prefers-reduced-motion:reduce){.k{transition:none}}
   .bb{background:#ff5a5a}.bx{background:#5aa0ff}.by{background:#ffd23f}.bs{background:#ddd}`;
   // Hoja construida por código: la política de seguridad (CSP) de las tiendas no la bloquea, a diferencia de un <style>.
   const sheet = new CSSStyleSheet(); sheet.replaceSync(css); ui.adoptedStyleSheets = [sheet];
@@ -352,13 +378,23 @@ function preview() {
   return e.type === 'password' ? '•'.repeat(v.length) : v;
 }
 function drawOsk() {
-  osk.innerHTML = `<div class="pv">${(preview() || ' ').replace(/[&<]/g, s => s === '&' ? '&amp;' : '&lt;')}</div>` + KEYS.map((row, r) => `<div class="row">${row.map((k, c) =>
-    `<div class="k ${k === 'ESPACIO' ? 'wide' : k === 'SIGUIENTE' ? 'mid' : ''} ${oskOn && r === oskR && c === oskC ? 'on' : ''}">${shift && k.length === 1 ? k.toUpperCase() : k === 'ESPACIO' ? tt('Espacio') : k === 'SIGUIENTE' ? tt('Siguiente ⇥') : k}</div>`).join('')}</div>`).join('') +
-    `<div class="oh">${tt('Ⓐ escribir · Ⓧ borrar · Ⓨ espacio · LB / RB mover · LT mayúsculas · Start intro · Ⓑ cerrar')}</div>`;
+  if (!oskOn) { osk.replaceChildren(); return; }
+  // Al navegar solo se mueve el foco. La escritura no vuelve a construir las filas.
+  if (!osk.firstElementChild || osk.dataset.upper !== String(shift)) {
+    osk.dataset.upper = String(shift);
+    osk.innerHTML = '<div class="pv"></div>' + KEYS.map((row, r) =>
+      '<div class="row' + (r === KEYS.length - 1 ? ' end' : '') + '">' + row.map(k => {
+        const name = k === 'ESPACIO' ? tt('Espacio') : k === 'SIGUIENTE' ? tt('Siguiente ⇥') : shift && k.length === 1 ? k.toUpperCase() : k;
+        const cls = k === '⏎' ? 'accept' : k === '⇧' && shift ? 'active' : k.length > 1 || k === '⌫' || k === '⇧' ? 'tool' : '';
+        return '<div class="k ' + cls + '">' + name + '</div>';
+      }).join('') + '</div>').join('') + '<div class="oh"></div>';
+    osk.querySelector('.oh').textContent = tt('Ⓐ escribir · Ⓧ borrar · Ⓨ espacio · LB / RB mover · LT mayúsculas · Start intro · Ⓑ cerrar');
+  }
+  const field = osk.firstElementChild, text = preview();
+  if (field.textContent !== text) { field.textContent = text; field.scrollLeft = field.scrollWidth; }
+  osk.querySelector('.k.on')?.classList.remove('on');
+  osk.children[oskR + 1].children[oskC].classList.add('on');
 }
-// El teclado se pone abajo si el campo en el que se escribe está arriba, y arriba si está abajo, para que nunca lo tape
-// (sin mover la página: las ventanas de inicio de sesión se descolocaban). Solo si no cabe en ninguno de los dos sitios,
-// la página sube lo justo para que el campo quede encima del teclado.
 let lift = 0;
 function setLift(px) {
   px = Math.max(0, Math.round(px));
@@ -381,17 +417,20 @@ function fitField() {
 }
 function openOsk(on) {
   oskOn = on;
+  held = null; next = 0;
   osk.style.display = on ? 'block' : 'none';
   drawOsk();
   fitField();
 }
 function oskMove(dir) {
-  if (dir === 'u') oskR = Math.max(0, oskR - 1);
-  if (dir === 'd') oskR = Math.min(KEYS.length - 1, oskR + 1);
-  if (dir === 'l') oskC = Math.max(0, oskC - 1);
-  if (dir === 'r') oskC = oskC + 1;
-  oskC = Math.min(oskC, KEYS[oskR].length - 1);
-  sound('move'); drawOsk();
+  const last = KEYS.length - 1, r = oskR, c = oskC;
+  if (dir === 'u') oskR = Math.max(0, r - 1);
+  if (dir === 'd') oskR = Math.min(last, r + 1);
+  if (dir === 'l') oskC = Math.max(0, c - 1);
+  if (dir === 'r') oskC = Math.min(KEYS[r].length - 1, c + 1);
+  if (r !== last && oskR === last) { oskMove.column = c; oskC = c < 3 ? 0 : 1; }
+  if (r === last && oskR !== last) oskC = (oskMove.column < 3) === (c === 0) ? oskMove.column : c ? 6 : 1;
+  if (r !== oskR || c !== oskC) { sound('move'); drawOsk(); }
 }
 function oskPress() {
   const k = KEYS[oskR][oskC];
@@ -544,14 +583,16 @@ function loop(t) {
   if (APP && APP.app && !loop.nc) { loop.nc = true; noCur(true); }   // (una app de Playnido -Discord- con el mando: desde el principio, sin él)
   if (host.style.display === 'none') { host.style.display = ''; hint.style.opacity = '1'; setTimeout(() => { hint.style.opacity = '.35'; }, 6000); }
   const gp = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(Boolean);
-  if (gp && gp.buttons.some(b => b.pressed)) padAt = t;
+  const frameScale = Math.min(2.5, Math.max(0, (t - (loop.at ?? t - 1000/60)) * .06));
+  loop.at = t;
+  if (gp && (gp.buttons.some(b => b.pressed) || Math.hypot(gp.axes[0] || 0, gp.axes[1] || 0) > .5)) padAt = t;
   if (gp && document.hasFocus()) {
     const p = i => gp.buttons[i] && gp.buttons[i].pressed, ed = i => p(i) && !prev[i];
     // (se usa el mando: sin el cursor de la página. Los ejes, solo los sticks de un mando con la distribución estándar: en otros, alguno
     // reposa lejos del centro y no dejaría ver nunca el del ratón)
     if (gp.buttons.some(b => b.pressed) || (gp.mapping === 'standard' && [0, 1, 2, 3].some(i => Math.abs(gp.axes[i] || 0) > 0.3))) noCur(true);
     { const a = active(), o = a && a.tagName === 'SELECT' && isOpen(a) ? a : null; if (o && o !== sel) selI = o.selectedIndex; sel = o; }
-    if (sel) { if (!p(0) && pressing) release(); selPad(p, ed, gp.axes[1] || 0, t); prev = gp.buttons.map(b => b.pressed); requestAnimationFrame(loop); return; }
+    if (sel && !oskOn) { if (!p(0) && pressing) release(); selPad(p, ed, gp.axes[1] || 0, t); prev = gp.buttons.map(b => b.pressed); requestAnimationFrame(loop); return; }
     if (ed(0)) oskOn ? oskPress() : press();
     if (!p(0) && pressing) release();
     if (ed(1)) { if (oskOn) { openOsk(false); sound('back'); } else { sound('back'); ipcRenderer.send('pad:back'); } }
@@ -574,23 +615,24 @@ function loop(t) {
       if (ed(4)) ipcRenderer.send('pad:history', -1);
       if (ed(5)) ipcRenderer.send('pad:history', 1);
     }
-    const d = p(14) ? 'l' : p(15) ? 'r' : p(12) ? 'u' : p(13) ? 'd' : null;
+    const lx = gp.axes[0] || 0, ly = gp.axes[1] || 0;
+    const stick = oskOn && Math.hypot(lx,ly) > .6 ? (Math.abs(lx)>Math.abs(ly) ? (lx>0?'r':'l') : (ly>0?'d':'u')) : null;
+    const d = p(14) ? 'l' : p(15) ? 'r' : p(12) ? 'u' : p(13) ? 'd' : stick;
+    if (oskOn && d) directionAt = t;
     if (d) { if (held !== d || t > next) { oskOn ? oskMove(d) : move(d); next = t + (held === d ? 120 : 330); held = d; } } else held = null;
     // stick izquierdo: cursor libre
-    const lx = gp.axes[0] || 0, ly = gp.axes[1] || 0;
     if (!oskOn && Math.hypot(lx, ly) > 0.2) {
       if (!curs.on) { const c = alive(cur) ? center(cur.getBoundingClientRect()) : { x: innerWidth / 2, y: innerHeight / 2 }; curs.x = c.x; curs.y = c.y; curs.on = true; }
-      const sp = 14 * Math.pow(Math.hypot(lx, ly), 2) / Math.hypot(lx, ly);
+      const sp = 14 * frameScale * Math.pow(Math.hypot(lx, ly), 2) / Math.hypot(lx, ly);
       curs.x = Math.max(0, Math.min(innerWidth, curs.x + lx * sp * 1.4));
       curs.y = Math.max(0, Math.min(innerHeight, curs.y + ly * sp * 1.4));
       curs.t = t;
       synthUntil = performance.now() + 300;
       ipcRenderer.send('pad:hover', { x: Math.round(curs.x), y: Math.round(curs.y) });
     }
-    if (oskOn && Math.hypot(lx, ly) > 0.6 && t > next) { oskMove(Math.abs(lx) > Math.abs(ly) ? (lx > 0 ? 'r' : 'l') : (ly > 0 ? 'd' : 'u')); next = t + 180; }
     // stick derecho: desplazar
     const ry = gp.axes[3] || 0;
-    if (Math.abs(ry) > 0.2) { const pt = curs.on ? curs : alive(cur) ? center(cur.getBoundingClientRect()) : { x: innerWidth / 2, y: innerHeight / 2 }; scrollAt(pt.x, pt.y, Math.sign(ry) * Math.pow(Math.abs(ry), 1.6) * 95, true); }
+    if (!oskOn && Math.abs(ry) > 0.2) { const pt = curs.on ? curs : alive(cur) ? center(cur.getBoundingClientRect()) : { x: innerWidth / 2, y: innerHeight / 2 }; scrollAt(pt.x, pt.y, Math.sign(ry) * Math.pow(Math.abs(ry), 1.6) * 95 * frameScale, true); }
     prev = gp.buttons.map(b => b.pressed);
   } else if (gp) { prev = gp.buttons.map(b => b.pressed); if (pressing && !gp.buttons[0].pressed) release(); }
   // Si sale una verificación «¿eres humano?», se va a ella sola (una vez) y se avisa

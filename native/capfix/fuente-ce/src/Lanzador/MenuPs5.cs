@@ -1116,7 +1116,7 @@ namespace ConsoleEnhancer
             // enciende; si no se reconoce nada, al salir se usa el perfil unico de la consola ("Consola"), como hasta ahora
             // (1.2.3: buscando el primer juego en foco de la visita, en cada captura)
             bool etiquetaLeida = false;   // (2.2.4: la etiqueta del juego en foco en esta captura: el inicio de la consola, MaquinaMenu.InicioAhora)
-            if (l.Vista == VistaMenu.Menu && RecoJuegosActivo(c) && (now - ps5NombreAt).TotalSeconds >= (FocoMenuPorLeer ? 0.15 : 0.35))
+            if (l.Vista == VistaMenu.Menu && RecoJuegosActivo(c) && (now - ps5NombreAt).TotalSeconds >= (FocoMenuPorLeer ? 0.12 : 0.23))
             {
                 ps5NombreAt = now;
                 try
@@ -1125,7 +1125,7 @@ namespace ConsoleEnhancer
                     bool fuerte;
                     string nombre = JuegoConsola.LeeNombre(full, c, out crudo, out fuerte);
                     // (29-11: 03:13:32-36 la lista de amigos de la tarjeta del juego, "Un único jugador | Contint | Actividad | Ver detalles de |
-                    // Amigos", daba "Ibra56bg", "Pablopikaza 57", "Buscar jugadores"... como juegos reconocidos: ahi una lectura suelta no es un juego)
+                    // Amigos", daba "Jugador56ab", "Jugadora 57", "Buscar jugadores"... como juegos reconocidos: ahi una lectura suelta no es un juego)
                     if (!fuerte && nombre != null && PantallaAmigos(crudo)) nombre = null;
                     // 2.2.2 (log 05-12: "Bicnvonida", "Sc ha", "Nueva captura", "Avisas sabro propiedad intelectual", "BIDDdbornr:1V" leidos como
                     // el juego en foco): lo que seguro no es un juego no cuenta (las apps de la consola si: dicen que se abre una app)

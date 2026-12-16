@@ -210,3 +210,36 @@ test('El año y el AppID separan remakes y originales', () => {
   assert.equal(r['t:Resident Evil 4 (2023)'],91);
   assert.equal(r['t:Overwatch@ps'],90);
 });
+
+test('PC edition overrides mismatched cached scores without changing console ratings',()=>{
+ const api=require('../lib/storeapi');
+ for(const [id,title,score] of [['1643320','Stalker 2',73],['275850','No Man’s Sky',61],['214490','Alien Isolation',81]]){
+   api._t.mcPut(id,{score:95});
+   const r=api.mcScores([id,'t:'+title],false);
+   assert.equal(r[id],score);
+   assert.equal(r['t:'+title],score);
+ }
+ assert.equal(api.mcScores(['t:Alien: Isolation@ps'],false)['t:Alien: Isolation@ps'],79);
+});
+
+test('No Man’s Sky keeps Metacritic platform and generation on every lookup',()=>{
+ const api=require('../lib/storeapi');
+ const prefix="t:No Man's Sky";
+ const scores={ps:71,ps4:71,ps5:82,xbox:77,switch:83,switch2:91};
+ const ids=Object.keys(scores).map(p=>prefix+'@'+p);
+ const result=api.mcScores(['275850',prefix,'t:No Mans Sky','t:No Man’s Sky',...ids],false);
+ for(const id of ['275850',prefix,'t:No Mans Sky','t:No Man’s Sky'])assert.equal(result[id],61);
+ for(const [p,n] of Object.entries(scores))assert.equal(result[prefix+'@'+p],n);
+ assert.equal(result.__f[prefix+'@ps'],'ref:PS4');
+ assert.equal(result.__f[prefix+'@switch2'],'ref:Switch 2');
+ assert.deepEqual(result.__platforms['275850'].slice(0,2),[['PC',61],['PS4',71]]);
+});
+
+test('console aliases and updates keep their own review set',()=>{
+ const api=require('../lib/storeapi');
+ const cases={'t:STALKER 2@ps5':80,'t:S.T.A.L.K.E.R. 2: Heart of Chornobyl@xbox':73,
+   't:Alien Isolation@switch':83,'t:Alien: Isolation@ps':79,'t:No Man’s Sky: Beyond@ps':83};
+ const result=api.mcScores(Object.keys(cases),false);
+ for(const [id,value] of Object.entries(cases))assert.equal(result[id],value,id);
+ assert.equal(result.__f['t:STALKER 2@ps5'],'ref:PS5');
+});

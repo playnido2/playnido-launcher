@@ -158,3 +158,60 @@ test('Crimson Desert template without individual quality switches',async t=>{
   await roundtrip(t,'user_engine_option_save.xml','<EngineOptionGraphics Name="_graphicsOption" Template="/OS_M_Windows::High.engineoptiongraphics"/>',
     {qDrop:1},{_graphicsOption:'/OS_M_Windows::Medium.engineoptiongraphics'},d);
 });
+
+test('Expedition 33 uses DLSS input with OptiScaler, including AMD and Intel', async t=>{
+  const d=gc.find({title:'Expedition 33'},[]);
+  for (const vendor of ['amd','intel','nvidia']) {
+    const o={vendor,rtx:vendor==='nvidia',up:true,optiScaler:true,upWant:'dlss'};
+    await roundtrip(t,'GameUserSettings.ini','[Graphics]\nCurrentSelectedUpscaler=XeSS\n',o,{CurrentSelectedUpscaler:'DLSS'},d);
+    assert.ok(gc.upOk(d,{CurrentSelectedUpscaler:'DLSS'},o,{}));
+    assert.ok(!gc.upOk(d,{CurrentSelectedUpscaler:'XeSS'},o,{}));
+  }
+});
+test('Crimson Desert alternate profile, XML spacing and inherited values',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'pn-crimson-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const folder=path.join(root,'Pearl Abyss','CD','save','12345');
+  await fs.mkdir(folder,{recursive:true});
+  const name='user_engine_option_save.xml', file=path.join(folder,name);
+  const text='<EngineOptionGraphics Name = "_graphicsOption" Template = "/OS_M_Windows::High.engineoptiongraphics"><EnumSelect Name = "_shadowQualityLevelSelect" _select = "High" /></EngineOptionGraphics>';
+  await fs.writeFile(file,text);
+  await fs.writeFile(path.join(folder,'..',name),'');
+  assert.equal(await gc.crimsonSettings(root),file);
+  await roundtrip(t,name,text,{qDrop:1},{_graphicsOption:'/OS_M_Windows::Custom.engineoptiongraphics',_shadowQualityLevelSelect:'Medium'},gc.byId('cdesert'));
+});
+test('Witcher 3 ignores newer empty profiles and handles more shadow settings',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'pn-docs-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const folder=path.join(root,'The Witcher 3');
+  await fs.mkdir(folder);
+  const text='[Rendering]\nMaxShadowAtlasSize=4096\nCascadeShadowDistanceScale0=1.5\n';
+  const file=path.join(folder,'user.settings');
+  await fs.writeFile(file,text);
+  await fs.writeFile(path.join(folder,'dx12user.settings'),'[Rendering]');
+  assert.equal(await gc.witcherSettings([root]),file);
+  await roundtrip(t,'user.settings',text,{qDrop:1},{MaxShadowAtlasSize:'3072',CascadeShadowDistanceScale0:'1'},gc.byId('witcher3'));
+});
+
+test('native profiles can be linked even when the generic parser has no matching keys',async t=>{
+  const {selectedSettings}=require('../lib/fpsobjetivo')._t;
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'native-profile-'));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  for (const [title,name,txt,id] of [
+    ['Crimson Desert','user_engine_option_save.xml','<EngineOptionGraphics Name="_graphicsOption" Template="/OS_M_Windows::High.engineoptiongraphics"/>','cdesert'],
+    ['The Witcher 3','user.settings','[Rendering]\nMaxShadowAtlasSize=4096','witcher3']
+  ]) {
+    const file=path.join(dir,name);
+    await fs.writeFile(file,txt);
+    const r=await selectedSettings({title},file,[]);
+    assert.equal(r.fields.native,id);
+    await fs.writeFile(file,'[Audio]\nVolume=99');
+    assert.equal(await selectedSettings({title},file,[]),null);
+  }
+});
+
+test('Crimson Desert medium with a single editable quality group still has a useful step',async t=>{
+  const d=gc.byId('cdesert');
+  await roundtrip(t,'user_engine_option_save.xml','<EnumSelect Name="_waterQualityLevelSelect" _select="Medium"/>',
+    {qDrop:1},{_waterQualityLevelSelect:'Low'},d);
+});

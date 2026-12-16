@@ -53,3 +53,27 @@ test('El aviso solo acompaña a enlaces activos de Key4Games', () => {
     assert.match(html,/9:00 CET/);
   assert.doesNotMatch(ctx.offerRows([{...offer,id:'ig'},{...offer,act:'',gone:true}]),/9:00 CET/);
 });
+
+test('PS5 rate survives pairing settings without changing host or codec, sharpness is gone',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pn-video-'));
+  const prev=process.env.CE_PC_DIR, key=require.resolve('../lib/ce');
+  const old=require.cache[key];
+  t.after(()=>{
+    fs.rmSync(dir,{recursive:true,force:true});
+    if (prev==null) delete process.env.CE_PC_DIR; else process.env.CE_PC_DIR=prev;
+    if(old) require.cache[key]=old; else delete require.cache[key];
+  });
+  process.env.CE_PC_DIR=dir;delete require.cache[key];
+  const ce=require('../lib/ce');
+  assert.equal((await ce.remoteInfo(null)).ps5.bitrate,30000);
+  const file=path.join(dir,'settings','puente','conexion.txt');
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  fs.writeFileSync(file,'# ajustes\r\nhost=192.0.2.1\r\ncuenta=ejemplo\r\nbitrate=12000\r\ncodec=h264\r\nBitRate=18000\r\n');
+  assert.equal(ce.setVideoRate(45000),45000);
+  const text=fs.readFileSync(file,'utf8');
+  assert.equal(text,'# ajustes\r\nhost=192.0.2.1\r\ncuenta=ejemplo\r\ncodec=h264\r\nbitrate=45000\r\n');
+  assert.throws(()=>ce.setVideoRate(60000));
+  assert.equal((await ce.remoteInfo(null)).ps5.bitrate,45000);
+  assert.throws(()=>ce.globalSet('upscale_sharpen','0.5'));
+  assert.ok(!ce.globales().some(o=>o.id==='upscale_sharpen'));
+});

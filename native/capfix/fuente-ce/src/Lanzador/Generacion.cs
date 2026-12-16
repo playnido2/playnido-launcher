@@ -71,8 +71,7 @@ namespace ConsoleEnhancer
             // (2.2.0, el usuario con NVIDIA: "no me sale FSR FG") la lista del plan de NVIDIA no la trae (y estaba quitada de serie): con su DLL,
             // al final como las otras extra, en cualquier grafica
             if (cfg.FgAvailable && Config.FsrFgOfrecer && !r.Contains("fsr3") && Config.GenPuedeIr("fsr3", videoSize)) r.Add("fsr3");
-            // (Playnido, el usuario: "en fg xefg vfg, quita el de fsr 3.1 (el 4 no) y enhanced fg") fuera FSR 3 FG y Enhanced FG
-            r.RemoveAll(delegate(string t) { return t == "fsr3" || t == "efg"; });
+            r.RemoveAll(delegate(string t) { return t == "fsr3"; });
             return r;
         }
 

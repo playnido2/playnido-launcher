@@ -100,31 +100,13 @@ button.wrow.pressed .pfv b{animation:qcVal .22s ease-out}
 .app .brand,.app .ico{position:absolute;right:1vw;top:1.4vh;width:3.4vh;height:3.4vh;opacity:.95}
 .app small{font-weight:500;font-size:.72em;opacity:.8}
 .app:focus{box-shadow:0 0 0 3px #fff;transform:scale(1.05)}
-/* la fila de tarjetas */
-#dock{display:flex;gap:1.1vw;align-items:flex-end}
-.card{width:clamp(64px,5.6vw,108px);height:clamp(64px,5.6vw,108px);border-radius:22px;border:0;background:rgba(255,255,255,.1);color:var(--ink);font-size:clamp(24px,2.1vw,40px);display:grid;place-items:center;position:relative;outline:none;transition:transform .14s,box-shadow .14s,background .14s;cursor:pointer;overflow:hidden;flex:none}
-.card .brand,.card .ico{width:1em;height:1em}
-.card.game{width:clamp(110px,9.6vw,184px);background-size:cover;background-position:center}
-.card .bdg{position:absolute;right:8px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--good);box-shadow:0 0 0 2px rgba(0,0,0,.4)}
-.card:focus,.card.sel{background-color:rgba(255,255,255,.22)}
-.card.sel{box-shadow:0 0 0 3px rgba(122,162,255,.7)}
-#label{margin:1.2vh 0 0;font-size:clamp(14px,1.1vw,20px);font-weight:700;height:1.4em}
-#hints{display:flex;gap:2vw;margin-top:.6vh;color:var(--mute);font-size:clamp(12px,.95vw,17px)}
-#hints b{color:var(--ink)}
-/* teclado en pantalla */
+
 #osk{position:fixed;inset:0;background:rgba(3,5,10,.82);display:none;align-items:center;justify-content:center;flex-direction:column;gap:2vh}
 #osk.on{display:flex}
-#osk .q{font-size:clamp(16px,1.3vw,24px);font-weight:700}
-#osk .v{min-width:40vw;padding:1.4vh 1.4vw;border-radius:12px;background:rgba(255,255,255,.1);font-size:clamp(18px,1.5vw,28px);min-height:1.6em;letter-spacing:.04em}
-#osk .keys{display:grid;grid-template-columns:repeat(10,clamp(44px,3.8vw,72px));gap:8px}
-.k{height:clamp(44px,3.8vw,72px);border-radius:12px;border:0;background:rgba(255,255,255,.12);color:#fff;font-family:inherit;font-weight:700;font-size:clamp(16px,1.3vw,24px);outline:none;transition:transform .1s,box-shadow .1s}
-.k.w2{grid-column:span 2}.k.w3{grid-column:span 3}.k.w4{grid-column:span 4}
-.k.p{background:var(--ink);color:#0a0d14}
-#osk .hint{color:var(--mute);font-size:clamp(12px,.95vw,17px)}
+
 /* (09-12-2026) cada acción se nota: el botón se hunde y rebota con un destello; el panel entra deslizándose; la tarjeta elegida se levanta */
-.b,.it,.app,.card,.k{position:relative;overflow:hidden;transition:transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .14s,background .14s}
+.b,.it,.app,.k{position:relative;overflow:hidden;transition:transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .14s,background .14s}
 .b:focus,.it:focus,.k:focus{transform:scale(1.06)}
-.card:focus{transform:translateY(-.9vh) scale(1.08);box-shadow:0 0 0 3px var(--acc),0 14px 30px rgba(0,0,0,.45)}
 .pressed{animation:qcPress .34s cubic-bezier(.3,1.5,.5,1)}
 @keyframes qcPress{0%{transform:scale(1.06)}30%{transform:scale(.9)}100%{transform:scale(1.06)}}
 .card.pressed{animation:qcPressCard .34s cubic-bezier(.3,1.5,.5,1)}
@@ -136,6 +118,8 @@ button.wrow.pressed .pfv b{animation:qcVal .22s ease-out}
 @keyframes qcIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.pressed,.card.pressed,#panel.swap>*{animation:none}.pressed::after{display:none}}
 </style>
+<link rel="stylesheet" href="qc.css">
+<link rel="stylesheet" href="keyboard.css">
 <script src="i18n-core.js"></script>
 <script src="i18n.js"></script>
 </head>
@@ -145,12 +129,13 @@ button.wrow.pressed .pfv b{animation:qcVal .22s ease-out}
 <div id="top"><span class="logo">Play<b>nido</b></span><span id="clock"></span></div>
 <div id="wrap">
   <div id="panel"></div>
-  <div id="dock"></div>
-  <div id="label"></div>
-  <div id="hints"><span><b>Ⓐ</b> Elegir</span><span><b>Ⓑ</b> <span id="hb">Volver</span></span><span><b>Botón central</b>: cerrar · <b>mantener</b>: ir a Playnido</span></div>
+  <nav id="dock" aria-label="Secciones"></nav>
+  <div id="label" aria-live="polite"></div>
+  <div id="hints"><span><b class="qa">A</b><span>Elegir</span></span><span><b class="qb">B</b><span id="hb">Volver</span></span><span class="guide"><b>Botón central</b><span>Cerrar</span> · <span>Mantener</span> <span>Ir a Playnido</span></span></div>
 </div>
-<div id="osk"><div class="q" id="oskQ"></div><div class="v" id="oskV"></div><div class="keys" id="oskK"></div><div class="hint">Ⓐ escribir · Ⓧ borrar · Ⓨ espacio · LT mayúsculas · Start aceptar · Ⓑ cancelar</div></div>
+<div id="osk"></div>
 <script src="icons.js"></script>
+<script src="keyboard.js"></script>
 <script src="sfx.js"></script>
 <script src="qc-captura.js"></script>
 <script src="qc.js"></script>

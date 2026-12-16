@@ -263,7 +263,11 @@ static class AmdX {
       return s;
     }
     // (el límite que hay: Chill con el mínimo = el máximo, o el FRTC; Chill con dos valores, su máximo)
-    public int Limit() { return c == 1 && cmax > 0 ? cmax : f == 1 && ffps > 0 ? ffps : 0; }
+    public int Limit() {
+      int chill = c == 1 && cmax > 0 ? cmax : 0;
+      int frtc = f == 1 && ffps > 0 ? ffps : 0;
+      return chill > 0 && frtc > 0 ? Math.Min(chill, frtc) : Math.Max(chill, frtc);
+    }
   }
   static State Read(X x) {
     var s = new State();
@@ -284,38 +288,47 @@ static class AmdX {
   }
 
   // El límite: n > 0 con Chill (min = max = n) o, sin Chill, con el FRTC; n = 0 sin estado (lo de antes de ADLX), el FRTC fuera. via: con qué
+  static bool Recoverable(X x, State s) {
+    return (!x.ChillSup || s.c == 0 || (s.c == 1 && s.cmin > 0 && s.cmax >= s.cmin)) &&
+           (!x.FrtcSup || s.f == 0 || (s.f == 1 && s.ffps > 0));
+  }
+
   static string SetLimit(X x, int n, out string via, out int got) {
     via = null; got = -1;
+    State original = Read(x);
+    if (!Recoverable(x, original)) { lastErr = "estado de AMD incompleto"; return "error"; }
     if (n <= 0) {
       if (!x.FrtcSup) return "none";
       via = "frtc"; SetB(x.Frtc, FR_SetEnabled, false);
       return B(x.Frtc, FR_IsEnabled) == 0 ? "ok" : "error";
     }
-    if (x.ChillSup) {
+    // Chill puede desactivar Anti-Lag y Boost. Necesitamos poder reponerlos.
+    bool canChill = x.ChillSup && (!x.AntiLagSup || original.a >= 0) && (!x.BoostSup || original.b >= 0);
+    if (canChill && Clamp(n, Rg(x.Chill, CH_GetFPSRange)) == n) {
       via = "chill";
-      int v = Clamp(n, Rg(x.Chill, CH_GetFPSRange));
-      // (como en el ejemplo de AMD -Samples/C/3DGraphics/Chill-: primero encendida y luego sus FPS)
       int rc = SetB(x.Chill, CH_SetEnabled, true);
-      bool vals = ChillTo(x, v, v);
-      // (un FRTC encendido por debajo dejaría el juego más bajo que el objetivo: al mismo)
-      if (x.FrtcSup && B(x.Frtc, FR_IsEnabled) == 1) { int ff = I(x.Frtc, FR_GetFPS); if (ff > 0 && ff < v) SetI(x.Frtc, FR_SetFPS, Clamp(v, Rg(x.Frtc, FR_GetFPSRange))); }
-      got = I(x.Chill, CH_GetMaxFPS);
-      if (B(x.Chill, CH_IsEnabled) == 1 && vals) return "ok";
-      lastErr = "chill rc=" + rc + " on=" + B(x.Chill, CH_IsEnabled) + " min=" + I(x.Chill, CH_GetMinFPS) + " max=" + got;
-      if (!x.FrtcSup) return "error";
+      bool vals = ChillTo(x, n, n);
+      if (x.FrtcSup && original.f == 1 && original.ffps < n)
+        SetB(x.Frtc, FR_SetEnabled, false);
+      State now = Read(x); got = now.cmax;
+      if (now.c == 1 && vals && now.cmin == n && got == n && now.Limit() == n) return "ok";
+      lastErr = "chill rc=" + rc + " on=" + now.c + " min=" + now.cmin + " max=" + got;
+      // No dejar un Chill a medias si hay que probar el otro limitador.
+      if (Restore(x, original) != "ok") return "error";
     }
-    if (x.FrtcSup) {
+    if (x.FrtcSup && Clamp(n, Rg(x.Frtc, FR_GetFPSRange)) == n) {
       via = "frtc";
-      int v = Clamp(n, Rg(x.Frtc, FR_GetFPSRange));
-      int rc1 = SetB(x.Frtc, FR_SetEnabled, true), rc2 = SetI(x.Frtc, FR_SetFPS, v);
-      got = I(x.Frtc, FR_GetFPS);
-      if (B(x.Frtc, FR_IsEnabled) == 1 && got == v) return "ok";
+      if (x.ChillSup && original.c == 1) SetB(x.Chill, CH_SetEnabled, false);
+      int rc1 = SetB(x.Frtc, FR_SetEnabled, true), rc2 = SetI(x.Frtc, FR_SetFPS, n);
+      State now = Read(x); got = now.ffps;
+      if (now.f == 1 && got == n && now.c != 1 && now.Limit() == n) return "ok";
       lastErr = (lastErr != null ? lastErr + "; " : "") + "frtc rc=" + rc1 + "/" + rc2 + " fps=" + got;
+      Restore(x, original);
       return "error";
     }
-    return "none";
+    return via == null ? "none" : "error";
   }
-  // Lo de antes, tal cual (y comprobado)
+
   static string Restore(X x, State s) {
     if (s.c >= 0 && x.ChillSup) {
       // (sus FPS, con Chill aún encendida -como la dejó el límite-; si al final va apagada, que no hayan entrado no importa)
@@ -332,6 +345,7 @@ static class AmdX {
     if (s.c >= 0 && x.ChillSup && now.c != s.c) bad.Add("chill");
     if (s.c == 1 && x.ChillSup && s.cmin > 0 && (now.cmin != s.cmin || now.cmax != s.cmax)) bad.Add("chill fps");
     if (s.f >= 0 && x.FrtcSup && now.f != s.f) bad.Add("frtc");
+    if (s.f == 1 && x.FrtcSup && s.ffps > 0 && now.ffps != s.ffps) bad.Add("frtc fps");
     if (s.a == 1 && x.AntiLagSup && now.a != 1) bad.Add("antilag");
     if (s.b == 1 && x.BoostSup && now.b != 1) bad.Add("boost");
     if (bad.Count == 0) return "ok";
@@ -429,7 +443,7 @@ static class AmdX {
         Console.WriteLine("caps 1 " + r.min + " " + r.max + " " + (x.ChillSup ? "chill" : "frtc"));
         return 0;
       }
-      if (op == "get") { State s = Read(x); Console.WriteLine("curfps " + s.Limit() + " " + s.Token()); return 0; }
+      if (op == "get") { State s = Read(x); Console.WriteLine("curfps " + (Recoverable(x, s) ? s.Limit() : -1) + " " + s.Token()); return 0; }
       if (op == "set") {
         string via; int got; string r;
         if (!string.IsNullOrEmpty(st) && st != "x") { r = Restore(x, State.Parse(st)); via = "state"; }

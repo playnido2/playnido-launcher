@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const inv = (c, ...a) => ipcRenderer.invoke(c, ...a);
 
 contextBridge.exposeInMainWorld('nexo', {
-  scan: () => inv('scan'),
+  scan: () => inv('scan'), msLibrary: () => inv('msLibrary'), refreshMS: () => inv('refreshMS'),
   scanQuick: () => inv('scanQuick'),
   bootMark: w => ipcRenderer.send('bootMark', w),
   playtime: () => inv('playtime'),
@@ -31,7 +31,7 @@ contextBridge.exposeInMainWorld('nexo', {
   logNote: m => inv('logNote', m),
   bgArt: t => inv('bgArt', t),
   coverArt: t => inv('coverArt', t),
-  friends: () => inv('friends'),
+  friends: live => inv('friends', !!live),
   notify: n => inv('notify', n),
   friendDetail: (p, id) => inv('friendDetail', p, id),
   // (12-12-2026: unirse a la partida de un amigo de Steam y su chat con el mando: lib/steaminvite.js)
@@ -48,7 +48,7 @@ contextBridge.exposeInMainWorld('nexo', {
   ceInfo: () => inv('ceInfo'),
   ceLaunch: (mode, title, kicker) => inv('ceLaunch', mode, title, kicker),
   ceWarm: () => inv('ceWarm'),
-  rpInfo: () => inv('rpInfo'), rpFind: () => inv('rpFind'), rpSetHost: host => inv('rpSetHost', host), rpPair: (host, pin) => inv('rpPair', host, pin),
+  rpInfo: () => inv('rpInfo'), rpBitrate: rate => inv('rpBitrate', rate), rpFind: () => inv('rpFind'), rpSetHost: host => inv('rpSetHost', host), rpPair: (host, pin) => inv('rpPair', host, pin),
   ceCycle: id => inv('ceCycle', id),
   capInstall: () => inv('capInstall'), avOpen: def => inv('avOpen', !!def),
   updInfo: () => inv('updInfo'), updCheck: () => inv('updCheck'), updInstall: () => inv('updInstall'), uiRescue: why => inv('uiRescue', why), updLater: v => inv('updLater', v),
@@ -67,7 +67,7 @@ contextBridge.exposeInMainWorld('nexo', {
   bt: c => inv('bt', c),
   resumeGame: () => inv('resumeGame'), closeGame: k => inv('closeGame', k), closeCe: () => inv('closeCe'),
   gameCats: items => inv('gameCats', items),
-  apps: () => inv('apps'), openApp: (id, d) => inv('openApp', id, d), appWhere: id => inv('appWhere', id), scAdd: s => inv('scAdd', s), appVfg: (id, on) => inv('appVfg', id, on), pickProgram: () => inv('pickProgram'), progList: () => inv('progList'), progIcon: f => inv('progIcon', f), news: k => inv('news', k), pnState: () => inv('pnState'), pnAccount: (u, p, em, av, news) => inv('pnAccount', u, p, em, av, news), pnUser: u => inv('pnUser', u), pnPlatLink: (p, h, n, id) => inv('pnPlatLink', p, h, n, id), pnPlatOff: p => inv('pnPlatOff', p), pnSteamStart: l => inv('pnSteamStart', l), pnSteamPoll: n => inv('pnSteamPoll', n), pnSteamBrowser: u => inv('pnSteamBrowser', u), pnEmail:(em, news, old, t) => inv('pnEmail', em, news, old, t), pnLogin: (id, p, u) => inv('pnLogin', id, p, u), pnLoginFree: l => inv('pnLoginFree', l), pnProtect: (u, em, p) => inv('pnProtect', u, em, p), pnPassword: (o, p) => inv('pnPassword', o, p), pnLogout: () => inv('pnLogout'), pnGoogleStart: () => inv('pnGoogleStart'), pnGooglePoll: (d, l, re) => inv('pnGooglePoll', d, l, re), pnGoogleOff: () => inv('pnGoogleOff'), pnGoogleCreate: (t, u, av, news) => inv('pnGoogleCreate', t, u, av, news), pnReset: p => inv('pnReset', p), pnGoogleBrowser: (u, c) => inv('pnGoogleBrowser', u, c), pnEnable: n => inv('pnEnable', n), pnRename: n => inv('pnRename', n), pnWebStart: () => inv('pnWebStart'), pnWebCheck: () => inv('pnWebCheck'), pnAvatar: u => inv('pnAvatar', u), myPlatIds: () => inv('myPlatIds'), platAdd: (p, id) => inv('platAdd', p, id), pnPing: (id, p) => inv('pnPing', id, p), pnPingClear: (f, p) => inv('pnPingClear', f, p), pnSync: s => inv('pnSync', s), pnLib: (d, off) => inv('pnLib', d, off), pnList: () => inv('pnList'), pnAdd: c => inv('pnAdd', c), pnAnswer: (id, a) => inv('pnAnswer', id, a), pnRemove: id => inv('pnRemove', id), pnDisable: () => inv('pnDisable'), fbSend: (k, b, c) => inv('fbSend', k, b, c), fbThreads: () => inv('fbThreads'), fbSeen: (t, n) => inv('fbSeen', t, n), fbReply: (t, b) => inv('fbReply', t, b), openNews: u => inv('openNews', u), customGameAdd: g => inv('customGameAdd', g), customGameDel: k => inv('customGameDel', k), scDel: id => inv('scDel', id), displayList: () => inv('displayList'), displaySet: (d, w, h, hz) => inv('displaySet', d, w, h, hz), displayKeep: k => inv('displayKeep', k), displayHdr: (d, on) => inv('displayHdr', d, on), ceRtx: s => inv('ceRtx', s),
+  apps: () => inv('apps'), openApp: (id, d) => inv('openApp', id, d), appWhere: id => inv('appWhere', id), scAdd: s => inv('scAdd', s), appVfg: (id, on) => inv('appVfg', id, on), pickProgram: () => inv('pickProgram'), progList: () => inv('progList'), progIcon: f => inv('progIcon', f), news: (k, refresh) => inv('news', k, refresh), pnState: () => inv('pnState'), pnAccount: (u, p, em, av, news) => inv('pnAccount', u, p, em, av, news), pnUser: u => inv('pnUser', u), pnPlatLink: (p, h, n, id) => inv('pnPlatLink', p, h, n, id), pnPlatOff: p => inv('pnPlatOff', p), pnSteamStart: l => inv('pnSteamStart', l), pnSteamPoll: n => inv('pnSteamPoll', n), pnSteamBrowser: u => inv('pnSteamBrowser', u), pnEmail:(em, news, old, t) => inv('pnEmail', em, news, old, t), pnLogin: (id, p, u) => inv('pnLogin', id, p, u), pnLoginFree: l => inv('pnLoginFree', l), pnProtect: (u, em, p) => inv('pnProtect', u, em, p), pnPassword: (o, p) => inv('pnPassword', o, p), pnLogout: () => inv('pnLogout'), pnGoogleStart: () => inv('pnGoogleStart'), pnGooglePoll: (d, l, re) => inv('pnGooglePoll', d, l, re), pnGoogleOff: () => inv('pnGoogleOff'), pnGoogleCreate: (t, u, av, news) => inv('pnGoogleCreate', t, u, av, news), pnReset: p => inv('pnReset', p), pnGoogleBrowser: (u, c) => inv('pnGoogleBrowser', u, c), pnEnable: n => inv('pnEnable', n), pnRename: n => inv('pnRename', n), pnWebStart: () => inv('pnWebStart'), pnWebCheck: () => inv('pnWebCheck'), pnAvatar: u => inv('pnAvatar', u), myPlatIds: () => inv('myPlatIds'), platAdd: (p, id) => inv('platAdd', p, id), pnPing: (id, p) => inv('pnPing', id, p), pnPingClear: (f, p) => inv('pnPingClear', f, p), pnSync: s => inv('pnSync', s), pnLib: (d, off) => inv('pnLib', d, off), pnList: () => inv('pnList'), pnAdd: c => inv('pnAdd', c), pnAnswer: (id, a) => inv('pnAnswer', id, a), pnRemove: id => inv('pnRemove', id), pnDisable: () => inv('pnDisable'), fbSend: (k, b, c) => inv('fbSend', k, b, c), fbThreads: () => inv('fbThreads'), fbSeen: (t, n) => inv('fbSeen', t, n), fbReply: (t, b) => inv('fbReply', t, b), openNews: u => inv('openNews', u), customGameAdd: g => inv('customGameAdd', g), customGameDel: k => inv('customGameDel', k), scDel: id => inv('scDel', id), displayList: () => inv('displayList'), displaySet: (d, w, h, hz) => inv('displaySet', d, w, h, hz), displayKeep: k => inv('displayKeep', k), displayHdr: (d, on) => inv('displayHdr', d, on), ceRtx: s => inv('ceRtx', s),
   // tus listas de juegos en la cuenta (lib/pnserver.js) y Ajustes › Almacenamiento (lib/almacen.js)
   pnMarks: o => inv('pnMarks', o), storage: o => inv('storage', o),
   openSite: url => inv('openSite', url), redeemKey: (plat, key) => inv('redeemKey', plat, key), affiliateInfo: () => inv('affiliateInfo'), region: () => inv('region'), setRegion: cc => inv('setRegion', cc),

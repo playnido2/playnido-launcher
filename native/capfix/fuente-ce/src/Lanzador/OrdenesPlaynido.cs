@@ -287,6 +287,30 @@ namespace ConsoleEnhancer
                 Dictionary<string, object> tipo = fila(e, "tipo"), mul = fila(e, "fsrmul");
                 mira("probar VFG (sin aplicar): tipo " + (tipo != null ? vals(tipo) + " elegido " + tipo["sel"] : "(sin fila)") + ", multiplicador " + vals(mul) + " (" + (e != null ? e["res"] : null) + ")",
                      e != null && (string)e["res"] == "probado" && tipo != null && ((System.Collections.ArrayList)tipo["vals"])[Convert.ToInt32(tipo["sel"])].ToString() == "vfg" && mul != null && vals(mul).Contains("3"));
+                t.PnHacer(7, "n=7\r\nprobar=1\r\nrt=n\r\nrtq=3\r\nrtref=3\r\n");
+                e = lee();
+                Dictionary<string, object> rtq = fila(e, "rtq");
+                mira("Enhanced RT: encendido con intensidad alta en la vista previa",
+                     fila(e, "rt") != null && vals(rtq) == "1,2,3" && Convert.ToInt32(rtq["sel"]) == 2);
+                Dictionary<string, object> reflections = fila(e, "rtref");
+                mira("Enhanced RT: control de reflejos", vals(reflections) == "0,1,2,3" && Convert.ToInt32(reflections["sel"]) == 3);
+                mira("Enhanced RT: reflejos Auto, suaves, intensos y apagados",
+                     Config.RtReflectionArgs(1,1) == " rt_reflejos=0" && Config.RtReflectionArgs(3,1) == " rt_reflejos=0.24" &&
+                     Config.RtReflectionArgs(1,2) == " rt_reflejos=0.12" && Config.RtReflectionArgs(1,3) == " rt_reflejos=0.36" &&
+                     Config.RtReflectionArgs(3,0) == " rt_reflejos=0");
+                t.PnHacer(8, "n=8\r\nprobar=1\r\nrt=0\r\n");
+                e = lee();
+                mira("Enhanced RT: apagado sin intensidad", fila(e, "rt") != null && fila(e, "rtq") == null && fila(e, "rtref") == null);
+                bool ofrece = Config.EfgEnMenu();
+                mira("Enhanced FG: respetar los Hz de la pantalla", vals(fila(e, "tipo")).Contains("efg") == ofrece);
+                if (ofrece)
+                {
+                    t.PnHacer(9, "n=9\r\nprobar=1\r\nmodo=30\r\nfg=1\r\ntipo=efg\r\nefglat=1\r\nrt=n\r\n");
+                    e = lee();
+                    Dictionary<string, object> lat = fila(e, "efglat");
+                    mira("Enhanced FG: multiplicador, baja latencia y RT a la vez",
+                         vals(fila(e, "efgmul")) == "2,3,4" && vals(lat) == "0,1" && Convert.ToInt32(lat["sel"]) == 1 && fila(e, "rtq") != null);
+                }
                 t.PnHacer(3, "n=3\r\nfsrmul=3\r\n");
                 e = lee();
                 mira("orden sin imagen: no se aplica y lo dice (" + (e != null ? e["res"] : null) + ")", e != null && Convert.ToInt64(e["n"]) == 3 && ((string)e["res"]).StartsWith("espera", StringComparison.Ordinal) && Convert.ToString(e["puede"]) == "espera");

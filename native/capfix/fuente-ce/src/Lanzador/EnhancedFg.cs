@@ -200,9 +200,10 @@ namespace ConsoleEnhancer
             mul.Nota = !on ? "" : modoSel != "30" && !m40 ? Tx.T("x2 en el modo 60", "x2 in 60 fps mode") : !fgSi ? Tx.T("Con la generación encendida", "With frame generation on") :
                        no.Length > 0 ? (efgQuiere != "2" ? Tx.T("x" + efgQuiere + " vuelve cuando se pueda · ", "x" + efgQuiere + " comes back when possible · ") : "") + no.Substring(0, 1).ToUpperInvariant() + no.Substring(1) :
                        mul.Val != "2" && d5Sel && Integrado.Dlss5Available ? Tx.T("x" + mul.Val + " con Neural Rendering: Neural Rendering se baja lo que haga falta para que quepa", "x" + mul.Val + " with Neural Rendering: Neural Rendering is lowered as needed to fit") : "";
+            if (on && modoSel == "60") mul.Sel = mul.Orig = 0;
             lat.Activa = on && fgSi;
             lat.Nota = on && !fgSi ? Tx.T("Con la generación encendida", "With frame generation on") :
-                       on && lat.Val == "1" && modoSel == "30" ? Tx.T("No recomendado con base de 30 fps: probablemente tendrá muchos fallos visuales", "Not recommended with a 30 fps base: it will probably show many visual artifacts") : "";
+                       on && lat.Val == "1" && modoSel == "30" ? Tx.T("Para reducir defectos a 30 FPS, prueba Calidad", "Try Quality for fewer artifacts at 30 FPS") : "";
         }
 
         // (AjustesPonerTodo) lo elegido en sus filas; el motor lo recibe en marcha (EngineLive -> SyncEngine)

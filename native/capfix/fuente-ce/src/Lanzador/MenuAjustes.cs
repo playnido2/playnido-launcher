@@ -650,7 +650,7 @@ namespace ConsoleEnhancer
             }
             cap.Poner(cv, ct, cfg.VideoSize, cfg.VideoSize);
 
-            FilaAjuste mo = new FilaAjuste { Id = "modo", Nombre = Tx.T("Modo", "Mode") };
+            FilaAjuste mo = new FilaAjuste { Id = "modo", Nombre = Tx.T("Captura", "Capture") }; // Playnido: fps
             mo.Poner(new List<string> { "30", "40", "60", "120" }, new List<string> { "30 fps", "40 fps", "60 fps", "120 fps" }, modo.ToString(), modo.ToString());   // (1.3.2, MODO40)
 
             FilaAjuste fg = new FilaAjuste { Id = "fg", Nombre = Tx.T("Generación de fotogramas", "Frame generation") };
@@ -747,11 +747,11 @@ namespace ConsoleEnhancer
             esc.Visible = esc.Vals.Count > 1;
 
             // (1.2.3 MOTOR5 tenia aqui la fila "DLSS 5 por: Motor / Magpie"; 1.2.4 SOLOMOTOR: fuera, no se elige: el motor siempre que sepa, SoloMotor.cs)
-            // (Playnido, el usuario: "quita la opcion de poner enhanced rt ni enhanced fg") sin las filas de Enhanced FG ni de Enhanced RT
-            ajFilas.AddRange(new[] { cap, mo, fg, tipo, FsrMulFila(), XeFgPerfilFila(), d5, d5no, niv, pas, esc, DlssCalidadFila(), Fsr4Fila(), SierraFila() });   // (1.3.3 RTX: Enhanced RT, EnhancedRt.cs)   // (1.3.2, FPS: sin la fila x2 / x4 de Smooth Motion -SmoothX4Fila-: x4 quitado)   // (FGMULTI: el multiplicador de FSR 3 FG, MultiFsr.cs; INTEGRA6: el de Smooth Motion, SmoothX4.cs)
+            FilaAjuste[] efg = EfgFilas();
+            ajFilas.AddRange(new[] { cap, mo, fg, tipo, efg[0], efg[1], FsrMulFila(), XeFgPerfilFila(), d5, d5no, niv, pas, esc, DlssCalidadFila(), Fsr4Fila(), SierraFila(), RtFila(), RtAjusteFila(), RtReflectionFila() });
             // (1.2.4 ronda 6, coordinador: las filas que enseña AjustesDepende segun el tipo elegido -multiplicadores de FSR 3 FG, Enhanced FG y
             // Smooth Motion, baja latencia de Enhanced FG- nacen escondidas: si se quitaban aqui no salian nunca; el dibujo ya salta las escondidas)
-            ajFilas.RemoveAll(delegate(FilaAjuste f) { return !f.Visible && f.Id != "efgmul" && f.Id != "efglat" && f.Id != "fsrmul" && f.Id != "xeperf" && f.Id != "smx4" && f.Id != "rtq" && !(f.Id == "fsr4v" && fsr4vHay) && !(f.Id == "dlssq" && dlssqHay); });
+            ajFilas.RemoveAll(delegate(FilaAjuste f) { return !f.Visible && f.Id != "efgmul" && f.Id != "efglat" && f.Id != "fsrmul" && f.Id != "xeperf" && f.Id != "smx4" && f.Id != "rtq" && f.Id != "rtref" && !(f.Id == "fsr4v" && fsr4vHay) && !(f.Id == "dlssq" && dlssqHay); });
             // (29-11, el usuario: "quita la opcion de quitar el titulo de console enhancer que hay en el menu") fuera la fila; el logo siempre
             // ajFilas.Add(AppFilaInicio());
             // (29-11, el usuario: "quita la opcion en ajustes de quitar y poner textos ya que no hay ya") fuera la fila; los textos siempre en No

@@ -20,7 +20,7 @@ namespace ConsoleEnhancer
             switch (id)
             {
                 case "modo": case "fg": case "tipo": case "efgmul": case "efglat": case "fsrmul": case "smx4": case "xeperf": return 0;
-                case "cap": case "esc": case "dlssq": case "fsr4v": case "d5": case "d5info": case "nivel": case "pasadas": case "rt": case "rtq": case "sierra": case "de_vignette": return 1;
+                case "cap": case "esc": case "dlssq": case "fsr4v": case "d5": case "d5info": case "nivel": case "pasadas": case "rt": case "rtq": case "rtref": case "sierra": case "de_vignette": return 1;
                 case "pantalla_inicio": case "textos": case "vol": return 2;   // (1.3.13: lo de la app, al final; "textos al aplicar ajustes" tambien, a peticion 28-11)
                 default: return anterior;
             }
@@ -158,9 +158,10 @@ namespace ConsoleEnhancer
                 // (Playnido: cada juego recuerda el suyo, AjustesPorJuego.cs)
                 case "sierra": return Tx.T("Para qué sirve: quitar los dientes de sierra en los bordes y el parpadeo de las texturas finas (vallas, hierba, cables). Solo actúa en los bordes: lo demás queda nítido. Fuerte: para lo que más parpadea. Solo para este juego.",
                                            "What it's for: removing jagged edges and shimmering on fine textures (fences, grass, wires). It only works on edges: the rest stays sharp. Strong: for the worst shimmering. Only for this game.");
-                case "rt": if (!Config.RtCompletoVer) return Tx.T("Para qué sirve: dar más profundidad a la imagen. Añade sombras suaves en las esquinas y bajo los objetos, y luz rebotada con el color de lo que hay cerca. Gasta poca gráfica. Experimental.",
-                                                              "What it's for: giving the picture more depth. Adds soft shadows in corners and under objects, and bounced light with the colour of what is nearby. Light on the GPU. Experimental.");
+                case "rt": if (!Config.RtCompletoVer) return Tx.T("Estima sombras suaves, luz rebotada y reflejos a partir de la imagen de la consola. El efecto es experimental.",
+                                                              "Estimates soft shadows, bounced light and reflections from the console image. This effect is experimental.");
                     return Tx.T("Añade sombras y luz rebotada calculadas sobre la imagen. Básico: ligero. Completo: sombras que siguen la forma de las cosas y reflejos suaves en el suelo, usando bastante más gráfica. Experimental.", "Adds shadows and bounced light computed from the picture. Basic: light. Full: shadows that follow the shape of things and soft floor reflections, using much more GPU. Experimental.");
+                case "rtref": return Tx.T("Refleja lo que se ve en pantalla sobre suelos lisos. En Auto se activa con intensidad media o alta.", "Reflects visible objects on smooth floors. Auto is active at medium and high strength.");
                 case "rtq": if (!Config.RtCompletoVer) return Tx.T("Cuánto se notan las sombras y la luz de Enhanced RT: baja (sutil), media o alta (muy marcada).",
                                                                "How strong Enhanced RT's shadows and light are: low (subtle), medium or high (very marked).");
                     return Tx.T("Con el básico, cuánto se nota. Con el completo, a qué resolución se calcula: 50 % es la recomendada; 100 % es más fina y pide mucha más gráfica. El motor mira lo que cabe en tu equipo: usa el 100 % si hay hueco y baja si no llega.", "With Basic, how strong it is. With Full, the calculation resolution: 50% is recommended; 100% is sharper and needs far more GPU. The engine checks what your PC can take: it uses 100% when there is headroom and drops if it cannot keep up.");

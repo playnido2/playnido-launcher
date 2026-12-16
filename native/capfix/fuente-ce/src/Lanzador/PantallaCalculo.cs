@@ -384,9 +384,9 @@ namespace ConsoleEnhancer
                     Log.Write("Pantalla de carga: " + av);
                 }
                 calFin = true;
-                ajFpsBloqueo = noLlega;   // (29-11: el menu no se cierra hasta que se llegue; MenuAjustes.cs)
+                ajFpsBloqueo = noLlega && !PnMenuRapido; // Playnido: ajustes manuales
                 Log.Write("Calculo tras aplicar: acabado" + (m.Groups[1].Success ? " (Neural Rendering al " + m.Groups[1].Value + " %, " + m.Groups[2].Value + " pasada(s))" : "") +
-                          (noLlega ? ": no se llega a los fps: se vuelve a abrir el menu de ajustes" : ""));
+                          (noLlega ? ": no se llega a los fps" : "")); // Playnido: ajustes manuales
                 // (28-11, el usuario: "si no llega a los fps puestos como objetivo y hay que cambiar manualmente algun ajuste si o si, que te vuelva
                 // a abrir directamente el menu de ajustes otra vez, asi hasta que funcione bien")
                 if (noLlega)
@@ -394,7 +394,7 @@ namespace ConsoleEnhancer
                     {
                         CalPantallaCierra();
                         // (29-11: el aviso rojo va en el propio menu, que no se cierra hasta llegar)
-                        AjustesPedir(Tx.T("no se llega a los fps", "target fps not reached"));
+                        if (!PnMenuRapido) AjustesPedir(Tx.T("no se llega a los fps", "target fps not reached")); // Playnido: ajustes manuales
                     });
             }
             return true;
