@@ -435,17 +435,48 @@ void main(uint3 id : SV_DispatchThreadID)
         public const string Sobel = @"
 cbuffer C : register(b0) { uint WW, WH, P0, P1; uint4 P2; uint4 P3; uint4 P4; }
 Texture2D<float> Lw : register(t0);
-RWTexture2D<float> Out : register(u0);
+// X conserva el Sobel por píxel. Y empaqueta el resumen de la celda
+// sin añadir texturas a la tabla de acumulación ni penalizar el filtro.
+RWTexture2D<float2> Out : register(u0);
+groupshared uint counts;
 float L(int2 p) { return Lw.Load(int3(clamp(p, int2(0, 0), int2(WW - 1, WH - 1)), 0)); }
 [numthreads(8, 8, 1)]
-void main(uint3 id : SV_DispatchThreadID)
+void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex)
 {
-    if (id.x >= WW || id.y >= WH) return;
-    int2 p = int2(id.xy);
+    if (gi == 0) counts = 0;
+    GroupMemoryBarrierWithGroupSync();
+    int2 p = min(int2(id.xy),int2(WW-1,WH-1));
     float a0 = L(p + int2(-1, -1)), a1 = L(p + int2(0, -1)), a2 = L(p + int2(1, -1)), b0 = L(p + int2(-1, 0)), b2 = L(p + int2(1, 0));
     float d0 = L(p + int2(-1, 1)), d1 = L(p + int2(0, 1)), d2 = L(p + int2(1, 1));
     float gx = (a2 + 2 * b2 + d2) - (a0 + 2 * b0 + d0), gy = (d0 + 2 * d1 + d2) - (a0 + 2 * a1 + a2);
-    Out[p] = 0.25 * sqrt(gx * gx + gy * gy);
+    float c = L(p);
+    float2 s = c - float2(b0,a1), t = c - float2(b2,d1);
+    float2 g = max(abs(s),abs(t));
+    float contrast = max(g.x,g.y);
+    // Un trazo tiene dos flancos opuestos. Para líneas gruesas o suavizadas
+    // se buscan saltos con una meseta y poco cambio a lo largo del borde.
+    bool stroke = any((s*t > .008) && (min(abs(s),abs(t)) > .060));
+    bool vertical = g.x>g.y;
+    bool minus = vertical ? abs(s.x)>abs(t.x) : abs(s.y)>abs(t.y);
+    float jump = vertical ? (minus?s.x:t.x) : (minus?s.y:t.y);
+    float2 adjacent = vertical ? (float2(a1,d1)-(minus ? float2(a0,d0) : float2(a2,d2)))
+        : (float2(b0,b2)-(minus ? float2(a0,a2) : float2(d0,d2)));
+    float2 discord = abs(adjacent-jump);
+    bool repeated = min(discord.x,discord.y)<.037 && max(discord.x,discord.y)<.105;
+    bool straight = contrast > .078 && min(g.x,g.y) < .024 && (repeated || contrast>.18)
+        && (min(abs(vertical?s.x:s.y),abs(vertical?t.x:t.y)) < .034 || stroke);
+    uint v = (stroke?1u:0u) + (straight?256u:0u) + (contrast<.0055?65536u:0u)
+        + (contrast>.105?16777216u:0u);
+    InterlockedAdd(counts, v);
+    GroupMemoryBarrierWithGroupSync();
+    if (id.x >= WW || id.y >= WH) return;
+    float ink = counts & 255, lines = (counts>>8)&255, plain = (counts>>16)&255, jumps = counts>>24;
+    float glyph = max(smoothstep(1,5,ink)*smoothstep(4,11,jumps)*smoothstep(5,9,lines),
+        smoothstep(13,23,lines)*smoothstep(15,26,jumps));
+    // Se representan exactamente los enteros 0..2047 en R16_FLOAT.
+    uint bits = (uint)round(15*glyph) | ((uint)round(7*smoothstep(20,54,plain))<<4)
+        | ((uint)round(15*smoothstep(6,14,lines))<<7);
+    Out[p] = float2(.25*sqrt(gx*gx+gy*gy),bits);
 }";
 
         // (1.3.11) A-Trous (nucleo B3 5x5 con paso 1 y 2) sobre la oclusion y la luz de ESTA imagen: el peso solo por parecido de luma y croma del
@@ -455,7 +486,7 @@ void main(uint3 id : SV_DispatchThreadID)
 cbuffer C : register(b0) { uint WW, WH, Step, P0; float Sigma; float3 P1; uint4 P2; uint4 P3; }
 Texture2D<float4> In : register(t0);
 Texture2D<float4> Col : register(t1);
-Texture2D<float> Sob : register(t2);
+Texture2D<float2> Sob : register(t2);
 RWTexture2D<float4> Out : register(u0);
 float3 Yc(int2 q)   // luma y croma (gamma aproximada: raiz)
 {
@@ -469,14 +500,14 @@ void main(uint3 id : SV_DispatchThreadID)
     if (id.x >= WW || id.y >= WH) return;
     int2 p = int2(id.xy);
     static const float K[3] = { 0.375, 0.25, 0.0625 };
-    float3 c0 = Yc(p); float s0 = Sob.Load(int3(p, 0));
+    float3 c0 = Yc(p); float s0 = Sob.Load(int3(p, 0)).x;
     float inv = 1.0 / (2.0 * Sigma * Sigma);
     float4 acc = 0; float ws = 0;
     [unroll] for (int y = -2; y <= 2; y++) [unroll] for (int x = -2; x <= 2; x++)
     {
         int2 q = clamp(p + int2(x, y) * (int)Step, int2(0, 0), int2(WW - 1, WH - 1));
         float3 d = Yc(q) - c0;
-        float w = K[abs(x)] * K[abs(y)] * exp(-dot(d, d) * inv - abs(Sob.Load(int3(q, 0)) - s0) * 8.0);
+        float w = K[abs(x)] * K[abs(y)] * exp(-dot(d, d) * inv - abs(Sob.Load(int3(q, 0)).x - s0) * 8.0);
         acc += In.Load(int3(q, 0)) * w; ws += w;
     }
     Out[p] = acc / max(ws, 1e-6);
@@ -495,7 +526,7 @@ Texture2D<float> Lc : register(t3);
 Texture2D<float> Lp : register(t4);
 Texture2D<float4> HudP : register(t5);
 Texture2D<float4> ColN : register(t6);   // (1.3.7) el color de trabajo de AHORA (lineal): base N
-Texture2D<float> SobN : register(t7);    // (1.3.11) Sobel de la luma de ahora
+Texture2D<float2> SobN : register(t7);    // (1.3.11) Sobel de la luma de ahora
 SamplerState L : register(s0);
 RWTexture2D<float4> Hist : register(u0);
 RWTexture2D<float4> Hud : register(u1);
@@ -508,15 +539,163 @@ float2 MvAt(float2 px) { return Mv.SampleLevel(L, px / 8.0 / float2(FBW, FBH), 0
 // tintes viejos como texturas fantasma flotando) con una caja (AABB) y proyectando HACIA el centro de la caja en vez de recortar cada canal
 float3 ToYc(float3 c) { return float3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b, -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }
 float3 FromYc(float3 c) { return float3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
-[numthreads(8, 8, 1)]
-void main(uint3 id : SV_DispatchThreadID)
+// La pantalla completa no se invalida por un subtítulo. Buscamos señales
+// en una vecindad local y prolongamos la protección solo por paneles lisos.
+float3 UiHints(int2 p)
 {
+    uint v = (uint)SobN.Load(int3(p,0)).y;
+    return float3(v&15,(v>>4)&7,v>>7)/float3(15,7,15);
+}
+groupshared uint uiNear, uiFar, uiSides, screenVotes;
+float ScreenUi(uint2 pos, uint gi, uint2 gid, out float vicinity, out float movingPatch, out float followError)
+{
+    if (gi==0) { uiNear=0; uiFar=0; uiSides=0; screenVotes=0; }
+    GroupMemoryBarrierWithGroupSync();
+    int2 offset = int2(gi%8,gi/8)-3;
+    if (gi%8 == 7) offset = int2((int)(gi/8)-4,gi<32 ? 7 : -7);
+    else if (gi>=56) offset = int2((gi%2)==0 ? -7 : 7,(int)(gi%8)-3);
+    int2 q = (int2(gid)+offset)*8;
+    if (all(q>=0) && all(q<int2(WW,WH)))
+    {
+        float3 hints = UiHints(q);
+        uint bits=(hints.x>.54?1u:0u) + (hints.z>.52?256u:0u) + (hints.y>.70?65536u:0u);
+        if (all(abs(offset)<=1))
+        {
+            uint bit = 1u<<(offset.x+4+3*offset.y);
+            InterlockedOr(uiNear, (hints.x>.54?bit:0u) | (hints.z>.03?(bit<<9):0u));
+        }
+        InterlockedAdd(uiFar,bits);
+        if ((bits&65535u)!=0)
+        {
+            uint sides = 0;
+            if (abs(offset.y)<=1) sides |= offset.x<0 ? 1u : offset.x>0 ? 2u : 0u;
+            if (abs(offset.x)<=1) sides |= offset.y<0 ? 4u : offset.y>0 ? 8u : 0u;
+            if(all(abs(offset)<=3))
+                sides |= (1u<<(offset.x+7)) | (1u<<(offset.y+14));
+            if (offset.y==0) sides |= offset.x<0 ? 1u<<20 : offset.x>0 ? 2u<<20 : 0u;
+            if (offset.x==0) sides |= offset.y<0 ? 4u<<20 : offset.y>0 ? 8u<<20 : 0u;
+            InterlockedOr(uiSides,sides);
+        }
+    }
+    followError=1;
+    // An evenly spaced moving fence or brick wall can look exactly like
+    // text to a single-frame shape detector. Compare screen-locked and
+    // reprojected evidence in the same 8x8 cell. Pad partial workgroups
+    // until after both barriers. Ambiguous regions still favour the HUD.
+    if ((Valid&1)!=0)
+    {
+        int2 q = min(int2(pos),int2(WW-1,WH-1));
+        float2 center = float2(q)+.5;
+        float2 motion = MvAt(center);
+        float curr = Lc.Load(int3(q,0));
+        float fixedError = abs(curr-Lp.Load(int3(q,0)));
+        followError = abs(curr-Lp.SampleLevel(L,(center+motion)/float2(WW,WH),0));
+        // A non-integral reprojection filters a sharp edge a second time.
+        // Permit only the expected reconstruction error and never turn a
+        // screen-locked edge into a moving one.
+        float edgeStrength=SobN.Load(int3(q,0)).x;
+        float2 phase=abs(motion-round(motion));
+        float blur=min(.10 + .30*fixedError,1.4*max(phase.x,phase.y)*edgeStrength);
+        followError=max(0,followError-blur);
+        float advantage = fixedError-followError;
+        float evidence = smoothstep(.40,1.35,length(motion));
+        float world = evidence*(1-smoothstep(.010,.036,followError));
+        float screen = evidence*smoothstep(.010,.060,-advantage)*(1-smoothstep(.026,.070,fixedError));
+        float coherent=world*smoothstep(.003,.008,advantage)*smoothstep(.006,.010,edgeStrength);
+        // Do not turn the first/last 8 columns into a pulsing masked strip
+        // when only part of the footprint has entered the camera frustum.
+        if (any(center+motion<.5) || any(center+motion>float2(WW,WH)-.5))
+        {
+            screen=0;world=evidence;coherent=0;
+        }
+        InterlockedAdd(screenVotes,(uint)round(world*15)+((uint)round(screen*15)<<10)+
+            ((uint)round(coherent*15)<<20));
+    }
+    GroupMemoryBarrierWithGroupSync();
+    float follows = (screenVotes&1023)/15.0;
+    float anchored = ((screenVotes>>10)&1023)/15.0;
+    float moving = (screenVotes>>20)/15.0;
+    movingPatch = smoothstep(55,61.0,follows-10*anchored)*smoothstep(1,4,moving)
+        *(1-smoothstep(.017,.048,followError));
+    float3 own = UiHints(int2(min(pos,uint2(WW-1,WH-1))));
+    // Máscara 3x3 de celdas que alcanzan al píxel. Solo tres píxeles de
+    // margen junto a un texto, sin retirar iluminación a un bloque entero.
+    uint2 at = pos&7;
+    uint cols = 0x92u | (at.x<3?0x49u:at.x>=5?0x124u:0u);
+    uint rows = 0x38u | (at.y<3?7u:at.y>=5?0x1c0u:0u);
+    uint area = cols&rows;
+    float nearText=(uiNear&area)!=0 ? 1:0, nearLines=((uiNear>>9)&area)!=0 ? 1:0;
+    float farText=uiFar&255, farLines=(uiFar>>8)&255, farFlat=uiFar>>16;
+    float panel = max(own.y,own.z);
+    if (farFlat>=4 && farText>=1) movingPatch=0;
+    // Una sola línea horizontal puede ser el horizonte. Exigir extensión
+    // en ambos ejes antes de clasificar paneles que no contienen letras.
+    uint across = countbits((uiSides>>4)&127), down = countbits((uiSides>>11)&127);
+    bool corner = min(across,down)>=2 && farLines<.86*across*down;
+    bool layout = corner || min(across,down)>=3;
+    float support = max(smoothstep(0,2,farText),layout?smoothstep(3,6,farLines)*smoothstep(2,4,farFlat):0);
+    vicinity = saturate(max(nearText,support));
+    // Un panel translúcido sigue mostrando parte del juego en su interior.
+    // Exigir bordes en varios lados impide extenderlo por toda la escena.
+    uint sidesSeen = uiSides&15;
+    bool enclosed = countbits(sidesSeen)>=3 || ((sidesSeen==3 || sidesSeen==12) && farText>=2);
+    float block = max(support * max(panel,enclosed?1.0:0.0),
+        smoothstep(5,10,farText)*smoothstep(4,8,farFlat));
+    uint aligned = (uiSides>>20)&15;
+    uint around = countbits(aligned);
+    bool surrounded = around>=3 || ((aligned&3)==3 || (aligned&12)==12);
+    float adjacent = max(nearText,nearLines*smoothstep(.0,.48,support));
+    float edge = SobN.Load(int3(min(pos,uint2(WW-1,WH-1)),0)).x;
+    float candidate = saturate(max(max(own.x,adjacent),block));
+    [branch] if (vicinity>.10)
+    {
+        int2 p = min(int2(pos),int2(WW-1,WH-1));
+        float l = LcAt(p);
+        // En una esquina del panel hay un salto en dos ejes. Una pendiente
+        // suave que atraviesa la celda es fondo, aunque haya rótulos al lado.
+        float2 right = abs(l-float2(LcAt(p+int2(3,0)),LcAt(p+int2(0,3))));
+        float2 left  = abs(l-float2(LcAt(p-int2(3,0)),LcAt(p-int2(0,3))));
+        float2 edges = max(left,right);
+        float2 same = min(left,right);
+        float contact = uiNear!=0 ? smoothstep(.009,.022,max(edges.x,edges.y))
+            *(1-smoothstep(.011,.025,max(same.x,same.y))) : 0;
+        float border = smoothstep(.076,.130,max(edges.x,edges.y));
+        float flat = 1-smoothstep(.0175,.028,edge);
+        float sharp = smoothstep(.026,.043,edge);
+        if (!surrounded && around==0 && !enclosed) candidate = max(own.x,adjacent);
+        if (!enclosed && around<2 && own.z<.5 && own.x<.5)
+            candidate *= max(sharp,1-smoothstep(.015,.033,max(same.x,same.y)));
+        // Las superficies que continúan fuera del recuadro no reciben
+        // su máscara solo por encontrarse dentro de la misma celda.
+        float plateau = 1-smoothstep(.021,.038,max(same.x,same.y));
+        if (!surrounded) candidate *= max(max(flat*plateau,sharp),border);
+        candidate = max(candidate,contact);
+        // Las rampas continuas de la escena también pueden atravesar la
+        // caja del texto. No eliminarlas por encontrar trazos a ambos lados.
+        float continuous = smoothstep(.025,.037,max(same.x,same.y))
+            * (1-smoothstep(.10,.21,max(edges.x,edges.y)))
+            * (1-smoothstep(.055,.12,edge));
+        candidate *= 1-.95*continuous;
+    }
+    return candidate;
+}
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex, uint3 gid : SV_GroupID)
+{
+    // Primero el grupo entero, incluidas las celdas incompletas de la derecha.
+    bool protectUi = (Valid & 0x10000000u) != 0;
+    float graphic = 0, vicinity = 0;
+    float movingPatch=0, followError=1;
+    if (protectUi)
+    {
+        graphic = ScreenUi(id.xy,gi,gid.xy,vicinity,movingPatch,followError);
+    }
     if (id.x >= WW || id.y >= WH) return;
     int2 p = int2(id.xy);
     float2 pc = float2(p) + 0.5;
     float4 n = Noisy.Load(int3(p, 0));
     float toneN = Tone(ColN.Load(int3(p, 0)).rgb);
-    if ((Valid & 1) == 0) { Hist[p] = n; Hud[p] = float4(0, 1, 0, toneN); return; }
+    if ((Valid & 1) == 0) { Hist[p] = n; Hud[p] = float4(graphic, 1, 0, toneN); return; }
     float4 m1 = 0, m2 = 0; float lmin = 9, lmax = -9;
     float4 vmin = 9, vmax = -9;   // (1.3.5, SOMBRAS) caja (AABB) de la vecindad 3x3
     float3 y1 = 0, y2 = 0, ymin = 9, ymax = -9;   // (1.3.6) lo mismo del color en YCoCg
@@ -542,15 +721,44 @@ void main(uint3 id : SV_DispatchThreadID)
     float lc = LcAt(p), l0 = Lp.Load(int3(p, 0));
     float gr = max(max(abs(lc - LcAt(p + int2(1, 0))), abs(lc - LcAt(p + int2(-1, 0)))), max(abs(lc - LcAt(p + int2(0, 1))), abs(lc - LcAt(p + int2(0, -1)))));
     float4 hp = HudP.Load(int3(p, 0));
-    float hud = hp.x;
-    if (mvMax > 1.5)
+    // La máscara está en coordenadas de pantalla. Un cambio de escena o de
+    // contenido la libera inmediatamente. Una pérdida breve de contraste no.
+    float diff = abs(lc-l0);
+    // Negative alpha is an internal scene flag, invisible to mask readers.
+    // Keep an identified wall lit while the pan stops. Changes to content,
+    // a newly displayed HUD, or a shot change invalidate it immediately.
+    if (protectUi && hp.x<0)
+    {
+        float same = 1-smoothstep(.010,.026,max(diff,abs(toneN-hp.w)));
+        movingPatch=max(movingPatch,same*(1-smoothstep(.010,.028,followError)));
+    }
+    graphic *= 1-movingPatch;
+    float retained = (1-smoothstep(.025,.115,diff))*(1-smoothstep(.04,.19,abs(toneN-hp.w)));
+    // Tras cerrar un panel, la cámara puede seguir girando sobre la zona
+    // despejada. El movimiento solo no basta para retener una máscara lisa.
+    retained *= max(vicinity,smoothstep(.15,1.5,mvMax)*smoothstep(.035,.095,gr));
+    // A small fixed reticle remains a HUD when the player stops panning.
+    if (protectUi && hp.x>.54 && diff<.015 && lmax-lmin>.24 && (lc>.74 || lc<.11))
+        graphic=max(graphic,.84);
+    float hud = max(graphic,max(0,hp.x-.13)*retained*(1-movingPatch));
+    if (mvMax > 1.5 && protectUi && movingPatch<.25)
     {
         float d0 = abs(lc - l0);
         // (1.3.13, rt_hud_estricto) antes +0,3 / -0,15: en asfalto, roca o pared con grano en movimiento coincidia lo bastante a menudo como para subir
         // sola (manchas sin efecto que cambiaban de sitio). Un HUD de verdad esta quieto imagen tras imagen: sube despacio y baja deprisa
         bool estricto = (Valid & 0x40000000u) != 0;
-        if (d0 < 0.012 && gr > 0.04) hud = min(1, hud + (estricto ? 0.15 : 0.3));
-        else if (d0 > (estricto ? 0.022 : 0.03)) hud = max(0, hud - (estricto ? 0.4 : 0.15));
+        if (d0 < .040 && (gr>.19 || ((lc>.74 || lc<.11) && lmax-lmin>.24))) hud=max(hud,.84);
+        if (d0 < .014 && gr > .04)
+            hud = max(hud,min(1,hp.x + (estricto ? .23 : .34)));
+        // Los iconos con bordes contrastados y quietos se reconocen aunque
+        // el fondo esté en movimiento detrás de una capa semitransparente.
+        if (d0 < .010 && gr>.105)
+        {
+            int2 axis = abs(lc-LcAt(p+int2(1,0))) > abs(lc-LcAt(p+int2(0,1))) ? int2(1,0) : int2(0,1);
+            int2 nb = min(p+axis,int2(WW-1,WH-1));
+            float ngh = LcAt(nb);
+            if (abs(lc-ngh)>.095 && abs(ngh-Lp.Load(int3(nb,0)))<.017) hud=max(hud,.82);
+        }
     }
     // (1.3.6, ghosting) desoclusion: los vectores de los 4 vecinos (a 12 px) difieren de el de aqui = borde de algo que se mueve contra el fondo,
     // lo destapado no tiene historia valida; y movimiento rapido: los vectores fallan y la historia arrastra texturas viejas
@@ -629,11 +837,11 @@ void main(uint3 id : SV_DispatchThreadID)
     // (1.3.11) corte instantaneo (0, sin transicion): salto de luma contra la anterior reproyectada, flujo, o borde de la imagen de ahora
     if (!movEst)
     {
-        if ((hLuma > 0 && abs(lc - lr) > hLuma) || (hFlow > 0 && mvMax > hFlow) || (hSob > 0 && SobN.Load(int3(p, 0)) > hSob)) hw = 0.0;
+        if ((hLuma > 0 && abs(lc - lr) > hLuma) || (hFlow > 0 && mvMax > hFlow) || (hSob > 0 && SobN.Load(int3(p, 0)).x > hSob)) hw = 0.0;
     }
     else
     {
-        float sob = SobN.Load(int3(p, 0));
+        float sob = SobN.Load(int3(p, 0)).x;
         if ((hLuma > 0 && abs(lc - lr) > hLuma + 0.5 * gr) || (hFlow > 0 && mvMax > hFlow * 8.0) || (hSob > 0 && sob > hSob * 1.6)) hw = 0.0;
         else if (ok && disoc < 0.3)
         {
@@ -659,7 +867,7 @@ void main(uint3 id : SV_DispatchThreadID)
     // (1.3.5) velocidad local SUAVIZADA en el tiempo (reproyectada; ~5 imagenes): con la de cada imagen la bajada del efecto al girar
     // iba y venia con el ruido de los vectores y era ella misma un parpadeo
     float spd = spPrev + (mvMax - spPrev) * (mvMax > spPrev ? 0.5 : 0.12);   // (1.3.6: baja deprisa al empezar a girar, vuelve despacio al parar: sin 'respirar')
-    Hud[p] = float4(hud, len, spd, toneN);
+    Hud[p] = float4(movingPatch>.90 && hud<.1 ? -.015625 : hud, len, spd, toneN);
 }";
 
         // 8. Filtro espacial que respeta los bordes (3x3 con paso 2-3 segun lo que lleva acumulado): peso por distancia, por parecido del
@@ -778,17 +986,58 @@ void main(uint3 id : SV_DispatchThreadID)
     }
     float confidence = 1.0 - smoothstep(0.03, 0.12, change);
     float inst = max(abs(lc - lr) - 1.5 * change, 0.0);
-    float fp = FlkP.SampleLevel(L, uvp, 0);
+    // En luz fija guardamos la diferencia con el factor recién emitido.
+    // Valores negativos distinguen el residuo de la envolvente de ruido.
+    // Si hay desoclusión o la señal cambia, no se reutiliza el residuo.
+    // This field switches between signed residual and positive variance.
+    // Linear interpolation across both encodings is not a valid history.
+    float history = FlkP.Load(int3(clamp(int2(pp),int2(0,0),mx),0));
+    float fp = max(0,history);
     float fe = confidence * lerp(fp, inst, inst > fp ? 0.5 : 0.12);
-    Flk[p] = fe;
     float s = smoothstep(Lo, Hi, fe);
     float slow = 1.0 - smoothstep(0.5 * Vmax, Vmax, length(mv));
-    float w = K * s * slow * confidence;
     float4 h = Prev.SampleLevel(L, uvp, 0);
-    h.rgb = clamp(h.rgb, fmin - 0.06, fmax + 0.06);
-    float3 r = lerp(c.rgb, h.rgb, w);
-    // (el efecto solo se baja donde parpadea de verdad: de alto a 4x alto; medido, con el mismo umbral que la mezcla bajaba el efecto en todo lo que se mueve)
-    r = lerp(r, 1.0, Aten * smoothstep(Hi, 4.0 * Hi, fe));
+    // El relieve estimado puede variar aunque la señal no lo haga.
+    // Promediar el factor de luz, nunca el color de la captura.
+    float3 delta = abs(h.rgb-c.rgb);
+    float drift = max(delta.r,max(delta.g,delta.b));
+    float sameSurface = (1-smoothstep(.012,.065,max(change,abs(lc-lr))))
+        * (1-smoothstep(.025,.11,abs(h.a-lc)));
+    float range = 1-smoothstep(.052,.15,drift);
+    float keep = sameSurface*range;
+    float w = K * max(s*range,.87*keep) * slow * confidence;
+    float eps = lerp(.016,.052,keep);
+    h.rgb = clamp(h.rgb, fmin - eps, fmax + eps);
+    float3 energy = float3(.2126,.7152,.0722);
+    float previous = history+1;
+    float stepNow = dot(c.rgb-h.rgb,energy);
+    bool steady = keep>.96 && slow>.92 && K>0 && fe<Lo;
+    bool tracked = steady && abs(previous)<.064;
+    // Un cambio sostenido sí debe pasar. Si la iluminación alterna de signo
+    // con la misma superficie, cancelar el vaivén solo en la luminancia.
+    float repeat = tracked && previous*stepNow>0 ? smoothstep(.003,.022,abs(previous)) : 0;
+    // Keep fine relief from sparkling under subpixel camera motion or small
+    // capture noise. A sustained ramp and a changed surface continue to pass.
+    float phaseShift = smoothstep(.15,.80,length(mv));
+    float jitter = max(phaseShift,smoothstep(.001,.005,fe));
+    float continuity = sameSurface*(1-smoothstep(.085,.15,drift))*slow*confidence;
+    // A small oscillating residual may survive the spatial clamp when a
+    // subpixel pan alternates the sampling phase. Stabilize the light factor
+    // only, retaining the current capture and the response to a real ramp.
+    float noisyBlend = jitter*(1-repeat);
+    float residual = smoothstep(.008,.028,drift)*(1-smoothstep(.062,.11,drift));
+    float stableWeight=K*(1+.085*residual*noisyBlend*phaseShift);
+    w = lerp(w,min(max(K,.94),stableWeight)*continuity,noisyBlend);
+    float3 r = lerp(c.rgb,h.rgb,w*(1-(.5-.30*jitter)*repeat));
+    if (tracked && previous*stepNow<0)
+    {
+        float mid = .5*(dot(c.rgb+h.rgb,energy)+previous);
+        float flip = smoothstep(.003,.014,abs(stepNow-previous))*saturate(K*1.1);
+        r += clamp(mid-dot(r,energy),-.025,.025)*flip;
+    }
+    r = lerp(r, 1.0, Aten * smoothstep(Hi, 4.0 * Hi, fe)*(1-keep));
+    Flk[p] = steady ? clamp(dot(c.rgb-r,energy),-.062,.062)-1 : fe;
+
     Out[p] = float4(r, c.a);
 }";
 
@@ -814,11 +1063,10 @@ void main(uint3 id : SV_DispatchThreadID)
     float4 he0 = He.Load(int3(p, 0));
     float4 c0 = Col.Load(int3(p, 0));
     float h0 = he0.x, l0 = c0.a;
-    float len = Hud.Load(int3(p, 0)).y;
-    // (1.3.7) radio mas corto (antes paso 3 / 2: ~3 px de trabajo que cruzaban siluetas) y edge-stopping muy estricto: pesos de relieve y luma x EdgeK,
-    // el borde de Sobel de la luma de aqui los aprieta aun mas, y la luma del PUNTO MEDIO del paso (un borde estrecho entre dos tomas parecidas) cuenta
-    int st = max(1, (int)StepMax - (len < 4 ? 0 : 1));
-    float sg = 0;
+    // Never switch footprints when reprojection fails. The history weight already
+    // tracks disocclusions. Alternating taps made still lit detail shimmer.
+    int st = max(1, (int)StepMax - 1);
+    float sg = 0, fineRough = 0;
     {
         int2 mx = int2(WW - 1, WH - 1);
         float a0 = Col.Load(int3(clamp(p + int2(-1, -1), int2(0, 0), mx), 0)).a, a1 = Col.Load(int3(clamp(p + int2(0, -1), int2(0, 0), mx), 0)).a, a2 = Col.Load(int3(clamp(p + int2(1, -1), int2(0, 0), mx), 0)).a;
@@ -826,14 +1074,19 @@ void main(uint3 id : SV_DispatchThreadID)
         float d0 = Col.Load(int3(clamp(p + int2(-1, 1), int2(0, 0), mx), 0)).a, d1 = Col.Load(int3(clamp(p + int2(0, 1), int2(0, 0), mx), 0)).a, d2 = Col.Load(int3(clamp(p + int2(1, 1), int2(0, 0), mx), 0)).a;
         float gx = (a2 + 2 * b2 + d2) - (a0 + 2 * b0 + d0), gy = (d0 + 2 * d1 + d2) - (a0 + 2 * a1 + a2);
         sg = sqrt(gx * gx + gy * gy);
+        // Un Sobel pequeño no implica una superficie lisa: los granos
+        // y las juntas opuestas se cancelan en la primera derivada.
+        float4 lap = abs(float4(b0+b2,a1+d1,a0+d2,a2+d0)-2*l0);
+        fineRough = dot(lap,.125);
     }
     float kE = EdgeK * (1.0 + 3.0 * smoothstep(0.05, 0.3, sg));
-    float4 acc = 0; float ws = 0; float lsum = 0;
+    float4 acc = 0; float ws = 0; float lsum = 0, floorSqr = 0;
     [unroll] for (int y = -1; y <= 1; y++) [unroll] for (int x = -1; x <= 1; x++)
     {
         int2 q = clamp(p + int2(x, y) * st, int2(0, 0), int2(WW - 1, WH - 1));
         float lq = Col.Load(int3(q, 0)).a;
         lsum += lq;
+        if (y>=0) floorSqr += (lq-l0)*(lq-l0);
         float lm = Col.Load(int3(clamp(p + int2(x, y) * st / 2, int2(0, 0), int2(WW - 1, WH - 1)), 0)).a;
         float w = exp(-0.5 * (x * x + y * y)) * exp(-abs(He.Load(int3(q, 0)).x - h0) * 6.0 * kE) * exp(-(abs(lq - l0) + abs(lm - l0)) * 10.0 * kE) * (1.0 - smoothstep(0.05, 0.12, max(abs(lq - l0), abs(lm - l0))));
         acc += Hist.Load(int3(q, 0)) * w; ws += w;
@@ -846,6 +1099,12 @@ void main(uint3 id : SV_DispatchThreadID)
         hud = max(hud, Hud.Load(int3(clamp(p + o, int2(0, 0), int2(WW - 1, WH - 1)), 0)).x);
     }
     float scene = 1 - HudOn * smoothstep(0.20,0.54,hud);
+    [branch] if (scene<=0 && Dbg==0)
+    {
+        Out[p]=float4(1,1,1,l0);
+        OutR[p]=0;
+        return;
+    }
     float prot = scene * (1 - 0.7 * smoothstep(0.22, 0.45, he0.y));
     // (1.3.5: muchos fallos al mover la camara) Al girar / panear rapido el relieve estimado cambia de una imagen a otra (paralaje, lo que
     // entra en pantalla) y el efecto fuerte se ve temblar y arrastrarse: se baja con la velocidad local suavizada en el tiempo (paso 7, px
@@ -1031,7 +1290,33 @@ void main(uint3 id : SV_DispatchThreadID)
                      (1.0 - smoothstep(0.038, 0.13, max(he0.y, sg * 0.45)));
         float surface = flat * smoothstep(0.43, 0.61, v) * smoothstep(0.035, 0.095, l0)
                         * (1.0 - smoothstep(0.66, 0.82, l0)) * (1.0 - smoothstep(6.0, 27.0, speed));
-        [branch] if (surface > 0.03)
+        // Solo una región lisa y continua admite reflexión. Combinar el
+        // relieve fino con el entorno inferior y lateral para no convertir
+        // cada piedra de una calzada en un pequeño espejo independiente.
+        float roughness = max(fineRough,sqrt(floorSqr*.20));
+        surface *= 1-smoothstep(.0035,.018,roughness);
+        [branch] if (surface>.015)
+        {
+            float2 baseUV = center*isz;
+            float2 offset = max(5.0,WH*.018)*isz;
+            float4 a = Col.SampleLevel(L,baseUV+offset*float2(-1,.35),0);
+            float4 b = Col.SampleLevel(L,baseUV+offset*float2(1,.35),0);
+            float4 d = Col.SampleLevel(L,baseUV+offset*float2(-.43,1),0);
+            float4 e = Col.SampleLevel(L,baseUV+offset*float2(.43,1),0);
+            float4 dl = float4(a.a,b.a,d.a,e.a)-l0;
+            float spreadL = sqrt(.25*dot(dl,dl));
+            float3 chroma = abs(a.rgb+b.rgb+d.rgb+e.rgb-4*c0.rgb);
+            float grain = max(spreadL,.13*max(chroma.r,max(chroma.g,chroma.b)));
+            // Equal-luma mineral pigments can have opposing hues whose mean
+            // cancels out. Test chroma variation in the existing receiver taps.
+            float2 hueA = a.rb-a.g, hueB = b.rb-b.g;
+            float2 hueD = d.rb-d.g, hueE = e.rb-e.g;
+            float2 minerals = abs(hueA-hueB)+abs(hueD-hueE);
+            grain = max(grain,.12*max(minerals.x,minerals.y)/(.12+yl));
+            roughness = max(roughness,.64*grain);
+            surface *= 1-smoothstep(.006,.026,grain);
+        }
+        [branch] if (surface > 0.015)
         {
             float rangePx = max(1.0, RRange * WH);
             float rise = max(1.0, rangePx / 16.0);
@@ -1043,7 +1328,7 @@ void main(uint3 id : SV_DispatchThreadID)
                 float y = center.y - j * rise;
                 if (y < 0.36 * WH) break;
                 float lq = Col.SampleLevel(L, float2(center.x,y) * isz, 0).a;
-                if (abs(lq - l0) > 0.08) { hit = y; break; }
+                if (abs(lq-l0)>.105) { hit=y; break; }
             }
             if (hit > 0)
             {
@@ -1052,7 +1337,7 @@ void main(uint3 id : SV_DispatchThreadID)
                 {
                     float mid = 0.5 * (hit + bottom);
                     float lq = Col.SampleLevel(L, float2(center.x,mid) * isz, 0).a;
-                    if (abs(lq - l0) > 0.08) hit = mid; else bottom = mid;
+                    if (abs(lq-l0)>.105) hit=mid; else bottom=mid;
                 }
                 float dd = center.y - (hit + bottom) * 0.5;
                 float dn = saturate(dd / rangePx);
@@ -1062,8 +1347,14 @@ void main(uint3 id : SV_DispatchThreadID)
                 float left = Col.SampleLevel(L, contact - side, 0).a;
                 float right = Col.SampleLevel(L, contact + side, 0).a;
                 // Un solo trazo vertical o una letra no forman una superficie.
-                float support = smoothstep(0.04, 0.095, min(abs(left - l0), abs(right - l0)));
-                support *= (left-l0)*(right-l0)>0 ? 1.0 : 0.0;
+                float support = smoothstep(.10,.19,min(abs(left-l0),abs(right-l0)));
+                support *= smoothstep(.008,.028,(left-l0)*(right-l0));
+                // No reflejar una pequeña mancha que comparte el color del
+                // borde pero no la altura del contacto con el suelo.
+                float2 beside = float2(max(5.0,WH*.016)*isz.x,0);
+                float2 foot = float2(center.x, bottom+2.0)*isz;
+                float2 floorL = float2(Col.SampleLevel(L,foot-beside,0).a,Col.SampleLevel(L,foot+beside,0).a);
+                support *= 1-smoothstep(.012,.050,max(abs(floorL.x-l0),abs(floorL.y-l0)));
                 float4 sourceMask = Hud.SampleLevel(L, mirror, 0);
                 float4 lineMask = Hud.SampleLevel(L, contact, 0);
                 float visible = 1.0 - smoothstep(0.15, 0.55, max(sourceMask.x, lineMask.x));
@@ -1078,14 +1369,24 @@ void main(uint3 id : SV_DispatchThreadID)
                 visible *= smoothstep(0.025, 0.085, mirror.y) * (1.0 - smoothstep(0.68, 1.0, dn));
                 // The flat surface itself is the evidence. Applying the detail mask
                 // here again erased reflections precisely on smooth floors.
-                float amount = saturate(Refl) * surface * scene * visible * support * (0.38 + 0.62 * (1-dn));
+                float flowError = max(floorMv.z,sourceMv.z);
+                visible *= 1-smoothstep(.022,.11,flowError);
+                // Incidencia más rasante cerca del horizonte. El ajuste es
+                // un máximo, no la opacidad uniforme de un espejo.
+                float grazing = saturate((1-v)/.57);
+                float gloss = 1-smoothstep(.001,.016,roughness);
+                float fresnel = (.19+.40*grazing*grazing)*(.42+.58*gloss);
+                float amount = saturate(Refl)*surface*scene*visible*support*fresnel*(1-.69*dn);
                 [branch] if (amount > 0.002)
                 {
-                    float2 spread = float2(0, (1.0 + 5.0 * dn) * isz.y);
+                    float radius = 1.0+5.0*dn+3.0*(1-gloss);
+                    float2 spread = float2(0,radius*isz.y);
                     float3 sharp = Col.SampleLevel(L, mirror, 0).rgb;
-                    float3 soft = CCol.SampleLevel(L, mirror, 0).rgb * 0.5 +
-                        (CCol.SampleLevel(L, mirror + spread, 0).rgb + CCol.SampleLevel(L, mirror - spread, 0).rgb) * 0.25;
-                    float3 rc = lerp(sharp, soft, saturate(0.24 + 1.45 * dn));
+                    float2 blurX = float2(.72*radius*isz.x,0);
+                    float3 soft = CCol.SampleLevel(L,mirror,0).rgb*.36 +
+                        (CCol.SampleLevel(L,mirror+spread,0).rgb+CCol.SampleLevel(L,mirror-spread,0).rgb+
+                         CCol.SampleLevel(L,mirror+blurX,0).rgb+CCol.SampleLevel(L,mirror-blurX,0).rgb)*.16;
+                    float3 rc = lerp(soft,sharp,.35*gloss*(1-dn));
                     rf = float4(rc * amount, amount);
                     // Reproject only current valid hits. The mask is never held
                     // across a missing contact, exposed surface, text or a cut.
@@ -1096,13 +1397,16 @@ void main(uint3 id : SV_DispatchThreadID)
                         float3 prior = old.rgb / max(.002,old.a);
                         float3 dcol = abs(prior-rc);
                         float err = max(dcol.x,max(dcol.y,dcol.z));
-                        float stable = (1-smoothstep(.055,.185,err))
+                        float stable = (1-smoothstep(.06,.18,err))
                             * (1-smoothstep(.015,.09,max(floorMv.z,sourceMv.z)))
                             * (1-smoothstep(1.0,5.0,diffMv))
                             * (1-smoothstep(.18,.67,abs(old.a-amount)/amount));
                         float3 nearColor = clamp(prior,min(sharp,soft)-.042,max(sharp,soft)+.042);
-                        rc = lerp(rc,nearColor,.68*stable);
-                        amount = lerp(amount,clamp(old.a,amount*.82,amount*1.14),.52*stable);
+                        // A smooth receiver with a stable source can integrate
+                        // subpixel noise longer. Release on an illumination change.
+                        float still=1-smoothstep(.010,.045,err);
+                        rc = lerp(rc,nearColor,(.78+.115*still)*stable);
+                        amount = lerp(amount,clamp(old.a,amount*.73,amount*1.21),(.68+.16*still)*stable);
                         rf = float4(rc*amount,amount);
                     }
                 }
@@ -1120,9 +1424,10 @@ void main(uint3 id : SV_DispatchThreadID)
         // 4 muestras de alrededor pesadas por su parecido de luma con el pixel (sin halos: el efecto no cruza los bordes de los objetos).
         // c0: ancho y alto de la entrada, depuracion | c1: ancho y alto de trabajo como float, factor
         public const string Comp = @"
-cbuffer C : register(b0) { uint FW, FH, Dbg, RefOn; float WWf, WHf, Sf, P1; float ChromaLo, ChromaHi, LiftRoom, SatUp; uint4 P4; }
+cbuffer C : register(b0) { uint FW, FH, Dbg, RefOn; float WWf, WHf, Sf, HudOn; float ChromaLo, ChromaHi, LiftRoom, SatUp; uint4 P4; }
 Texture2D<float4> Filt : register(t0);
 Texture2D<float4> Ref : register(t1);
+Texture2D<float4> Mask : register(t3);
 RWTexture2D<unorm float4> Dst : register(u0);
 [numthreads(16, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
@@ -1137,6 +1442,14 @@ void main(uint3 id : SV_DispatchThreadID)
     int2 b = int2(floor(w + 0.5));
     float2 t = w - b;
     int2 mx = int2(WWf - 1, WHf - 1);
+    // La difusión y el reescalado se hacen después del filtro. Impedir que
+    // vuelvan a pintar texto, iconos o reflejos sobre el HUD ya protegido.
+    float ui = 0;
+    if (HudOn>0 && Dbg==0)
+    {
+        ui = smoothstep(.20,.54,Mask.Load(int3(clamp(b,int2(0,0),mx),0)).x);
+        if (ui>=1) return;
+    }
     float ly = dot(c.rgb, float3(0.2126, 0.7152, 0.0722));
     float3 acc = 0; float4 accR = 0; float ws = 0;
     // No source reflection exists above the horizon, including the 3x3 footprint.
@@ -1184,7 +1497,7 @@ void main(uint3 id : SV_DispatchThreadID)
     }
     if (Dbg == 1 || Dbg == 2) r = k;
     else if (Dbg == 3) r = lerp(c.rgb, float3(1, 0, 0), k.x);
-    Dst[id.xy] = float4(saturate(r), c.a);
+    Dst[id.xy] = float4(lerp(saturate(r),c.rgb,ui), c.a);
 }";
     }
 }

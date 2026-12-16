@@ -108,12 +108,133 @@ test('Apply releases focus before the command, queues a rapid reopen and restore
   const refresh=env.qcCap({op:'estado'});
   await tick();
   assert.deepEqual(log,['close','hide','set']);
+  assert.equal((await refresh).e.res,'aplicando');
   release();
-  await Promise.all([applying,refresh]);
+  await applying;
+  await env.qcCap({op:'estado'});
   assert.deepEqual(log,['close','hide','set','read']);
   env.qcOpen=true;result='no: señal perdida';
   await env.qcCap(input);
   assert.equal(log.at(-1)[0],'ce');
   assert.equal(log.at(-1)[1].error,'señal perdida');
   assert.deepEqual(log.at(-1)[1].retry,input.pares);
+});
+
+test('un cambio de modo no descarta el tipo de FG ni envía antes el multiplicador',async()=>{
+  let wrote;
+  const capture=quickCapture(({op,pares=[]})=>{
+    if(op==='set') wrote=JSON.parse(JSON.stringify(pares));
+    const selected=Object.fromEntries(pares);
+    const row=(id,vals)=>({id,nombre:id,vals,txts:vals,activa:true,
+      sel:vals.indexOf(selected[id]||vals[0]),orig:0,seccion:'Imagen'});
+    const tipo=row('tipo',['vfg','efg']);
+    if(selected.modo)tipo.orig=tipo.sel; // motor anterior que recalculaba el origen
+    return {e:{res:op==='probar'?'probado':'ok',puede:'si',filas:[
+      row('efgmul',['2','3']),tipo,row('fg',['0','1']),row('modo',['60','30'])]}};
+  });
+  await capture.load();
+  for(const id of ['modo','fg','tipo','efgmul']){
+    capture.act('capF',id,1); await tick();
+  }
+  capture.act('capApply');await tick();
+  assert.deepEqual(wrote,[['modo','30'],['fg','1'],['tipo','efg'],['efgmul','3']]);
+});
+test('el menú espera la imagen y permite reintentar un valor ya guardado',async()=>{
+  let value='aplicando', requests=0;
+  const capture=quickCapture(({op,pares})=>{
+    requests++;
+    const s=state(pares,op==='probar'?'probado':value);
+    const row=s.e.filas[0];
+    row.sel=row.orig=1;
+    return s;
+  });
+  await capture.load();
+  assert.match(capture.body(),/Comprobando los ajustes/);
+  capture.act('capF','efglat',1);await tick();
+  assert.equal(requests,1);
+  value='ok';await capture.vivo();
+  assert.doesNotMatch(capture.body(),/Comprobando los ajustes/);
+  await capture.load({error:'Sin confirmar',retry:[['efglat','1']]});
+  assert.match(capture.body(),/capApply/);
+  capture.act('capApply');await tick();
+  assert.match(capture.body(),/Hecho/);
+});
+test('el acuse inicial y otros números de orden nunca confirman el perfil',async()=>{
+  const src=fs.readFileSync(path.resolve(__dirname,'../lib/ce.js'),'utf8');
+  let ms=0,seen=0;
+  const env={Date:{now:()=>ms},setTimeout:f=>{ms+=500;f();},
+    estadoLee:()=>ms<500?{n:39,res:'ok'}:{n:40,res:ms<7500?'aplicando':'ok'}};
+  vm.runInNewContext(src.slice(src.indexOf('async function espera(n,'),src.indexOf('const PIDE =')),env);
+  assert.equal((await env.espera(40,6000,()=>seen++)).res,'ok');
+  assert.equal(seen,1);
+  assert.equal(ms,7500);
+  env.estadoLee=()=>({n:40,res:'aplicando'});
+  assert.equal(await env.espera(40,6000),null);
+  ms=0;
+  assert.equal(await env.espera(40,6000,undefined,()=>ms<500),null);
+  assert.equal(ms,500);
+});
+test('el estado no pisa la orden pendiente al reabrir el menú y una vista previa termina antes de aplicar',async()=>{
+  const src=fs.readFileSync(path.resolve(__dirname,'../main.js'),'utf8');
+  let n=0,finish,confirm;
+  const env={qcSeq:5,ceGen:10,qcOpen:false,ceMode:'cap',ceRunning:async()=>true,logErr:e=>{throw e;},
+    ce:{orden:()=>++n,globales:()=>[],espera:async(id,ms,callback)=>{
+      if(id===1)await new Promise(r=>finish=r);
+      if(id===2){callback({n:2,res:'aplicando'}); await new Promise(r=>confirm=r);}
+      return {n:id,res:'ok'};
+    }}};
+  vm.runInNewContext(src.slice(src.indexOf('let qcProfileWrite ='),src.indexOf('function qcClose(')),env);
+  const a=env.qcCap({op:'probar',pares:[['tipo','efg']]});
+  const b=env.qcCap({op:'set',pares:[['tipo','efg']]});
+  await tick();assert.equal(n,1);
+  finish();await a;await tick();
+  assert.equal(n,2);
+  assert.equal((await env.qcCap({op:'estado'})).e.res,'aplicando');
+  assert.equal(n,2);
+  confirm();assert.equal((await b).e.res,'ok');
+  assert.equal((await env.qcCap({op:'estado'})).e.n,3);
+});
+
+test('un fallo después de reabrir permite reintentar solo en el mismo juego',async()=>{
+  const src=fs.readFileSync(path.resolve(__dirname,'../main.js'),'utf8');
+  let n=0, finish, juego='Juego A';
+  const env={qcSeq:5,ceGen:10,qcOpen:false,ceMode:'cap',ceRunning:async()=>true,logErr:e=>{throw e;},
+    ce:{orden:()=>++n,globales:()=>[],espera:async(id,ms,callback)=>{
+      if(ms===6000){
+        callback({n:id,res:'aplicando',juego});
+        await new Promise(r=>finish=r);
+        return {n:id,res:'no: sin imagen',juego};
+      }
+      return {n:id,res:'ok',juego};
+    }}};
+  vm.runInNewContext(src.slice(src.indexOf('let qcProfileWrite ='),src.indexOf('function qcClose(')),env);
+  for(const cambio of [false,true]) {
+    env.qcOpen=false;
+    const set=env.qcCap({op:'set',pares:[['tipo','efg']]});
+    await tick(); env.qcSeq++;env.qcOpen=true;
+    assert.equal((await env.qcCap({op:'estado'})).e.res,'aplicando');
+    finish();await set;
+    if(cambio) juego='Juego B';
+    const result=await env.qcCap({op:'estado'});
+    if (cambio) assert.equal(result.restore,undefined);
+    else {
+      assert.equal(result.restore.error,'sin imagen');
+      assert.deepEqual(result.restore.retry,[['tipo','efg']]);
+    }
+    assert.equal((await env.qcCap({op:'estado'})).restore,undefined);
+  }
+});
+
+test('la recuperación del estado conserva el aviso y el valor que falló',async()=>{
+  let turn=0;
+  const capture=quickCapture(({op,pares})=>{
+    if(++turn===1) return state([], 'aplicando');
+    if(op==='estado') return {...state([],'ok'),restore:{error:'No se confirmó',retry:[['efglat','1']]}};
+    return state(pares,'probado');
+  });
+  await capture.load();
+  await capture.vivo();
+  assert.match(capture.body(),/No se confirmó/);
+  assert.match(capture.body(),/capApply/);
+  assert.equal(turn,3);
 });

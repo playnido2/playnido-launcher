@@ -557,7 +557,17 @@ namespace ConsoleEnhancer
             "notification settings", "system language", "screen reader", "system software" };
         static readonly Regex JugadoRx = new Regex(@"\b(jugado|played)\s*\d+\s*(h|min|horas?|hours?)\b|\b(ps4|ps5)\s*[|]|\|\s*(ps4|ps5)\b", RegexOptions.CultureInvariant);
 
+        // Playnido: texto de páginas del sistema incluso sin el reloj del inicio.
+        static readonly string[] FrasesSwitch = {
+            "tarjetas de juego virtuales", "virtual game cards", "nintendo eshop", "menu home", "home menu",
+            "configuracion de la consola", "todos los programas", "nintendo switch online", "nintendo switch 2 edition upgrade",
+            "cambiar el orden o el modo de sujecion", "change grip/order", "change grip order", "buscar mandos",
+            "buscar controles", "controllers and sensors", "mandos y sensores", "vincular una cuenta nintendo",
+            "transferir los datos de guardado", "archivo rapido", "archivar programas", "quick archive",
+            "gestion de datos", "data management", "guardar datos en la nube", "save data cloud", "consultar los puntos de oro" };
         static readonly string[] FrasesXbox = {
+            "mis juegos y aplicaciones", "my games and apps", "my games & apps", "instalaciones remotas", "remote installs",
+            "personalizar la guia", "customize the guide", "estado en linea", "appear offline", "grupos y chats",
             "mis juegos y aplicaciones", "my games & apps", "my games and apps", "biblioteca completa", "full library",
             "perfil y sistema", "profile & system", "profile and system", "fiesta y chats", "parties & chats", "parties and chats",
             "microsoft store", "game pass", "opciones de tv y pantalla", "tv & display options", "dispositivos y conexiones",
@@ -572,7 +582,8 @@ namespace ConsoleEnhancer
             frase = null;
             if (string.IsNullOrEmpty(ocr)) return false;
             string n = Normal(ocr);
-            string[] list = c.Familia == "playstation" ? FrasesPs : c.Familia == "xbox" ? FrasesXbox : null;
+            string[] list = c.Familia == "playstation" ? FrasesPs : c.Familia == "xbox" ? FrasesXbox : c.Familia == "nintendo" ? FrasesSwitch : null; // Playnido
+            if (c.Familia == "playstation" && (n.Contains("estado online") || n.Contains("cambiar estado en linea") || n.Contains("centro de bienvenida") || n.Contains("switcher") && n.Contains("close game"))) { frase="PS5"; return true; }
             if (list == null) return false;
             foreach (string t in list) if (n.Contains(t)) { frase = t; return true; }
             if (c.Familia == "playstation")

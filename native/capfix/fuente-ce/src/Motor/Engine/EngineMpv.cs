@@ -298,6 +298,7 @@ namespace ConsoleEnhancer.Motor
                                 frameEvent.Set();
                             }
                         }
+                        else if (m == "nido-menu") SetRtMenu(Arg(c, 2), Clock.Now);
                         else if (m == "switch2-osd-quitar") { osd.Hide(); frameEvent.Set(); }   // (1.3.13: textos de la app en No: fuera ya)
                         else if (m == "switch2-audio") { if (power != null) power.Audio(Arg(c, 2)); }
                         else if (m == "switch2-signal-ack")

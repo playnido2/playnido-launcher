@@ -927,3 +927,24 @@ test('Migration retains the FPS target, removes obsolete modes and honours expli
   c.on=true;
   assert.equal(fps._t.plan(f.g).pick.fg,'dlssg');
 });
+
+for (const gpu of ['nvidia','amd','intel','basic']) test('El objetivo global prepara un juego instalado sin perfil previo en '+gpu,async t=>{
+  const f=await setup(t,gpu,'{"MaxFPS":30,"VSync":true,"Menu":{"MaxFPS":30}}');
+  delete f.s.cfgAuto;
+  delete f.config.fpsObj.games[f.key];
+  f.g.installed=true;
+  f.deps.installed=()=>[f.g];
+  await fps.ipc('set',{fps:60});
+  t.mock.timers.tick(360);
+  // No abrir la ficha del juego. El trabajo debe completarse en segundo plano.
+  const realWait=require('node:timers/promises').setImmediate;
+  const end=Date.now()+5000;
+  while(Date.now()<end && !(state.gcfg[f.key]?.sets?.length && !state.gcfg[f.key]?.pend)) {
+    await realWait();
+    if(f.errors.length)break;
+  }
+  assert.deepEqual(f.errors,[]);
+  assert.equal((await f.read()).MaxFPS,60);
+  assert.equal((await f.read()).Menu.MaxFPS,30);
+  await f.undo();
+});

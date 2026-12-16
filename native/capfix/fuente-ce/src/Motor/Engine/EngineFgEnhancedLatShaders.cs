@@ -152,7 +152,7 @@ RWTexture2D<float4> Gm : register(u1);
 SamplerState Lin : register(s0);
 static float2 inv0, invB, gX, pRef;
 static float bestS;
-static float2 bestM;
+static float2 bestM, lastM;
 static float G[12], Gp[12];
 static bool gOk, gpOk, useZ, useN;
 static float sc;
@@ -207,10 +207,31 @@ float Cost(float2 x, float2 m)
     float2 vp = p.xz-p.yw, vc = c.xz-c.yw;
     float sameDir = dot(vp,vc)*rsqrt(max(1e-6,dot(vp,vp)*dot(vc,vc)));
     float alignment = smoothstep(.036,.090,min(dot(vp,vp),dot(vc,vc))) * smoothstep(.42,.88,sameDir) * (1-smoothstep(.036,.16,abs(pc-cc)));
-    D -= alignment * min(0.145,0.076 + 0.9*D);
+    // El gradiente central se anula en brazos o cables finos: ambos lados
+    // caen sobre el fondo. Contrastar cada flanco con el centro por separado.
+    float4 jp = p-pc, jc = c-cc;
+    float4 both = min(abs(jp),abs(jc)) * step(0,jp*jc);
+    float ridge = max(min(both.x,both.y)*step(0,jp.x*jp.y),min(both.z,both.w)*step(0,jp.z*jp.w));
+    float thin = smoothstep(.045,.16,ridge) * (1-smoothstep(.018,.10,abs(pc-cc)));
+    D -= max(.69*thin,alignment) * min(0.145,0.076 + 0.9*D);
+    // Fuera de un barrido plano, el píxel que viaja con un personaje
+    // tapa fondo de un lado y destapa por el otro. La cámara no explica
+    // ninguno de esos puntos aunque coincidan sus dos centros.
+    float2 relative = m-gX;
+    [branch] if (gOk && !plOn && dot(relative,relative)>2.25 && abs(pc-cc)<.065)
+    {
+        float arrives = abs(cc-Lp1(qc-gX));
+        float leaves = abs(pc-Lc1(qp+gX));
+        float cover = smoothstep(.05,.16,min(arrives,leaves))*(1-smoothstep(.011,.065,abs(pc-cc)));
+        D -= .085*cover;
+    }
     float2 mp = Fp.SampleLevel(Lin, qp * invB, 0).xy;
     float2 mc = -Fc.SampleLevel(Lin, qc * invB, 0).xy;
     float Ep = length(mp - m), Ec = length(mc - m);
+    // El cero es una hipótesis de último recurso. En las zonas lisas de un
+    // personaje en movimiento un tono uniforme no demuestra que esté quieto.
+    if (dot(m,m)<.01 && gOk && !plOn && !StillAt(x))
+        D += .046*smoothstep(1.0,4.0,min(Ep,Ec))*(1-max(thin,alignment));
     [branch] if ((Flags & 128) != 0 && gOk && Ec>0.01)
     {
         // (1.3.3, EFGLAT r10) DESTAPADO EN LA ACTUAL: si la muestra de la actual no casa con la anterior por su propio vector (lo recien
@@ -270,7 +291,10 @@ float Cost(float2 x, float2 m)
 void Try(float2 x, float2 m)
 {
     // Many neighbouring blocks propose the same vector on pans and still frames.
-    [branch] if (bestS < 1e8 && all(m == bestM)) return;
+    // La ida y la vuelta de un bloque suelen ofrecer el mismo vector.
+    // Evitar repetir el coste incluso cuando la propuesta no ganó.
+    [branch] if (bestS < 1e8 && (all(m==bestM) || all(m==lastM))) return;
+    lastM = m;
     float s = Cost(x, m);
     if (s < bestS) { bestS = s; bestM = m; }
 }
@@ -279,6 +303,9 @@ void Try(float2 x, float2 m)
 // mueve por su cuenta (no sigue al global) no se toca. Va en la ultima vuelta, como el stick (Flags 2048)
 float2 Brake(float2 x, float2 bm, float t)
 {
+#ifdef CAMERA_FIN
+    return bm;
+#else
     if (!gOk || !gpOk) return bm;
     float2 gx0 = EvalG(x, false);
     float2 gc = EvalG(x - t * gx0, false);
@@ -289,6 +316,7 @@ float2 Brake(float2 x, float2 bm, float t)
     float inv = dot(gc, gp) < 0 ? 1 : 0;
     float k = max(inv, saturate((0.6 - ln / lp) / 0.3));
     return bm - gc * k;
+#endif
 }
 [numthreads(16, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
@@ -307,7 +335,7 @@ void main(uint3 id : SV_DispatchThreadID)
     useN = gOk && (Flags & 32) != 0;
     sc = W0 / 1920.0;
     int2 b0 = int2(floor((x - 4) / 8));
-    bestS = 1e9; bestM = 0;
+    bestS = 1e9; bestM = 0; lastM = 0;
     [loop] for (int i = 0; i < 4; i++)
     {
         int2 b = clamp(b0 + int2(i & 1, i >> 1), int2(0, 0), int2(BX - 1, BY - 1));
@@ -321,8 +349,14 @@ void main(uint3 id : SV_DispatchThreadID)
     Try(x, -Fc1.SampleLevel(Lin, u1, 0).xy * 2);
     Try(x, -Fc3.SampleLevel(Lin, x / (64.0 * float2(b3)), 0).xy * 8);
     float2 m0 = bestM;
-    Try(x, Fp.SampleLevel(Lin, (x - T * m0) * invB, 0).xy);
-    Try(x, -Fc.SampleLevel(Lin, (x + (1 - T) * m0) * invB, 0).xy);
+    // Ante una discontinuidad, la mezcla bilineal de dos movimientos
+    // pertenece a una capa inexistente. Mantener el vector observado.
+    float2 pp = x-T*m0, pc = x+(1-T)*m0;
+    float2 mp = Fp.SampleLevel(Lin,pp*invB,0).xy, mc = -Fc.SampleLevel(Lin,pc*invB,0).xy;
+    float2 up = Fp.Load(int3(clamp(int2(pp*.125),0,int2(BX-1,BY-1)),0)).xy;
+    float2 uc = -Fc.Load(int3(clamp(int2(pc*.125),0,int2(BX-1,BY-1)),0)).xy;
+    Try(x,dot(up-mp,up-mp)>.005 ? up : mp);
+    Try(x,dot(uc-mc,uc-mc)>.005 ? uc : mc);
     if (gOk && (Flags & 1)) Try(x, EvalG(x - t * gX, false));
     if ((Flags & 2048) != 0) bestM = Brake(x, bestM, t);
     if (gOk && (Flags & 1024) != 0)
@@ -637,6 +671,7 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
     // SIN esto (en la eleccion se probo y el vector acelerado casaba peor con el pasado y perdia siempre). Aceleracion limitada a la mitad de
     // la velocidad (+1) contra el ruido; si se invierte, nada (eso es Brake)
     float2 Da = 0, Gac = 0; bool acOk = false;
+    float cameraRadiusSq = 0;
 #ifdef ACEL
     {
         float4 ga = Gm[uint2(0, 0)], gb = Gm[uint2(1, 0)], gq = Gm[uint2(2, 0)], gd = Gm[uint2(3, 0)];
@@ -648,6 +683,35 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
             float2 g0 = EvG(xa, ga, gb, gq);
             float2 gc = EvG(xa - ta * g0, ga, gb, gq);
             float2 gp = EvG(xa - ta * g0 - gc, pa, pb, pq);
+#ifdef CAMERA_FIN
+            // Keep the observed velocity for validating the two existing
+            // frames. Only change the displacement to the predicted instant.
+            float speed2 = dot(gc,gc);
+            float agreement = dot(gc,gp);
+            if (speed2>.01 && dot(gp,gp)>.01)
+            {
+                float2 a=gc-gp;
+                float lim=ACELLIM*sqrt(speed2)+1;
+                a*=min(1.0,lim*rsqrt(max(1e-6,dot(a,a))));
+                float2 correction=ACEL*a*(.5+.5*ta);
+                if (agreement<=0)
+                {
+                    // A tiny reverse movement after a fast pan can be jitter.
+                    // An established reversal already has a measured direction.
+                    float fraction=speed2/max(.01,dot(gp,gp));
+                    correction=-gc*(1-smoothstep(.0025,.105,fraction));
+                }
+                else if (agreement>speed2)
+                {
+                    // Both stages used to slow the path independently. Estimate
+                    // the interval average once, with a non-negative time horizon.
+                    float relative=agreement/speed2-1;
+                    float loss=saturate(relative*(.5+.5*ta)*lerp(saturate(ACEL),1,smoothstep(.72,1.35,relative)));
+                    correction-=gc*(loss+dot(correction,gc)/speed2);
+                }
+                Da=correction*(ta*sxa); Gac=gc*sxa; acOk=true;
+            }
+#else
             if (dot(gc, gp) > 0)
             {
                 float2 a = gc - gp;
@@ -655,10 +719,16 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
                 if (la > lim) a *= lim / la;
                 Da = ACEL * a * (0.5 * ta + 0.5 * ta * ta) * sxa; Gac = gc * sxa; acOk = true;
             }
+#endif
+            // The camera is shared by the background. Do not bend an actor
+            // whose motion is nearby but independent. Compare squared distances
+            // for the local trajectories and the additional contour sample.
+            float radius=1+.09*length(Gac);
+            cameraRadiusSq=radius*radius;
         }
     }
 #endif
-    // A coherent patch needs one reprojection, not four bilateral searches.
+    // A coherent patch can use a single reprojection.
     // Test the outer ring too so a nearby foreground edge cannot take this path.
     [branch] if (lds && T <= 1.76 && (Mode & 1) != 0)
     {
@@ -675,15 +745,15 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
             m = lerp(lerp(m,gMotionCost[idx+1].xy,fr.x),
                      lerp(gMotionCost[idx+8].xy,gMotionCost[idx+9].xy,fr.x),fr.y);
             float2 src = X + (1-T)*m;
+#ifdef ACEL
+            if (acOk && dot(m-Gac,m-Gac)<cameraRadiusSq) src -= Da;
+#endif
             float2 old = src-m;
             float3 cc = Cur.SampleLevel(Lin, src*inv,0).rgb;
             float3 cp = Prev.SampleLevel(Lin, old*inv,0).rgb;
             bool valid = all(min(src,old)>2) && all(max(src,old)<float2(W,H)-2);
             [branch] if (valid && ColorGap(cc,cp)<0.045 && (!txtOn || !IsText(int2(src),baseText)))
             {
-#ifdef ACEL
-                if (acOk && length(m-Gac)<2+0.25*length(Gac)) src -= Da;
-#endif
                 float3 col = (Mode & 2) ? saturate(Cr(Cur,src,float2(W,H))) : Cur.SampleLevel(Lin,src*inv,0).rgb;
                 Out[id.xy]=float4(col,1); return;
             }
@@ -739,7 +809,12 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
                     float wj = cw[jj2] * exp(-dot(dm, dm) / (2 * sm * sm));
                     sw += wj; sv += wj * Mj[jj2];
                 }
-            M = lerp(M, sv / max(sw, 1e-5), smoothstep(0.06, 0.6, sw));
+            // Limitar la suavización cuando atraviesa un cambio de capa.
+            // Se mantiene el alisado subpíxel en superficies coherentes.
+            float2 mean = sv/max(sw,1e-5);
+            float2 diff = mean-M;
+            float related = 1-smoothstep(.0625,1.56,dot(diff,diff));
+            M = lerp(M,mean,related*smoothstep(.06,.6,sw));
         }
         Mc[i] = M;
         float magPen = ((Mode & 4) && dot(M, M) > magMax * magMax) ? 1 : 0;   // (1.3.5, SOMBRAS) vector absurdo: casi sin peso
@@ -749,9 +824,13 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
 #else
         float Tm = T;
 #endif
-        float2 sc = X + (1 - Tm) * M;
+        float2 shift = 0;
+#ifdef ACEL
+        if (acOk && dot(M-Gac,M-Gac)<cameraRadiusSq) shift = Da;
+#endif
+        float2 sc = X + (1 - Tm) * M - shift;
         if (str) { sc.x = Str(X.x, sc.x, W); sc.y = Str(X.y, sc.y, H); }
-        float3 cp = Prev.SampleLevel(Lin, (X - Tm * M) * inv, 0).rgb;
+        float3 cp = Prev.SampleLevel(Lin, (X - Tm * M - shift) * inv, 0).rgb;
         float3 cc = Cur.SampleLevel(Lin, sc * inv, 0).rgb;
         bool two = cost < TauF * 0.9;
         // (1.3.7, FANTASMAS) en lo oscuro la diferencia de luminancia es pequena aunque el vector sea falso: se amplifica (x1..x4)
@@ -763,7 +842,7 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
             [unroll] for (int k8 = 0; k8 < 4; k8++)
             {
                 float2 o8 = k8 == 0 ? float2(1.5, 0) : k8 == 1 ? float2(-1.5, 0) : k8 == 2 ? float2(0, 1.5) : float2(0, -1.5);
-                dpp += abs(Y(Prev.SampleLevel(Lin, (X - Tm * M + o8) * inv, 0).rgb) - Y(Cur.SampleLevel(Lin, (sc + o8) * inv, 0).rgb));
+                dpp += abs(Y(Prev.SampleLevel(Lin, (X - Tm * M - shift + o8) * inv, 0).rgb) - Y(Cur.SampleLevel(Lin, (sc + o8) * inv, 0).rgb));
             }
             e[i] = (2.0 * e[i] + dpp * dkg) / 6.0;
         }
@@ -819,7 +898,7 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
         // Coste fijo de FUERAK x ZeroPen (efg_lat_fuera_k, de serie 1), sin rechazo: los candidatos de alrededor se mezclan y gana el movimiento que sigue al de alrededor
         if ((Border & 4) != 0)
         {
-            float2 pq = X - T * M;
+            float2 pq = X - T * M - shift;
             if (any(pq < -0.5) || any(pq > float2(W, H) + 0.5)) { e[i] = FUERAK * ZeroPen + magPen; rej[i] = false; }
         }
         if (txtOn && dot(M, M) > 2.25 && IsText(int2(sc),baseText)) e[i] += 100;
@@ -827,9 +906,6 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
         // Concordancia de las dos muestras tras compensar el movimiento.
         match[i] = ColorGap(cp,cc);
         proof[i] = (1.0 - smoothstep(0.025, 0.13, match[i])) * smoothstep(0.5, 6.25, dot(M, M));
-#ifdef ACEL
-        if (acOk && length(Mc[i] - Gac) < 2 + 0.25 * length(Gac)) { scs[i] = sc - Da; o[i] = Cur.SampleLevel(Lin, scs[i] * inv, 0).rgb; }
-#endif
         bw[i] = ((i & 1) ? fr.x : 1 - fr.x) * ((i >> 1) ? fr.y : 1 - fr.y);
     }
 #ifdef SPLAT
@@ -1068,11 +1144,15 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
         }
         float2 sz = float2(W, H);
         float2 pa = X - T * mA, pb = X - T * mB;
+#ifdef ACEL
+        if (acOk && dot(mA-Gac,mA-Gac)<cameraRadiusSq) pa -= Da;
+        if (acOk && dot(mB-Gac,mB-Gac)<cameraRadiusSq) pb -= Da;
+#endif
         bool inside = all(min(pa, pb) >= 1.0) && all(max(pa, pb) <= sz - 1.0);
         bool plausible = (Mode & 4) == 0 || max(dot(mA,mA), dot(mB,mB)) <= magMax * magMax;
         [branch] if (extra && inside && plausible)
         {
-            scB = X + (1 - T) * mB;
+            scB = pb + mB;
             cB = Cur.SampleLevel(Lin, scB * inv, 0).rgb;
             eb = ColorGap(cB, Prev.SampleLevel(Lin, pb * inv, 0).rgb);
         }
@@ -1081,17 +1161,52 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint gi : SV_G
             float2 span = (mB - mA) * min(0.85, (extra ? 4.5 : 3.2) * rsqrt(span2));
             float a = EdgeScore(Cur, Prev, Lin, scA, scA - mA, span, inv,cA,ea);
             float b = EdgeScore(Cur, Prev, Lin, scB, scB - mB, span, inv,cB,eb);
-            float w = smoothstep(0.055, 0.42, abs(a-b));
+            // Qué capa acaba de cubrir a la otra: al retroceder un punto de A
+            // con el vector de B, el color anterior debe ser el de B. El test
+            // simétrico descarta texturas que simplemente se cruzan.
+            float3 ab = cB-cA;
+            float norm = rcp(max(.008,dot(ab,ab)));
+            float3 underA = Prev.SampleLevel(Lin,(scA-mB)*inv,0).rgb;
+            float3 underB = Prev.SampleLevel(Lin,(scB-mA)*inv,0).rgb;
+            // Al destaparse el fondo cambia su textura aun cuando la capa
+            // es la correcta. Evaluar el error respecto al salto entre capas.
+            float gap = ColorGap(cA,cB);
+            float tol = max(.27,1.58*gap);
+            float overA = smoothstep(.38,.93,dot(underA-cA,ab)*norm) * (1-smoothstep(.035,tol,ea));
+            float overB = smoothstep(.38,.93,dot(cB-underB,ab)*norm) * (1-smoothstep(.035,tol,eb));
+            // Contrast the previous-to-current path as well. If a thin
+            // silhouette uncovers the background on one side, both images
+            // vote for the edge owner. Clamped border texels cannot vote.
+            float2 revealA = pa+mB, revealB = pb+mA;
+            float3 exposedA = Cur.SampleLevel(Lin,revealA*inv,0).rgb;
+            float3 exposedB = Cur.SampleLevel(Lin,revealB*inv,0).rgb;
+            float revealedA = smoothstep(.44,.94,dot(exposedA-cA,ab)*norm) * (1-smoothstep(.04,.24,ea));
+            float revealedB = smoothstep(.44,.94,dot(cB-exposedB,ab)*norm) * (1-smoothstep(.04,.24,eb));
+            if (any(revealA<.5) || any(revealA>sz-.5)) revealedA=0;
+            if (any(revealB<.5) || any(revealB>sz-.5)) revealedB=0;
+            // Longer paths are more likely to meet a third surface.
+            float evidence=lerp(.90,.36,smoothstep(64,640,span2));
+            float ownership = ((overA-overB)+evidence*(revealedA-revealedB))*smoothstep(.005,.036,dot(ab,ab));
+            // Al cruzarse siluetas de alto contraste, la oclusión comprobada
+            // pesa más que una arista de textura bien alineada.
+            a += 2.45*max(0,ownership);
+            b += 2.45*max(0,-ownership);
+            // Prefer a stable path when an occluding layer has just revealed
+            // texture on the competing path. A small global luminance shift is
+            // common in captures and should not count as a disocclusion.
+            float reliable = (1-smoothstep(.12,.38,abs(ownership)))*smoothstep(.035,.14,abs(ea-eb));
+            a += .24*reliable*step(ea,eb);
+            b += .24*reliable*step(eb,ea);
+            float w = smoothstep(0.035, 0.34, abs(a-b));
             // The edge owns its outline, not the texture behind it. When both
             // colours could be the same surface, prefer the one actually tracked.
-            float gap = ColorGap(cA,cB);
             bool preferA = a>b;
-            if ((preferA ? ea : eb) > 0.033 && gap < 0.30)
+            if ((preferA ? ea : eb) > 0.033 && gap < .30 && abs(ownership)<.36)
             {
                 preferA = ea<eb;
                 w = max(w,smoothstep(0.0,0.12,abs(ea-eb)));
             }
-            w *= smoothstep(0.045,0.15,gap);
+            w *= smoothstep(0.038,0.112,gap);
             float2 source = preferA ? scA : scB;
             if (txtOn && w > 0 && IsText(int2(source),baseText)) w = 0;
             float3 layer = preferA ? cA : cB;

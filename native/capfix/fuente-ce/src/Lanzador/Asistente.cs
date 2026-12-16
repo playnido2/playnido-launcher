@@ -85,7 +85,7 @@ namespace ConsoleEnhancer
             // de partida, lo que elegiria el plan
             pantalla = hw.Pantallas.Find(delegate(PantallaInfo p) { return p.Principal; });
             if (pantalla == null && hw.Pantallas.Count > 0) pantalla = hw.Pantallas[0];
-            captura = hw.Capturadoras.Find(delegate(CapturadoraInfo c) { return c.Tipo == TipoCaptura.Capturadora; });
+            captura = hw.Capturadoras.Find(delegate(CapturadoraInfo c) { return c.EnDirectShow && c.Tipo == TipoCaptura.Capturadora; }); // Playnido
             FormClosing += delegate { PararPrueba(); };
             Ir(0);
         }
@@ -204,7 +204,14 @@ namespace ConsoleEnhancer
                                                                   "Pick it; it is opened to read its formats. \"Test picture\" shows it for a few seconds."));
             ComboBox lc = Lista(16);
             List<CapturadoraInfo> cs = new List<CapturadoraInfo>();
-            foreach (CapturadoraInfo c in hw.Capturadoras) { cs.Add(c); lc.Items.Add(c.Nombre + "  [" + Hardware.Tipo(c.Tipo) + "]"); }
+            foreach (CapturadoraInfo c in hw.Capturadoras)
+            {
+                // Playnido: el informe conserva las fuentes solo MF. El selector ofrece las que puede abrir.
+                if (!c.EnDirectShow) continue;
+                cs.Add(c);
+                int n=cs.FindAll(delegate(CapturadoraInfo x){return x.Nombre==c.Nombre;}).Count;
+                lc.Items.Add(c.Nombre + (n>1 ? " ("+n+")" : "") + "  [" + Hardware.Tipo(c.Tipo) + "]");
+            }
             if (cs.Count == 0) { Etiqueta(Tx.T("No hay ninguna capturadora. Puedes seguir y elegirla más tarde (menú de la bandeja > Asistente).", "No capture device. You can continue and pick it later."), 60, 60); return; }
             ComboBox lf = Lista(80);
             Label info = Etiqueta("", 124, 90);
@@ -229,7 +236,7 @@ namespace ConsoleEnhancer
                 PlanImagen p = Plan();
                 foreach (FormatoCaptura f in captura.Formatos)
                 {
-                    if (f.Alto < 480 || f.FpsMax < 29) continue;
+                    if (f.Alto < 480 || f.FpsMax < 29 || !CapturadoraInfo.MotorLoAbre(f.Subtipo)) continue; // Playnido: compatible con el motor
                     fs.Add(f); lf.Items.Add(f.ToString() + (f.Comprimido ? Tx.T("  (comprimido)", "  (compressed)") : ""));
                 }
                 int sel = fs.FindIndex(delegate(FormatoCaptura f) { return formato != null ? f == formato : f.Ancho == p.CapW && f.Alto == p.CapH && f.Subtipo == p.CapFormato; });

@@ -3227,6 +3227,12 @@ namespace ConsoleEnhancer
         {
             int stride;
             byte[] px = Pixels(small, out stride);
+            return Strips(px, stride);
+        }
+
+        // Playnido: comparte la imagen con el detector de pausa, sin copiar el mapa de bits.
+        public static double[] Strips(byte[] px, int stride)
+        {
             double[] s = new double[32 * 6 + 32 * 5];
             int k = 0;
             foreach (int[] band in new int[][] { new int[] { 0, 54, 6 }, new int[] { 255, 305, 5 } })
@@ -3569,6 +3575,7 @@ namespace ConsoleEnhancer
             if (name == null) return false;
             string k = GameNames.Key(name);
             if (k.Length < 4) return false;
+            if (TitulosNido.EsInterfaz(DetectorMenu.Normal(name))) return true; // Playnido
             string[] keys = systemKeys;
             if (keys == null)
             {
@@ -3610,7 +3617,18 @@ namespace ConsoleEnhancer
             // casilla en el HOME son de la consola, pero no la de elegir usuario (sus palabras, "usuario"..., la hacian pasar por ella)
             foreach (string t in UserPageTexts) if (n.Contains(" " + t)) return true;
             foreach (string t in PickerTexts) if (n.Contains(" " + t)) { picker = true; return true; }
-            foreach (string t in ConsoleTexts) if (n.Contains(" " + t)) return true;
+            // Playnido: "unlock" o "update" solos también aparecen en un juego.
+            string marco;
+            if (DetectorMenu.EsPantallaConsola(ocr, Consolas.Switch2, out marco)) return true;
+            foreach (string t in ConsoleTexts) if (n.Contains(" " + t))
+            {
+                if (t=="unlock" || t=="desbloque" || t=="update" || t=="actualizaci")
+                {
+                    if (n.Contains(" boton ") || n.Contains(" button ") || n.Contains(" botón ") || n.Contains(" nintendo ") || n.Contains(" consola ") || n.Contains(" system ")) return true;
+                    continue;
+                }
+                return true;
+            }
             return false;
         }
 
@@ -3971,7 +3989,7 @@ namespace ConsoleEnhancer
             // nombre). Una sola mayuscula de las que se le parecen tras dos minusculas o mas, al final del nombre
             if (s.Length >= 4 && "GOQCBDE".IndexOf(s[s.Length - 1]) >= 0 && char.IsLower(s[s.Length - 2]) && char.IsLower(s[s.Length - 3]))
                 s = s.Substring(0, s.Length - 1);
-            return s.Length < 2 ? null : s;
+            return s.Length < 2 ? null : TitulosNido.Corregir(s); // Playnido: también en Switch 1 y 2
         }
 
         static bool UpperWord(string w)
@@ -8664,6 +8682,7 @@ namespace ConsoleEnhancer
                 // (1.2.3 RITMO2) las consolas sin menu propio (otra, Xbox...) jugando a 4K: como la PS5, una cada captura_juego_4k_s (1,5 s) y no
                 // cada captura_juego_s (0,6): cada una a 4K tiene a mpv ~18 ms y su hilo ~110 ms con el PNG (2,5 veces menos)
                 else if (!Consolas.Actual.MenuPropio && cfg.CaptureNow == "3840x2160" && !preparando && !InHome) ev = Math.Max(ev, cfg.RitmoGrab4kSecs);
+                if (!preparando) ev = NidoIntervalo(ev); // Playnido: confirmar la salida del menú
                 if ((now - lastGrab).TotalSeconds >= ev - 1e-6) RequestGrab(true);
                 return;
             }
@@ -8688,6 +8707,7 @@ namespace ConsoleEnhancer
                 every = HomeRapido(now, every);
                 if (light && !nameFullGrab) every = Math.Min(every, noLabel > 0 ? 0.20 : 0.30);
             }   // (2.2.17, HomeVuelta.cs)
+            if (light && !homeRelevo) every = NidoIntervalo(every); // Playnido: comprobar la salida del menú
             if ((now - lastGrab).TotalSeconds < every) return;
             // 15-11: en el HOME, leyendo el nombre del juego seleccionado (AnalyzeGrab): entera, a toda resolucion (hasta 6 por juego)
             RequestGrab(light && !(nameFullGrab && InHome));
@@ -8834,9 +8854,13 @@ namespace ConsoleEnhancer
                     else { lab = null; box = Rectangle.Empty; hint = false; label = null; hintY = -1; }
                     labBox = box;
                     int usuarioCx = conHome && lab == null ? HomeLabel.CambiarUsuarioCx : 0;   // (antes de otra llamada a Selected)
-                    strips = HomeLabel.Strips(small);
+                    int pasoNido;
+                    byte[] imagenNido = HomeLabel.Pixels(small, out pasoNido);
+                    strips = HomeLabel.Strips(imagenNido, pasoNido); // Playnido: la misma captura para Nido RT
                     noSignal = HomeLabel.IsNoSignal(small);
+                    if (noSignal) NidoLectura(Consolas.Actual, false, false, true); // Playnido: menú sin Nido RT
                     if (noSignal) { lab = null; Consolas.SinSenal(); }   // (1.3.13: la consola puesta en duda, src\Consolas.cs)
+                    NidoPanel(Consolas.Actual, imagenNido, pasoNido, noSignal); // Playnido: pausas del juego
                     // 1.3.1 (SWITCH2): con el HOME atenuado (un aviso de la consola encima, el menu de apagado, el principio de la animacion de
                     // arranque) no cambia la seleccion: un texto cian de ahi no es el nombre de otro juego (su icono, oscurecido, ya no casaba con
                     // ninguno). Cuenta como el HOME atenuado (fuera del HOME), como sin el texto
@@ -8858,6 +8882,10 @@ namespace ConsoleEnhancer
                     }
                     // (2.2.18, HomeArranque.cs: la casilla que se amplia para arrancar, por la franja clara de debajo y su icono)
                     if (lab == null && conHome && !noSignal && inHomeNow && !inGame) HomeArranqueMira(small);
+                    // Playnido: en HOME ya hay selección y franjas antes del OCR del título.
+                    if (lab != null && conHome && homeRef != null && Config.EngineActive &&
+                        HomeLabel.HomeDiff(strips, homeRef) <= HomeLabel.IsHome)
+                        NidoLectura(Consolas.Actual, true, false, false);
                     // 1.2.05: captura del relevo de motor (MenuCiegoCaptura): solo para el menu de la consola; lo demas, como antes: nada
                     // (1.2.2: y mientras Magpie prepara, CapturaPreparando, src\VueltaJuego.cs)
                     if (!lsReady && (relevo != null || (passesBusy && Consolas.Actual.MenuPropio)))
@@ -9121,6 +9149,13 @@ namespace ConsoleEnhancer
                 {
                     double hd = HomeLabel.HomeDiff(strips, homeRef);
                     bool looksHome = (homeRef != null && hd <= HomeLabel.IsHome) || relojHome; // (19-11: o su hora, DETECCION)
+                    if (!noSignal && Consolas.Actual.TieneHome) // Playnido: menú sin Nido RT
+                    {
+                        bool visible = relojHome || library || powerMenu || kind == KConsole || usuarioCxUlt > 0 ||
+                            (looksHome && (lab != null || inHomeNow || hd <= 6.0)) ||
+                            (lab != null && inHomeNow && homeSeen != DateTime.MinValue);
+                        NidoLectura(Consolas.Actual, visible, kind == KGame || !inHomeNow, false);
+                    }
                     // 1.3.1 (SWITCH2): la captura anterior era ya de fuera del HOME (se esta saliendo: el HOME atenuado, negro...). Lo que se vea
                     // ahora del HOME es la animacion de arranque de la casilla elegida (23-11 20:22:47) o el HOME de paso: no es otra seleccion
                     bool saliendo = inHomeNow && noLabel > 0 && outSince != DateTime.MinValue;
@@ -9397,6 +9432,7 @@ namespace ConsoleEnhancer
                 Log.Write("HOME visto en capturas seguidas (" + (long)(DateTime.Now - homeFirstHit).TotalMilliseconds + " ms entre la primera y la decision" +
                           (homeRef == null ? "; primera vez en este PC" : "") + ")");
                 Consolas.VistoHomeNintendo(homeRef != null, 0); // (18-11: con consola=auto, el HOME de la Switch 2 confirma la consola)
+                NidoLectura(Consolas.Actual, true, false, false); // Playnido: menú sin Nido RT
                 HuecoHomeOlvida();
                 EnterHomeNative();
             }
@@ -12179,6 +12215,7 @@ namespace ConsoleEnhancer
             NamedPipeClientStream pipe = null;
             StreamWriter w = null;
             string lastLogged = null;
+            MenuNido.Enlace enlaceNido = new MenuNido.Enlace(); // Playnido: menú sin Nido RT
             bool signalAcked = false;
             HashSet<uint> pids = new HashSet<uint>();
             float peak = -1f;
@@ -12205,6 +12242,7 @@ namespace ConsoleEnhancer
                         if (w == null) { Thread.Sleep(Math.Max(1, 100 - (int)stepWait.ElapsedMilliseconds)); break; } // (sin tuberia aun: al conectar)
                         try
                         {
+                            NidoEnvia(w, enlaceNido, false); // Playnido: menú sin Nido RT
                             lock (osdQueue)
                             {
                                 foreach (string t in osdQueue) w.WriteLine(t);
@@ -12290,6 +12328,7 @@ namespace ConsoleEnhancer
                             try
                             {
                                 DateTime nowL = DateTime.Now;
+                                NidoEnvia(w, enlaceNido, true); // Playnido: menú sin Nido RT
                                 string busyL;
                                 linkIdle = false;
                                 if (HomeIdle(nowL, out busyL))
@@ -12329,6 +12368,7 @@ namespace ConsoleEnhancer
                             w.WriteLine("{\"command\":[\"get_property\",\"time-pos\"],\"request_id\":77}");
                             w.WriteLine("{\"command\":[\"get_property\",\"pause\"],\"request_id\":78}");
                             if (Config.EngineActive) w.WriteLine(CierresQuery); // (20-11, CIERRES: si la capturadora sigue mandando al motor)
+                            NidoEnvia(w, enlaceNido, false); // Playnido: menú sin Nido RT
                             // Avisos del mando en pantalla (los dibuja el script de mpv, una pastilla: Magpie los escala con la imagen;
                             // o el motor propio). Ya son la orden entera (OsdCmd: script-message switch2-osd)
                             lock (osdQueue)
@@ -12428,6 +12468,12 @@ namespace ConsoleEnhancer
                     else if (line.Contains("\"request_id\":78"))
                     {
                         lock (linkSync) paused = line.Contains("\"data\":true");
+                    }
+                    else if (line.Contains("\"request_id\":80"))
+                    {
+                        string informe = line; // Playnido: conservar el proceso y la lectura de esta imagen
+                        Process origenPerfil = readerMpv;
+                        OnUi(delegate { PnRespuesta(origenPerfil, informe); });
                     }
                     else if (line.Contains("\"request_id\":79")) CierresCaptura(line); // (20-11, CIERRES: switch2-captura-ms del motor)
                     else if (line.Contains("\"client-message\"") && CierresEvent(line)) { } // (20-11, CIERRES: switch2-gpu del motor)

@@ -1,6 +1,9 @@
 // Ejecutar con scripts/test-capture.ps1. No abre ninguna ventana ni necesita una consola.
 using System;
 using System.Threading;
+using System.IO;
+using System.IO.Pipes;
+using System.Text;
 namespace ConsoleEnhancer.Motor
 {
     unsafe partial class Engine
@@ -19,8 +22,81 @@ namespace ConsoleEnhancer.Motor
                         AssertFrame(to[y*bytes+x]==from[(invert?rows-1-y:y)*pitch+x]);
             }
         }
+        // Usa la misma tubería, el lector JSON y el despachador del motor. El
+        // dispositivo de vídeo no se inicializa. No hay esperas de 3 s por prueba.
+        static void TestNidoIpc()
+        {
+            var motor = new Engine(new Settings { Rt = true }, IntPtr.Zero, 1920, 1080);
+            string nombre = "playnido-prueba-menu-" + Guid.NewGuid().ToString("N");
+            using (var hecho = new AutoResetEvent(false))
+            using (var cliente = new NamedPipeClientStream(".", nombre, PipeDirection.InOut))
+            {
+                var enlace = new MpvIpc(nombre, cmd => {
+                    if (cmd.Count == 2 && cmd[0] == "engine" && cmd[1] == "fg-state")
+                        return motor.OnMpvCommand(cmd);
+                    if (cmd.Count != 3 || cmd[0] != "script-message" || cmd[1] != "nido-menu") return null;
+                    string r = motor.OnMpvCommand(cmd);
+                    hecho.Set();
+                    return r;
+                });
+                enlace.Start();
+                try
+                {
+                    cliente.Connect(2500);
+                    var salida = new StreamWriter(cliente, new UTF8Encoding(false)) { AutoFlush = true };
+                    Action<string> enviar = valor => {
+                        salida.WriteLine("{\"command\":[\"script-message\",\"nido-menu\",\"" + valor + "\"]}");
+                        if (!hecho.WaitOne(2500)) throw new TimeoutException("No se recibió el aviso de menú");
+                    };
+                    motor.rtValid = true;
+                    motor.rtLastCapture = 99;
+                    long inicio = Clock.Now;
+                    enviar("3");
+                    AssertFrame(motor.RtInMenu(Clock.Now) && !motor.rtValid && motor.rtLastCapture == 0);
+                    AssertFrame(!motor.RtInMenu(Clock.Now + (long)(3100 / Clock.TickMs)));
+                    AssertFrame(motor.RtInMenu(inicio + (long)(2500 / Clock.TickMs)));
+                    enviar("0");
+                    AssertFrame(!motor.RtInMenu(Clock.Now) && motor.s.Rt);
+                    enviar("3");
+                    AssertFrame(motor.RtInMenu(Clock.Now));
+                    var lector = new StreamReader(cliente,Encoding.UTF8);
+                    Action<string> comprobar = texto => {
+                        salida.WriteLine("{\"command\":[\"engine\",\"fg-state\"],\"request_id\":80}");
+                        var r=lector.ReadLineAsync();
+                        AssertFrame(r.Wait(2000) && r.Result != null && r.Result.Contains("\"request_id\":80")
+                            && r.Result.Contains("\"data\":\"pnfg " + texto + "\""));
+                    };
+                    comprobar("espera");
+                    motor.s.Efg=3;
+                    motor.s.EfgMode=1;
+                    motor.s.Mode=30;
+                    motor.s.RtLevel=3;
+                    motor.s.RtRefl=0.36f;
+                    motor.PnSalida(motor.PnRutaSalida());
+                    comprobar("1 no 1 0 30 3 36");  // se pidió pero el motor aún no ha usado la cola de Nido FG
+                    motor.efgHold=true;
+                    motor.PnSalida(motor.PnRutaSalida());
+                    comprobar("2 efg 3 1 30 3 36");
+                    motor.s.EfgMode=0;
+                    comprobar("2 efg 3 1 30 3 36");  // sigue visible la anterior
+                    motor.PnSalida(motor.PnRutaSalida());
+                    comprobar("3 efg 3 0 30 3 36");
+                    motor.efgBroken=true;
+                    motor.rtBroken=true;
+                    motor.PnSalida(motor.PnRutaSalida());
+                    comprobar("4 no 1 0 30 0 0");
+                    motor.inStandby=true;
+                    comprobar("espera");
+                    Console.WriteLine("OK IPC de generación efectiva, cambio de latencia, fallo y relevo");
+                    Console.WriteLine("OK IPC de Nido RT, limpieza temporal, caducidad y vuelta al juego sin alterar el perfil");
+                }
+                finally { enlace.Stop(); }
+            }
+        }
+
         public static int TestCapture()
         {
+            TestNidoIpc();
             TestRows(1280,720,0,false);
             TestRows(1920,1620,0,false);
             TestRows(1920*4,1080,32,false);

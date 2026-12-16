@@ -115,7 +115,7 @@ try {
   try {
     $cuando = Get-Date
     $sale = & $csc /nologo /target:winexe /codepage:65001 /optimize+ "/out:$exe" `
-      /win32icon:resources\prisma.ico /win32manifest:resources\app.manifest '/resource:resources\prisma.ico,Prisma.ico' `
+      /win32icon:resources\prisma.ico /win32manifest:resources\app.manifest '/resource:resources\prisma.ico,Prisma.ico' '/resource:resources\titulos-nido.txt,TitulosNido.txt' `
       /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Xml.dll /r:System.Management.dll `
       "/r:$FW\System.Web.Extensions.dll" "/r:$FW\System.IO.Compression.dll" "/r:$FW\System.IO.Compression.FileSystem.dll" `
       "/r:$FW\WPF\UIAutomationClient.dll" "/r:$FW\WPF\UIAutomationTypes.dll" "/r:$FW\WPF\WindowsBase.dll" `

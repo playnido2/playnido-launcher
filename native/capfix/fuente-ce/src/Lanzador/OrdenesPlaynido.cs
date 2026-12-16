@@ -121,6 +121,7 @@ namespace ConsoleEnhancer
                 pares.Add(new KeyValuePair<string, string>(x.Substring(0, i).Trim(), x.Substring(i + 1).Trim()));
             }
             bool aplicado = false, probar = false;
+            PerfilEnPantalla pendiente = null; // Playnido: el pedido es una copia independiente del menú
             string boton = null;
             for (int i = pares.Count - 1; i >= 0; i--) if (pares[i].Key == "probar") { probar = pares[i].Value == "1"; pares.RemoveAt(i); }
             for (int i = pares.Count - 1; i >= 0; i--) if (pares[i].Key == "boton") { boton = pares[i].Value; pares.RemoveAt(i); }
@@ -150,20 +151,41 @@ namespace ConsoleEnhancer
                     {
                         AjustesModelo();
                         List<string> malas = new List<string>();
-                        foreach (KeyValuePair<string, string> p in pares) if (AjPruebaPon(p.Key, p.Value) == 2) malas.Add(p.Key + "=" + p.Value);
+                        foreach (KeyValuePair<string, string> p in pares)
+                        {
+                            int codigo = AjPruebaPon(p.Key, p.Value);
+                            if (codigo == 2 || (codigo != 0 && PnFilaMotor(p.Key))) malas.Add(p.Key + "=" + p.Value);
+                        }
+                        // Playnido: comprobar también dependencias que hayan cambiado al elegir otra fila.
+                        foreach (KeyValuePair<string, string> p in pares)
+                            if (PnFilaMotor(p.Key) && PnFilaValor(p.Key,null) != p.Value) malas.Add(p.Key);
                         if (malas.Count > 0) Log.Write("Playnido: del menu rapido no se pueden elegir ahora: " + string.Join(", ", malas.ToArray()));
-                        if (AjCambios() == 0) res = malas.Count > 0 ? "no: " + Tx.T("ahora no se puede elegir", "can't be chosen right now") : "sin cambios";
+                        if (malas.Count > 0) res = "no: " + Tx.T("Hay ajustes no disponibles para esta captura.", "Some settings are unavailable for this capture.");
+                        else if (AjCambios() == 0)
+                        {
+                            // Playnido: al reintentar, comprobar la imagen aunque el archivo ya tenga el valor.
+                            if (Config.EngineActive) pendiente = PnPedido(n, pares);
+                            res = "sin cambios";
+                        }
                         else if (ajFpsBloqueo && !PnTocaImagen()) res = "no: " + Tx.T("no se llega a los fps: cambia algo de la imagen", "fps not reached: change a picture setting");
                         else
                         {
                             Log.Write("Playnido: ajustes desde el menu rapido (orden " + n.ToString(CultureInfo.InvariantCulture) + ")");
+                            PerfilEnPantalla foto = Config.EngineActive || cfg.EngineNow ? PnPedido(n, pares) : null;
                             AjustesAplicar();
+                            pendiente = foto; // Playnido: no confirmar al encolar el cambio
                             aplicado = true;
                         }
                     }
                 }
             }
             catch (Exception ex) { res = "no: " + ex.Message; Log.Error("Playnido: orden del menu rapido", ex); }
+            if (pendiente != null)
+            {
+                PnEstado(n, "aplicando", false); // Playnido: conservar la selección hasta confirmar
+                PnInicia(pendiente);
+                return;
+            }
             PnEstado(n, res, !probar);
             if (aplicado) ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(2500); OnUi(delegate { if (pnHecho == n) PnEstado(n, res, true); }); });
         }

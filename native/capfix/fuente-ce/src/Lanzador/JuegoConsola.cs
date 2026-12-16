@@ -727,7 +727,7 @@ namespace ConsoleEnhancer
             s = Regex.Replace(s, @"[\[\]|•]", "");
             s = Regex.Replace(s, @"[^\p{L}\p{N}]+$", "");
             // (1.2.04) el ® de "Rocket League®" leido como "n": "Rocket Leaguen" (src\Lanzador\Ortografia.cs)
-            s = Ortografia.QuitaMarcaPegada(s.Trim());
+            s = TitulosNido.Corregir(Ortografia.QuitaMarcaPegada(s.Trim())); // Playnido: quitar ruido de marca en las etiquetas de consola
             return s.Trim();
         }
 
@@ -798,7 +798,7 @@ namespace ConsoleEnhancer
                 string t = Limpia(l.Texto);
                 if (t.Length >= m.Length && Parecido(t.Substring(0, m.Length), m)) grupo.Add(t);
             }
-            return grupo.Count >= 3 ? Mayoria(grupo, m.Length) : m;
+            return TitulosNido.Corregir(grupo.Count >= 3 ? Mayoria(grupo, m.Length) : m); // Playnido: título tras el consenso
         }
 
         // Letra a letra, la que mas se repite (sin mayusculas ni tildes al comparar; a igualdad, la del texto mas grande, el primero)
@@ -1070,7 +1070,7 @@ namespace ConsoleEnhancer
             if (string.IsNullOrEmpty(nombre)) return true;
             string s = SinTag(nombre).Trim();
             if (s.Length < 3) return true;
-            if (EsPantallaConsolaDifusa(s) || EsBienvenida(s) || EsAvisoCierre(s)) return true;
+            if (TitulosNido.EsInterfaz(DetectorMenu.Normal(s)) || EsPantallaConsolaDifusa(s) || EsBienvenida(s) || EsAvisoCierre(s)) return true; // Playnido
             string n = " " + DetectorMenu.Normal(s) + " ";
             foreach (string a in AvisosConsola) if (n.Contains(a)) return true;
             string[] w = Palabras(s);
@@ -1192,6 +1192,7 @@ namespace ConsoleEnhancer
             foreach (char ch in t) { if (char.IsLetter(ch)) letras++; if (char.IsLetterOrDigit(ch)) alnum++; }
             if (letras < 3 || alnum == 0 || letras * 2 < alnum) return false;
             string n = DetectorMenu.Normal(t);
+            if (TitulosNido.EsInterfaz(n)) return false; // Playnido: no crear perfiles para acciones del sistema
             foreach (string w in Interfaz) if (n == w) return false;    // un rotulo exacto de la interfaz
             if (n.Contains("en linea") || n.Contains("sin conexion") || n.Contains("fuera de linea")) return false;
             // (1.3.13) avisos de la PS5 (al conectar Remote Play: "... se ha conectado mediante el Uso a distancia"; "Teclado desconectado"):

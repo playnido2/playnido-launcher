@@ -84,3 +84,27 @@ test('PS5 rate survives pairing settings without changing host or codec, sharpne
   assert.throws(()=>ce.globalSet('upscale_sharpen','0.5'));
   assert.ok(!ce.globales().some(o=>o.id==='upscale_sharpen'));
 });
+
+test('el selector distingue dos entradas iguales y admite decimales, intervalos y RGB32', t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pn-devices-'));
+  const prev=process.env.CE_PC_DIR,key=require.resolve('../lib/ce');
+  t.after(()=>{
+    delete require.cache[key];
+    if(prev==null)delete process.env.CE_PC_DIR;else process.env.CE_PC_DIR=prev;
+    fs.rmSync(dir,{recursive:true,force:true});
+  });
+  const d=path.join(dir,'settings');fs.mkdirSync(d);
+  const id=v=>require('node:crypto').createHash('sha256').update(v.toUpperCase()).digest('hex');
+  process.env.CE_PC_DIR=dir;delete require.cache[key];
+  fs.writeFileSync(path.join(d,'consoleenhancer.ini'),'device=HDMI ABC\r\ndevice_path=puerto2\r\nvideo_size=1920x1080\r\npixel_format=bgr0\r\n');
+  fs.writeFileSync(path.join(d,'hardware.txt'),[
+    '  HDMI ABC [capture card, 90 pts]', '    video_id='+id('puerto1'), '      3840x2160 NV12 60 fps',
+    '  HDMI ABC [capture card, 90 pts]', '    video_id='+id('puerto2'), '      1920x1080 RGB32 59.94 fps | 1280x720 MJPEG 120 (59,94-120) fps',
+    '      2560x1440 YUY2 120 fps | 3840x2160 P010 60 fps',
+  ].join('\r\n'));
+  const ce=require('../lib/ce');
+  const c=ce.capture();
+  assert.deepEqual(c.sizes,['1920x1080','1280x720']);assert.deepEqual(c.pixes,['bgr0']);
+  assert.throws(()=>ce.captureSet('size','3840x2160'));
+  assert.equal(ce.captureSet('size','1280x720').pix,'mjpeg');
+});

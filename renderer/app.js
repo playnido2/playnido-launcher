@@ -1841,7 +1841,7 @@ function capCfgHtml() {
   // (solo lo que TU capturadora da a 59,94-60 fps en esa resolución, como el asistente de Playnido Capture: lo que no, ni sale; el
   // recomendado, el que eligió el asistente. Sin leer aún -no se ha abierto nunca-: las de siempre, y si una no la da se usa la más parecida)
   const sizes = c.sizes || [], pixes = c.pixes || [], pix = c.pix || '';
-  const PIX_N = { yuyv422: ['YUY2', 'más color'], nv12: ['NV12', 'menos carga'], bgr24: ['RGB24', ''], uyvy422: ['UYVY', ''], mjpeg: ['MJPEG', 'comprimido'] };
+  const PIX_N = { yuyv422: ['YUY2', 'más color'], nv12: ['NV12', 'menos carga'], bgr24: ['RGB24', ''], bgr0: ['RGB32', ''], uyvy422: ['UYVY', ''], mjpeg: ['MJPEG', 'comprimido'] };
   const pixLabel = v => { const [n, d] = PIX_N[v] || [v ? esc(v) : 'Automático', '']; const t = v && v === c.rec ? 'recomendado' : d; return n + (t ? ` <small>(${t})</small>` : ''); };
   const pixOpts = [...pixes];
   if (!pixOpts.includes(pix)) pixOpts.push(pix);
@@ -6450,10 +6450,16 @@ async function pnLoad() {
       if (!pnMine.t || Date.now() - pnMine.t > 60e3) await pnMineLoad();   // (cada minuto como mucho: por si conectas una cuenta)
       if (games) api.pnSync(pnStatus());
       pnLibSend();
-      const r = await api.pnList();
+      const account = pnSt, previousAvatar = account.avatar;
+      const response = await api.pnList();
+      const r = account === pnSt ? response : null;
       if (r && r.error === 'offline') { pnOffline = true; if (!pnData) { const c = pnCacheLoad(); if (c) { pnData = c.r; pnData.cachedAt = c.t; await pnLinkUpdate(); } } }
       if (r && !r.error) {
         pnOffline = false; pnCacheSave(r);
+        if (typeof r.me?.avatar === 'string' && pnSt.avatar === previousAvatar && r.me.avatar !== previousAvatar) {
+          pnSt.avatar = r.me.avatar;
+          meChip();
+        }
         mkSync(r.me).catch(() => {});   // (tus listas de juegos en la cuenta: solo se piden si hay algo nuevo -r.me.mk-)
         if (typeof r.gon === 'boolean') pnSt.gon = r.gon;
         if (r.me && typeof r.me.google === 'boolean' && pnSt.google !== r.me.google) { pnSt.google = r.me.google; if (!r.me.google) pnSt.gmail = ''; }
@@ -6482,6 +6488,7 @@ async function pnLoad() {
     }
   } catch {}
   // (cada 2 minutos con Playnido a la vista; si no, cada 10: para que el servidor gratuito dé para mucha gente)
+  clearTimeout(pnTimer);
   pnTimer = setTimeout(pnLoad, document.visibilityState === 'visible' ? 120e3 : 600e3);
 }
 setTimeout(pnLoad, 5000);
@@ -6583,6 +6590,11 @@ function pnPings() {
 // escenario, las partes en una columna, cada parte con sus pestañas (forma / color), cada opción con su nombre, paletas pensadas para
 // cada cosa (pieles reales, pelo natural y de fantasía…) y una barra de luz para afinar el color. Al pasar por una opción ya se ve puesta.
 const AV_N = {
+  age: ['20+', '30+', '45+', '60+'],
+  gray: ['Según la edad', 'Sin canas', 'Sienes', 'Plateado'],
+  jaw: ['Natural', 'Redondeada', 'Marcada', 'Amplia'],
+  lips: ['Natural', 'Finos', 'Llenos', 'Definidos'],
+  lids: ['Natural', 'Monopárpado', 'Encapotados', 'Profundos'],
   head: ['Redonda', 'Ovalada', 'Cuadrada', 'Ancha', 'Corazón', 'Diamante', 'Afinada'],
   mark: ['Nada', 'Colorete', 'Pecas', 'Cicatriz', 'Lunar', 'Pintura', 'Estrellas', 'Tirita', 'Pecas en la nariz'],
   lip: ['Natural','Cereza','Ciruela','Melocotón','Canela','Mora','Rosa','Carmín'],
@@ -6616,6 +6628,7 @@ const AV_PALS = {
 };
 // Cada combinación modifica solo su grupo, sin añadir campos al perfil guardado.
 const AV_SETS = {
+  features: PNAV.faceSets,
   outfits: [
     ['Viaje',15,'665044','ffda9d',0,'38527e',0,'e7b378'],['Montaña',16,'295272','fff3d4',0,'245549',0,'e49764'],
     ['Punto',17,'6c394b','e9c485',0,'907352',0,'751439'],['Entreno',18,'144758','f28877',0,'777777',0,'fff3d4'],
@@ -6643,11 +6656,12 @@ const AV_SETS = {
   ].map(([label,bgP,bg,bg2]) => [label,{bgP,bg,bg2}])
 };
 const AV_CATS = [
-  ['looks', 'Galería', 'palette', [['outfits','Conjuntos'],['faces','Expresiones'],['papers','Fondos']]],
+  ['looks', 'Galería', 'palette', [['outfits','Conjuntos'],['features','Rasgos'],['faces','Expresiones'],['papers','Fondos']]],
   ['saved', 'Mis diseños', 'star', [['collection','En este equipo']]],
-  ['cara', 'Cara', 'smile', [['head', 'Forma'], ['pose','Pose'], ['skin', 'Piel', 'skin'], ['earS', 'Orejas'], ['blush', 'Colorete'], ['mark', 'Marcas'], ['markC', 'Color de las marcas', 'any'], ['ear', 'Pendientes'], ['earC', 'Color de los pendientes', 'any']]],
-  ['ojos', 'Ojos', 'eye', [['eyes', 'Ojos'], ['eyeC', 'Color', 'eye'], ['eyeS', 'Tamaño'], ['eyeD', 'Separación'], ['eyeY', 'Altura'], ['brows', 'Cejas']]],
-  ['boca', 'Boca', 'message-circle', [['mouth', 'Boca'], ['mouthY', 'Altura'], ['nose', 'Nariz'], ['lip', 'Labios']]],
+  ['edad', 'Edad', 'clock', [['age','Edad aparente'], ['gray','Canas']]],
+  ['cara', 'Cara', 'smile', [['head', 'Forma'], ['jaw','Mandíbula'], ['pose','Pose'], ['skin', 'Piel', 'skin'], ['earS', 'Orejas'], ['blush', 'Colorete'], ['mark', 'Marcas'], ['markC', 'Color de las marcas', 'any'], ['ear', 'Pendientes'], ['earC', 'Color de los pendientes', 'any']]],
+  ['ojos', 'Ojos', 'eye', [['eyes', 'Ojos'], ['lids','Párpados'], ['eyeC', 'Color', 'eye'], ['eyeS', 'Tamaño'], ['eyeD', 'Separación'], ['eyeY', 'Altura'], ['brows', 'Cejas']]],
+  ['boca', 'Boca', 'message-circle', [['mouth', 'Boca'], ['mouthY', 'Altura'], ['nose', 'Nariz'], ['lips', 'Forma de labios'], ['lip', 'Color de labios']]],
   ['pelo', 'Pelo', 'scissors', [['hair', 'Peinado'], ['hairC', 'Color', 'hair'], ['hairM', 'Mechas'], ['hairMC', 'Color de las mechas', 'hair'], ['beard', 'Barba'], ['beardC', 'Color de la barba', 'hair']]],
   ['ropa', 'Ropa', 'shirt', [['top', 'Prenda'], ['topC', 'Color', 'any'], ['top2', 'Detalles', 'any'], ['build', 'Cuerpo'], ['tilt', 'Postura'], ['acc', 'Cuello'], ['accC', 'Color del cuello', 'any']]],
   ['extras', 'Complementos', 'crown', [['hat', 'Cabeza'], ['hatC', 'Color', 'any'], ['glass', 'Gafas'], ['glassC', 'Color de las gafas', 'any']]],
@@ -6655,7 +6669,7 @@ const AV_CATS = [
 ];
 let avEd = null;
 // (las miniaturas, de cerca: la parte que se está cambiando)
-const AV_VB = { pose:'12 10 176 176', lip:'64 103 72 45', hairM: '0 -7 200 125', eyes: '38 58 124 78', eyeS: '38 58 124 78', eyeD: '38 58 124 78', brows: '52 56 96 60', glass: '32 55 136 85', mouth: '64 96 72 45', nose: '68 84 64 40', beard: '30 72 140 88', hair: '0 -7 200 125', hat: '0 -34 200 125', head: '0 22 200 125', mark: '44 72 112 70', ear: '18 64 164 102', top: '0 80 200 125',
+const AV_VB = { jaw:'37 46 126 126', lids:'55 54 90 90', lips:'67 80 66 66', lip:'68 92 64 40', hairM: '0 -20 200 125', eyes: '52 53 96 60', eyeS: '52 53 96 60', eyeD: '52 53 96 60', brows: '52 48 96 60', glass: '40 48 120 75', mouth: '68 92 64 40', nose: '68 74 64 40', beard: '30 72 140 88', hair: '0 -20 200 125', hat: '0 -34 200 125', head: '0 22 200 125', mark: '44 72 112 70', ear: '18 64 164 102', top: '0 80 200 125',
   eyeY: '36 44 128 80', mouthY: '40 60 120 75', earS: '10 40 180 112', blush: '44 72 112 70', build: '0 80 200 125', acc: '20 112 160 100', tilt: '0 10 200 125' };
 function avOpen() {
   const cur = PNAV.profile(pnSt?.avatar,pnSt?.name);
@@ -6687,7 +6701,7 @@ function avPanel() {
   if (AV_SETS[k]) {
     return '<div class="avGridOpts avLooks" style="--rows:'+Math.ceil(AV_SETS[k].length/4)+'">' + AV_SETS[k].map(([label, patch], i) => {
       const active = Object.entries(patch).every(([key,v]) => o[key] === v);
-      return `<button class="avOpt f ${active ? 'on' : ''}" data-act="avLook|${k}|${i}" aria-pressed="${active}"><span class="avTh"><img src="${PNAV.url({...o,...patch})}" alt=""></span><span class="avNm">${label}</span></button>`;
+      return `<button class="avOpt f ${active ? 'on' : ''}" data-act="avLook|${k}|${i}" aria-pressed="${active}"><span class="avTh"><img src="${PNAV.url({...o,...patch},k==='features'?'40 32 120 120':undefined)}" alt=""></span><span class="avNm">${label}</span></button>`;
     }).join('') + '</div>';
   }
   if (avIsCol(k)) {
@@ -6703,7 +6717,7 @@ function avPanel() {
     return `<div class="avSws">${sw}</div><div class="avMix">${mix}</div><div class="avHex"><i style="background:#${o[k]}"></i>#${o[k].toUpperCase()}</div><div class="avLtLab"><span>Más oscuro</span><span>Más claro</span></div><div class="avLts">${bar}</div>`;
   }
   const names = AV_N[k] || [];
-  return `<div class="avGridOpts">${names.map((n, i) => `<button class="avOpt f ${o[k] === i ? 'on' : ''}" data-act="avSet|${k}|${i}">
+  return `<div class="avGridOpts${['age','jaw','gray','lips','lids'].includes(k)?' avAges':''}">${names.map((n, i) => `<button class="avOpt f ${o[k] === i ? 'on' : ''}" aria-pressed="${o[k] === i}" data-act="avSet|${k}|${i}">
     <span class="avTh"><img src="${PNAV.url(avView({ ...o, ...(k === 'hairM' && (!o.hair || o.hair === 2) ? { hair: 1 } : {}), [k]: i }), AV_VB[k])}" alt="" loading="lazy"></span><span class="avNm">${n}</span></button>`).join('')}</div>`;
 }
 function avRender(focus) {
@@ -6764,7 +6778,7 @@ function avAct(k, v, w) {
     if(avEd.o[v]!==value) { push(); avEd.o[v]=value; sound('toggle'); }
     return avRender(a);
   }
-  if (k === 'avRnd') { push(); avEd.o = PNAV.random(); sound('toggle'); return avRender(document.activeElement && document.activeElement.closest('.avBody') ? null : 'avRnd'); }
+  if (k === 'avRnd') { push(); avEd.o = { ...PNAV.random(), age:avEd.o.age, gray:avEd.o.gray }; sound('toggle'); return avRender(document.activeElement && document.activeElement.closest('.avBody') ? null : 'avRnd'); }
   if (k === 'avUndo') { if (avEd.undo.length) { avEd.redo.push(avEd.o); avEd.o = avEd.undo.pop(); } return avRender('avUndo'); }
   if (k === 'avRedo') { if (avEd.redo.length) { avEd.undo.push(avEd.o); avEd.o = avEd.redo.pop(); } return avRender('avRedo'); }
   if (k === 'avSave') return (async () => { const ed = avEd; if (ed.busy) return; ed.busy = 1; const r = await api.pnAvatar(PNAV.encode(ed.o)).catch(() => ({ error: 'no' })); ed.busy = 0; if (r.error) return pnErr(r); if (avEd !== ed) return;

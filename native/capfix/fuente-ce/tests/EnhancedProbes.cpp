@@ -35,17 +35,49 @@ enum Case
     LongerPrediction,
     ThinLimbs,
     Turning,
-    LowContrast
+    LowContrast,
+    Diagonal,
+    Swing,
+    Occluded,
+    FastPan,
+    RaisedArm,
+    Crossing,
+    Cloth,
+    Climbing
 };
 int pattern = 0;
+bool hardMotion = false, variableLight = false;
 float instant = 0;
+bool cameraHistory = false;
+float previousPan = 0, targetPan = 0;
+double fieldError = 0;
+int fieldPixels = 0;
+void panHistory(Img& gm,int bg) {
+    gm[0].r=bg*.5f;gm[3].r=1;
+    if(cameraHistory) {gm[64].r=previousPan*.5f;gm[67].r=1;}
+}
+bool pillar(int x, int y, int shift)
+{
+    return abs(x-97+shift-y/9)<7 || abs(x-159+shift-y/9)<4;
+}
 bool body(int x, int y, int shift)
 {
     x -= 117 + shift;
     y -= 70;
+    if(pattern==Diagonal) y-=int(round(.5f*shift));
+    if(pattern==Climbing) y+=int(round(.75f*shift));
     if (pattern == Turning)
         x -= int(round((y + 12) * shift / 64.));
     int a = abs(x);
+    if(pattern==RaisedArm && x>=17) {
+        int lift=clamp(shift,-18,18);
+        return (x<46 && abs(y+8+(x-17)*(12+lift)/27)<3) ||
+            (x>=44 && x<49 && abs(y+20+lift)<5);
+    }
+    if(pattern==Swing && y>=-10 && y<28 && abs(x-((y+10)*shift/64))>16) {
+        int arm = abs(x-((y+10)*shift/64));
+        return abs(arm-20-(y+10)/5)<3;
+    }
     return (x * x + (y + 29) * (y + 29) < 13 * 13) || (a < 7 && y >= -17 && y < -8) ||
            (a < 18 - y / 9 && y >= -12 && y <= 24) ||
            (y > 24 && y < 65 && abs(a - 8 - (y - 24) / 6) < (pattern == ThinLimbs ? 3 : 6)) ||
@@ -53,8 +85,16 @@ bool body(int x, int y, int shift)
 }
 P pixel(int x, int y, int sx, int bg)
 {
+    if(pattern==Crossing && pillar(x,y,sx)) return {.18f,.18f,.16f,1};
+    if(pattern==Occluded && (abs(x-107)<4 || abs(x-143)<5)) return {.13f,.24f,.078f,1};
     if (body(x, y, sx))
     {
+        if(pattern==Diagonal) y-=int(round(.5f*sx));
+        if(pattern==Climbing) y+=int(round(.75f*sx));
+        if(pattern==Cloth) {
+            float k=.39f+.19f*sinf(.61f*(x-sx)+.85f*y);
+            return {k,.23f,.096f+.46f*k,1};
+        }
         if (pattern == LowContrast)
             return {.245f, .407f, .27f, 1};
         int u = x - sx;
@@ -65,6 +105,10 @@ P pixel(int x, int y, int sx, int bg)
         return {float((u * 3 + y * 5) & 15) / 512 + .58f, .08f, .18f, 1};
     }
     int g = (x - bg + 1024);
+    if(pattern>=RaisedArm) {
+        float l=.34f+.12f*sinf(.22f*g+.13f*y)+.16f*cosf(.09f*g-.17f*y);
+        return {l*.78f,.15f+l,.22f+l*.73f,1};
+    }
     return {0.06f + float((g / 9 + y / 11) % 3) * .07f, .46f + float((g / 6 + y / 5) % 2) * .22f,
             .33f + float((g + 5 * y) % 30) * .009f, 1};
 }
@@ -129,7 +173,7 @@ void predict(const Img& a,const Img& b,Img& p,Img& q,Img& m,float t,int bg)
     Img p1(w/16*h1,{bg*.25f,0,0,0}),q1(w/16*h1,{-bg*.25f,0,0,0}),q3(w/64*h3,{-bg*.0625f,0,0,0});
     bind(5,w/16,h1,p1.data());bind(6,w/16,h1,q1.data());bind(7,w/64,h3,q3.data());
     Img gm(64*4);
-    gm[0].r=bg*.5f;gm[3].r=1;
+    panHistory(gm,bg);
     auto model=tex(64,4,DXGI_FORMAT_R32G32B32A32_FLOAT,16,D3D11_BIND_UNORDERED_ACCESS,gm.data());
     auto dst=tex(w/2,h/2,DXGI_FORMAT_R32G32B32A32_FLOAT,16,D3D11_BIND_UNORDERED_ACCESS);
     auto cpu=tex(w/2,h/2,DXGI_FORMAT_R32G32B32A32_FLOAT,16,0);
@@ -149,6 +193,7 @@ void predict(const Img& a,const Img& b,Img& p,Img& q,Img& m,float t,int bg)
             unsigned width,height,bx,by;float t,k,tau,still;
             unsigned w,h,flags; float zd,lam,hole;unsigned pad;float zp;
         } cb{w/2,h/2,w/8,h/8,t,.01f,.08f,3,w,h,2|16|64|128,pass?.01f:.25f,.01f,.005f,0,0};
+        if(cameraHistory && pass==2) cb.flags|=2048;  // production braking is on the last refinement
         D3D11_BUFFER_DESC def={};def.ByteWidth=sizeof(cb);def.BindFlags=D3D11_BIND_CONSTANT_BUFFER;
         D3D11_SUBRESOURCE_DATA init={&cb};ComPtr<ID3D11Buffer> buffer;
         ck(d->CreateBuffer(&def,&init,&buffer));c->CSSetConstantBuffers(0,1,buffer.GetAddressOf());
@@ -162,7 +207,14 @@ void predict(const Img& a,const Img& b,Img& p,Img& q,Img& m,float t,int bg)
     }
     c->ClearState();
 }
-double render(ID3D11ComputeShader *cs, bool lat, int fg, int bg, int phase, bool cut = false)
+// Exposure and a moving patch of light, plus block noise only in the two
+// captured frames. The target is the underlying clean scene at time t.
+P lighting(P p, int x, int y, float t, bool capture) {
+    float gain=.93f+.048f*t+.083f*sinf(.065f*x+.034f*y+.52f*t);
+    float noise=capture?.009f*sinf(1.47f*(x/4)+.74f*(y/4)+2.17f*t):0.f;
+    return {p.r*gain+noise,p.g*gain+noise,p.b*gain+noise,1};
+}
+double render(ID3D11ComputeShader *cs, bool lat, int fg, int bg, int phase, bool cut = false, bool text=false)
 {
     float t = instant > 0 ? instant : lat ? (pattern == LongerPrediction ? 1.75f : 1.5f) : .5f;
     int tx = phase + int(fg * t);
@@ -172,6 +224,14 @@ double render(ID3D11ComputeShader *cs, bool lat, int fg, int bg, int phase, bool
         {
             a[y * W + x] = pixel(x, y, phase, 0);
             b[y * W + x] = pixel(x, y, phase + fg, bg);
+            if(variableLight) {
+                a[y*W+x]=lighting(a[y*W+x],x,y,0,true);
+                b[y*W+x]=lighting(b[y*W+x],x,y,1,true);
+            }
+            if(text && x>=51 && x<=193 && y>=70 && y<=94) {
+                float v=x%2?.88f:.08f;
+                a[y*W+x]=b[y*W+x]={v,v,v,1};
+            }
         }
     for (int y = 0; y < H / 4; y++)
         for (int x = 0; x < W / 4; x++)
@@ -184,13 +244,32 @@ double render(ID3D11ComputeShader *cs, bool lat, int fg, int bg, int phase, bool
                 v += int(round((y * 4 + 2 - 70 + 12) * fg / 64.));
             if (pattern == 1)
                 v += ((x * 419 + y * 883 + phase * 13) % 3) - 1;
-            m[y * W / 4 + x] = {v * .5f, 0, t, .002f};
+            if(pattern==Occluded && (abs(x*4+2-107)<4 || abs(x*4+2-143)<5)) v=0;
+            m[y * W / 4 + x] = {v * .5f, pattern==Diagonal && track ? .25f*fg:0.f, t, .002f};
         }
     for (int y = 0; y < H / 16; y++)
         for (int x = 0; x < W / 16; x++)
         {
             p[y * W / 16 + x] = {(body(x * 16 + 8, y * 16 + 8, phase) ? fg : bg) * .5f, 0, 0, 0};
             q[y * W / 16 + x] = {(body(x * 16 + 8, y * 16 + 8, phase + fg) ? fg : bg) * -.5f, 0, 0, 0};
+            int px=x*16+8,py=y*16+8,idx=y*W/16+x;
+            if(pattern==Diagonal) {
+                if(body(px,py,phase)) p[idx].g=.25f*fg;
+                if(body(px,py,phase+fg)) q[idx].g=-.25f*fg;
+            }
+            if(pattern==Crossing) {
+                if(pillar(px,py,phase)) p[idx].r=-.5f*fg;
+                if(pillar(px,py,phase+fg)) q[idx].r=.5f*fg;
+            }
+            if(pattern==Climbing) {
+                if(body(px,py,phase)) p[idx].g=-.375f*fg;
+                if(body(px,py,phase+fg)) q[idx].g=.375f*fg;
+            }
+            if(pattern==Cloth && ((17*x+37*y)%5)==0) {
+                p[idx].r+=.5f;
+                q[idx].r+=.5f;
+            }
+            if(pattern==Occluded && (abs(px-107)<4 || abs(px-143)<5)) { p[idx]={};q[idx]={}; }
         }
     if(selectMotion) predict(a,b,p,q,m,t,bg);
     auto out = tex(W, H, DXGI_FORMAT_R8G8B8A8_UNORM, 4, D3D11_BIND_UNORDERED_ACCESS);
@@ -203,6 +282,11 @@ double render(ID3D11ComputeShader *cs, bool lat, int fg, int bg, int phase, bool
     ID3D11UnorderedAccessView *u[] = {ov.Get(), gv.Get()};
     const float zero[4] = {};
     c->ClearUnorderedAccessViewFloat(gv.Get(), zero);
+    if(hardMotion && lat) {
+        Img gm(64*4);
+        panHistory(gm,bg);
+        c->UpdateSubresource(global.Get(),0,nullptr,gm.data(),64*sizeof(P),0);
+    }
     c->CSSetUnorderedAccessViews(0, 2, u, nullptr);
     auto bind = [&](UINT i, int w, int h, void *data, DXGI_FORMAT f = DXGI_FORMAT_R32G32B32A32_FLOAT, int bytes = 16) {
         auto input = tex(w, h, f, bytes, D3D11_BIND_SHADER_RESOURCE, data);
@@ -250,7 +334,7 @@ double render(ID3D11ComputeShader *cs, bool lat, int fg, int bg, int phase, bool
     if (lat)
     {
         cb.stretch = 2;
-        cb.mode = 0x4c0f27ff;
+        cb.mode = 0x4c0f27ff | (hardMotion ? 2048u:0u);
     }
     else
     {
@@ -284,13 +368,25 @@ double render(ID3D11ComputeShader *cs, bool lat, int fg, int bg, int phase, bool
         for (int x = 32; x < W - 32; ++x)
         {
             bool center = body(x, y, tx);
-            if (!cut && center == body(x - 3, y, tx) && center == body(x + 3, y, tx) && center == body(x, y + 3, tx) &&
-                center == body(x, y - 3, tx))
-                continue;
-            P v = cut ? b[y * W + x] : pixel(x, y, tx, int(bg * t));
+            if(text && (x<51 || x>=193 || y<70 || y>=94)) continue;
+            bool contour = center != body(x-3,y,tx) || center != body(x+3,y,tx) ||
+                           center != body(x,y+3,tx) || center != body(x,y-3,tx);
+            if (!cameraHistory && !text && !cut && !contour) continue;
+            P v = cut || text ? b[y * W + x] : pixel(x, y, tx, int(bg * t));
+            if(cameraHistory) {
+                int i=int(floorf(targetPan));
+                float a=targetPan-i;
+                P l=pixel(x,y,tx,i),r=pixel(x,y,tx,i+1);
+                v={l.r+(r.r-l.r)*a,l.g+(r.g-l.g)*a,l.b+(r.b-l.b)*a,1};
+            }
+            if(variableLight) v=lighting(v,x,y,t,false);
             auto u = (unsigned char *)map.pData + y * map.RowPitch + 4 * x;
             double delta = (abs(v.r * 255 - u[0]) + abs(v.g * 255 - u[1]) + abs(v.b * 255 - u[2])) / 3.;
 
+            if(cameraHistory) {
+                if(!center && !contour) {fieldError+=delta;fieldPixels++;}
+                if(!contour) continue;
+            }
             err += delta * 3;
             count += 3;
         }
@@ -428,27 +524,54 @@ float renderRT(ID3D11ComputeShader *cs, int test, const Img* prior=nullptr, Img*
     return test==14 || test==15 ? floor.r : floor.a;
 }
 
+#include "EnhancedUi.h"
+#include "EnhancedSurface.h"
+#include "EnhancedCamera.h"
 int main(int argc, char** argv)
 {
     ck(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &d, nullptr, &c));
+    if(argc>1 && string(argv[1])=="ui") return verifyUi();
+    if(argc>1 && string(argv[1])=="camera") return verifyCamera();
+    if(argc>1 && string(argv[1])=="fractional") return verifyMaskPan(true,true);
+    if(argc>1 && string(argv[1])=="surface") {
+        int result=verifySurface();
+        if(result) return result;
+        result=verifyMaskPan();
+        if(result) return result;
+        result=verifyMaskPan(true);
+        return result?result:verifyTemporal();
+    }
     if(argc>1) {
-        double totals[2]={};
+        bool mixed=string(argv[1])=="mixed";
+        variableLight=string(argv[1])=="exposure";
+        hardMotion=string(argv[1])=="fast" || mixed || variableLight;
+        double totals[2]={},byScene[Climbing+1]={};
         for(int next=0;next<2;next++) {
             auto sel=compile(next?"current-sel.hlsl":"base-sel.hlsl");
             auto ref=compile(next?"current-ref.hlsl":"base-ref.hlsl");
             auto fin=compile(next?"current-lat.hlsl":"base-lat.hlsl");
             selectMotion=sel.Get();refineMotion=ref.Get();
             int n=0;
-            for(int scene:{Standard,ThinLimbs,Turning,LowContrast}) {
+            vector<int> scenes=variableLight ? vector<int>{ThinLimbs,Swing,Occluded,Cloth}:
+                                           mixed ? vector<int>{RaisedArm,Crossing,Cloth,Climbing}:
+                                           hardMotion ? vector<int>{Diagonal,Swing,Occluded,FastPan}:
+                                           vector<int>{Standard,ThinLimbs,Turning,LowContrast};
+            for(int scene:scenes) {
                 pattern=scene;double mae=0;
                 for(float t:{1.25f,1.50f,1.75f}) {
                     instant=t;
                     for(int fg:{0,4,-8,12}) for(int bg:{-16,8,20}) {
-                        mae+=render(fin.Get(),true,fg,bg,1);
+                        // La misma métrica en paneos rápidos con oclusores, giro
+                        // de las extremidades y movimiento vertical independiente.
+                        if(variableLight) mae+=render(fin.Get(),true,-fg,-bg*2,7);
+                        else if(mixed) mae+=render(fin.Get(),true,-fg*2,-bg,-5);
+                        else mae+=render(fin.Get(),true,hardMotion?fg*2:fg,hardMotion?bg*2:bg,hardMotion?3:1);
                         n++;
                     }
                 }
                 printf("model %d case %d MAE %.3f\n",next,scene,mae/36.);
+                if(!next) byScene[scene]=mae;
+                else if(mae>byScene[scene]+.001) return 24;
                 totals[next]+=mae;
             }
             printf("model %d mean, %d predictions %.3f\n",next,n,totals[next]/n);
@@ -535,6 +658,11 @@ int main(int argc, char** argv)
             instant=0;
         }
         pattern = Standard;
+        if(lat) {
+            double text = render(next.Get(),true,24,-32,1,false,true);
+            printf("Static text over moving character MAE %.3f\n",text);
+            if(text>.51) return 21;
+        }
         auto ae = render(next.Get(), lat, 6, -14, 2, true);
         printf("cut MAE %.3f\n", ae);
         if (ae > .51)

@@ -392,8 +392,8 @@ namespace ConsoleEnhancer.Deteccion
             CapturadoraInfo c = null;
             if (pref.Capturadora != null)
                 c = hw.Capturadoras.Find(delegate(CapturadoraInfo x) { return string.Equals(x.DevicePath, pref.Capturadora, StringComparison.OrdinalIgnoreCase) || x.Nombre == pref.Capturadora; });
-            if (c == null) c = hw.Capturadoras.Find(delegate(CapturadoraInfo x) { return x.Tipo == TipoCaptura.Capturadora; });
-            if (c == null) c = hw.Capturadoras.Find(delegate(CapturadoraInfo x) { return x.Tipo == TipoCaptura.Desconocido; });
+            if (c == null) c = hw.Capturadoras.Find(delegate(CapturadoraInfo x) { return x.EnDirectShow && x.Tipo == TipoCaptura.Capturadora; }); // Playnido: el motor abre DirectShow
+            if (c == null) c = hw.Capturadoras.Find(delegate(CapturadoraInfo x) { return x.EnDirectShow && x.Tipo == TipoCaptura.Desconocido; }); // Playnido: el motor abre DirectShow
             p.Captura = c;
             if (c == null)
             {

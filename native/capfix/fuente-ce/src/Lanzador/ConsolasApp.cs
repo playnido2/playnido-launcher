@@ -295,7 +295,9 @@ namespace ConsoleEnhancer
         void ObservaHomeSwitch(Bitmap full, Bitmap small, bool noSignal)
         {
             // (con la Switch 2 puesta, solo hasta que la imagen la confirme: la de console.txt al abrir)
-            if (noSignal || Consolas.Fija || full == null || small == null) return;
+            if (noSignal || full == null || small == null) return; // Playnido: menú sin Nido RT
+            bool switchUno = Consolas.Actual == Consolas.Switch1 && Config.EngineActive && cfg.EnhancedRtOn;
+            if (Consolas.Fija && !switchUno) return;
             if (Consolas.Actual.TieneHome && Consolas.ConfirmadaPorImagen) return;
             try
             {
@@ -310,7 +312,9 @@ namespace ConsoleEnhancer
                 if (lab == null && !Consolas.TrasCorte && Consolas.ApuntaAOtra() == null && (now - obsSwRelojAt).TotalSeconds < 1 && now >= obsSwRelojAt) return;
                 if (lab == null) obsSwRelojAt = now;
                 string rh, ro, rp;
-                if (!DetectorMenu.RelojSwitch(full, now, out rh, out ro, out rp)) return;
+                bool reloj = DetectorMenu.RelojSwitch(full, now, out rh, out ro, out rp); // Playnido: menú sin Nido RT
+                if (switchUno) NidoLectura(Consolas.Switch1, reloj, !reloj, false);
+                if (!reloj || Consolas.Fija) return;
                 if ((now - obsSwLog).TotalSeconds >= 30 || now < obsSwLog)
                 {
                     obsSwLog = now;

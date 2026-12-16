@@ -212,8 +212,7 @@ namespace ConsoleEnhancer
         {
             string a = AjVal(e, "efgmul"), b = AjVal(e, "efglat");
             // (1.2.4 ronda 7, INTEGRA7: sin tocarla, nada: con DLSS 5 la fila enseña x2 pero lo guardado -x3 / x4- se queda)
-            FilaAjuste fm = AjFila("efgmul");
-            if (fm != null && !fm.Cambiada) a = null;
+            // Playnido: AjRecoge ya tomó el multiplicador antes de refrescar las filas.
             // (1.3.2, MODO40: con el modo 40 elegido en el menu, el multiplicador es el del 40 -games\efg40.txt-; el de los demas no cambia)
             string mo = AjVal(e, "modo") ?? cfg.ModoFps.ToString(CultureInfo.InvariantCulture);
             if (mo == "40" && a != null)

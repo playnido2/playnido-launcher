@@ -1130,3 +1130,692 @@
 =======
                           (noLlega ? ": no se llega a los fps" : "")); // Playnido: ajustes manuales
 >>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+                    noSignal = HomeLabel.IsNoSignal(small);
+=======
+                    noSignal = HomeLabel.IsNoSignal(small);
+                    if (noSignal) NidoLectura(Consolas.Actual, false, false, true); // Playnido: menú sin Nido RT
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+                    bool looksHome = (homeRef != null && hd <= HomeLabel.IsHome) || relojHome; // (19-11: o su hora, DETECCION)
+=======
+                    bool looksHome = (homeRef != null && hd <= HomeLabel.IsHome) || relojHome; // (19-11: o su hora, DETECCION)
+                    if (!noSignal && Consolas.Actual.TieneHome) // Playnido: menú sin Nido RT
+                    {
+                        bool visible = relojHome || library || powerMenu || kind == KConsole || usuarioCxUlt > 0 ||
+                            (looksHome && (lab != null || inHomeNow || hd <= 6.0)) ||
+                            (lab != null && inHomeNow && homeSeen != DateTime.MinValue);
+                        NidoLectura(Consolas.Actual, visible, kind == KGame || !inHomeNow, false);
+                    }
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+                Consolas.VistoHomeNintendo(homeRef != null, 0); // (18-11: con consola=auto, el HOME de la Switch 2 confirma la consola)
+=======
+                Consolas.VistoHomeNintendo(homeRef != null, 0); // (18-11: con consola=auto, el HOME de la Switch 2 confirma la consola)
+                NidoLectura(Consolas.Actual, true, false, false); // Playnido: menú sin Nido RT
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+            string lastLogged = null;
+=======
+            string lastLogged = null;
+            MenuNido.Enlace enlaceNido = new MenuNido.Enlace(); // Playnido: menú sin Nido RT
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+                                DateTime nowL = DateTime.Now;
+=======
+                                DateTime nowL = DateTime.Now;
+                                NidoEnvia(w, enlaceNido, true); // Playnido: menú sin Nido RT
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+                            if (Config.EngineActive) w.WriteLine(CierresQuery); // (20-11, CIERRES: si la capturadora sigue mandando al motor)
+=======
+                            if (Config.EngineActive) w.WriteLine(CierresQuery); // (20-11, CIERRES: si la capturadora sigue mandando al motor)
+                            NidoEnvia(w, enlaceNido, false); // Playnido: menú sin Nido RT
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuPs5.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+            LecturaMenu l = DetectorMenu.Clasifica(full, now, c, inMenu, leer);
+=======
+            LecturaMenu l = DetectorMenu.Clasifica(full, now, c, inMenu, leer);
+            // Playnido: Al reconocer el reloj, no esperar a que el OCR lea el título.
+            if (l.Vista == VistaMenu.Menu && l.Fuerte) NidoLectura(c, true, false, false);
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuPs5.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+                int d = menuMaq.Observa(l, now, inMenu);
+=======
+                int d = menuMaq.Observa(l, now, inMenu);
+                NidoVistaConsola(c, l, d, inMenu); // Playnido: menú sin Nido RT
+>>>>>>> despues
+
+@@@ src\Lanzador\ConsolasApp.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+            if (noSignal || Consolas.Fija || full == null || small == null) return;
+=======
+            if (noSignal || full == null || small == null) return; // Playnido: menú sin Nido RT
+            bool switchUno = Consolas.Actual == Consolas.Switch1 && Config.EngineActive && cfg.EnhancedRtOn;
+            if (Consolas.Fija && !switchUno) return;
+>>>>>>> despues
+
+@@@ src\Lanzador\ConsolasApp.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+                if (!DetectorMenu.RelojSwitch(full, now, out rh, out ro, out rp)) return;
+=======
+                bool reloj = DetectorMenu.RelojSwitch(full, now, out rh, out ro, out rp); // Playnido: menú sin Nido RT
+                if (switchUno) NidoLectura(Consolas.Switch1, reloj, !reloj, false);
+                if (!reloj || Consolas.Fija) return;
+>>>>>>> despues
+
+@@@ src\Lanzador\SinTelon.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+                r.WakeMs = r.Since.ElapsedMilliseconds;
+=======
+                r.Send(JsonCmd("script-message", "nido-menu",
+                    NidoVisible(menuNido.Ahora) ? "3" : "0")); // Playnido: Nido RT al despertar
+                r.WakeMs = r.Since.ElapsedMilliseconds;
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+                        if (w == null) { Thread.Sleep(Math.Max(1, 100 - (int)stepWait.ElapsedMilliseconds)); break; } // (sin tuberia aun: al conectar)
+                        try
+                        {
+=======
+                        if (w == null) { Thread.Sleep(Math.Max(1, 100 - (int)stepWait.ElapsedMilliseconds)); break; } // (sin tuberia aun: al conectar)
+                        try
+                        {
+                            NidoEnvia(w, enlaceNido, false); // Playnido: menú sin Nido RT
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+                    if (lab == null && conHome && !noSignal && inHomeNow && !inGame) HomeArranqueMira(small);
+=======
+                    if (lab == null && conHome && !noSignal && inHomeNow && !inGame) HomeArranqueMira(small);
+                    // Playnido: en HOME ya hay selección y franjas antes del OCR del título.
+                    if (lab != null && conHome && homeRef != null && Config.EngineActive &&
+                        HomeLabel.HomeDiff(strips, homeRef) <= HomeLabel.IsHome)
+                        NidoLectura(Consolas.Actual, true, false, false);
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+            double[] s = new double[32 * 6 + 32 * 5];
+=======
+            return Strips(px, stride);
+        }
+
+        // Playnido: comparte la imagen con el detector de pausa, sin copiar el mapa de bits.
+        public static double[] Strips(byte[] px, int stride)
+        {
+            double[] s = new double[32 * 6 + 32 * 5];
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+                    strips = HomeLabel.Strips(small);
+=======
+                    int pasoNido;
+                    byte[] imagenNido = HomeLabel.Pixels(small, out pasoNido);
+                    strips = HomeLabel.Strips(imagenNido, pasoNido); // Playnido: la misma captura para Nido RT
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+                    if (noSignal) { lab = null; Consolas.SinSenal(); }   // (1.3.13: la consola puesta en duda, src\Consolas.cs)
+=======
+                    if (noSignal) { lab = null; Consolas.SinSenal(); }   // (1.3.13: la consola puesta en duda, src\Consolas.cs)
+                    NidoPanel(Consolas.Actual, imagenNido, pasoNido, noSignal); // Playnido: pausas del juego
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+                if ((now - lastGrab).TotalSeconds >= ev - 1e-6) RequestGrab(true);
+=======
+                if (!preparando) ev = NidoIntervalo(ev); // Playnido: confirmar la salida del menú
+                if ((now - lastGrab).TotalSeconds >= ev - 1e-6) RequestGrab(true);
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: excluir menús de Nido RT
+<<<<<<< antes
+            if ((now - lastGrab).TotalSeconds < every) return;
+=======
+            if (light && !homeRelevo) every = NidoIntervalo(every); // Playnido: comprobar la salida del menú
+            if ((now - lastGrab).TotalSeconds < every) return;
+>>>>>>> despues
+
+@@@ src\Lanzador\RelevoMotor.cs | Playnido: confirmar el perfil de vídeo en el motor
+<<<<<<< antes
+            foreach (string k in new[] { "efg", "efg_modo", "fsrfg_multi" })
+=======
+            foreach (string k in new[] { "efg", "efg_modo", "fsrfg_multi", "vfg_mult" }) // Playnido: VFG también pertenece al proceso anterior
+>>>>>>> despues
+
+@@@ src\Lanzador\RelevoMotor.cs | Playnido: confirmar el perfil de vídeo en el motor
+<<<<<<< antes
+            s = Regex.Replace(s, " (efg|efg_modo|fsrfg_multi)=[^ ]*", "");
+            return s + " efg=0 fsrfg_multi=0";
+=======
+            s = Regex.Replace(s, " (efg|efg_modo|fsrfg_multi|vfg_mult)=[^ ]*", "");
+            return s + " efg=0 fsrfg_multi=0 vfg_mult=0"; // Playnido: sin restos de VFG
+>>>>>>> despues
+
+@@@ src\Lanzador\MultiFsr.cs | Playnido: confirmar el perfil de vídeo en el motor
+<<<<<<< antes
+            return " fsrfg_multi=" + (on ? FsrMultNow : 0).ToString(CultureInfo.InvariantCulture);
+=======
+            return " vfg_mult=0 fsrfg_multi=" + (on ? FsrMultNow : 0).ToString(CultureInfo.InvariantCulture); // Playnido: la misma cadena admite FSR y VFG
+>>>>>>> despues
+
+@@@ src\Lanzador\EnhancedFg.cs | Playnido: confirmar el perfil de vídeo en el motor
+<<<<<<< antes
+            FilaAjuste fm = AjFila("efgmul");
+            if (fm != null && !fm.Cambiada) a = null;
+=======
+            // Playnido: AjRecoge ya tomó el multiplicador antes de refrescar las filas.
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuAjustes.cs | Playnido: confirmar el perfil de vídeo en el motor
+<<<<<<< antes
+                if (f.Id == "dlssq") continue;
+=======
+                if (f.Id == "efgmul" && !f.Cambiada) continue; // Playnido: no leer el menú desde el hilo que aplica
+                if (f.Id == "dlssq") continue;
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuAjustes.cs | Playnido: confirmar el perfil de vídeo en el motor
+<<<<<<< antes
+                tipo.Poner(opts, txt, sel, modoSel == modoAhora.ToString() ? ahora : "\u0000");
+                if (modoSel != modoAhora.ToString()) tipo.Orig = tipo.Sel;   // (no cuenta como cambio por si solo)
+=======
+                tipo.Poner(opts, txt, sel, ahora);
+                if (!opts.Contains(ahora)) tipo.Orig = tipo.Sel; // Playnido: conserva cambios explícitos de FG con otro modo   // (no cuenta como cambio por si solo)
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuAjustes.cs | Playnido: confirmar el perfil de vídeo en el motor
+<<<<<<< antes
+        void AjPonerEstado(Dictionary<string, string> e, int modo)
+=======
+        void AjPonerEstado(Dictionary<string, string> e, int modo, bool tipoCambiado = true) // Playnido: valor de la orden
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuAjustes.cs | Playnido: confirmar el perfil de vídeo en el motor
+<<<<<<< antes
+                if (v == "efg") { FilaAjuste ft = AjFila("tipo"); if (ft == null || ft.Cambiada) Config.EfgReintenta("menu de ajustes"); } if (v == "vfg") { FilaAjuste fv = AjFila("tipo"); if (fv == null || fv.Cambiada) Config.VfgReintenta("menu de ajustes"); }   // (29-11)   // (1.2.4 ronda 7, EFGFIX)
+=======
+                if (tipoCambiado && v == "efg") Config.EfgReintenta("menu de ajustes");
+                if (tipoCambiado && v == "vfg") Config.VfgReintenta("menu de ajustes"); // Playnido: se usa la selección original   // (29-11)   // (1.2.4 ronda 7, EFGFIX)
+>>>>>>> despues
+
+@@@ src\Lanzador\MenuAjustes.cs | Playnido: confirmar el perfil de vídeo en el motor
+<<<<<<< antes
+                AjPonerEstado(e, modo);
+=======
+                AjPonerEstado(e, modo, cambiadas.Contains("tipo")); // Playnido
+>>>>>>> despues
+
+@@@ src\Lanzador\EnhancedRt.cs | Playnido: confirmar el perfil de vídeo en el motor
+<<<<<<< antes
+        internal static string RtReflectionArgs(int level, int mode)
+        {
+            string weight = mode == 0 ? "0" : mode == 2 ? "0.12" : mode == 3 ? "0.36" :
+                level >= 3 ? "0.24" : level == 2 ? "0.16" : "0";
+            return " rt_reflejos=" + weight;
+=======
+        // Playnido: la lectura de la imagen y la orden usan el mismo porcentaje.
+        internal static int PesoReflejo(int level, int mode)
+        {
+            return mode == 0 ? 0 : mode == 2 ? 12 : mode == 3 ? 36 : level >= 3 ? 24 : level == 2 ? 16 : 0;
+        }
+        internal static string RtReflectionArgs(int level, int mode)
+        {
+            return " rt_reflejos=" + (PesoReflejo(level,mode)/100.0).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: confirmar el perfil de vídeo en el motor
+<<<<<<< antes
+                    else if (line.Contains("\"request_id\":79")) CierresCaptura(line); // (20-11, CIERRES: switch2-captura-ms del motor)
+=======
+                    else if (line.Contains("\"request_id\":80"))
+                    {
+                        string informe = line; // Playnido: conservar el proceso y la lectura de esta imagen
+                        Process origenPerfil = readerMpv;
+                        OnUi(delegate { PnRespuesta(origenPerfil, informe); });
+                    }
+                    else if (line.Contains("\"request_id\":79")) CierresCaptura(line); // (20-11, CIERRES: switch2-captura-ms del motor)
+>>>>>>> despues
+
+@@@ src\Lanzador\OrdenesPlaynido.cs | Playnido: confirmar el perfil de vídeo en el motor
+<<<<<<< antes
+            bool aplicado = false, probar = false;
+=======
+            bool aplicado = false, probar = false;
+            PerfilEnPantalla pendiente = null; // Playnido: el pedido es una copia independiente del menú
+>>>>>>> despues
+
+@@@ src\Lanzador\OrdenesPlaynido.cs | Playnido: confirmar el perfil de vídeo en el motor
+<<<<<<< antes
+                        foreach (KeyValuePair<string, string> p in pares) if (AjPruebaPon(p.Key, p.Value) == 2) malas.Add(p.Key + "=" + p.Value);
+=======
+                        foreach (KeyValuePair<string, string> p in pares)
+                        {
+                            int codigo = AjPruebaPon(p.Key, p.Value);
+                            if (codigo == 2 || (codigo != 0 && PnFilaMotor(p.Key))) malas.Add(p.Key + "=" + p.Value);
+                        }
+                        // Playnido: comprobar también dependencias que hayan cambiado al elegir otra fila.
+                        foreach (KeyValuePair<string, string> p in pares)
+                            if (PnFilaMotor(p.Key) && PnFilaValor(p.Key,null) != p.Value) malas.Add(p.Key);
+>>>>>>> despues
+
+@@@ src\Lanzador\OrdenesPlaynido.cs | Playnido: confirmar el perfil de vídeo en el motor
+<<<<<<< antes
+                        if (AjCambios() == 0) res = malas.Count > 0 ? "no: " + Tx.T("ahora no se puede elegir", "can't be chosen right now") : "sin cambios";
+=======
+                        if (malas.Count > 0) res = "no: " + Tx.T("Hay ajustes no disponibles para esta captura.", "Some settings are unavailable for this capture.");
+                        else if (AjCambios() == 0)
+                        {
+                            // Playnido: al reintentar, comprobar la imagen aunque el archivo ya tenga el valor.
+                            if (Config.EngineActive) pendiente = PnPedido(n, pares);
+                            res = "sin cambios";
+                        }
+>>>>>>> despues
+
+@@@ src\Lanzador\OrdenesPlaynido.cs | Playnido: confirmar el perfil de vídeo en el motor
+<<<<<<< antes
+                            AjustesAplicar();
+                            aplicado = true;
+=======
+                            PerfilEnPantalla foto = Config.EngineActive || cfg.EngineNow ? PnPedido(n, pares) : null;
+                            AjustesAplicar();
+                            pendiente = foto; // Playnido: no confirmar al encolar el cambio
+                            aplicado = true;
+>>>>>>> despues
+
+@@@ src\Lanzador\OrdenesPlaynido.cs | Playnido: confirmar el perfil de vídeo en el motor
+<<<<<<< antes
+            PnEstado(n, res, !probar);
+=======
+            if (pendiente != null)
+            {
+                PnEstado(n, "aplicando", false); // Playnido: conservar la selección hasta confirmar
+                PnInicia(pendiente);
+                return;
+            }
+            PnEstado(n, res, !probar);
+>>>>>>> despues
+
+@@@ src\Deteccion\Capturadoras.cs | Playnido: enumeración y selección de capturadoras
+<<<<<<< antes
+        public static List<CapturadoraInfo> Detectar(OpcionesDeteccion op, List<AudioEntrada> audios, List<string> errores)
+=======
+        // Playnido: un presupuesto común, con un hilo MTA independiente por proveedor.
+        internal static void Explorar(int tope, List<string> errores, params ThreadStart[] fuentes)
+        {
+            string[] nombre = { "DirectShow (vídeo)", "DirectShow (audio)", "Media Foundation" };
+            Thread[] hilos = new Thread[fuentes.Length];
+            string[] fallo = new string[fuentes.Length];
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            for(int i=0;i<fuentes.Length;i++)
+            {
+                if (fuentes[i] == null) continue;
+                int k=i;
+                var t=new Thread(delegate() {
+                    try { fuentes[k](); }
+                    catch(Exception ex) { fallo[k]=ex.Message; }
+                });
+                t.IsBackground=true;
+                t.SetApartmentState(ApartmentState.MTA);
+                hilos[i]=t;
+                t.Start();
+            }
+            for(int i=0;i<hilos.Length;i++)
+            {
+                if(hilos[i]==null) continue;
+                if(!hilos[i].Join(Math.Max(0,tope-(int)sw.ElapsedMilliseconds)))
+                    errores.Add(nombre[i] + ": sin respuesta en " + tope + " ms");
+                else if (fallo[i]!=null) errores.Add(nombre[i] + ": " + fallo[i]);
+            }
+        }
+
+        // Dos capturadoras iguales pueden tener el mismo nombre comercial.
+        // Primero la ruta completa, luego una instancia física inequívoca.
+        internal static void UnirFuentes(List<CapturadoraInfo> lista, List<string[]> mf)
+        {
+            foreach (string[] m in mf)
+            {
+                string nombre = (m[0] ?? "").Trim(), ruta = m[1] ?? "";
+                if (nombre.Length==0 && ruta.Length==0) continue;
+                string nodo = Nat.InstanceFromInterfacePath(ruta);
+                CapturadoraInfo c = ruta.Length==0 ? null : lista.Find(delegate(CapturadoraInfo x) {
+                    return string.Equals(x.DevicePath,ruta,StringComparison.OrdinalIgnoreCase);
+                });
+                if (c==null)
+                {
+                    CapturadoraInfo unico=null;
+                    foreach (CapturadoraInfo x in lista)
+                    {
+                        if (!x.EnDirectShow || x.EnMediaFoundation) continue;
+                        bool mismo = ruta.Length>0 && x.DevicePath.Length>0 ?
+                            !string.IsNullOrEmpty(nodo) && nodo==Nat.InstanceFromInterfacePath(x.DevicePath) :
+                            nombre.Length>0 && string.Equals(x.Nombre,nombre,StringComparison.OrdinalIgnoreCase);
+                        if (!mismo) continue;
+                        if (unico!=null) { unico=null; break; }
+                        unico=x;
+                    }
+                    c=unico;
+                }
+                if (c==null)
+                {
+                    c = new CapturadoraInfo { Nombre=nombre,DevicePath=ruta,EnDirectShow=false };
+                    lista.Add(c);
+                }
+                if (c.Nombre.Length==0) c.Nombre=nombre;
+                c.EnMediaFoundation=true;
+            }
+        }
+
+        public static List<CapturadoraInfo> Detectar(OpcionesDeteccion op, List<AudioEntrada> audios, List<string> errores)
+>>>>>>> despues
+
+@@@ src\Deteccion\Capturadoras.cs | Playnido: enumeración y selección de capturadoras
+<<<<<<< antes
+            List<CapturadoraInfo> l = new List<CapturadoraInfo>();
+            List<AudioEntrada> dsAudio = new List<AudioEntrada>();
+            List<string[]> mf = new List<string[]>();
+            Exception err = null;
+            // COM en un hilo MTA propio (la app de bandeja va en STA), con tope de tiempo: un driver colgado no para la deteccion
+            Thread t = new Thread(delegate()
+            {
+                try
+                {
+                    Enumerar(Ds.CLSID_VideoInputDeviceCategory, delegate(string name, string path, string clsid)
+                    {
+                        CapturadoraInfo c = new CapturadoraInfo(); c.Nombre = name; c.DevicePath = path; c.Clsid = clsid; l.Add(c);
+                    });
+                    int hr = Enumerar(Ds.CLSID_AudioInputDeviceCategory, delegate(string name, string path, string clsid)
+                    {
+                        AudioEntrada a = new AudioEntrada(); a.Nombre = name; a.Origen = "dshow"; a.Id = path; a.Clsid = clsid; dsAudio.Add(a);
+                    });
+                    if (hr != 0) lock (errores) errores.Add("DirectShow (audio): CreateClassEnumerator 0x" + hr.ToString("X8"));
+                }
+                catch (Exception ex) { err = ex; }
+                if (op.UsarMediaFoundation) { try { MediaFoundation(mf); } catch (Exception ex) { lock (errores) errores.Add("Media Foundation: " + ex.Message); } }
+            });
+            t.IsBackground = true;
+            t.SetApartmentState(ApartmentState.MTA);
+            t.Start();
+            if (!t.Join(op.TopeMs)) { errores.Add("DirectShow: sin respuesta en " + op.TopeMs + " ms"); return new List<CapturadoraInfo>(); }
+            if (err != null) errores.Add("DirectShow: " + err.Message);
+
+            // Media Foundation: las que solo salen ahi (camaras del "Frame Server", algunas UVC) y las que estan en las dos
+            foreach (string[] m in mf)
+            {
+                CapturadoraInfo c = l.Find(delegate(CapturadoraInfo x) { return string.Equals(x.DevicePath, m[1], StringComparison.OrdinalIgnoreCase) || (x.DevicePath.Length == 0 && x.Nombre == m[0]); });
+                if (c != null) { c.EnMediaFoundation = true; continue; }
+                c = new CapturadoraInfo(); c.Nombre = m[0]; c.DevicePath = m[1]; c.EnDirectShow = false; c.EnMediaFoundation = true; l.Add(c);
+            }
+=======
+            // Playnido: no perder el vídeo detectado si se bloquea el audio o Media Foundation.
+            List<CapturadoraInfo> video = new List<CapturadoraInfo>();
+            List<AudioEntrada> entradas = new List<AudioEntrada>();
+            List<string[]> fuentes = new List<string[]>();
+            Explorar(op.TopeMs, errores, delegate {
+                int hr = Enumerar(Ds.CLSID_VideoInputDeviceCategory, delegate(string name, string path, string clsid) {
+                    lock(video) video.Add(new CapturadoraInfo {Nombre=name,DevicePath=path,Clsid=clsid});
+                });
+                if (hr < 0) Marshal.ThrowExceptionForHR(hr);
+            }, delegate {
+                int hr = Enumerar(Ds.CLSID_AudioInputDeviceCategory, delegate(string name, string path, string clsid) {
+                    lock(entradas) entradas.Add(new AudioEntrada { Nombre=name,Origen="dshow",Id=path,Clsid=clsid });
+                });
+                if (hr < 0) Marshal.ThrowExceptionForHR(hr);
+            }, op.UsarMediaFoundation ? new ThreadStart(delegate { MediaFoundation(fuentes); }) : null);
+            // Solo se publican copias. Un hilo que termina tarde no toca el resultado.
+            List<CapturadoraInfo> l;
+            List<AudioEntrada> dsAudio;
+            lock(video) l = new List<CapturadoraInfo>(video);
+            lock(entradas) dsAudio = new List<AudioEntrada>(entradas);
+            lock(fuentes) UnirFuentes(l, fuentes);
+>>>>>>> despues
+
+@@@ src\Deteccion\Capturadoras.cs | Playnido: enumeración y selección de capturadoras
+<<<<<<< antes
+                    try { res.Add(new string[] { MfStr(act, MfFriendly), MfStr(act, MfSymLink) }); }
+=======
+                    try
+                    {
+                        string[] fuente = { MfStr(act, MfFriendly), MfStr(act, MfSymLink) };
+                        lock(res) res.Add(fuente); // Playnido: publicar solo la entrada completa
+                    }
+>>>>>>> despues
+
+@@@ src\Deteccion\Capturadoras.cs | Playnido: enumeración y selección de capturadoras
+<<<<<<< antes
+            l.Sort(delegate(CapturadoraInfo a, CapturadoraInfo b) { return b.Puntos.CompareTo(a.Puntos); });
+=======
+            l.Sort(delegate(CapturadoraInfo a, CapturadoraInfo b) {
+                // Playnido: el motor abre DirectShow. Conservar visibles las otras fuentes.
+                int d=b.EnDirectShow.CompareTo(a.EnDirectShow);
+                if (d==0) d=b.Puntos.CompareTo(a.Puntos);
+                if (d==0) d=StringComparer.OrdinalIgnoreCase.Compare(a.Nombre,b.Nombre);
+                return d!=0 ? d : StringComparer.OrdinalIgnoreCase.Compare(a.DevicePath,b.DevicePath);
+            });
+>>>>>>> despues
+
+@@@ src\Deteccion\Capturadoras.cs | Playnido: enumeración y selección de capturadoras
+<<<<<<< antes
+                if (f.Subtipo == "P010") continue;
+=======
+                if (!MotorLoAbre(f.Subtipo)) continue; // Playnido: evitar H264 y formatos sin decodificador en el motor
+>>>>>>> despues
+
+@@@ src\Deteccion\Capturadoras.cs | Playnido: enumeración y selección de capturadoras
+<<<<<<< antes
+                bool llega = fps >= fpsMin && (!modo60 || justo);
+=======
+                bool llega = modo60 ? justo : fps >= fpsMin; // Playnido: 60000/1001 también es un modo de 60
+>>>>>>> despues
+
+@@@ src\Deteccion\Capturadoras.cs | Playnido: enumeración y selección de capturadoras
+<<<<<<< antes
+        static readonly string[] PalabrasCaptura = { "capture", "captura", "hdmi", "game", "live gamer", "cam link", "usb video", "uvc", "grabber", "video capture", "usb3.0 capture", "usb3. 0 capture" };
+=======
+        // Playnido: entradas físicas sin VID conocido y nombres de controladores localizados.
+        static readonly string[] Entradas = { "hdmi", "sdi video", "sdi input", "dvi input", "game capture", "video grabber", "live gamer", "cam link", "decklink", "intensity pro", "capture card", "tarjeta de captura", "capturadora", "carte d'acquisition", "videoaufnahme", "videograbber", "scheda di acquisizione", "acquisizione video", "placa de captura", "captura de vídeo", "视频采集", "采集卡", "擷取卡", "キャプチャ", "캡처", "캡쳐", "видеозахват", "карта захвата" };
+        static readonly string[] PalabrasCaptura = { "capture", "captura", "usb video", "usb3 video", "usb 3.0 video", "usb3.0 video", "uvc", "grabber", "usb videoeingang" };
+>>>>>>> despues
+
+@@@ src\Deteccion\Capturadoras.cs | Playnido: enumeración y selección de capturadoras
+<<<<<<< antes
+            bool cam = false, virt = false;
+=======
+            bool entrada = Array.Exists(Entradas, delegate(string w) { return n.Contains(w); });
+            if (entrada) { pts+=80; why.Add(Tx.T("entrada de vídeo", "video input")); } // Playnido: priorizar sobre UVC genérico
+            else foreach (string w in PalabrasCaptura) if (n.Contains(w)) { pts+=40; why.Add("«"+w+"»"); break; }
+>>>>>>> despues
+
+@@@ src\Deteccion\Capturadoras.cs | Playnido: enumeración y selección de capturadoras
+<<<<<<< antes
+            if (c.Bus == "software" || c.Bus == "SWD" || c.Bus == "ROOT") { virt = virt || c.Bus == "software"; pts -= 30; }
+=======
+            if (c.Bus == "software" || c.Bus == "SWD" || c.Bus == "ROOT") {
+                // Playnido: un filtro DirectShow puede exponer una entrada real sin DevicePath.
+                if (c.Bus == "software" && !entrada && best == null) virt = true;
+                pts -= 30;
+            }
+>>>>>>> despues
+
+@@@ src\Deteccion\Capturadoras.cs | Playnido: enumeración y selección de capturadoras
+<<<<<<< antes
+            if (cam && best == null) pts -= 80;
+=======
+            if (cam && !entrada && (best == null || best.Pid == 0)) pts -= 160; // Playnido: webcam UVC, incluso de una marca de capturadoras
+>>>>>>> despues
+
+@@@ src\Deteccion\Capturadoras.cs | Playnido: enumeración y selección de capturadoras
+<<<<<<< antes
+                                        if (fc != null && !res.Exists(delegate(FormatoCaptura x) { return x.Ancho == fc.Ancho && x.Alto == fc.Alto && x.Subtipo == fc.Subtipo && Math.Abs(x.FpsMax - fc.FpsMax) < 0.01; }))
+=======
+                                        if (fc != null && !res.Exists(delegate(FormatoCaptura x) { return x.Ancho == fc.Ancho && x.Alto == fc.Alto && x.Subtipo == fc.Subtipo && Math.Abs(x.FpsMax - fc.FpsMax) < 0.01 && Math.Abs(x.FpsMin - fc.FpsMin) < 0.01; })) // Playnido: 120 fijo y 60–120 son modos distintos
+>>>>>>> despues
+
+@@@ src\Deteccion\Capturadoras.cs | Playnido: enumeración y selección de capturadoras
+<<<<<<< antes
+            foreach (string w in PalabrasCaptura) if (n.Contains(w)) { pts += 40; why.Add("«" + w + "»"); break; }
+=======
+            bool cam = false, virt = false; // Playnido: separar cámara e interfaz virtual
+>>>>>>> despues
+
+@@@ src\Deteccion\Hardware.cs | Playnido: enumeración y selección de capturadoras
+<<<<<<< antes
+                sb.AppendLine("  " + c.Nombre + " [" + Tipo(c.Tipo) + ", " + c.Puntos + Tx.T(" puntos", " pts") + "]" + (c.Simulada ? Tx.T(" [simulada]", " [simulated]") : ""));
+=======
+                sb.AppendLine("  " + c.Nombre + " [" + Tipo(c.Tipo) + ", " + c.Puntos + Tx.T(" puntos", " pts") + "]" + (c.Simulada ? Tx.T(" [simulada]", " [simulated]") : ""));
+                // Playnido: identificar la entrada sin volcar su número de serie al informe.
+                if (!string.IsNullOrEmpty(c.DevicePath))
+                    using (var hash=System.Security.Cryptography.SHA256.Create())
+                        sb.AppendLine("    video_id=" + BitConverter.ToString(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(c.DevicePath.ToUpperInvariant()))).Replace("-",""));
+>>>>>>> despues
+
+@@@ src\Deteccion\Plan.cs | Playnido: enumeración y selección de capturadoras
+<<<<<<< antes
+            if (c == null) c = hw.Capturadoras.Find(delegate(CapturadoraInfo x) { return x.Tipo == TipoCaptura.Capturadora; });
+=======
+            if (c == null) c = hw.Capturadoras.Find(delegate(CapturadoraInfo x) { return x.EnDirectShow && x.Tipo == TipoCaptura.Capturadora; }); // Playnido: el motor abre DirectShow
+>>>>>>> despues
+
+@@@ src\Deteccion\Plan.cs | Playnido: enumeración y selección de capturadoras
+<<<<<<< antes
+            if (c == null) c = hw.Capturadoras.Find(delegate(CapturadoraInfo x) { return x.Tipo == TipoCaptura.Desconocido; });
+=======
+            if (c == null) c = hw.Capturadoras.Find(delegate(CapturadoraInfo x) { return x.EnDirectShow && x.Tipo == TipoCaptura.Desconocido; }); // Playnido: el motor abre DirectShow
+>>>>>>> despues
+
+@@@ src\Lanzador\Asistente.cs | Playnido: detección de juegos y menús
+<<<<<<< antes
+            foreach (CapturadoraInfo c in hw.Capturadoras) { cs.Add(c); lc.Items.Add(c.Nombre + "  [" + Hardware.Tipo(c.Tipo) + "]"); }
+=======
+            foreach (CapturadoraInfo c in hw.Capturadoras)
+            {
+                // Playnido: el informe conserva las fuentes solo MF. El selector ofrece las que puede abrir.
+                if (!c.EnDirectShow) continue;
+                cs.Add(c);
+                int n=cs.FindAll(delegate(CapturadoraInfo x){return x.Nombre==c.Nombre;}).Count;
+                lc.Items.Add(c.Nombre + (n>1 ? " ("+n+")" : "") + "  [" + Hardware.Tipo(c.Tipo) + "]");
+            }
+>>>>>>> despues
+
+@@@ src\Lanzador\Asistente.cs | Playnido: detección de juegos y menús
+<<<<<<< antes
+                    if (f.Alto < 480 || f.FpsMax < 29) continue;
+=======
+                    if (f.Alto < 480 || f.FpsMax < 29 || !CapturadoraInfo.MotorLoAbre(f.Subtipo)) continue; // Playnido: compatible con el motor
+>>>>>>> despues
+
+@@@ src\Lanzador\Asistente.cs | Playnido: detección de juegos y menús
+<<<<<<< antes
+            captura = hw.Capturadoras.Find(delegate(CapturadoraInfo c) { return c.Tipo == TipoCaptura.Capturadora; });
+=======
+            captura = hw.Capturadoras.Find(delegate(CapturadoraInfo c) { return c.EnDirectShow && c.Tipo == TipoCaptura.Capturadora; }); // Playnido
+>>>>>>> despues
+
+@@@ src\Lanzador\JuegoConsola.cs | Playnido: detección de juegos y menús
+<<<<<<< antes
+            s = Ortografia.QuitaMarcaPegada(s.Trim());
+=======
+            s = TitulosNido.Corregir(Ortografia.QuitaMarcaPegada(s.Trim())); // Playnido: quitar ruido de marca en las etiquetas de consola
+>>>>>>> despues
+
+@@@ src\Lanzador\JuegoConsola.cs | Playnido: detección de juegos y menús
+<<<<<<< antes
+            return grupo.Count >= 3 ? Mayoria(grupo, m.Length) : m;
+=======
+            return TitulosNido.Corregir(grupo.Count >= 3 ? Mayoria(grupo, m.Length) : m); // Playnido: título tras el consenso
+>>>>>>> despues
+
+@@@ src\Lanzador\JuegoConsola.cs | Playnido: detección de juegos y menús
+<<<<<<< antes
+            foreach (string w in Interfaz) if (n == w) return false;    // un rotulo exacto de la interfaz
+=======
+            if (TitulosNido.EsInterfaz(n)) return false; // Playnido: no crear perfiles para acciones del sistema
+            foreach (string w in Interfaz) if (n == w) return false;    // un rotulo exacto de la interfaz
+>>>>>>> despues
+
+@@@ src\Lanzador\JuegoConsola.cs | Playnido: detección de juegos y menús
+<<<<<<< antes
+            if (EsPantallaConsolaDifusa(s) || EsBienvenida(s) || EsAvisoCierre(s)) return true;
+=======
+            if (TitulosNido.EsInterfaz(DetectorMenu.Normal(s)) || EsPantallaConsolaDifusa(s) || EsBienvenida(s) || EsAvisoCierre(s)) return true; // Playnido
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: detección de juegos y menús
+<<<<<<< antes
+            return s.Length < 2 ? null : s;
+=======
+            return s.Length < 2 ? null : TitulosNido.Corregir(s); // Playnido: también en Switch 1 y 2
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: detección de juegos y menús
+<<<<<<< antes
+            string[] keys = systemKeys;
+=======
+            if (TitulosNido.EsInterfaz(DetectorMenu.Normal(name))) return true; // Playnido
+            string[] keys = systemKeys;
+>>>>>>> despues
+
+@@@ src\Lanzador\Switch2Magpie.cs | Playnido: detección de juegos y menús
+<<<<<<< antes
+            foreach (string t in ConsoleTexts) if (n.Contains(" " + t)) return true;
+=======
+            // Playnido: "unlock" o "update" solos también aparecen en un juego.
+            string marco;
+            if (DetectorMenu.EsPantallaConsola(ocr, Consolas.Switch2, out marco)) return true;
+            foreach (string t in ConsoleTexts) if (n.Contains(" " + t))
+            {
+                if (t=="unlock" || t=="desbloque" || t=="update" || t=="actualizaci")
+                {
+                    if (n.Contains(" boton ") || n.Contains(" button ") || n.Contains(" botón ") || n.Contains(" nintendo ") || n.Contains(" consola ") || n.Contains(" system ")) return true;
+                    continue;
+                }
+                return true;
+            }
+>>>>>>> despues
+
+@@@ src\Lanzador\DetectorMenu.cs | Playnido: detección de juegos y menús
+<<<<<<< antes
+        static readonly string[] FrasesXbox = {
+=======
+        // Playnido: texto de páginas del sistema incluso sin el reloj del inicio.
+        static readonly string[] FrasesSwitch = {
+            "tarjetas de juego virtuales", "virtual game cards", "nintendo eshop", "menu home", "home menu",
+            "configuracion de la consola", "todos los programas", "nintendo switch online", "nintendo switch 2 edition upgrade",
+            "cambiar el orden o el modo de sujecion", "change grip/order", "change grip order", "buscar mandos",
+            "buscar controles", "controllers and sensors", "mandos y sensores", "vincular una cuenta nintendo",
+            "transferir los datos de guardado", "archivo rapido", "archivar programas", "quick archive",
+            "gestion de datos", "data management", "guardar datos en la nube", "save data cloud", "consultar los puntos de oro" };
+        static readonly string[] FrasesXbox = {
+            "mis juegos y aplicaciones", "my games and apps", "my games & apps", "instalaciones remotas", "remote installs",
+            "personalizar la guia", "customize the guide", "estado en linea", "appear offline", "grupos y chats",
+>>>>>>> despues
+
+@@@ src\Lanzador\DetectorMenu.cs | Playnido: detección de juegos y menús
+<<<<<<< antes
+            string[] list = c.Familia == "playstation" ? FrasesPs : c.Familia == "xbox" ? FrasesXbox : null;
+=======
+            string[] list = c.Familia == "playstation" ? FrasesPs : c.Familia == "xbox" ? FrasesXbox : c.Familia == "nintendo" ? FrasesSwitch : null; // Playnido
+            if (c.Familia == "playstation" && (n.Contains("estado online") || n.Contains("cambiar estado en linea") || n.Contains("centro de bienvenida") || n.Contains("switcher") && n.Contains("close game"))) { frase="PS5"; return true; }
+>>>>>>> despues

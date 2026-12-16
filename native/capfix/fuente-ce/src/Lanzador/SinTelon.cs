@@ -286,6 +286,8 @@ namespace ConsoleEnhancer
                 double pr = powerMenuAt == DateTime.MinValue ? 0 : PowerMenuSecs - (nowL - powerMenuAt).TotalSeconds;
                 if (pr > 0.5) r.Send(JsonCmd("script-message", "switch2-powermenu", Ms(Math.Ceiling(pr))));
                 if (pad && pill != null && Config.TextosAhora) r.Send(OsdCmd(pill, "3500", false)); // (el motor lo enseña al despertar: sigue en el corte. 1.2.4 ronda 7: 3,5 s, es el unico)
+                r.Send(JsonCmd("script-message", "nido-menu",
+                    NidoVisible(menuNido.Ahora) ? "3" : "0")); // Playnido: Nido RT al despertar
                 r.WakeMs = r.Since.ElapsedMilliseconds;
                 r.WakeSent = r.Send(JsonCmd("script-message", "switch2-wake", "detras"));
                 Log.Write("Sin telon: motor (pid " + e.Id + ") despertado detras de la imagen de ahora a los " + r.WakeMs + " ms del boton: " + set);

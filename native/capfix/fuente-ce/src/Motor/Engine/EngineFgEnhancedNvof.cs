@@ -185,7 +185,9 @@ void main(uint3 id : SV_DispatchThreadID)
         NvCu.FnList efgNvApi; NvCu.DCreate efgNvCreate; NvCu.DInit efgNvInit; NvCu.DCreateBuf efgNvCreateBuf; NvCu.DGetPtr efgNvGetPtr; NvCu.DStride efgNvStride; NvCu.DExec efgNvExec; NvCu.DLastErr efgNvLastErr;
         EfgNvSession efgNvFwd, efgNvBwd;
         IntPtr efgNvCtx;
-        bool efgNvHaveCur;
+        // El trabajador puede tardar varias imágenes en abrir CUDA. Durante
+        // ese tiempo el flujo propio ya está disponible y no hay pareja que esperar.
+        volatile bool efgNvHaveCur, efgNvOpened;
         // la grafica
         bool efgNvReady, efgNvPending;
         ID3D12PipelineState psoEfgNvPack, psoEfgNvInject;
@@ -211,7 +213,7 @@ void main(uint3 id : SV_DispatchThreadID)
         // de NVIDIA por pareja no caben); la base se mide aqui (lo que hay entre una real y la siguiente, suavizado)
         bool EfgNvOn()
         {
-            if (!efgNvReady || efgNvBroken || !EfgNvWanted()) return false;
+            if (!efgNvReady || !efgNvOpened || efgNvBroken || !EfgNvWanted()) return false;
             // (1.3.4 INTEGRA11: con Enhanced RT encendido no -salvo efg_nvof_todo=2-: x4 4K, 3 de 8 pasadas con RT + NVOF se quedaron una real
             // por detras, ~72 ms en vez de ~40, y el RT costaba el doble; con RT y efg_nvof=0, 4 de 4 a ~40 ms)
             if (s.Rt && s.EfgNvofTodo != 2) return false;
@@ -314,10 +316,18 @@ void main(uint3 id : SV_DispatchThreadID)
             efgList.SetDescriptorHeaps(1, ref efgHeapPtr);
             ulong v = EfgSubmit();
             EfgBegin();
-            efgNvJobFence = v; efgNvJobFlow = flow; efgNvOk = false; efgNvBusy = true; efgNvJobAt = Clock.Now;
+            // No esperar la primera imagen ni consumir resultados de dos
+            // capturas que dejaron de ser consecutivas tras una entrega tardía.
+            bool pair = EfgNvCanPair(flow);
+            efgNvHaveCurReset = false;
+            efgNvJobFence = v; efgNvJobFlow = pair; efgNvOk = false; efgNvBusy = true; efgNvJobAt = Clock.Now;
             efgNvDoneEv.Reset();
             efgNvJobEv.Set();
-            efgNvPending = flow;
+            efgNvPending = pair;
+        }
+        bool EfgNvCanPair(bool flow)
+        {
+            return flow && efgNvOpened && !efgNvBroken && !efgNvBusy && efgNvHaveCur && !efgNvHaveCurReset;
         }
         volatile bool efgNvHaveCurReset;
 
@@ -374,7 +384,7 @@ void main(uint3 id : SV_DispatchThreadID)
         // dos buffers de entrada de cada sesion se turnan (antes: 3 copias de la luma entera por pareja y una espera en cada paso)
         void EfgNvLoop()
         {
-            try { EfgNvOpen(); }
+            try { EfgNvOpen(); efgNvOpened = true; }
             catch (Exception ex) { efgNvBroken = true; Log.Write("Nido FG NVOF: sin el flujo de NVIDIA (" + ex.Message + ")"); efgNvBusy = false; efgNvDoneEv.Set(); return; }
             while (!Program.Quit && !efgNvBroken)
             {
@@ -389,8 +399,7 @@ void main(uint3 id : SV_DispatchThreadID)
                     }
                     long t0 = Clock.Now;
                     double tFence = Clock.Ms(efgNvJobAt, t0);
-                    bool pair = efgNvJobFlow && efgNvHaveCur && !efgNvHaveCurReset;
-                    efgNvHaveCurReset = false;
+                    bool pair = efgNvJobFlow;
                     bool fases = s.EfgNvofFases != 0;
                     EfgNvSession f = efgNvFwd, b = efgNvBwd;
                     int W = efgLw[efgNvLv], H = efgLh[efgNvLv];
@@ -435,8 +444,10 @@ void main(uint3 id : SV_DispatchThreadID)
                     }
                 }
                 catch (Exception ex) { efgNvBroken = true; Log.Write("Nido FG NVOF: error, sin el flujo de NVIDIA (" + ex.Message + ")"); }
-                efgNvBusy = false;
+                // Publicar la señal antes de autorizar otra entrega. Así el
+                // Reset del trabajo siguiente no recibe el evento del anterior.
                 efgNvDoneEv.Set();
+                efgNvBusy = false;
             }
         }
 

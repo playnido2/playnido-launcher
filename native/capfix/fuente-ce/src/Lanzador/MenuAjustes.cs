@@ -862,8 +862,8 @@ namespace ConsoleEnhancer
                 List<string> txt = new List<string>();
                 foreach (string o in opts) txt.Add(GenLabel(o, false));
                 // (el original: lo de ese modo ahora, solo si el modo no cambia: con otro modo lo elegido siempre se pone)
-                tipo.Poner(opts, txt, sel, modoSel == modoAhora.ToString() ? ahora : "\u0000");
-                if (modoSel != modoAhora.ToString()) tipo.Orig = tipo.Sel;   // (no cuenta como cambio por si solo)
+                tipo.Poner(opts, txt, sel, ahora);
+                if (!opts.Contains(ahora)) tipo.Orig = tipo.Sel; // Playnido: conserva cambios explícitos de FG con otro modo   // (no cuenta como cambio por si solo)
                 bool fgSi = fg == null || fg.Val == "1";
                 tipo.Activa = !a120 && fgSi && opts.Count > 0;
                 tipo.Nota = a120 ? Tx.T("No a 120 fps", "Not at 120 fps") : opts.Count == 0 ? Tx.T("Ninguna en este PC", "None on this PC") :
@@ -1086,6 +1086,7 @@ namespace ConsoleEnhancer
                 // (1.2.02) el escalador solo si se ha tocado: con R3 en un alternativo que el menu no lista (FSR 1 de AMD / Intel / GTX),
                 // aplicar otra cosa lo devolvia al normal sin decir nada
                 // (04-12, EscaladorRtx.cs) la calidad de DLSS va dentro del escalador ("dlss:M"...): tocar solo la calidad cuenta como el escalador
+                if (f.Id == "efgmul" && !f.Cambiada) continue; // Playnido: no leer el menú desde el hilo que aplica
                 if (f.Id == "dlssq") continue;
                 if (f.Id == "esc" && !EscRtxCambiada(f)) continue;
                 e[f.Id] = f.Id == "esc" ? EscRtxValor(f) : f.Val;
@@ -1110,7 +1111,7 @@ namespace ConsoleEnhancer
         }
 
         // Lo elegido, a la config (con applying puesto: solo se guarda; la captura y el modo, despues)
-        void AjPonerEstado(Dictionary<string, string> e, int modo)
+        void AjPonerEstado(Dictionary<string, string> e, int modo, bool tipoCambiado = true) // Playnido: valor de la orden
         {
             string v;
             if ((v = AjVal(e, "nivel")) != null) { int n = int.Parse(v); if (n != dlss5Level) SetLevel(n); }
@@ -1135,7 +1136,8 @@ namespace ConsoleEnhancer
             // de antes: "x4 ... ahora no: la generacion del modo 30 no es Smooth Motion" eligiendo Smooth Motion x4 a la vez, 23-11 12:05:54)
             if ((v = AjVal(e, "tipo")) != null && v.Length > 0 && v != "\u0000" && modo != 120)
             {
-                if (v == "efg") { FilaAjuste ft = AjFila("tipo"); if (ft == null || ft.Cambiada) Config.EfgReintenta("menu de ajustes"); } if (v == "vfg") { FilaAjuste fv = AjFila("tipo"); if (fv == null || fv.Cambiada) Config.VfgReintenta("menu de ajustes"); }   // (29-11)   // (1.2.4 ronda 7, EFGFIX)
+                if (tipoCambiado && v == "efg") Config.EfgReintenta("menu de ajustes");
+                if (tipoCambiado && v == "vfg") Config.VfgReintenta("menu de ajustes"); // Playnido: se usa la selección original   // (29-11)   // (1.2.4 ronda 7, EFGFIX)
                 if (modo == 30 || modo == 40) SetPicks(cfg.FgPick60, v); else SetPicks(v, cfg.FgPick30);   // (1.3.2, MODO40)
             }
             FsrMulAplicar(e);   // (1.2.4 ronda 6, FGMULTI: MultiFsr.cs)
@@ -1174,7 +1176,7 @@ namespace ConsoleEnhancer
             lock (profileSync) applying = true;
             try
             {
-                AjPonerEstado(e, modo);
+                AjPonerEstado(e, modo, cambiadas.Contains("tipo")); // Playnido
                 // (con otra captura, el modo solo se guarda: la reapertura de la captura lo coge todo, como los perfiles. 1.2.2: en caliente
                 // tambien: lo coge el Magpie que se reabre)
                 if ((capCambia || enCaliente) && modoCambia) SetModeN(modo);

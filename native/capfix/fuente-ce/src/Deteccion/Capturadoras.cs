@@ -161,7 +161,7 @@ namespace ConsoleEnhancer.Deteccion
                 if (f.Alto > topeAlto || f.Alto < 360) continue;
                 if (f.Comprimido && f.Alto > topeComprimido) continue;
                 // (P010: ni mpv -ffmpeg dshow no tiene P010- ni el motor lo abren; es la captura HDR de 10 bits y la imagen va en SDR)
-                if (f.Subtipo == "P010") continue;
+                if (!MotorLoAbre(f.Subtipo)) continue; // Playnido: evitar H264 y formatos sin decodificador en el motor
                 double fps = FpsDe(f);
                 if (fps <= 0) continue;   // (lo que el catalogo sabe que no se puede usar)
                 // (por encima de lo pedido los fps ya no cuentan: YUY2 a 60 antes que NV12 a 120 para el modo 60; pero mejor uno que admita
@@ -170,7 +170,7 @@ namespace ConsoleEnhancer.Deteccion
                 bool modo60 = fpsMin >= 59 && fpsMin <= 61;
                 bool justo = modo60 && mn <= 60.05 && fps >= 59.9;
                 // (para el modo 60 solo vale un formato que de 59,94-60 de verdad: uno que solo lista 120 o 240 fijos no es "de 60")
-                bool llega = fps >= fpsMin && (!modo60 || justo);
+                bool llega = modo60 ? justo : fps >= fpsMin; // Playnido: 60000/1001 también es un modo de 60
                 // (16:9 por delante de la resolucion: la consola manda 16:9; la GC573 lista 3440x1440 y 2560x1080 -panoramicas- con el mismo
                 // alto que 2560x1440 y 1920x1080 y salian ellas)
                 bool ancho169 = Math.Abs(f.Ancho * 9L - f.Alto * 16L) <= f.Alto * 16L / 50;
@@ -209,49 +209,103 @@ namespace ConsoleEnhancer.Deteccion
         // (1.2.2, UNIVERSAL) el catalogo es una tabla de datos aparte: CatalogoCapturas.cs (modelos, formatos previstos, modos malos, rarezas)
         public static readonly List<ModeloCaptura> Catalogo = CatalogoCapturas.Modelos;
 
-        static readonly string[] PalabrasCaptura = { "capture", "captura", "hdmi", "game", "live gamer", "cam link", "usb video", "uvc", "grabber", "video capture", "usb3.0 capture", "usb3. 0 capture" };
+        // Playnido: entradas físicas sin VID conocido y nombres de controladores localizados.
+        static readonly string[] Entradas = { "hdmi", "sdi video", "sdi input", "dvi input", "game capture", "video grabber", "live gamer", "cam link", "decklink", "intensity pro", "capture card", "tarjeta de captura", "capturadora", "carte d'acquisition", "videoaufnahme", "videograbber", "scheda di acquisizione", "acquisizione video", "placa de captura", "captura de vídeo", "视频采集", "采集卡", "擷取卡", "キャプチャ", "캡처", "캡쳐", "видеозахват", "карта захвата" };
+        static readonly string[] PalabrasCaptura = { "capture", "captura", "usb video", "usb3 video", "usb 3.0 video", "usb3.0 video", "uvc", "grabber", "usb videoeingang" };
         static readonly string[] PalabrasWebcam = { "webcam", "camera", "cámara", "camara", "facecam", "brio", "c920", "c922", "c930", "c270", "streamcam", "lifecam", "kiyo", "integrated", "ir cam", "user facing", "front", "rear" };
         static readonly string[] PalabrasVirtual = { "obs", "virtual", "nvidia broadcast", "snap camera", "xsplit", "streamlabs", "manycam", "droidcam", "camo", "e2esoft", "vcam", "splitcam", "iriun", "epoccam",
             // (Playnido 09-12: camaras virtuales con «capture» o «video» en el nombre -Logitech, las apps de VTuber, NDI, vMix, CyberLink-)
             "logi capture", "unity video capture", "vtubestudio", "spoutcam", "vmix", "youcam", "chromacam", "mmhmm", "animaze", "ndi webcam" };
 
-        public static List<CapturadoraInfo> Detectar(OpcionesDeteccion op, List<AudioEntrada> audios, List<string> errores)
+        // Playnido: un presupuesto común, con un hilo MTA independiente por proveedor.
+        internal static void Explorar(int tope, List<string> errores, params ThreadStart[] fuentes)
         {
-            List<CapturadoraInfo> l = new List<CapturadoraInfo>();
-            List<AudioEntrada> dsAudio = new List<AudioEntrada>();
-            List<string[]> mf = new List<string[]>();
-            Exception err = null;
-            // COM en un hilo MTA propio (la app de bandeja va en STA), con tope de tiempo: un driver colgado no para la deteccion
-            Thread t = new Thread(delegate()
+            string[] nombre = { "DirectShow (vídeo)", "DirectShow (audio)", "Media Foundation" };
+            Thread[] hilos = new Thread[fuentes.Length];
+            string[] fallo = new string[fuentes.Length];
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            for(int i=0;i<fuentes.Length;i++)
             {
-                try
-                {
-                    Enumerar(Ds.CLSID_VideoInputDeviceCategory, delegate(string name, string path, string clsid)
-                    {
-                        CapturadoraInfo c = new CapturadoraInfo(); c.Nombre = name; c.DevicePath = path; c.Clsid = clsid; l.Add(c);
-                    });
-                    int hr = Enumerar(Ds.CLSID_AudioInputDeviceCategory, delegate(string name, string path, string clsid)
-                    {
-                        AudioEntrada a = new AudioEntrada(); a.Nombre = name; a.Origen = "dshow"; a.Id = path; a.Clsid = clsid; dsAudio.Add(a);
-                    });
-                    if (hr != 0) lock (errores) errores.Add("DirectShow (audio): CreateClassEnumerator 0x" + hr.ToString("X8"));
-                }
-                catch (Exception ex) { err = ex; }
-                if (op.UsarMediaFoundation) { try { MediaFoundation(mf); } catch (Exception ex) { lock (errores) errores.Add("Media Foundation: " + ex.Message); } }
-            });
-            t.IsBackground = true;
-            t.SetApartmentState(ApartmentState.MTA);
-            t.Start();
-            if (!t.Join(op.TopeMs)) { errores.Add("DirectShow: sin respuesta en " + op.TopeMs + " ms"); return new List<CapturadoraInfo>(); }
-            if (err != null) errores.Add("DirectShow: " + err.Message);
+                if (fuentes[i] == null) continue;
+                int k=i;
+                var t=new Thread(delegate() {
+                    try { fuentes[k](); }
+                    catch(Exception ex) { fallo[k]=ex.Message; }
+                });
+                t.IsBackground=true;
+                t.SetApartmentState(ApartmentState.MTA);
+                hilos[i]=t;
+                t.Start();
+            }
+            for(int i=0;i<hilos.Length;i++)
+            {
+                if(hilos[i]==null) continue;
+                if(!hilos[i].Join(Math.Max(0,tope-(int)sw.ElapsedMilliseconds)))
+                    errores.Add(nombre[i] + ": sin respuesta en " + tope + " ms");
+                else if (fallo[i]!=null) errores.Add(nombre[i] + ": " + fallo[i]);
+            }
+        }
 
-            // Media Foundation: las que solo salen ahi (camaras del "Frame Server", algunas UVC) y las que estan en las dos
+        // Dos capturadoras iguales pueden tener el mismo nombre comercial.
+        // Primero la ruta completa, luego una instancia física inequívoca.
+        internal static void UnirFuentes(List<CapturadoraInfo> lista, List<string[]> mf)
+        {
             foreach (string[] m in mf)
             {
-                CapturadoraInfo c = l.Find(delegate(CapturadoraInfo x) { return string.Equals(x.DevicePath, m[1], StringComparison.OrdinalIgnoreCase) || (x.DevicePath.Length == 0 && x.Nombre == m[0]); });
-                if (c != null) { c.EnMediaFoundation = true; continue; }
-                c = new CapturadoraInfo(); c.Nombre = m[0]; c.DevicePath = m[1]; c.EnDirectShow = false; c.EnMediaFoundation = true; l.Add(c);
+                string nombre = (m[0] ?? "").Trim(), ruta = m[1] ?? "";
+                if (nombre.Length==0 && ruta.Length==0) continue;
+                string nodo = Nat.InstanceFromInterfacePath(ruta);
+                CapturadoraInfo c = ruta.Length==0 ? null : lista.Find(delegate(CapturadoraInfo x) {
+                    return string.Equals(x.DevicePath,ruta,StringComparison.OrdinalIgnoreCase);
+                });
+                if (c==null)
+                {
+                    CapturadoraInfo unico=null;
+                    foreach (CapturadoraInfo x in lista)
+                    {
+                        if (!x.EnDirectShow || x.EnMediaFoundation) continue;
+                        bool mismo = ruta.Length>0 && x.DevicePath.Length>0 ?
+                            !string.IsNullOrEmpty(nodo) && nodo==Nat.InstanceFromInterfacePath(x.DevicePath) :
+                            nombre.Length>0 && string.Equals(x.Nombre,nombre,StringComparison.OrdinalIgnoreCase);
+                        if (!mismo) continue;
+                        if (unico!=null) { unico=null; break; }
+                        unico=x;
+                    }
+                    c=unico;
+                }
+                if (c==null)
+                {
+                    c = new CapturadoraInfo { Nombre=nombre,DevicePath=ruta,EnDirectShow=false };
+                    lista.Add(c);
+                }
+                if (c.Nombre.Length==0) c.Nombre=nombre;
+                c.EnMediaFoundation=true;
             }
+        }
+
+        public static List<CapturadoraInfo> Detectar(OpcionesDeteccion op, List<AudioEntrada> audios, List<string> errores)
+        {
+            // Playnido: no perder el vídeo detectado si se bloquea el audio o Media Foundation.
+            List<CapturadoraInfo> video = new List<CapturadoraInfo>();
+            List<AudioEntrada> entradas = new List<AudioEntrada>();
+            List<string[]> fuentes = new List<string[]>();
+            Explorar(op.TopeMs, errores, delegate {
+                int hr = Enumerar(Ds.CLSID_VideoInputDeviceCategory, delegate(string name, string path, string clsid) {
+                    lock(video) video.Add(new CapturadoraInfo {Nombre=name,DevicePath=path,Clsid=clsid});
+                });
+                if (hr < 0) Marshal.ThrowExceptionForHR(hr);
+            }, delegate {
+                int hr = Enumerar(Ds.CLSID_AudioInputDeviceCategory, delegate(string name, string path, string clsid) {
+                    lock(entradas) entradas.Add(new AudioEntrada { Nombre=name,Origen="dshow",Id=path,Clsid=clsid });
+                });
+                if (hr < 0) Marshal.ThrowExceptionForHR(hr);
+            }, op.UsarMediaFoundation ? new ThreadStart(delegate { MediaFoundation(fuentes); }) : null);
+            // Solo se publican copias. Un hilo que termina tarde no toca el resultado.
+            List<CapturadoraInfo> l;
+            List<AudioEntrada> dsAudio;
+            lock(video) l = new List<CapturadoraInfo>(video);
+            lock(entradas) dsAudio = new List<AudioEntrada>(entradas);
+            lock(fuentes) UnirFuentes(l, fuentes);
 
             foreach (CapturadoraInfo c in l) { Nodo(c); Clasificar(c); }
             foreach (AudioEntrada a in dsAudio)
@@ -277,7 +331,13 @@ namespace ConsoleEnhancer.Deteccion
                     EmparejarAudio(c, audios);   // con los pines de audio ya vistos
                 }
 
-            l.Sort(delegate(CapturadoraInfo a, CapturadoraInfo b) { return b.Puntos.CompareTo(a.Puntos); });
+            l.Sort(delegate(CapturadoraInfo a, CapturadoraInfo b) {
+                // Playnido: el motor abre DirectShow. Conservar visibles las otras fuentes.
+                int d=b.EnDirectShow.CompareTo(a.EnDirectShow);
+                if (d==0) d=b.Puntos.CompareTo(a.Puntos);
+                if (d==0) d=StringComparer.OrdinalIgnoreCase.Compare(a.Nombre,b.Nombre);
+                return d!=0 ? d : StringComparer.OrdinalIgnoreCase.Compare(a.DevicePath,b.DevicePath);
+            });
             return l;
         }
 
@@ -343,7 +403,11 @@ namespace ConsoleEnhancer.Deteccion
                 for (int i = 0; i < n; i++)
                 {
                     IntPtr act = Marshal.ReadIntPtr(arr, i * IntPtr.Size);
-                    try { res.Add(new string[] { MfStr(act, MfFriendly), MfStr(act, MfSymLink) }); }
+                    try
+                    {
+                        string[] fuente = { MfStr(act, MfFriendly), MfStr(act, MfSymLink) };
+                        lock(res) res.Add(fuente); // Playnido: publicar solo la entrada completa
+                    }
                     finally { Nat.Release(act); }
                 }
             }
@@ -430,14 +494,20 @@ namespace ConsoleEnhancer.Deteccion
                     if (m != best && m.Marca == best.Marca && m.Patrones.Length > 0 && !(m.Vid != 0 && m.Pid == 0) && Coincide(m, n)) { best = m; break; }
             c.Modelo = best;
             if (best != null) { pts += best.Pid != 0 || best.Vid == 0 ? 100 : 70; why.Add(Tx.T("modelo conocido: ", "known model: ") + best.Marca + " " + best.Modelo); }
-            foreach (string w in PalabrasCaptura) if (n.Contains(w)) { pts += 40; why.Add("«" + w + "»"); break; }
-            bool cam = false, virt = false;
+            bool cam = false, virt = false; // Playnido: separar cámara e interfaz virtual
+            bool entrada = Array.Exists(Entradas, delegate(string w) { return n.Contains(w); });
+            if (entrada) { pts+=80; why.Add(Tx.T("entrada de vídeo", "video input")); } // Playnido: priorizar sobre UVC genérico
+            else foreach (string w in PalabrasCaptura) if (n.Contains(w)) { pts+=40; why.Add("«"+w+"»"); break; }
             foreach (string w in PalabrasWebcam) if (n.Contains(w) && !n.Contains("cam link")) { cam = true; why.Add(Tx.T("parece webcam", "looks like a webcam") + " («" + w + "»)"); break; }
             foreach (string w in PalabrasVirtual) if (n.Contains(w)) { virt = true; why.Add(Tx.T("virtual", "virtual") + " («" + w + "»)"); break; }
-            if (c.Bus == "software" || c.Bus == "SWD" || c.Bus == "ROOT") { virt = virt || c.Bus == "software"; pts -= 30; }
+            if (c.Bus == "software" || c.Bus == "SWD" || c.Bus == "ROOT") {
+                // Playnido: un filtro DirectShow puede exponer una entrada real sin DevicePath.
+                if (c.Bus == "software" && !entrada && best == null) virt = true;
+                pts -= 30;
+            }
             if (c.Bus == "PCI") pts += 20;
             if (virt) pts -= 150;
-            if (cam && best == null) pts -= 80;
+            if (cam && !entrada && (best == null || best.Pid == 0)) pts -= 160; // Playnido: webcam UVC, incluso de una marca de capturadoras
             c.Puntos = pts;
             c.Tipo = virt ? TipoCaptura.Virtual : pts >= 40 ? TipoCaptura.Capturadora : cam ? TipoCaptura.Webcam : TipoCaptura.Desconocido;
             c.PorQue = string.Join(", ", why.ToArray());
@@ -630,7 +700,7 @@ namespace ConsoleEnhancer.Deteccion
                                         if (mt.majortype == Ds.MEDIATYPE_Audio) { if (i == 0) audioPins++; continue; }
                                         if (mt.majortype != Ds.MEDIATYPE_Video) continue;
                                         FormatoCaptura fc = Leer(mt, sz >= 128 ? scc : IntPtr.Zero);
-                                        if (fc != null && !res.Exists(delegate(FormatoCaptura x) { return x.Ancho == fc.Ancho && x.Alto == fc.Alto && x.Subtipo == fc.Subtipo && Math.Abs(x.FpsMax - fc.FpsMax) < 0.01; }))
+                                        if (fc != null && !res.Exists(delegate(FormatoCaptura x) { return x.Ancho == fc.Ancho && x.Alto == fc.Alto && x.Subtipo == fc.Subtipo && Math.Abs(x.FpsMax - fc.FpsMax) < 0.01 && Math.Abs(x.FpsMin - fc.FpsMin) < 0.01; })) // Playnido: 120 fijo y 60–120 son modos distintos
                                             res.Add(fc);
                                     }
                                     finally { Ds.DeleteMediaType(pmt); }

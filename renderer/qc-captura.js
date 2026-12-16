@@ -26,6 +26,16 @@
     if (r.e) st = r.e;
     if (r.globales) glob = r.globales;
   }
+  // El modelo puede cambiar el origen de la fila de FG cuando cambian los
+  // FPS de captura. Mantener el tipo elegido al reconstruir la orden.
+  function validos(pares, retry = false) {
+    const modo = st.filas.find(x => x.id === 'modo');
+    return pares.filter(([key, val]) => {
+      const row = st.filas.find(x => x.id === key);
+      return row && row.activa !== false && row.vals[row.sel] === val &&
+        (retry || row.sel !== row.orig || (key === 'tipo' && modo && modo.sel !== modo.orig));
+    });
+  }
   let alert = null;
   function notice(data) { alert = data; redraw(); }
   async function load(data = null) {
@@ -35,9 +45,10 @@
     const retry = data?.retry;
     const r = await pide(retry?.length ? { op: 'probar', pares: retry } : { op: 'estado' });
     if (g !== gen) return;
+    if (r.restore) return load(r.restore);
     toma(r); if (!r.e) st = false;
     if (retry && st?.filas && r.e?.res === 'probado') {
-      cambios = retry.filter(([key, val]) => st.filas.some(f => f.id === key && f.activa !== false && f.sel !== f.orig && f.vals[f.sel] === val));
+      cambios = validos(retry, true);
     }
     redraw();
   }
@@ -50,8 +61,13 @@
     vivoBusy = true; const g = gen;
     try {
       const r = await pide({ op: 'estado' });
-      if (g !== gen || busy || cambios.length || !r || r.error || !r.e) return;
-      const key = e => JSON.stringify([e.enMenu, e.juego, e.fuente, e.filas, e.botones, e.puede, e.porque]);
+      if (g !== gen || busy || cambios.length || !r) return;
+      if (r.restore) return load(r.restore);
+      if (r.error || !r.e) {
+        if (st?.res === 'aplicando') { st = false; toma(r); redraw(); }
+        return;
+      }
+      const key = e => JSON.stringify([e.res === 'aplicando', e.enMenu, e.juego, e.fuente, e.filas, e.botones, e.puede, e.porque]);
       const changed = !st || key(st) !== key(r.e) || (r.globales && JSON.stringify(glob) !== JSON.stringify(r.globales));
       if (r.globales) glob = r.globales;
       if (changed) { if (st?.juego !== r.e.juego || r.e.enMenu) alert = null; st = r.e; msg = null; redraw(); }
@@ -67,7 +83,8 @@
     if (i === f.sel) { window.sfx && sfx('error'); return; }
     const previous = cambios, before = f.sel;
     // El motor evalúa los pares en orden. Primero modo y tecnología, después sus opciones.
-    const order = new Map(st.filas.map((row, index) => [row.id, index]));
+    const order = new Map(st.filas.map((row, index) => [row.id, index + 4]));
+    ['cap','modo','fg','tipo'].forEach((key, index) => order.set(key, index));
     cambios = cambios.filter(c => c[0] !== id).concat([[id, f.vals[i]]]).sort((a, b) => order.get(a[0]) - order.get(b[0]));
     msg = null;
     f.sel = i; busy = true; redraw();
@@ -79,10 +96,7 @@
       msg = [r.error || r.e?.res || 'La consola no ha contestado'];
     } else {
       toma(r);
-      cambios = cambios.filter(([key, val]) => {
-        const x = st.filas.find(y => y.id === key);
-        return x && x.activa !== false && x.sel !== x.orig && x.vals[x.sel] === val;
-      });
+      cambios = validos(cambios);
     }
     redraw();
   }
@@ -93,7 +107,7 @@
     if (g !== gen) return;
     busy = false; toma(r);
     const res = !r.error && r.e?.res || '';
-    if (/^ok/.test(res)) { cambios = []; msg = ['Hecho']; }
+    if (/^(ok|sin cambios)/.test(res)) { cambios = []; msg = ['Hecho']; alert = null; }
     else msg = res.startsWith('espera') ? ['Ahora no se puede:', res.replace(/^espera:\s*/, '')] : res.startsWith('no') ? ['No se ha podido:', res.replace(/^no:\s*/, '')] : r && r.error ? msg : ['La consola no ha contestado'];
     redraw();
   }
@@ -151,6 +165,7 @@
     if (st === null) return '<p class="muted">Mirando los ajustes de la consola…</p>';
     if (st === false) return `<p class="muted">${msg ? msg.map(esc).join(' ') : 'Esperando los ajustes de la consola…'}</p><div class="row">${btn('Reintentar', 'capUndo', '', 'refresh-cw')}</div>`;
     const head = `<div class="sub capSource"><span>${esc(FUENTE[st.fuente] || 'Consola')}</span> · ${st.enMenu ? '<span>En el menú de la consola</span>' : st.juego ? '<b>' + esc(juego(st.juego)) + '</b>' : '<span>Juego sin reconocer</span>'}</div>`;
+    if (st.res === 'aplicando') return head + '<p class="muted" role="status">Comprobando los ajustes en la imagen del juego…</p>';
     let h = '', last = null;
     for (const f of (st.filas || []).filter(x => x.id !== 'de_vignette' && x.vals?.length)) {   // (13-12-2026: De-Vignette quitado; una consola de antes aún la da)
       if (f.seccion !== last) { last = f.seccion; h += `<div class="sub capGroup">${esc(sec(f.seccion))}</div>`; }
@@ -168,6 +183,7 @@
   }
   // true si el botón era suyo
   function act(k, v, w) {
+    if (st?.res === 'aplicando') return false;
     if (k === 'capF') { paso(v, +w); return true; }
     if (k === 'capG') { global(v, +w); return true; }
     if (k === 'capApply') { aplicar(); return true; }

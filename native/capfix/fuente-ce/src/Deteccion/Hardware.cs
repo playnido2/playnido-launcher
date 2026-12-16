@@ -156,6 +156,10 @@ namespace ConsoleEnhancer.Deteccion
             foreach (CapturadoraInfo c in Capturadoras)
             {
                 sb.AppendLine("  " + c.Nombre + " [" + Tipo(c.Tipo) + ", " + c.Puntos + Tx.T(" puntos", " pts") + "]" + (c.Simulada ? Tx.T(" [simulada]", " [simulated]") : ""));
+                // Playnido: identificar la entrada sin volcar su número de serie al informe.
+                if (!string.IsNullOrEmpty(c.DevicePath))
+                    using (var hash=System.Security.Cryptography.SHA256.Create())
+                        sb.AppendLine("    video_id=" + BitConverter.ToString(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(c.DevicePath.ToUpperInvariant()))).Replace("-",""));
                 sb.AppendLine("    " + c.Bus + (c.Vid != 0 ? " " + c.Vid.ToString("X4") + ":" + c.Pid.ToString("X4") : "") + (c.NombrePnp.Length > 0 ? Tx.T(", Windows: «", ", Windows: \"") + c.NombrePnp + Tx.T("»", "\"") : "") +
                               (c.Fabricante.Length > 0 ? ", " + c.Fabricante : "") + (c.Servicio.Length > 0 ? ", driver " + c.Servicio : "") +
                               ", DirectShow " + Tx.SiNo(c.EnDirectShow) + ", Media Foundation " + Tx.SiNo(c.EnMediaFoundation));

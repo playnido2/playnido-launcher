@@ -1368,8 +1368,10 @@ namespace ConsoleEnhancer.Motor
                 XeFgBeforePresent();
                 // (ScPresent = la cadena de XeSS FG, la de Streamline o la de siempre; FmPresent = FSR FG x2 / x3 / x4 del motor, EngineFsrMultiHilo.cs;
                 // EfgPresent = Enhanced FG, EngineFgEnhanced.cs)
+                int rutaPn = slot >= 0 && !s.NoPresent ? PnRutaSalida() : -1;
                 int hr = s.NoPresent ? 0 : efgHold ? EfgPresent(syncNow, flagsNow) : fmHold ? FmPresent(syncNow, flagsNow) : ScPresent(syncNow, flagsNow);   // (17-11 REJAS: presentar=0, pruebas con la tele apagada)
                 if (pclOk && token != IntPtr.Zero) Sl.PCLSetMarker(SlPCLMarker.ePresentEnd, token);
+                if (rutaPn >= 0 && hr >= 0 && !inStandby) PnSalida(rutaPn);
                 XeFgAfterPresent();
                 if (!s.NoPresent) LatQueuePresent();   // 21-11 (1.2.1, cola_cuenta=1: EngineLatencia.cs)
                 long now = Clock.Now;
@@ -1536,6 +1538,7 @@ namespace ConsoleEnhancer.Motor
                         }
                     frameEvent.Set();
                     return "ok";
+                case "fg-state": return PnEstadoSalida();
                 case "status":
                     return "ok " + lastStatus + " | " + s.Describe() + " | dlss=" + dlssOk +  (xeFgOn ? " xefg=x" + XeFgMultNow : "") + (ffxFgOn ? " fsr3fg=x2" : "") + " reflex=" + reflexApplied + " escalador=" + scalerNow + " streamline=" + (slOn ? 1 : 0) + (inStandby ? " | en espera" : "");
                 // 16-11: lo mismo que script-message switch2-standby / switch2-wake (para probar sin el lanzador)

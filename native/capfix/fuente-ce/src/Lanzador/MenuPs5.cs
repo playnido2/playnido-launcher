@@ -1009,6 +1009,8 @@ namespace ConsoleEnhancer
             // En el menu: la pantalla entera cada segundo aunque se vea la hora (el menu de apagado); sin la hora, siempre
             bool leer = inMenu && (now - ps5TextoAt).TotalSeconds >= 1.0;
             LecturaMenu l = DetectorMenu.Clasifica(full, now, c, inMenu, leer);
+            // Playnido: Al reconocer el reloj, no esperar a que el OCR lea el título.
+            if (l.Vista == VistaMenu.Menu && l.Fuerte) NidoLectura(c, true, false, false);
             // (23-11, SWITCH2: su menu de verdad confirma la puesta ya, antes de leer nada de esta captura; PistasMenu lo repite cada 5 s)
             if (l.Vista == VistaMenu.Menu && !Consolas.ConfirmadaPorImagen) Consolas.VistoMenuPropio(c, l.Hora);
             // 1.2.2: la Bienvenida / elegir usuario no es el menu de verdad (con la hora arriba contaba como el: sus particulas oscuras de
@@ -1214,6 +1216,7 @@ namespace ConsoleEnhancer
                                       ((c.Familia == "playstation" && (etiquetaLeida || l.Hora == "pestañas")) || (c.Familia == "xbox" && etiquetaLeida));
                 bool inicioAntes = menuMaq.InicioEnVisita;
                 int d = menuMaq.Observa(l, now, inMenu);
+                NidoVistaConsola(c, l, d, inMenu); // Playnido: menú sin Nido RT
                 if (!inMenu && !inicioAntes && menuMaq.InicioEnVisita)
                     Log.Write("Menu de la consola: es el inicio (" + (etiquetaLeida ? "la etiqueta del juego en foco" : "sus pestañas") +
                               "), no un menu rapido encima del juego: se entra en el sin esperar");

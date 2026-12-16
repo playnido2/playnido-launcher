@@ -36,6 +36,29 @@ namespace ConsoleEnhancer.Motor
             Check(fired && fps==48, "60 Hz profile without FG");
             long at = Clock.Now;
             long ms = (long)Math.Round(1.0 / Clock.TickMs);
+            rtValid = true; rtLastCapture = at;
+            SetRtMenu("3", at);
+            Check(RtInMenu(at + 2990 * ms) && !rtValid && rtLastCapture == 0, "HOME resets both RT histories");
+            SetRtMenu("3", at + ms * 1000);
+            Check(RtInMenu(at + 3500 * ms) && !RtInMenu(at + 4020 * ms), "Menu refresh and expiry");
+            SetRtMenu("30", at);
+            SetRtMenu("NaN", at);
+            Check(RtInMenu(at + ms) && !RtInMenu(at + 8050 * ms), "Bounded menu signal");
+            SetRtMenu("0", at);
+            Check(!RtInMenu(at + ms), "Exit menu without waiting");
+            float a = RtResumeGain(), b = RtResumeGain(), c = RtResumeGain();
+            Check(a>0 && a<.30f && a<b && b<c && c<1 && RtResumeGain()==1 && RtResumeGain()==1,
+                "RT soft return on four real frames");
+            Check(!EfgNvCanPair(true), "No NVOF wait during initialization");
+            efgNvOpened=true;
+            Check(!EfgNvCanPair(true), "First image primes NVOF");
+            efgNvHaveCur=true;
+            Check(EfgNvCanPair(true) && !EfgNvCanPair(false), "NVOF consecutive pair only");
+            efgNvBusy=true;
+            Check(!EfgNvCanPair(true), "NVOF no stale output while late");
+            efgNvBusy=false; efgNvHaveCurReset=true;
+            Check(!EfgNvCanPair(true), "NVOF re-primes after a dropped capture");
+            efgNvOpened=efgNvHaveCur=efgNvHaveCurReset=false;
             Check(CaptureHistory.Interrupted(0, at, 16.67), "First frame");
             Check(!CaptureHistory.Interrupted(at, at + 33 * ms, 16.67), "One dropped frame");
             Check(CaptureHistory.Interrupted(at, at + 70 * ms, 16.67), "Interrupted 60 Hz signal");
@@ -92,7 +115,23 @@ namespace ConsoleEnhancer.Motor
                     if (field.IsLiteral && field.FieldType == typeof(string) && ((string)field.GetValue(null)).Contains("void main("))
                         shaders.Add((string)field.GetValue(null));
             shaders.Add(EfgFinSrc(true));
+            string[] camera = EfgLatSources();
+            Check(camera[1].Contains("#define CAMERA_FIN 1") && camera[2].Contains("#define CAMERA_FIN 1")
+                && camera[3].Contains("#define CAMERA_FIN 1"), "Single camera prediction in the default low-latency path");
+            shaders.AddRange(camera);
+            // Compile both the normal path and profiles that have no acceleration
+            // model or deliberately keep the original brake in motion selection.
+            s.EfgLatAcel = 0f;
+            camera = EfgLatSources();
+            Check(!camera[1].Contains("#define CAMERA_FIN 1") && !camera[2].Contains("#define ACEL "),
+                "Braking without camera acceleration remains supported");
+            shaders.AddRange(camera);
+            s.EfgLatAcel = .75f;
+            s.EfgLatSobrepaso = false;
+            s.EfgLatFinGlobal = s.EfgLatAcelG = true;
             shaders.AddRange(EfgLatSources());
+            s.EfgLatSobrepaso = true;
+            s.EfgLatFinGlobal = s.EfgLatAcelG = false;
             s.EfgCalTexto = s.EfgCalTexto2 = s.EfgCalFinGlobal = true;
             s.EfgCalParche = 1;
             shaders.Add(EfgFinSrc(true));

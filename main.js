@@ -3456,15 +3456,24 @@ async function qcShow(card, capNotice = null) {
 // (cómo quedaría, sin aplicar) | set (aplicar: hecho, a la imagen) | global (RTX HDR y nitidez, en el .ini: desde la próxima vez)
 // The native bridge has a single command file. A quick reopening must
 // wait for the pending profile, otherwise its status request replaces Apply.
+// Hay una sola orden de archivo por capturadora. También serializamos las
+// vistas previas y las lecturas para que no suplanten un «Aplicar».
 let qcProfileWrite = null;
+let qcProfilePending = null;
+let qcProfileRetry = null;
 async function qcCap(a) {
   const gen = ceGen;
-  while (qcProfileWrite) await qcProfileWrite.catch(() => {});
+  while (qcProfileWrite) {
+    if (gen !== ceGen) return { e: null, off: true };
+    if (a.op === 'estado' && qcProfilePending?.gen === gen)
+      return { e: qcProfilePending.e, globales: ce.globales() };
+    await qcProfileWrite.catch(() => {});
+  }
   if (gen !== ceGen) return { e: null, off: true };
   const task = qcCapRequest(a);
-  if (a.op === 'set') qcProfileWrite = task;
+  qcProfileWrite = task;
   try { return await task; }
-  finally { if (qcProfileWrite === task) qcProfileWrite = null; }
+  finally { if (qcProfileWrite === task) { qcProfileWrite = null; qcProfilePending = null; } }
 }
 async function qcCapRequest(a) {
   const applying = a.op === 'set' && Array.isArray(a.pares) && a.pares.length > 0;
@@ -3473,9 +3482,21 @@ async function qcCapRequest(a) {
     if (qcWin && !qcWin.isDestroyed()) qcWin.hide();
   }
   const seq = qcSeq, session = ceGen;
+  if (applying) {
+    // Incluso antes del primer acuse, reabrir el panel no necesita esperar
+    // al relevo completo y tampoco debe escribir una segunda orden.
+    qcProfilePending = { gen: session, e: { fuente: ceMode, res: 'aplicando' } };
+    qcProfileRetry = null;
+  }
   function failed(reason) {
-    if (applying && seq === qcSeq && !qcOpen && session === ceGen && ceMode && ceMode !== 'web')
-      qcShow('ce', { error: reason, retry: a.pares.slice(0, 40) }).catch(logErr);
+    if (!applying || session !== ceGen || !ceMode || ceMode === 'web') return;
+    const notice = { error: reason, retry: a.pares.slice(0, 40) };
+    if (seq === qcSeq && !qcOpen) qcShow('ce', notice).catch(logErr);
+    else if (qcOpen) {
+      // Si el jugador volvió por su cuenta, entregar el aviso al refrescar
+      // ese mismo panel. Nunca robar el foco ni llevarlo al siguiente juego.
+      qcProfileRetry = { session, seq: qcSeq, juego: qcProfilePending?.e.juego, notice };
+    }
   }
   try {
     if (!(await ceRunning()) || ceMode === 'web' || session !== ceGen) return { e: null, off: true };
@@ -3488,7 +3509,17 @@ async function qcCapRequest(a) {
     }
     const pares = (a.op === 'set' || a.op === 'probar') && Array.isArray(a.pares) ? a.pares.slice(0, 40).map(p => [String(p[0]), String(p[1])]) : [];
     const n = ce.orden(pares, a.op === 'probar');
-    const e = await ce.espera(n, applying ? 6000 : 1600);
+    const e = await ce.espera(n, applying ? 6000 : 1600, pending => {
+      if (applying && session === ceGen) qcProfilePending = { gen: session, e: pending };
+    }, () => session === ceGen);
+    if (session !== ceGen || e?.res === 'cancelado') return { e: null, off: true };
+    if (qcProfileRetry && e && !applying) {
+      const prev = qcProfileRetry;
+      qcProfileRetry = null;
+      if (a.op === 'estado' && prev.seq === qcSeq && session === prev.session && !e.enMenu &&
+          prev.juego != null && e.juego === prev.juego)
+        return { e, restore: prev.notice, globales: ce.globales() };
+    }
     if (applying && !/^(?:ok|sin cambios)/.test(e?.res || ''))
       failed(e?.res?.replace(/^(no|espera):\s*/, '') || 'La consola no ha confirmado los cambios. Revisa el perfil.');
     return { e, globales: ce.globales() };

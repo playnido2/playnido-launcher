@@ -240,3 +240,21 @@ test('suggest a sustainable frame cap only from same settings or a known limit',
   p.gameMax=45;p.slow=true;p.floor=60;
   assert.equal(targetSuggestion(p,steps),null);
 });
+
+test('Una pausa a 30 FPS entre dos tramos de juego no baja la calidad',()=>{
+  const m=require('../lib/fpsmodel');
+  const playing=Array.from({length:50},(_,i)=>({fps:118+i%4,gpu:92}));
+  const stopped=Array(35).fill({fps:30,gpu:15});
+  assert.equal(m.cleanSession([...playing,...stopped,...playing]).length,100);
+  assert.equal(m.cleanSession([...playing,...stopped.map(x=>({...x,gpu:94})),...playing]).length,135);
+  assert.equal(m.cleanSession([...playing,...stopped.map(x=>({...x,gpu:-1})),...playing]).length,135);
+  assert.equal(m.cleanSession([...playing,...stopped]).length,85);
+});
+test('30 segundos exigentes cuentan aunque el percentil 10 siga al máximo',()=>{
+  const m=require('../lib/fpsmodel');
+  const s=m.sessionStats(Array.from({length:480},(_,i)=>({out:i>=450?72:120,base:i>=450?36:60})),120);
+  assert.equal(s.low,120);assert.equal(s.longest,30);assert.equal(s.stressBase,36);
+  assert.equal(s.rough,true);assert.equal(s.ready,false);
+  const sparse=m.sessionStats(Array.from({length:480},(_,i)=>({out:i%16?120:72,base:i%16?60:36})),120);
+  assert.equal(sparse.rough,false);
+});

@@ -253,3 +253,67 @@ test('Crimson Desert medium with a single editable quality group still has a use
   await roundtrip(t,'user_engine_option_save.xml','<EnumSelect Name="_waterQualityLevelSelect" _select="Medium"/>',
     {qDrop:1},{_waterQualityLevelSelect:'Low'},d);
 });
+
+test('XML con orden inverso, comillas simples y secciones inactivas mantiene todos los demás ajustes',async t=>{
+  const xml="<Settings><Section name='Menu'><entry name='MaxFPS' value='24'/></Section><!-- <option name='VSync' value='0'/> --><Video><option value='30' name='MaxFPS'/><option id='VSync' value='true'/></Video><Capture><MaxFPS>15</MaxFPS></Capture></Settings>";
+  await roundtrip(t,'graphics.xml',xml,{T:90,limT:90,vsOff:true},{'xnv|MaxFPS':'90','xnv|VSync':'false'});
+  assert.equal(cf.analyzeText("<Settings><Menu><MaxFPS>30</MaxFPS></Menu></Settings>",'graphics.xml').fields.lim,undefined);
+  await roundtrip(t,'attributes.xml',"<Attributes><Attr value='2' name='sys_spec_ObjectDetail' /><Attr name='res_quality' value='3' /></Attributes>",{cpuDrop:1},{sys_spec_ObjectDetail:'1',res_quality:'0'},gc.byId('kcd2'));
+});
+test('Witcher 3 busca el DirectX solicitado en todas las carpetas y no cruza perfiles',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'pn-witcher-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const roots=['Documentos','Nube','Documentos viejos'].map(n=>path.join(root,n));
+  for (const dir of roots) await fs.mkdir(path.join(dir,'The Witcher 3'),{recursive:true});
+  const local=path.join(roots[0],'The Witcher 3','user.settings');
+  const cloud=path.join(roots[1],'The Witcher 3','dx12user.settings');
+  const old=path.join(roots[2],'The Witcher 3','dx12user.settings');
+  for(const f of [local,cloud,old]) await fs.writeFile(f,'[Graphics]\nLimitFPS=60');
+  await fs.utimes(old,1000,1000);
+  assert.equal((await gc.witcherProfiles({},{witcherApi:12},roots)).file,cloud);
+  assert.equal((await gc.witcherProfiles({},{witcherApi:11},roots)).file,local);
+  assert.equal((await gc.witcherProfiles({},{witcherApi:12},[roots[0]])).file,null);
+  assert.equal((await gc.witcherProfiles({},{},roots)).second,undefined);
+});
+test('Crimson Desert selecciona el XML del usuario en la subcarpeta correcta, incluso en UTF-16',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'pn-crimson-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const save=path.join(root,'Pearl Abyss','CD','save'),folder=path.join(save,'Steam','0123456789abcdef0');
+  await fs.mkdir(folder,{recursive:true});
+  const name='user_engine_option_save.xml';
+  await fs.writeFile(path.join(folder,name),'\ufeff<EngineOptionSave _selectPreset="Ultra"/>','utf16le');
+  await fs.writeFile(path.join(save,name),'<!-- <Option Name="_enableVsync" _value="On"/> -->');
+  assert.equal(await gc.crimsonSettings(root),path.join(folder,name));
+});
+test('Unreal separa WinGDK, Steam y Microsoft Store, incluidos paquetes con identificador de app',async t=>{
+  const local=await fs.mkdtemp(path.join(os.tmpdir(),'pn-ue-'));
+  t.after(()=>fs.rm(local,{recursive:true,force:true}));
+  const id='Publisher.Title_1p23g45678901',name='GameUserSettings.ini';
+  const save=async(folder,kind)=>{
+    const dir=path.join(folder,'Project','Saved','Config',kind);
+    await fs.mkdir(dir,{recursive:true});
+    const p=path.join(dir,name);
+    await fs.writeFile(p,'[ScalabilityGroups]\nsg.ShadowQuality=3\n');
+    return p;
+  };
+  const boxed=await save(path.join(local,'Packages',id,'LocalCache','Local'),'WinGDK');
+  const desktop=await save(local,'WindowsNoEditor');
+  const xbox=await save(local,'WinGDK');
+  await fs.utimes(xbox,Date.now()/1000+15,Date.now()/1000+15);
+  const file=game=>gc.ueCfg('Project',name,{local,game,documents:[]});
+  assert.equal(await file({store:'xbox',id:id+'!Game'}),boxed);
+  assert.equal(await file({store:'xbox'}),xbox);
+  assert.equal(await file({store:'steam'}),desktop);
+  await fs.writeFile(boxed,'[UserSettings]\n');
+  assert.equal(await file({store:'xbox',id}),xbox);
+});
+
+test('El lector y el escritor de INI, TOML y CFG comparten claves entrecomilladas y comentarios',async t=>{
+  for (const [file,source,syn] of [
+    ['video.ini',"[Menu]\nMaxFPS=24\n[Display]\n'MaxFPS'='30';fps\nVSync='true'#ojo\n",'ini'],
+    ['video.toml',"[Display]\n'MaxFPS'=30 # original\nVSync=true#texto",'ini'],
+    ['video.cfg','"MaxFPS" "30" // fps\nseta "VSync" "true" // sync','cfg'],
+    ['video.cfg',"set MaxFPS 30 // fps\r\nset VSync true ; sync",'cfg']
+  ]) await roundtrip(t,file,source,{T:90,limT:90,vsOff:true},{[syn+'|'+(source.startsWith('"')?'"MaxFPS"':'MaxFPS')]:'90',[syn+'|VSync']:'false'});
+  assert.equal(cf.analyzeText('MaxFPS=60\n"MaxFPS" = 90','video.ini').fields.lim,undefined);
+});

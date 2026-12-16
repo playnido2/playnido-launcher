@@ -1353,6 +1353,11 @@ body[data-tab=tienda] #rail>.tile.pr small.k2{bottom:calc(24px + 1.2em)}
 .avCollection p{font-size:1.8vh;line-height:1.44;color:#b5c3d9;margin-block:1.8vh}
 .avBody .avGridOpts:has([data-act^="avSet|pose|"]){grid-template-columns:repeat(3,minmax(0,1fr))}
 .avBody [data-act^="avSet|pose|"] .avTh{aspect-ratio:1}
+.avAges{height:100%;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:1.75vh}
+.avAges .avOpt{align-items:center;justify-content:center;min-height:0;padding:1.2vh;gap:.8vh}
+.avAges .avTh{display:flex;justify-content:center;min-height:0;width:100%;aspect-ratio:auto;flex:1;background:transparent}
+.avAges .avTh img{height:100%;width:auto;max-width:100%;aspect-ratio:1;object-fit:contain;border-radius:12%}
+.avAges .avNm{font-size:clamp(14px,2.1vh,28px);font-variant-numeric:tabular-nums}
 .avCollection .avTh{aspect-ratio:1}
 .avCollection .avOpt{padding:.7vh}
 .avCollection img{border-radius:1vh}

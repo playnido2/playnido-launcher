@@ -5,9 +5,9 @@ const {EventEmitter}=require('node:events');
 function start(t,vendor,driver,fn) {
   t.mock.timers.enable({apis:['setTimeout']});
   const commands=[],config={},run=[];
-  let active=120;
+  let active=120,child;
   const spawn=()=>{
-    const proc=new EventEmitter();
+    const proc=child=new EventEmitter();
     proc.stdout=new EventEmitter();
     proc.stdout.setEncoding=()=>{};
     proc.stdin=new EventEmitter();
@@ -29,7 +29,7 @@ function start(t,vendor,driver,fn) {
   const perf=require('../lib/perf');
   perf.init({readJ:()=>config,writeJ(){},running:()=>run,log(){},game:()=>({store:'steam'})});
   perf.setAuto(()=>active,null,null,null,()=>vendor);
-  return {perf,config,commands,run,reset:()=>{active=0;run.length=0;return perf.reapply();}};
+  return {perf,config,commands,run,child:()=>child,reset:()=>{active=0;run.length=0;return perf.reapply();}};
 }
 for (const [vendor,driver] of [['amd','amd'],['nvidia','nvidia'],['intel','rtss'],['amd','rtss']]) {
   test('limit verified before start, after driver reset, then restored '+vendor+' via '+driver,async t=>{
@@ -114,4 +114,29 @@ test('failed recovery never stacks a second limiter',async t=>{
   assert.equal(n.rtss,90);
   assert.equal(f.config.perf.origBy,'amd');
   assert.ok(!f.commands.includes('getfps rtss'));
+});
+
+test('un segundo juego con el mismo objetivo vuelve a verificar el límite',async t=>{
+  let value=90;
+  const f=start(t,'nvidia','nvidia',{get:()=>value,set:v=>{value=v;return 'ok';}});
+  f.run.push('steam:9');
+  assert.equal((await f.perf.reapply()).r,'ok');
+  assert.equal(value,120);
+  value=60;
+  f.run[0]='steam:10';
+  assert.equal((await f.perf.reapply()).r,'ok');
+  assert.equal(value,120);
+  await f.reset();
+  assert.equal(value,90);
+});
+for (const why of ['stop','pipe']) test('no dejar el menú esperando al cerrar rendimiento por '+why,async t=>{
+  const f=start(t,'nvidia','nvidia',{get:()=>0,set:()=> 'ok'});
+  const request=f.perf.permFps();
+  if (why==='stop') f.perf.stop();
+  else f.child().stdin.emit('error',new Error('EPIPE'));
+  assert.equal((await request).r,'error');
+  f.perf.stop();
+  const n=f.commands.length;
+  assert.equal((await f.perf.permFps()).r,'error');
+  assert.equal(f.commands.length,n);
 });

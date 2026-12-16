@@ -213,7 +213,12 @@ namespace ConsoleEnhancer.Motor
             if (s.EfgLatAcelLim != 0.5f) fin = "#define ACELLIM " + s.EfgLatAcelLim.ToString("0.###", CultureInfo.InvariantCulture) + "\n" + fin;   // (2.2.1 r3, prueba)
             if (s.EfgLatAcelG) fin = "#define ACELG 1\n" + fin;   // (2.2.1 r3, prueba)
             if (s.EfgLatGiroFreno > 0) fin = "#define GIROK " + s.EfgLatGiroFreno.ToString("0.###", CultureInfo.InvariantCulture) + "\n" + fin;   // (2.1.3, prueba)
-            return new string[] { EfgLatShaders.Fit, EfgLatShaders.Sel, fin, EfgLatShaders.Ref };
+            // La predicción de cámara modifica la posición futura, nunca el
+            // vector medido entre dos capturas. Conservar los perfiles de prueba
+            // que no pasan el modelo a la última etapa.
+            string camera = s.EfgLatSobrepaso && s.EfgLatAcel > 0 && s.EfgLatConst && !s.EfgLatFrena
+                ? "#define CAMERA_FIN 1\n" : "";
+            return new string[] { EfgLatShaders.Fit, camera + EfgLatShaders.Sel, camera + fin, camera + EfgLatShaders.Ref };
         }
 
         // ¿el camino nuevo? (solo para las inventadas hacia delante)

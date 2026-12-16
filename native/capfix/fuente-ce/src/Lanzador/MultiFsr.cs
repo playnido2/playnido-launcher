@@ -110,7 +110,7 @@ namespace ConsoleEnhancer
         public string FsrMulLiveArgs(bool on)
         {
             if (FgTypeNow == "vfg") return " fsrfg_multi=0 vfg_mult=" + (on ? VfgMultNow : 0).ToString(CultureInfo.InvariantCulture);   // (1.3.5 ronda 13, INTEGRA)
-            return " fsrfg_multi=" + (on ? FsrMultNow : 0).ToString(CultureInfo.InvariantCulture);
+            return " vfg_mult=0 fsrfg_multi=" + (on ? FsrMultNow : 0).ToString(CultureInfo.InvariantCulture); // Playnido: la misma cadena admite FSR y VFG
         }
 
         public static string FsrMulLabel(int mult) { return "FSR 3 FG" + (mult > 2 ? " x" + mult.ToString(CultureInfo.InvariantCulture) : ""); }

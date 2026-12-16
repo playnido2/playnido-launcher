@@ -120,11 +120,14 @@ namespace ConsoleEnhancer
                 }
             }
         }
+        // Playnido: la lectura de la imagen y la orden usan el mismo porcentaje.
+        internal static int PesoReflejo(int level, int mode)
+        {
+            return mode == 0 ? 0 : mode == 2 ? 12 : mode == 3 ? 36 : level >= 3 ? 24 : level == 2 ? 16 : 0;
+        }
         internal static string RtReflectionArgs(int level, int mode)
         {
-            string weight = mode == 0 ? "0" : mode == 2 ? "0.12" : mode == 3 ? "0.36" :
-                level >= 3 ? "0.24" : level == 2 ? "0.16" : "0";
-            return " rt_reflejos=" + weight;
+            return " rt_reflejos=" + (PesoReflejo(level,mode)/100.0).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);
         }
         public string EnhancedRtLiveArgs()
         {
