@@ -197,8 +197,7 @@ namespace ConsoleEnhancer
                 case "modo": return "velocidad";
                 case "fg": return "cuadros";
                 case "tipo": return "capas";
-                case "efgmul": case "fsrmul": case "smx4": return "doble";
-                case "efglat": return "rayo";
+                case "fsrmul": case "smx4": return "doble";
                 case "d5": case "d5info": return "brillo";
                 case "nivel": return "barras";
                 case "pasadas": return "vueltas";

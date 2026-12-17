@@ -57,7 +57,7 @@ namespace ConsoleEnhancer
         public static bool ClaveRetirada(string key)
         {
             string k = (key ?? "").Trim().ToLowerInvariant();
-            return k.StartsWith("magpie_") || Array.IndexOf(ClavesRetiradas, k) >= 0 || ClaveRetiradaPuente(k);
+            return k.StartsWith("magpie_") || k.StartsWith("efg_") || Array.IndexOf(ClavesRetiradas, k) >= 0 || ClaveRetiradaPuente(k);
         }
 
         // (2.1.0) Fuera Remote Play y los puentes de mando (PS5, Xbox, Switch 2), la prediccion de camara (Timewarp 2D, Ultra Low Latency FG,
@@ -72,8 +72,8 @@ namespace ConsoleEnhancer
                    Array.IndexOf(ClavesRetiradasPuente, k) >= 0;
         }
 
-        public static readonly string[] TiposGen = { "smooth", "xess", "fsr3", "efg", "vfg" };   // (1.2.4 ronda 6, ENHANCED: + Nido FG, EnhancedFg.cs)
-        public static bool TipoGen(string t) { return t == "smooth" || t == "xess" || t == "fsr3" || t == "efg" || t == "vfg"; }
+        public static readonly string[] TiposGen = { "smooth", "xess", "fsr3", "vfg" };   // (1.2.4 ronda 6, ENHANCED: + Nido FG, EnhancedFg.cs)
+        public static bool TipoGen(string t) { return t == "smooth" || t == "xess" || t == "fsr3" || t == "vfg"; }
 
         // Lo que va en lugar de DLSS FG / NVIDIA VFG en lo guardado (ParsePick); "" = lo del ini (hasta que Config.Load lo calcula)
         public static volatile string GenEnVezDeDlss = "";
@@ -141,7 +141,6 @@ namespace ConsoleEnhancer
                 case "generacion_vfg": VfgOfrecer = val.Trim() != "0"; return true;   // (1.3.5, FG: de serie 1, pero solo con las DLL del SDK y el motor listo)
                 case "vfg_fallo_aviso": VfgFalloAviso = val.Trim() != "0"; return true;   // (29-11, MotorFg.cs)
                 case "vfx_dir": VfgDirIni = val.Trim(); return true;   // (1.3.5, FG: la carpeta del SDK de NVIDIA Video Effects)
-                case "efg_multi_dlss5": EfgMultiDlss5 = val.Trim() != "0"; return true;   // (1.2.4 ronda 7, EFGFIX: de serie 1)   // (1.2.4 ronda 7, INTEGRA7: Nido FG x3 / x4 tambien con DLSS 5, EnhancedFg.cs)
             }
             return CeParseXefgm(key, val) || CeParseMultiFsr(key, val) || CeParseBateria(key, val);   // (29-11: aviso_bateria*, BateriaMandos.cs)   // (1.2.4 ronda 6, FGMULTI: motor_fsr_multi*, MultiFsr.cs)   // (motor_xefg_dlss5: XefgMotor.cs. 1.2.4 ronda 6: proteccion* -Proteccion.cs, la de Magpie- fuera, ClavesRetiradas)
         }
@@ -161,7 +160,6 @@ namespace ConsoleEnhancer
                 case "xess": return XessFgOfrecer && XessMotorPuede(videoSize);   // (1.2.4 ronda 6: y no si la grafica se perdio con el en esta sesion ni si el motor dijo que no arranca -switch2-fgfallo-. 1.3.1, AJUSTES: y solo con generacion_xess=1)
                 case "fsr3": return FsrFgDll() && FsrFgOfrecer;   // (1.2.4 ronda 7, FGREAL: fuera salvo generacion_fsr3=1)
                 case "vfg": return VfgPuede() && !VfgCaido;   // (1.3.5, FG: RTX + las DLL del SDK del usuario) (29-11: y no si no arranco en esta sesion -VfgCaido, MotorFg.cs-)
-                case "efg": return EfgPuede();   // (1.2.4 ronda 6, ENHANCED: cualquier grafica, el motor; EnhancedFg.cs)
             }
             return false;
         }
@@ -188,11 +186,11 @@ namespace ConsoleEnhancer
             foreach (string g in cap30 ? GenList30 : GenList60) if (TipoGen(g) && !orden.Contains(g)) orden.Add(g);
             foreach (string g in cap30 ? GenList60 : GenList30) if (TipoGen(g) && !orden.Contains(g)) orden.Add(g);
             // (2.2.1, AMD) en una grafica AMD, la FSR FG oficial de AMD antes que la propia
-            foreach (string g in Ce.GpuAmd ? new[] { "fsr3", "efg", "xess" } : new[] { "efg", "vfg", "xess", "fsr3" }) if (!orden.Contains(g)) orden.Add(g);
+            foreach (string g in Ce.GpuAmd ? new[] { "fsr3", "xess" } : new[] { "vfg", "xess", "fsr3" }) if (!orden.Contains(g)) orden.Add(g);
             foreach (string g in orden) if (g != quitado && GenPuedeIr(g, videoSize)) return g;
             if (TipoGen(quitado) && GenOfrecido(quitado)) return quitado;
             foreach (string g in orden) if (GenOfrecido(g)) return g;
-            return Ce.NoNvidia ? (Ce.GpuAmd && GenPuedeIr("fsr3", videoSize) ? "fsr3" : "efg") : "smooth";
+            return Ce.NoNvidia ? (Ce.GpuAmd && GenPuedeIr("fsr3", videoSize) ? "fsr3" : (XessFgOfrecer ? "xess" : "")) : "smooth";
         }
         // (1.3.1, AJUSTES) ¿Es un tipo que la app ofrece (aunque ahora no pueda ir)? XeSS FG y FSR 3 FG, quitados salvo con su clave
         public static bool GenOfrecido(string t)
@@ -202,7 +200,6 @@ namespace ConsoleEnhancer
                 case "smooth": return !Ce.NoNvidia;
                 case "xess": return XessFgOfrecer;
                 case "fsr3": return FsrFgOfrecer;
-                case "efg": return true;
                 case "vfg": return VfgPuede();
             }
             return false;
@@ -264,8 +261,10 @@ namespace ConsoleEnhancer
             if (v == "smoothmotion" || v == "smooth_motion" || v == "sm") return "smooth"; // (NVIDIA Smooth Motion, la del driver)
             if (v == "vfg") return VfgPuede() ? "vfg" : "";   // (1.3.5, FG: NVIDIA VFG vuelve si estan las DLL; si no, lo de serie de este PC)
             if (v == "dlss" || v == "xefg") return v == "xefg" ? "xess" : "";   // (1.2.4 ronda 6: DLSS FG y NVIDIA VFG ya no existen)
-            if (v == "efg" || v == "enhanced" || v == "enhancedfg" || v == "enhanced_fg") return "efg";   // (1.2.4 ronda 6, ENHANCED)
-            throw new FormatException("generacion_tipo: smooth, xess, fsr3 o efg");
+            // Los perfiles antiguos conservan su resolución, RT y el resto de ajustes.
+            // Una selección retirada se resuelve con el catálogo de esta GPU.
+            if (v == "efg" || v == "enhanced" || v == "enhancedfg" || v == "enhanced_fg" || v == "nido_fg" || v == "nidofg" || v == "nido fg") return "";
+            throw new FormatException("generacion_tipo: smooth, xess, fsr3 o vfg");
         }
 
         // 19-11 (GENERACION): un tipo guardado (perfil, games\framegen_type.txt): el tipo o "" si no vale. (1.2.4 ronda 6: dlss / vfg -> el mas
@@ -307,8 +306,6 @@ namespace ConsoleEnhancer
             if (t == "smooth" && Pantalla.Is119) return Tx.T("no con la tele a 119,88 Hz", "not with the TV at 119.88 Hz");
             if (t == "smooth" && (NvProfiles.SmoothBroken || NvProfiles.EngineSmoothBroken)) return Tx.T("el driver no deja ponerlo", "the driver doesn't allow it");
             // (1.2.4 ronda 7, EFGFIX: antes no habia motivo para Enhanced FG: tras una caida salia de la lista sin explicacion)
-            if (t == "efg" && Config.EfgCaido) return Config.EfgCaidoTexto(false);
-            if (t == "efg" && !Config.EfgEnMenu()) return Tx.T("necesita la pantalla a 100 Hz o más", "needs the screen at 100 Hz or more");
             return null;
         }
 
@@ -338,8 +335,6 @@ namespace ConsoleEnhancer
             }
             string s = GenSustituto(cap30, capSel);
             // (1.2.4 ronda 7, EFGFIX) Enhanced FG elegido otra vez en la fila tras una caida: al aplicar se reintenta
-            if (s != null && tipo.Val == "efg" && Config.EfgCaido)
-            { tipo.Ayuda = GenLabel("efg", false) + ": " + Config.EfgCaidoTexto(true).Replace("; elígelo otra vez para reintentar", "").Replace("; pick it again to retry", "") + Tx.T(" · al aplicar se vuelve a intentar", " · applying retries it"); return; }
             if (s != null) tipo.Ayuda = s + " · " + Tx.T("va ", "using ") + GenLabel(tipo.Val, false);
         }
 
@@ -375,7 +370,7 @@ namespace ConsoleEnhancer
                 bool xeAntes = Config.XessFgOfrecer, fsAntes = Config.FsrFgOfrecer;
                 Config.XessFgOfrecer = false; Config.FsrFgOfrecer = false;
                 string[][] picks = { new[] { "dlss", "smooth" }, new[] { "vfg", "smooth" }, new[] { "xess", "smooth" }, new[] { "fsr3", "smooth" }, new[] { "smooth", "smooth" },
-                                     new[] { "", "" }, new[] { "fsr", "smooth" }, new[] { "basura", "" }, new[] { "efg", "efg" }, new[] { "xefg", "smooth" } };
+                                     new[] { "", "" }, new[] { "fsr", "smooth" }, new[] { "basura", "" }, new[] { "efg", "" }, new[] { "xefg", "smooth" } };
                 foreach (string[] p in picks)
                 {
                     string r = Config.ParsePick(p[0]);
@@ -383,7 +378,7 @@ namespace ConsoleEnhancer
                     sb.AppendLine((ok ? "      " : "FALLO ") + "ParsePick(\"" + p[0] + "\") = \"" + r + "\" (esperado \"" + p[1] + "\")");
                 }
                 string[][] cols = { new[] { ",dlss", ",smooth" }, new[] { ",smooth,0,2", ",smooth" }, new[] { ",xess,0,4", ",smooth" }, new[] { "dlss,xess,3,4", "smooth,smooth" },
-                                    new[] { "", "" }, new[] { "smooth,", "smooth," }, new[] { "efg,xess", "efg,smooth" } };
+                                    new[] { "", "" }, new[] { "smooth,", "smooth," }, new[] { "efg,xess", "smooth" } };
                 foreach (string[] p in cols)
                 {
                     GameProfile g = new GameProfile();

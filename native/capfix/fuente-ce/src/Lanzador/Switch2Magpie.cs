@@ -411,9 +411,9 @@ namespace ConsoleEnhancer
         // tabla_modelo_30_dlssg=, motor_modelo_60_dlssg_1440=. Se busca primero con el tipo y, si no hay, la de "_fg" (comun a todos), como antes
         public static string GenTag(string fgType)
         {
-            switch (fgType) { case "smooth": return "sm"; case "fsr3": return "fsr3"; case "xess": return "xess"; case "vfg": return "vfg"; case "efg": return "efg"; default: return "dlssg"; }
+            switch (fgType) { case "smooth": return "sm"; case "fsr3": return "fsr3"; case "xess": return "xess"; case "vfg": return "vfg"; default: return "dlssg"; }
         }
-        public static readonly string[] GenTags = { "sm", "dlssg", "fsr3", "xess", "vfg", "efg" };
+        public static readonly string[] GenTags = { "sm", "dlssg", "fsr3", "xess", "vfg" };
         public string ModeKeyGen { get { return FgOff ? "" : (CapMode ? "30_" : "60_") + GenTag(FgTypeNow); } }
         // La de la tabla para el modo de ahora + tail (p. ej. "_1080_p2"): primero la del tipo de generacion, luego la del modo
         public bool ModeGet<T>(Dictionary<string, T> t, string tail, out T v)
@@ -742,7 +742,7 @@ namespace ConsoleEnhancer
         public string FgTypeNow { get { return FgTypeFor(CapMode, VideoSize); } }
         public bool SmoothNow { get { return !FgOff && FgTypeNow == "smooth"; } }
         // (1.2.4 ronda 6, QUITAFG: sin multiplicadores -x3 / x4 fuera-: cada real, una inventada. Se queda el nombre para las cuentas de fps)
-        public int FgMultNow { get { if (FgOff) return 2; string t = FgTypeNow; return t == "fsr3" ? FsrMultNow : t == "vfg" ? VfgMultNow : t == "efg" ? EfgMultNow : t == "smooth" && SmoothX4Now ? 4 : 2; } }   // (1.2.4 ronda 6, FGMULTI: FSR 3 FG x3 / x4, MultiFsr.cs; INTEGRA6: y Nido FG xN, Smooth Motion x4)
+        public int FgMultNow { get { if (FgOff) return 2; string t = FgTypeNow; return t == "fsr3" ? FsrMultNow : t == "vfg" ? VfgMultNow : t == "smooth" && SmoothX4Now ? 4 : 2; } }   // (1.2.4 ronda 6, FGMULTI: FSR 3 FG x3 / x4, MultiFsr.cs; INTEGRA6: y Nido FG xN, Smooth Motion x4)
 
         // ---- Lo demas de Magpie ----
         public bool MagpieVrr = false;              // VRR experimental de Magpie (magpie_vrr)
@@ -9588,7 +9588,10 @@ namespace ConsoleEnhancer
         bool NoSignalTick(bool noSignal, DateTime now, out string detail)
         {
             detail = null;
-            if (!consolaVistaEnSesion && !SinVerConsolaAun()) consolaVistaEnSesion = true;   // (2.3.1)
+            // Una tarjeta de espera HDMI no prueba que la consola haya estado
+            // encendida. El motor lo confirma después de ver vídeo real.
+            if (!consoleSeen) { noSignalHits = 0; nsHoldNow = -1; return false; }
+            if (!consolaVistaEnSesion && !SinVerConsolaAun()) consolaVistaEnSesion = true;
             if (!noSignal)
             {
                 if (noSignalHits >= 2 && consoleSeen)
@@ -11428,8 +11431,6 @@ namespace ConsoleEnhancer
             bool fsrMulCadena = Config.FsrMulChain(chain >= 0 ? chain : cfg.EngineFgChain), fsrMulOn = fg && fsrMulCadena;
             if (fsrMulCadena) fg = false;
             // (1.2.4 ronda 6, ENHANCED: con la cadena de Enhanced FG, fg=0 al motor y efg=N efg_modo=...; EnhancedFg.cs)
-            bool efgCadena = Config.EfgChain(chain >= 0 ? chain : cfg.EngineFgChain), efgOn = fg && efgCadena;
-            if (efgCadena) fg = false;
             string r = "fg=" + (fg ? "1" : "0") + " mode=" + (cfg.HomeNative ? "60" : cfg.ModoFps.ToString(CultureInfo.InvariantCulture)) +   // (1.3.2, MODO40: 30 / 40 / 60 / 120)
                    " preset=" + cfg.EnginePresetNow + " upscaler=" + Ce.EngineUpscaler(cfg) +
                    " sharp=" + EngineSharpen(cfg).ToString("0.00", CultureInfo.InvariantCulture) +
@@ -11440,7 +11441,6 @@ namespace ConsoleEnhancer
                    " dedupe=" + (DedupeOn(cfg, !cfg.FgOff) ? "1" : "0") +
                    // 16-11 noche: la captura reducida antes de DLSS (motor_entrada_<modo>_<captura>=WxH; 0 = tal cual)
                    " entrada=" + cfg.EngineInNow + EngineDlss5Args(cfg) + (fsrMulCadena ? cfg.FsrMulLiveArgs(fsrMulOn && !cfg.HomeNative) : " fsrfg_multi=0 vfg_mult=0") +   // (1.3.13) lo que no toca se apaga: el motor conserva la clave que no le llega
-                   (efgCadena ? cfg.EfgLiveArgs(efgOn && !cfg.HomeNative) : " efg=0") +
                    cfg.EnhancedRtLiveArgs() + cfg.SierraLiveArgs() + (Config.DlssPick.Length > 0 ? " modelo_fijo=1" : " modelo_fijo=0") + (Config.TextosAjustes ? " textos=1" : " textos=0") + cfg.XeFgPerfilLiveArgs() + DeVignette.LiveArgs() + cfg.VfgSrArgs();   // (1.3.11, agente A: VfgUpscaling.cs; 2.1.0: sin PrediccionCamara.cs, De-Vignette en MenuPestanas.cs)   // (1.3.3 RTX: Nido RT, experimental; EnhancedRt.cs) (1.3.5 ronda 13, MANDO: timewarp, de_vignette, efg_lat_puente; PuentePs5.cs)
             // (28-11) tras Aplicar en el menu de ajustes (RecalculaPide, PantallaCalculo.cs) el motor vuelve a medir desde lo pedido:
             // adapta_recalcula=<n> nuevo durante 20 s (lo cogen el motor que arranca y el "set" en marcha; EngineAdapta.cs AdRecalcular). Al
@@ -12682,6 +12682,7 @@ namespace ConsoleEnhancer
                     }
                     else if (line.Contains("\"client-message\"") && line.Contains("\"args\":[\"switch2-console\""))
                     {
+                        if (readerMpv != mpv) continue;
                         bool on = line.Contains("\"on\"");
                         if (on != consoleOn)
                         {

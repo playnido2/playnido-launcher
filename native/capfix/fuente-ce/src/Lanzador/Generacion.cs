@@ -32,7 +32,7 @@ namespace ConsoleEnhancer
         // L3. Lo que va de verdad, con su multiplicador: Config.AvisoGen, Avisos.cs)
         // (1.2.4 ronda 7, FGREAL: Enhanced FG y FSR 3 FG, opciones experimentales avisadas: en el menu, el selector y la bandeja con
         // " (experimental)"; en los avisos de lo que va, el nombre solo -Config.GenNombre-)
-        public static string GenLabel(string t, bool engine) { return Config.GenNombre(t) + (t == "efg" || t == "fsr3" ? " (experimental)" : ""); }
+        public static string GenLabel(string t, bool engine) { return Config.GenNombre(t) + (t == "fsr3" ? " (experimental)" : ""); }
 
         // Los tipos del modo de ahora que funcionan aqui ("no" el primero)
         List<string> GenOptions() { return GenOptionsFor(cfg.CapMode, cfg.VideoSize); }
@@ -54,8 +54,6 @@ namespace ConsoleEnhancer
                 if (!cfg.FgAvailable || !Config.GenPuedeIr(t, videoSize)) continue;
                 r.Add(t);
             }
-            // (1.2.4 ronda 6, ENHANCED) Enhanced FG, la generacion propia del motor: opcion EXTRA, al final y en cualquier grafica (EnhancedFg.cs)
-            // (1.2.4 ronda 7, EFGFIX: tambien tras una caida con el -EfgCaido-: sigue en la lista y elegirlo es reintentar; el menu dice por que va otro)
             // (1.3.1, AJUSTES: XeSS FG quitada de momento -ParseGenList ya no la deja en las listas-; con generacion_xess=1, antes de Enhanced FG)
             // (1.3.6, VFG: la lista sale del ini -generacion_lista_*, escrita por un plan de antes y sin "vfg"-; con las DLL del SDK y el
             // motor listo NVIDIA VFG se añade aqui siempre, como Enhanced FG, sin depender de lo que traiga el ini)
@@ -67,7 +65,6 @@ namespace ConsoleEnhancer
             }
             catch { }
             if (cfg.FgAvailable && Config.XessFgOfrecer && !r.Contains("xess") && Config.GenPuedeIr("xess", videoSize)) r.Add("xess");
-            if (cfg.FgAvailable && Config.EfgEnMenu() && !r.Contains("efg")) r.Add("efg");
             // (2.2.0, el usuario con NVIDIA: "no me sale FSR FG") la lista del plan de NVIDIA no la trae (y estaba quitada de serie): con su DLL,
             // al final como las otras extra, en cualquier grafica
             if (cfg.FgAvailable && Config.FsrFgOfrecer && !r.Contains("fsr3") && Config.GenPuedeIr("fsr3", videoSize)) r.Add("fsr3");
@@ -173,7 +170,7 @@ namespace ConsoleEnhancer
                 {
                     fgWanted = true;
                     SaveText(Paths.FgFile, "1");
-                    if (t == "efg") Config.EfgReintenta("L3"); if (t == "vfg") Config.VfgReintenta("L3");   // (1.2.4 ronda 7, EFGFIX: elegirla otra vez tras una caida = reintentar)
+                    if (t == "vfg") Config.VfgReintenta("L3");
                     if (cfg.CapMode) SetPicks(cfg.FgPick60, t); else SetPicks(t, cfg.FgPick30);
                 }
                 PrepareCfg();

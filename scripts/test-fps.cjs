@@ -62,17 +62,21 @@ test('GPU headroom restores resolution and quality, with rollback on regression'
     s.stepSig=p.sig; s.step=mode; s.q={sig:p.qSig,drop};
     return s;
   }
-  function play(gpu,base=76) {
+  function play(gpu,base=120) {
     const p=plan(game);
-    const samples=Array.from({length:100},(_,i)=>({gpu:typeof gpu==='function'?gpu(i):gpu,fps:base+i%9-4}));
+    const samples=Array.from({length:100},(_,i)=>({gpu:typeof gpu==='function'?gpu(i):gpu,fps:base+i%5-2}));
     runs.set(game.key,{out:true,title:game.title,plan:p,t0:Date.now()-400000,samples});
     try { learn(game.key); } finally { runs.delete(game.key); }
     return plan(game);
   }
   let s=start();
   assert.equal(plan(game).resPct,50);
+  assert.equal(play(55,76).resPct,50);
+  assert.ok(!s.gpuTrial);
+  s=start();
   let p=play(55);
   assert.ok(p.resPct>50);
+  assert.ok(s.gpuTrial.expected>=90 && s.gpuTrial.expected<=95);
   assert.equal(p.qDrop,2);
   assert.ok(s.gpuTrial);
   p=play(96,60);
@@ -87,7 +91,7 @@ test('GPU headroom restores resolution and quality, with rollback on regression'
   assert.equal(play(55).qUp,1);
   assert.equal(play(97,60).qUp,0);
   s=start('native',0);
-  assert.ok(play(98).resPct<100);
+  assert.ok(play(98,76).resPct<100);
   assert.ok(!s.gpuTrial);
   s=start();
   play(i=>i<5?35:-1);
@@ -125,8 +129,9 @@ test('native controls beat driver interpolation even after an old failed session
     const s = state.games[game.key] = {tech:{ac:[]},ownOff:{at:Date.now(),name:fg}};
     assert.equal(plan(game).pick.fg,driver);
     s.tech[fg]=true;
-    assert.equal(plan(game).pendingFg,fg);
-    assert.equal(plan(game).pick.fg,null);
+    // A DLL alone cannot activate native generation. Use a confirmed driver if available.
+    assert.equal(plan(game).pendingFg,driver ? null : fg);
+    assert.equal(plan(game).pick.fg,driver);
     s.cfgAuto={file:'graphics.ini',fields:{fg:{[fg]:'ini|FrameGeneration'}}};
     assert.equal(plan(game).pick.fg,fg);
     delete s.tech[fg];
@@ -151,8 +156,9 @@ test('unmapped frame generation selector keeps the driver off until verified',t=
   s.cfgAuto.keys=['bSupportsFrameGeneration=True'];
   assert.equal(plan(game).pick.fg,'sm');
   const e33={key:'steam:1903340',store:'steam',id:'1903340',title:'Clair Obscur: Expedition 33'};
-  assert.equal(plan(e33).pendingFg,'dlssg');
-  assert.equal(plan(e33).pick.fg,null);
+  assert.equal(plan(e33).own,'dlssg');
+  assert.equal(plan(e33).pick.fg,'sm');
+  assert.equal(plan(e33).pendingFg,null);
   config.fpsObj.fg = false;
 });
 

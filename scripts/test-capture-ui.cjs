@@ -17,7 +17,7 @@ function state(pairs=[],res='ok') {
     return {id,nombre:id,vals,txts,activa:true,sel:value == null ? orig : vals.indexOf(value),orig,seccion:'Imagen'};
   };
   return {e:{res,fuente:'cap',puede:'si',juego:'PS5: <Juego>',filas:[
-    row('efglat',['0','1'],['Calidad','Latencia baja'],0),
+    row('xeperf',['0','1'],['Calidad','Rendimiento'],0),
     row('rtref',['0','1','2','3'],['No','Auto','Suaves','Intensos'],1)
   ]}};
 }
@@ -29,15 +29,15 @@ test('quick menu previews FG and RT together and passes options in native order'
   });
   await capture.load();
   assert.match(capture.body(),/&lt;Juego&gt;/);
-  for(const id of ['rtref','efglat','rtref']) {
+  for(const id of ['rtref','xeperf','rtref']) {
     capture.act('capF',id,'1');
     await tick();
   }
   assert.match(capture.body(),/Intensos/);
-  assert.match(capture.body(),/Latencia baja/);
+  assert.match(capture.body(),/Rendimiento/);
   capture.act('capApply');
   await tick();
-  assert.deepEqual(JSON.parse(JSON.stringify(applied)),[['efglat','1'],['rtref','3']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(applied)),[['xeperf','1'],['rtref','3']]);
   assert.match(capture.body(),/Hecho/);
 });
 test('failed previews restore selection and a timeout cannot confirm an old command',async()=>{
@@ -47,11 +47,11 @@ test('failed previews restore selection and a timeout cannot confirm an old comm
     return op==='set'?{e:null}:state(pares);
   });
   await capture.load();
-  capture.act('capF','efglat',1);await tick();
+  capture.act('capF','xeperf',1);await tick();
   assert.match(capture.body(),/Señal perdida/);
-  assert.doesNotMatch(capture.body(),/capApply|Latencia baja/);
+  assert.doesNotMatch(capture.body(),/capApply|Rendimiento/);
   failing=false;
-  capture.act('capF','efglat',1);await tick();
+  capture.act('capF','xeperf',1);await tick();
   capture.act('capApply');await tick();
   assert.doesNotMatch(capture.body(),/Hecho/);
   assert.match(capture.body(),/no ha contestado/);
@@ -74,11 +74,11 @@ test('FPS hint survives a preview, disappears with the next view and escapes err
   const capture=quickCapture(({pares})=>state(pares,'probado'));
   await capture.load({target:120,fps:106});
   assert.match(capture.body(),/106 de 120 FPS/);
-  capture.act('capF','efglat',1);await tick();
+  capture.act('capF','xeperf',1);await tick();
   assert.match(capture.body(),/volver a medir/);
   await capture.load();
   assert.doesNotMatch(capture.body(),/106 de 120 FPS/);
-  await capture.load({error:'<error>',retry:[['efglat','1']]});
+  await capture.load({error:'<error>',retry:[['xeperf','1']]});
   assert.match(capture.body(),/&lt;error&gt;/);
   assert.match(capture.body(),/capApply/);
   capture.notice({target:60,fps:0});
@@ -127,17 +127,17 @@ test('un cambio de modo no descarta el tipo de FG ni envía antes el multiplicad
     const selected=Object.fromEntries(pares);
     const row=(id,vals)=>({id,nombre:id,vals,txts:vals,activa:true,
       sel:vals.indexOf(selected[id]||vals[0]),orig:0,seccion:'Imagen'});
-    const tipo=row('tipo',['vfg','efg']);
+    const tipo=row('tipo',['xess','vfg']);
     if(selected.modo)tipo.orig=tipo.sel; // motor anterior que recalculaba el origen
     return {e:{res:op==='probar'?'probado':'ok',puede:'si',filas:[
-      row('efgmul',['2','3']),tipo,row('fg',['0','1']),row('modo',['60','30'])]}};
+      row('fsrmul',['2','3']),tipo,row('fg',['0','1']),row('modo',['60','30'])]}};
   });
   await capture.load();
-  for(const id of ['modo','fg','tipo','efgmul']){
+  for(const id of ['modo','fg','tipo','fsrmul']){
     capture.act('capF',id,1); await tick();
   }
   capture.act('capApply');await tick();
-  assert.deepEqual(wrote,[['modo','30'],['fg','1'],['tipo','efg'],['efgmul','3']]);
+  assert.deepEqual(wrote,[['modo','30'],['fg','1'],['tipo','vfg'],['fsrmul','3']]);
 });
 test('el menú espera la imagen y permite reintentar un valor ya guardado',async()=>{
   let value='aplicando', requests=0;
@@ -150,11 +150,11 @@ test('el menú espera la imagen y permite reintentar un valor ya guardado',async
   });
   await capture.load();
   assert.match(capture.body(),/Comprobando los ajustes/);
-  capture.act('capF','efglat',1);await tick();
+  capture.act('capF','xeperf',1);await tick();
   assert.equal(requests,1);
   value='ok';await capture.vivo();
   assert.doesNotMatch(capture.body(),/Comprobando los ajustes/);
-  await capture.load({error:'Sin confirmar',retry:[['efglat','1']]});
+  await capture.load({error:'Sin confirmar',retry:[['xeperf','1']]});
   assert.match(capture.body(),/capApply/);
   capture.act('capApply');await tick();
   assert.match(capture.body(),/Hecho/);
@@ -184,8 +184,8 @@ test('el estado no pisa la orden pendiente al reabrir el menú y una vista previ
       return {n:id,res:'ok'};
     }}};
   vm.runInNewContext(src.slice(src.indexOf('let qcProfileWrite ='),src.indexOf('function qcClose(')),env);
-  const a=env.qcCap({op:'probar',pares:[['tipo','efg']]});
-  const b=env.qcCap({op:'set',pares:[['tipo','efg']]});
+  const a=env.qcCap({op:'probar',pares:[['tipo','vfg']]});
+  const b=env.qcCap({op:'set',pares:[['tipo','vfg']]});
   await tick();assert.equal(n,1);
   finish();await a;await tick();
   assert.equal(n,2);
@@ -210,7 +210,7 @@ test('un fallo después de reabrir permite reintentar solo en el mismo juego',as
   vm.runInNewContext(src.slice(src.indexOf('let qcProfileWrite ='),src.indexOf('function qcClose(')),env);
   for(const cambio of [false,true]) {
     env.qcOpen=false;
-    const set=env.qcCap({op:'set',pares:[['tipo','efg']]});
+    const set=env.qcCap({op:'set',pares:[['tipo','vfg']]});
     await tick(); env.qcSeq++;env.qcOpen=true;
     assert.equal((await env.qcCap({op:'estado'})).e.res,'aplicando');
     finish();await set;
@@ -219,7 +219,7 @@ test('un fallo después de reabrir permite reintentar solo en el mismo juego',as
     if (cambio) assert.equal(result.restore,undefined);
     else {
       assert.equal(result.restore.error,'sin imagen');
-      assert.deepEqual(result.restore.retry,[['tipo','efg']]);
+      assert.deepEqual(result.restore.retry,[['tipo','vfg']]);
     }
     assert.equal((await env.qcCap({op:'estado'})).restore,undefined);
   }
@@ -229,7 +229,7 @@ test('la recuperación del estado conserva el aviso y el valor que falló',async
   let turn=0;
   const capture=quickCapture(({op,pares})=>{
     if(++turn===1) return state([], 'aplicando');
-    if(op==='estado') return {...state([],'ok'),restore:{error:'No se confirmó',retry:[['efglat','1']]}};
+    if(op==='estado') return {...state([],'ok'),restore:{error:'No se confirmó',retry:[['xeperf','1']]}};
     return state(pares,'probado');
   });
   await capture.load();
@@ -239,20 +239,20 @@ test('la recuperación del estado conserva el aviso y el valor que falló',async
   assert.equal(turn,3);
 });
 
-test('la cabecera de la capturadora distingue el perfil de VFG de la selección de Nido FG pendiente', async()=>{
+test('la cabecera de la capturadora distingue el perfil de XeFG de la selección de VFG pendiente', async()=>{
   const q = quickCapture(({pares=[]})=>{
-    const preview=pares.some(([k,v])=>k==='tipo'&&v==='efg');
+    const preview=pares.some(([k,v])=>k==='tipo'&&v==='vfg');
     const r=state(pares,preview?'probado':'ok');
     r.e.filas.push(
       {id:'fg',vals:['1','0'],sel:0,orig:0},
-      {id:'tipo',activa:true,vals:['vfg','efg'],txts:['NVIDIA VFG','Nido FG (experimental)'],sel:preview?1:0,orig:0},
-      {id:preview?'efgmul':'fsrmul',vals:[preview?'3':'2'],sel:0,orig:0});
+      {id:'tipo',activa:true,vals:['xess','vfg'],txts:['XeFG','NVIDIA VFG'],sel:preview?1:0,orig:0},
+      {id:'fsrmul',vals:[preview?'3':'2'],sel:0,orig:0});
     return r;
   });
   await q.load();
-  assert.match(q.body(),/Perfil<\/span> <b>NVIDIA VFG ×2/);
+  assert.match(q.body(),/Perfil<\/span> <b>XeFG/);
   q.act('capF','tipo',1);await tick();
-  assert.match(q.body(),/Al aplicar<\/span> <b>Nido FG ×3 · Calidad/);
+  assert.match(q.body(),/Al aplicar<\/span> <b>NVIDIA VFG ×3/);
 });
 
 test('un perfil en ejecución no abre procesos auxiliares por cada ajuste', async()=>{

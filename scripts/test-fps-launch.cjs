@@ -432,7 +432,22 @@ test('cross-store requirements only for an unambiguous principal ID',async t=>{
   cached.page='Another title';
   assert.equal(wiki.cachedApp(f.g.title),null);
 });
-test('FPS estimate displayed at launch distinguishes base from generated frames',async t=>{
+test('the game window waits for console startup and preload shutdown',async()=>{
+  const js=await fs.readFile(path.join(__dirname,'../main.js'),'utf8');
+  const start=js.indexOf('windowHost: {');
+  const end=js.indexOf('installed: () =>',start);
+  assert.ok(start>=0 && end>start);
+  const env={ww:{},appQuitting:false,ceOpening:null,preStopping:null,ceMode:null,webVfg:null,pre:null,capAuto:null};
+  const host=vm.runInNewContext('({'+js.slice(start,end)+'}).windowHost',env);
+  assert.equal(host.busy(),false);
+  for (const key of ['ceOpening','preStopping','ceMode','webVfg']) {
+    env[key]={};
+    assert.equal(host.busy(),true,key);
+    env[key]=null;
+  }
+  assert.equal(host.busy(),false);
+});
+test('launch shows the target and only labels base FPS when the game limit matches the multiplier',async t=>{
   const js=await fs.readFile(path.join(__dirname,'../renderer/app.js'),'utf8');
   const menu=js.slice(js.indexOf('let foInfo ='),js.indexOf('async function foAct('));
   const launch=js.slice(js.indexOf("api.on('launchNote', d =>"),js.indexOf("api.on('launched', d =>"));
@@ -442,11 +457,14 @@ test('FPS estimate displayed at launch distinguishes base from generated frames'
     $:()=>({querySelector:()=>({querySelector:()=>note})})});
   const forecast={low:80,high:92,generated:true,base:44,mult:2};
   handler({key:'test',note:'foPlan',T:120,forecast});
-  assert.match(note.textContent,/80–92 FPS estimados/);
-  assert.match(note.textContent,/44 FPS de base/);
-  handler({key:'test',note:'foDone',T:120,forecast,status:'changed',limitMissing:true});
+  assert.match(note.textContent,/Preparando el juego para 120 FPS/);
+  assert.doesNotMatch(note.textContent,/80–92|44 FPS de base/);
+  handler({key:'test',note:'foDone',T:120,forecast,gLim:60,mult:2,status:'changed',limitMissing:true});
+  assert.match(note.innerHTML,/Objetivo de 120 FPS · 60 FPS de base ×2/);
   assert.match(note.innerHTML,/archivo ha cambiado/);
   assert.match(note.innerHTML,/Límite de FPS sin confirmar/);
+  handler({key:'test',note:'foDone',T:120,forecast,gLim:120,mult:2,status:'ok'});
+  assert.doesNotMatch(note.innerHTML,/FPS de base/);
 });
 
 for (const zero of [false,true]) test('Unreal '+(zero?'zero scale':'missing scale and cap')+' and exact restoration',async t=>{
@@ -591,8 +609,10 @@ test('monitor limit, controller permission and previous measurement shown on the
   const html=vm.runInNewContext(menu+'\nfoGameHtml(info)',{
     info,esc:String,btn:(label,action)=>label+' '+action,I:()=>'',setTimeout,clearTimeout
   });
-  assert.match(html,/120 FPS\. La pantalla está a 60 Hz/);
-  assert.match(html,/80 FPS a 4K/);
+  assert.equal(info.fpsAll,120);
+  assert.equal(info.plan.T,60);
+  assert.match(html,/60 FPS<\/b>.*Objetivo general/);
+  assert.match(html,/Última partida.*80 FPS.*GPU.*99 %.*90–95 %/);
   assert.match(html,/Permitir contar FPS/);
 });
 
@@ -647,7 +667,7 @@ test('common folders are not treated as one installation',()=>{
 
 test('a late scan updates its own preview only while the same untouched game is visible',async()=>{
   const js=await fs.readFile(path.join(__dirname,'../renderer/app.js'),'utf8');
-  const menu=js.slice(js.indexOf('async function foGame(key)'),js.indexOf('function foOsRiskShow('));
+  const menu=js.slice(js.indexOf('async function foGame(key)'),js.indexOf('function foOvDraw('));
   for (const action of ['stay','edit','switch','reopen']) {
     const calls=[],drawn=[];
     const ui={overlay(){},btn(){},foG:null,foOvDraw(){drawn.push(ui.foG.r.fps);}};
@@ -873,7 +893,7 @@ test('profiles follow power at launch, with independent resolution and game over
   assert.equal(fps.targetFor(f.key),144);
   await f.undo();
 });
-test('unknown handheld can be enabled manually and renders real controls',async t=>{
+test('handheld mode displays the target controls for the active power source',async t=>{
   const f=await setup(t,'intel','{"MaxFPS":30}');
   f.config.fpsObj.fps=0;
   assert.equal(fps.targetFor(f.key),120);
@@ -881,8 +901,16 @@ test('unknown handheld can be enabled manually and renders real controls',async 
   assert.equal(info.fps,60);
   const js=await fs.readFile(path.join(__dirname,'../renderer/app.js'),'utf8');
   const menu=js.slice(js.indexOf('let foInfo ='),js.indexOf('async function foAct('));
-  const html=vm.runInNewContext(menu+'\nfoPortable(info)',{info:{...info,panel:{percent:64,brightness:70}},esc:String,btn:(label,act)=>act,I:()=>''});
-  for (const token of ['64 %','70 %','foSet|brightness|1','foSet|batteryFpsStep|-1','foSet|pluggedResStep|1']) assert.ok(html.includes(token));
+  for (const battery of [false,true]) {
+    const active=battery?'battery':'plugged', other=battery?'plugged':'battery';
+    const html=vm.runInNewContext(menu+'\nfoInfo=info;foHtml()',{
+      info:{...info,portable:{...info.portable,battery}},esc:String,btn:(label,act)=>act,I:()=>''
+    });
+    assert.ok(html.includes(battery?'Con batería':'Con corriente'));
+    for (const step of [-1,1]) assert.ok(html.includes('foSet|'+active+'FpsStep|'+step));
+    assert.ok(!html.includes('foSet|'+other+'FpsStep'));
+    assert.doesNotMatch(html,/ResStep|foSet\|brightness/);
+  }
   assert.equal(await fps.ipc('brightness',9),null);
 });
 

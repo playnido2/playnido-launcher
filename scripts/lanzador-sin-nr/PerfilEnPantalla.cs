@@ -14,12 +14,12 @@ namespace ConsoleEnhancer
         internal readonly Stopwatch Tiempo = Stopwatch.StartNew();
         internal long Orden;
         internal string Juego, Tipo;
-        internal int Base, Mult, Baja, Rt = -1, Reflejo;
+        internal int Base, Mult, Rt = -1, Reflejo;
         internal bool Reenviado;
         internal string Ultimo;
         uint cuadro;
         object emisor;
-        static readonly Regex Dato = new Regex(@"""data""\s*:\s*""pnfg (\d{1,10}) (no|efg|vfg|fsr3|xess|smooth) ([1-4]) ([01]) (30|40|60|120) ([0-3]) (\d{1,3})""", RegexOptions.CultureInvariant);
+        static readonly Regex Dato = new Regex(@"""data""\s*:\s*""pnfg (\d{1,10}) (no|vfg|fsr3|xess|smooth) ([1-4]) ([01]) (30|40|60|120) ([0-3]) (\d{1,3})""", RegexOptions.CultureInvariant);
 
         internal bool Confirma(object motor, string respuesta)
         {
@@ -32,12 +32,11 @@ namespace ConsoleEnhancer
             }
             string tipo = m.Groups[2].Value;
             int k = int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
-            int lat = int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture);
             int modo = int.Parse(m.Groups[5].Value, CultureInfo.InvariantCulture);
             int rt = int.Parse(m.Groups[6].Value, CultureInfo.InvariantCulture);
             int reflejo = int.Parse(m.Groups[7].Value, CultureInfo.InvariantCulture);
             Ultimo = m.Value;
-            if (modo != Base || (Tipo != null && (tipo != Tipo || k != Mult || (tipo == "efg" && lat != Baja))) ||
+            if (modo != Base || (Tipo != null && (tipo != Tipo || k != Mult)) ||
                 (Rt >= 0 && (Rt != rt || (Rt > 0 && Reflejo != reflejo))))
             {
                 emisor = null;
@@ -60,7 +59,7 @@ namespace ConsoleEnhancer
         {
             switch(id)
             {
-                case "modo": case "tipo": case "fg": case "efglat": case "efgmul":
+                case "modo": case "tipo": case "fg":
                 case "fsrmul": case "smx4": case "rt": case "rtq": case "rtref": return true;
                 default: return false;
             }
@@ -90,11 +89,6 @@ namespace ConsoleEnhancer
                 pedido.Tipo = pedido.Base == 120 || PnFilaValor("fg","0") != "1" ? "no" : PnFilaValor("tipo","no");
                 pedido.Mult = pedido.Tipo == "no" ? 1 : 2;
                 if (pedido.Tipo == "smooth" && PnFilaValor("smx4","2") == "4") pedido.Mult = 4;
-                if (pedido.Tipo == "efg")
-                {
-                    pedido.Mult = int.Parse(PnFilaValor("efgmul","2"),CultureInfo.InvariantCulture);
-                    pedido.Baja = PnFilaValor("efglat","0") == "1" ? 1 : 0;
-                }
                 if (pedido.Tipo == "fsr3" || pedido.Tipo == "vfg")
                     pedido.Mult = int.Parse(PnFilaValor("fsrmul","2"),CultureInfo.InvariantCulture);
             }

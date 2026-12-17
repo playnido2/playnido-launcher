@@ -46,11 +46,9 @@ test('choose, apply, verify and unlink settings outside the install directory', 
   });
   assert.doesNotMatch(html,/Prioridad|Equilibrio|Respuesta|Estabilidad|foG\|resStep|Aplicar ahora/);
   assert.match(html,/foG\|fpsStep/);
-  const expanded=require('node:vm').runInNewContext(menu+'\nfoG={more:true};foGameHtml(info)',{
-    info:enabled,esc:String,btn:(label,action)=>label+' '+action,I:()=>'',setTimeout,clearTimeout
-  });
-  assert.match(expanded,/Aplicar ahora/);
-  assert.match(html,/Generación de fotogramas del juego/);
+  assert.match(html,/Los cambios se aplican automáticamente al jugar/);
+  assert.match(html,/60 FPS de base · Generación ×2/);
+  assert.doesNotMatch(html,/Más opciones|foMore/);
   assert.doesNotMatch(html,/foDiag|foReset|foLeave|foCfgChoose|Smooth Motion|AFMF|Copiar diagnóstico/);
   const native=JSON.parse(await fs.readFile(file,'utf8'));
   assert.equal(native.FrameGeneration,true);

@@ -472,7 +472,6 @@ namespace ConsoleEnhancer.Deteccion
                 p.Gen60 = mult >= 2 ? t : "ninguna";
                 p.Gen30 = t;
                 if (t != "smooth" && f.SmoothMotion.Si) p.GenAlternativa = "Smooth Motion x2";
-                // (1.3.1, AJUSTES: XeSS FG ya no se elige -la app pone la mas parecida, Enhanced FG; TiposGeneracion.cs-: el aviso sin nombrarla)
                 if (es119 && f.SmoothMotion.Si) p.Avisos.Add(Tx.T("Tele a 119,88 Hz: Smooth Motion no va; para Smooth Motion ponla a 120,000 Hz (Pantalla avanzada: «120», no «119»)", "TV at 119.88 Hz: no Smooth Motion; set 120.000 Hz for Smooth Motion"));
                 p.GenDeSerie = t != "ninguna";
             }
@@ -480,7 +479,7 @@ namespace ConsoleEnhancer.Deteccion
             {
                 p.Gen60 = p.Gen30 = "ninguna";
                 p.Motivos.Add(Tx.T("RTX 20/30: DLSS SR y Reflex; sin Smooth Motion (pide RTX 40)", "RTX 20/30: DLSS SR + Reflex, no Smooth Motion"));
-                if (!pref.PreferirLatencia && (f.XessFg.Si || f.Fsr3Fg.Si)) p.GenAlternativa = Tx.T("Nido FG (experimental, apagada de serie)", "Nido FG (experimental, off by default)");   // (1.3.1: XeSS FG y FSR 3 FG ya no se ofrecen)
+                if (!pref.PreferirLatencia && f.XessFg.Si) p.GenAlternativa = "XeFG";
             }
             else if (f.Afmf.Si)
             {
@@ -496,8 +495,7 @@ namespace ConsoleEnhancer.Deteccion
                 {
                     p.Gen60 = mult >= 2 ? t : "ninguna"; p.Gen30 = t;
                     p.GenDeSerie = false;
-                    // (1.3.1: XeSS FG y FSR 3 FG ya no se ofrecen; la app pone la mas parecida, Enhanced FG)
-                    p.Motivos.Add(Tx.T("Generación (Nido FG, experimental)", "Frame gen (Nido FG, experimental)") + Tx.T(": apagada de serie (más latencia); el botón de captura la enciende", ": off by default"));
+                    p.Motivos.Add(Tx.T("Generación de fotogramas desactivada para reducir la latencia", "Frame generation is off to reduce latency"));
                 }
             }
             if (mult < 2 && p.Gen60 == "ninguna" && (f.SmoothMotion.Si || f.Afmf.Si || f.Fsr3Fg.Si || f.XessFg.Si))

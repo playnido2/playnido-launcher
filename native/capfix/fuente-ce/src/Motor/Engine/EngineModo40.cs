@@ -141,7 +141,7 @@ namespace ConsoleEnhancer.Motor
         long m40Waits, m40Late, m40LogAt, m40Presents;
         double m40WaitSum;
 
-        bool M40Pinta { get { return s.Mode == 40 && s.M40Ritmo && !s.NoPresent && !efgHold && !fmHold && !fgApplied && !(xeFgOn && xeFgEnabledNow); } }
+        bool M40Pinta { get { return s.Mode == 40 && s.M40Ritmo && !s.NoPresent && !fmHold && !fgApplied && !(xeFgOn && xeFgEnabledNow); } }
 
         void M40Espera(int slot, long arrival)
         {

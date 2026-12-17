@@ -200,8 +200,13 @@ namespace ConsoleEnhancer.Motor
         // numero heredaba su marca (una real buena tratada como repetida = su inventada era la real, o al reves: ritmo roto = temblor)
         void VgResetState()
         {
-            lock (efgCSeq) { for (int i = 0; i < efgCSeq.Length; i++) { efgCSeq[i] = -1; efgCAt[i] = 0; efgCRep[i] = false; } efgCI = 0; }
-            efgLastPassedId = 0;
+            lock (capTimeSeq)
+            {
+                for (int i = 0; i < capTimeSeq.Length; i++)
+                { capTimeSeq[i] = -1; capTimeAt[i] = 0; capTimeRep[i] = false; }
+                capTimePos = 0;
+                capLastTime = capContentId = capLastId = 0;
+            }
             for (int i = 0; i < vgRep.Length; i++) vgRep[i] = false;
             vgSkippedLate = vgSkippedRep = vgSkippedStale = 0; vgJobsDone = 0;
             vgLastCapSeq = -1;
@@ -222,7 +227,7 @@ namespace ConsoleEnhancer.Motor
         {
             // (1.3.7, DEDUP; curSeq = la captura de esta real) (1.3.11) y filtro estricto por id de captura: la misma captura copiada otra vez cuenta
             // como repetida aunque la deduplicacion no la marcara: NvVFX_Run nunca la recibe dos veces
-            vgRep[id % VgSlots] = s.VfgDedup && (EfgIsRepeatSeq(curSeq) || curSeq == vgLastCapSeq);
+            vgRep[id % VgSlots] = s.VfgDedup && (IsRepeatSeq(curSeq) || curSeq == vgLastCapSeq);
             vgLastCapSeq = curSeq;
             D3D12_TEXTURE_COPY_LOCATION dst = D3D12_TEXTURE_COPY_LOCATION.FromFootprint(vgIn[id % VgSlots].Res, VgFoot());
             D3D12_TEXTURE_COPY_LOCATION s0 = D3D12_TEXTURE_COPY_LOCATION.FromSubresource(src, 0);

@@ -51,7 +51,6 @@ namespace ConsoleEnhancer
                 case "smooth": return "Smooth Motion";
                 case "xess": return "XeSS FG";
                 case "fsr3": return "FSR 3 FG";
-                case "efg": return "Nido FG";
                 case "vfg": return "NVIDIA VFG";   // (1.3.5 ronda 13)
                 case "no": return Tx.T("Sin generación", "No frame generation");
             }
@@ -67,7 +66,7 @@ namespace ConsoleEnhancer
             string t = CapMode ? FgPick30 : FgPick60;
             if (!TipoGen(t)) t = CapMode ? FgType30 : FgType60;
             if (!TipoGen(t)) t = FgType;
-            mult = t == "smooth" ? (SmoothX4 && CapMode && !Mode40 ? 4 : 2) : t == "fsr3" ? (Mode40 ? 2 : FsrMult) : t == "efg" ? (Mode40 ? EfgMult40 : EfgMult) : 2;   // (1.3.2, MODO40: en el 40 Nido FG con lo suyo, x2-x3)
+            mult = t == "smooth" ? (SmoothX4 && CapMode && !Mode40 ? 4 : 2) : t == "fsr3" ? (Mode40 ? 2 : FsrMult) : 2;   // (1.3.2, MODO40: en el 40 Nido FG con lo suyo, x2-x3)
             return TipoGen(t) ? t : "";
         }
 
@@ -106,11 +105,6 @@ namespace ConsoleEnhancer
             }
             if (t == "fsr3") { mult = FsrMulChain(chain) ? FsrMultNow : 2; return t; }
             if (t == "vfg") { if (!FsrMulChain(chain)) { noVa = Tx.T("NVIDIA VFG no puede ir ahora", "NVIDIA VFG can't run now"); return "no"; } mult = VfgMultNow; return t; }   // (1.3.5 ronda 13, INTEGRA)
-            if (t == "efg")
-            {
-                if (!EfgChain(chain)) { noVa = Tx.T("Nido FG no puede ir ahora", "Nido FG can't run now"); return "no"; }
-                mult = EfgMultNow; return t;
-            }
             noVa = Tx.T("ninguna puede ir en este PC", "none can run on this PC");
             return "no";
         }
@@ -129,8 +123,6 @@ namespace ConsoleEnhancer
             if (t == "smooth" && Ce.NoNvidia) return Tx.T("solo en NVIDIA RTX 40 / 50", "NVIDIA RTX 40 / 50 only");
             if (t == "smooth" && Pantalla.Is119) return Tx.T("no con la tele a 119,88 Hz", "not with the TV at 119.88 Hz");
             if (t == "smooth" && (NvProfiles.SmoothBroken || NvProfiles.EngineSmoothBroken)) return Tx.T("el driver no deja ponerlo", "the driver doesn't allow it");
-            if (t == "efg" && EfgCaido) return EfgCaidoTexto(true);   // (1.2.4 ronda 7, EFGFIX: cuando y que se puede reintentar)
-            if (t == "efg") { double hz = Pantalla.Hz(); if (hz > 0 && hz < 100) return Tx.T("necesita la pantalla a 100 Hz o más", "needs the screen at 100 Hz or more"); }
             return null;
         }
 
@@ -143,7 +135,6 @@ namespace ConsoleEnhancer
             string r = "";
             if (t == "smooth") r = SmoothX4Falta;
             else if (t == "fsr3") r = FsrMulNoPorQue(true);
-            else if (t == "efg") r = EfgMultFalta(MotorD5Simple);   // (1.2.4 ronda 7, INTEGRA7)
             if (string.IsNullOrEmpty(r)) r = Tx.T("no puede ir ahora", "can't run now");
             // (las del menu empiezan en mayuscula y algunas por "x2 ...": aqui van detras de "x4 no: ")
             if (r.StartsWith("x2 ", StringComparison.Ordinal)) r = r.Substring(3);
@@ -181,7 +172,6 @@ namespace ConsoleEnhancer
                 sb.Append(GenNombre(pedida)).Append(Tx.T(" no: ", " unavailable: ")).Append(porque).Append(" · ");
             }
             sb.Append(GenNombre(va)).Append(" x").Append(mult.ToString(CultureInfo.InvariantCulture));
-            if (va == "efg") sb.Append(" (").Append(EfgLow ? Tx.T("latencia baja", "low latency") : Tx.T("calidad", "quality")).Append(")");
             sb.Append(" · ").Append(b.ToString(CultureInfo.InvariantCulture)).Append(" → ").Append((b * mult).ToString(CultureInfo.InvariantCulture)).Append(" fps");
             if (pedida == va)
             {
@@ -307,7 +297,7 @@ namespace ConsoleEnhancer
             List<string> si = new List<string>();
             Func<string[], bool> alguna = delegate (string[] ids) { foreach (string id in ids) if (cambiadas.Contains(id)) return true; return false; };
             if (alguna(new[] { "cap" })) si.Add("cap");
-            if (alguna(new[] { "modo", "fg", "tipo", "efgmul", "efglat", "fsrmul", "smx4" })) si.Add("gen");
+            if (alguna(new[] { "modo", "fg", "tipo", "fsrmul", "smx4" })) si.Add("gen");
             if (alguna(new[] { "d5", "nivel", "pasadas" })) si.Add("d5");
             if (alguna(new[] { "esc", "cap" })) si.Add("esc");
             det = AvisoCambios(antes, d, string.Join(",", si.ToArray()), null);
@@ -593,7 +583,6 @@ namespace ConsoleEnhancer
             new object[] { "3840x2160", "30", "smooth", 2, true,  "dlss:auto", true  },
             new object[] { "2560x1440", "30", "xess",   2, true,  "dlss:M",    true  },
             new object[] { "3840x2160", "30", "fsr3",   4, false, "dlss:auto", true  },
-            new object[] { "2560x1440", "60", "efg",    4, false, "alt",       false },
         };
 
         // Una vuelta (pantalla, DLLs, idioma): cada punto de partida x cada combinacion del menu
@@ -601,7 +590,7 @@ namespace ConsoleEnhancer
         {
             int fallos = 0;
             sb.AppendLine("== pantalla " + hz + " Hz, Neural Rendering " + (d5Dll ? "instalado" : "sin instalar") + ", " + (en ? "ingles" : "espanol"));
-            string[] tipos = { "smooth", "xess", "fsr3", "efg" };
+            string[] tipos = { "smooth", "xess", "fsr3" };
             string[] caps = { "3840x2160", "2560x1440", "1920x1080" };
             string[] escs = { "dlss:auto", "dlss:K", "pick:fsr", "pick:xess", "pick:ninguno" };
             string[] modos = { "30", "40", "60", "120" };   // (1.3.2, MODO40)
@@ -612,7 +601,7 @@ namespace ConsoleEnhancer
                         foreach (bool fg in new[] { true, false })
                             foreach (string tipo in tipos)
                                 foreach (int mult in tipo == "smooth" ? new[] { 2, 4 } : tipo == "xess" ? new[] { 2 } : new[] { 2, 3, 4 })
-                                    foreach (bool lat in tipo == "efg" ? new[] { false, true } : new[] { false })
+                                    foreach (bool lat in new[] { false })
                                     {
                                         // (sin generacion o a 120 el tipo y el multiplicador no se eligen: una vez)
                                         if ((!fg || modo == "120") && !(tipo == (string)pa[2] && mult == 2 && !lat)) continue;
@@ -666,8 +655,6 @@ namespace ConsoleEnhancer
             c.FgPick30 = tipo; c.FgPick60 = tipo;
             c.SmoothX4 = tipo == "smooth" && mult == 4;
             Config.FsrMultSet(tipo == "fsr3" ? mult : 2);
-            Config.EfgSet(tipo == "efg" ? mult : 2, false);
-            Config.EfgSet40(tipo == "efg" ? Math.Min(3, mult) : 3);   // (1.3.2, MODO40)
             t.AjEscPoner((string)pa[5]);
             t.PrepareCfg();
             return t;
@@ -696,7 +683,7 @@ namespace ConsoleEnhancer
             public bool Dlss5, Baja;
             public override string ToString()
             {
-                return Tipo + (Tipo != "no" ? " x" + Mult : "") + (Tipo == "efg" ? (Baja ? " latencia" : " calidad") : "") + " base " + Base + " (sm " + Sm + ", cadena " + Chain + ")" +
+                return Tipo + (Tipo != "no" ? " x" + Mult : "") + " base " + Base + " (sm " + Sm + ", cadena " + Chain + ")" +
                        (Dlss5 ? " dlss5 p" + Pasadas : " sin-dlss5") + " " + Upscaler + (Upscaler == "dlss" ? " " + Preset : "");
             }
         }
@@ -714,7 +701,6 @@ namespace ConsoleEnhancer
             m.Upscaler = tok("upscaler") ?? ""; m.Preset = tok("preset") ?? "";
             m.Dlss5 = tok("dlss5") == "1";
             int p; if (int.TryParse(tok("dlss5_pasadas") ?? "", out p)) m.Pasadas = p;
-            int efg = 0; int.TryParse(tok("efg") ?? "0", out efg);
             int fsm = 0; int.TryParse(tok("fsrfg_multi") ?? "0", out fsm);
             int vfm = 0; int.TryParse(tok("vfg_mult") ?? "0", out vfm);
             if (m.Sm == 3 && Config.ChainXess(m.Chain) && fg1) { m.Tipo = "smooth"; m.Mult = 4; }
@@ -723,13 +709,12 @@ namespace ConsoleEnhancer
             else if (Config.FsrMulChain(m.Chain) && vfm > 0) { m.Tipo = "vfg"; m.Mult = vfm; }   // (1.3.5 ronda 13, INTEGRA)
             else if (Config.FsrMulChain(m.Chain) && fsm > 0) { m.Tipo = "fsr3"; m.Mult = fsm; }
             else if (Config.ChainXess(m.Chain) && fg1) { m.Tipo = "xess"; m.Mult = 2; }
-            else if (Config.EfgChain(m.Chain) && efg > 0) { m.Tipo = "efg"; m.Mult = efg; m.Baja = tok("efg_modo") == "latencia"; }
             return m;
         }
 
         static readonly string[] AvisoPalabrasViejas = { "DLSS-G", "DLSS FG", "Magpie", "mpv", "PrismaFg", "Catmull", "motor propio", "own engine", "imágenes intercaladas",
                                                          "frames inserted", "Un momento", "One moment", "RTX Video", "generacion", "Generacion", "caido", " esta sesion", "(actual)",
-                                                         "xeSS", "smooth Motion", "Nido FG", "fSR", "dLSS" };
+                                                         "xeSS", "smooth Motion", "fSR", "dLSS" };
 
         // Lo que tiene que decir un aviso de este estado del motor (null = bien; si no, que falla)
         static string AvisoCompara(string aviso, AvisoMotor m, Config c, bool genImporta, bool d5Importa, bool escImporta, bool genPorque)
@@ -738,8 +723,8 @@ namespace ConsoleEnhancer
             foreach (string w in AvisoPalabrasViejas) if (aviso.IndexOf(w, StringComparison.Ordinal) >= 0) return "dice \"" + w + "\" (ya no existe / sin tilde)";
             if (aviso.Contains(" ·  · ") || aviso.Contains(" · · ") || aviso.EndsWith(" · ") || aviso.StartsWith(" · ") || aviso.EndsWith(" ·")) return "separadores de mas";
             string sinGen = Tx.T("in generación", "o frame generation"), nivel = Tx.T("nivel ", "level ");
-            string[] nombres = { "Smooth Motion", "XeSS FG", "FSR 3 FG", "Nido FG" };
-            string[] tiposN = { "smooth", "xess", "fsr3", "efg" };
+            string[] nombres = { "Smooth Motion", "XeSS FG", "FSR 3 FG" };
+            string[] tiposN = { "smooth", "xess", "fsr3" };
             if (genImporta)
             {
                 if (m.Tipo == "no")
@@ -763,11 +748,6 @@ namespace ConsoleEnhancer
                     string fps = m.Base + " → " + (m.Base * m.Mult) + " fps";
                     if (aviso.IndexOf(fps, StringComparison.Ordinal) < 0) return "no dice \"" + fps + "\"";
                     if (Regex.Matches(aviso, "[0-9]+ → [0-9]+ fps").Count != 1) return "dos cuentas de fps";
-                    if (m.Tipo == "efg")
-                    {
-                        string lat = m.Baja ? Tx.T("latencia baja", "low latency") : Tx.T("calidad", "quality");
-                        if (aviso.IndexOf(lat, StringComparison.Ordinal) < 0) return "Nido FG sin \"" + lat + "\"";
-                    }
                     if (m.Tipo != "smooth" && aviso.Contains("Smooth Motion") && !aviso.Contains("Smooth Motion" + Tx.T(" no:", " unavailable:"))) return "dice Smooth Motion y va " + want;
                 }
                 // lo pedido que no va: el por que
@@ -863,10 +843,9 @@ namespace ConsoleEnhancer
                 if (fg && modo != "120")
                 {
                     if (t.AjPruebaPon("tipo", tipo) == 2) return "";
-                    string id = tipo == "smooth" ? "smx4" : tipo == "fsr3" ? "fsrmul" : tipo == "efg" ? "efgmul" : null;
+                    string id = tipo == "smooth" ? "smx4" : tipo == "fsr3" ? "fsrmul" : null;
                     if (id != null && t.AjPruebaPon(id, mult.ToString(CultureInfo.InvariantCulture)) == 2) return "";
                     if (id == null && mult != 2) return "";
-                    if (tipo == "efg" && t.AjPruebaPon("efglat", lat ? "1" : "0") == 2) return "";
                 }
                 if (t.AjPruebaPon("d5", d5 ? "1" : "0") == 2) return "";
                 if (t.AjPruebaPon("nivel", "4") == 2) return "";
@@ -883,7 +862,7 @@ namespace ConsoleEnhancer
                 Config fin = t.AvisoConfig();
                 AvisoMotor m = AvisoOraculo(fin);
                 bool genToca = cambiadas.Contains("modo") || cambiadas.Contains("fg") || cambiadas.Contains("tipo") || cambiadas.Contains("smx4") ||
-                               cambiadas.Contains("fsrmul") || cambiadas.Contains("efgmul") || cambiadas.Contains("efglat");
+                               cambiadas.Contains("fsrmul");
                 bool d5Toca = cambiadas.Contains("d5") || cambiadas.Contains("nivel") || cambiadas.Contains("pasadas");
                 bool escToca = cambiadas.Contains("esc") || cambiadas.Contains("cap");
                 string r = AvisoCompara(aviso, m, fin, genToca, d5Toca, escToca, genToca);
@@ -971,24 +950,19 @@ namespace ConsoleEnhancer
             // al 25 % en esta sesion -switch2-x4d5 no-, de Smooth Motion y de Enhanced FG)
             // (1.3.2, FPS: Smooth Motion x4 quitado -smx4_*: ya no se puede pedir-; Enhanced FG x4 que no llego va x3 esta sesion -efgx4_*-, y x3 que
             // no llego, x2 -efgx3_*-)
-            string[] casos = { "xess_caido", "efg_60hz", "fsrmul_caido", "efg_caido", "efgx4_dlss5_nollega", "efgx4_nollega_x3", "efgx3_nollega_x2" };
+            string[] casos = { "xess_caido", "fsrmul_caido" };
             foreach (string caso in casos)
                 foreach (string boton in new[] { "estado", "vista" })
                 {
                     n++;
                     object[] pa = caso.StartsWith("xess") ? new object[] { "2560x1440", "30", "xess", 2, true, "dlss:M", true } :
-                                  caso.StartsWith("efg") ? new object[] { "3840x2160", "30", "efg", caso.StartsWith("efgx3") ? 3 : 4, caso == "efgx4_dlss5_nollega", "dlss:auto", true } :
                                   caso.StartsWith("fsrmul") ? new object[] { "3840x2160", "30", "fsr3", 4, false, "dlss:auto", true } :
                                   new object[] { "3840x2160", "30", "smooth", 4, caso == "smx4_dlss5_nollega", "dlss:auto", true };
-                    Pantalla.HzPrueba = caso == "efg_60hz" ? 60 : 120;
+                    Pantalla.HzPrueba = 120;
                     TrayApp t = AvisoApp(baseCfg, pa);
                     if (caso == "xess_caido" || caso == "smx4_xess_caido") Config.MotorGenCaidaAnota("xess");
-                    if (caso == "efg_caido") Config.MotorGenCaidaAnota("efg");
                     if (caso == "fsrmul_caido") Config.MotorGenCaidaAnota("fsrmul");
                     if (caso == "smx4_dlss5_nollega") Config.SmoothX4NoLlegaAnota(true, "3840x2160");   // (EFGFIX)
-                    if (caso == "efgx4_dlss5_nollega") Config.EfgNoLlegaAnota(true, "3840x2160", 3);   // (1.3.2, FPS: x4 -> x3)
-                    if (caso == "efgx4_nollega_x3") Config.EfgNoLlegaAnota(false, "3840x2160", 3);
-                    if (caso == "efgx3_nollega_x2") Config.EfgNoLlegaAnota(false, "3840x2160", 2);
                     if (caso == "smx4_sin_vrr") t.cfg.EngineVrr = 0;
                     string tit, det;
                     if (boton == "vista")
@@ -1019,7 +993,7 @@ namespace ConsoleEnhancer
         {
             int fallos = 0;
             sb.AppendLine("== la escalera de fps (lo bajado por el motor; el multiplicador esta sesion)");
-            string[] quienes = { "Smooth Motion x2", "Nido FG x4", "Nido FG x3", "Nido FG x2", "XeSS FG", "FSR 3 FG x4", "30 fps", "60 fps", "120 fps" };   // (1.3.2, FPS: sin Smooth Motion x4)
+            string[] quienes = { "Smooth Motion x2", "XeSS FG", "FSR 3 FG x4", "30 fps", "60 fps", "120 fps" };   // (1.3.2, FPS: sin Smooth Motion x4)
             int[] pcts = { -1, 25, 35, 100 };
             string[] srs = { "", "L", "K", "E", "F" };
             foreach (bool en in new[] { false, true })
@@ -1037,7 +1011,7 @@ namespace ConsoleEnhancer
                 foreach (int salida in new[] { 30, 60, 120 })
                     foreach (int p in pcts)
                         foreach (string sr in srs)
-                            foreach (string hecho in new[] { "Nido FG x3", "Nido FG x2", null, "Neural Rendering apagado|Neural Rendering off", "escalador FSR 1|FSR 1 upscaler", "captura a 1080p|capture at 1080p", "modo 60 fps|60 fps mode" })
+                            foreach (string hecho in new[] { null, "Neural Rendering apagado|Neural Rendering off", "escalador FSR 1|FSR 1 upscaler", "captura a 1080p|capture at 1080p", "modo 60 fps|60 fps mode" })
                             {
                                 string falta = Tx.T("No se llega a " + salida + " fps (" + (salida - 21) + ")", salida + " fps not reached (" + (salida - 21) + ")") + TrayApp.EscaleraNiCon(p, sr);
                                 bool sesion = hecho != null;   // (1.3.2, FPS: lo que cambia la app sola, siempre solo esta sesion)
@@ -1145,13 +1119,10 @@ namespace ConsoleEnhancer
                     if (sm != (int)k[7] || fx != (int)k[8]) r.Add(k[0] + ": sm " + sm + " fijo " + fx + " (se esperaba sm " + k[7] + " fijo " + k[8] + ")");
                 }
                 // Enhanced FG x2 en el 60 sigue con el fijo de motor_60fg_refresco_fijo=auto, tenga o no la clave nueva
-                Config e = new Config();
-                Pantalla.HzPrueba = 120; e.EngineVrr = 1; e.CapMode = false; e.Mode120 = false; e.FgOff = false; e.HomeNative = false; e.FgPick60 = "efg";
-                if (Config.GenPuedeIr("efg", e.VideoSize)) { n++; if (e.EngineFixedWant != 1) r.Add("Nido FG x2 en el 60: sin el refresco fijo (antes si)"); }
             }
             finally { Pantalla.HzPrueba = hzAntes; }
             foreach (string x in r) { fallos++; fallosTxt.Add("sm fijo: " + x); }
-            sb.AppendLine(r.Count == 0 ? "      el fijo de serie (auto) y con 1 en el 60 a 120 Hz, en el 30 a 60 Hz solo con 1; con 0, sin VRR, a 144 Hz, en el 120 y cada 2 refrescos, no; Nido FG x2 en el 60 como antes" : "FALLO " + string.Join(" | ", r.ToArray()));
+            sb.AppendLine(r.Count == 0 ? "      el fijo de serie (auto) y con 1 en el 60 a 120 Hz, en el 30 a 60 Hz solo con 1; con 0, sin VRR, a 144 Hz, en el 120 y cada 2 refrescos, no" : "FALLO " + string.Join(" | ", r.ToArray()));
             return fallos;
         }
 
@@ -1167,10 +1138,10 @@ namespace ConsoleEnhancer
             string[][] sesiones = {
                 new[] { "Consola 4K modo 30 Smooth Motion x2 Neural Rendering nivel 2", "3840x2160", "30", "smooth", "2", "1", "dlss:M", "1", "2",
                         "12:30:04|d5=0", "12:30:08|smx4=4", "12:31:20|smx4=2", "12:32:02|tipo=fsr3 fsrmul=2", "12:32:47|fsrmul=4", "12:33:15|tipo=xess",
-                        "12:34:04|tipo=efg efgmul=2 efglat=1", "12:34:53|efgmul=4 efglat=0", "12:35:32|fg=0" },
-                new[] { "GTA VI 4K modo 30 Nido FG x2, Neural Rendering no, R3 (FSR 1)", "3840x2160", "30", "efg", "2", "0", "alt", "1", "4",
-                        "12:05:54|tipo=smooth smx4=4 d5=1", "12:06:32|tipo=efg efgmul=4", "12:07:35|tipo=fsr3", "12:07:51|tipo=smooth", "12:09:52|cap=2560x1440 esc=dlss:M",
-                        "12:10:24|tipo=xess", "12:11:29|tipo=efg", "12:13:50|tipo=fsr3", "12:14:17|fsrmul=4", "12:15:16|cap=3840x2160", "12:15:29|cap=2560x1440 d5=0 esc=pick:ninguno",
+                    "12:34:04|tipo=xess", "12:34:53|tipo=smooth", "12:35:32|fg=0" },
+                new[] { "GTA VI 4K modo 30 Smooth Motion x2, Neural Rendering no, R3 (FSR 1)", "3840x2160", "30", "smooth", "2", "0", "alt", "1", "4",
+                        "12:05:54|tipo=smooth smx4=4 d5=1", "12:06:32|tipo=xess", "12:07:35|tipo=fsr3", "12:07:51|tipo=smooth", "12:09:52|cap=2560x1440 esc=dlss:M",
+                        "12:10:24|tipo=xess", "12:11:29|tipo=smooth", "12:13:50|tipo=fsr3", "12:14:17|fsrmul=4", "12:15:16|cap=3840x2160", "12:15:29|cap=2560x1440 d5=0 esc=pick:ninguno",
                         "12:15:43|cap=3840x2160 d5=1" },
             };
             foreach (string[] se in sesiones)
@@ -1194,10 +1165,6 @@ namespace ConsoleEnhancer
                         if (pr != 0 && !Config.FsrFgOfrecer && (kv == "tipo=fsr3" || kv.StartsWith("fsrmul=", StringComparison.Ordinal))) { r = ""; break; }
                         // (1.3.1, AJUSTES: XeSS FG fuera del menu de momento -generacion_xess=0 de serie-: igual)
                         if (pr != 0 && !Config.XessFgOfrecer && kv == "tipo=xess") { r = ""; break; }
-                        // (INTEGRA7: con DLSS 5 elegido, Enhanced FG x3 / x4 con candado -efg_multi_dlss5=0-: lo bueno es que no se pueda; el resto del paso sigue)
-                        FilaAjuste fd5 = t.AjFila("d5");
-                        if (pr != 0 && !Config.EfgMultiDlss5 && kv.StartsWith("efgmul=", StringComparison.Ordinal) && kv != "efgmul=2" && fd5 != null && fd5.Val == "1")
-                        { sb.AppendLine("      " + hp[0] + ": " + kv + " con Neural Rendering tiene candado (Nido FG x2 con Neural Rendering): bien"); continue; }
                         // (1.3.2, FPS: Smooth Motion x4 quitado -la fila x2 / x4 ya no esta-: que no salga es lo bueno; el resto del paso sigue, x2)
                         if (pr != 0 && kv.StartsWith("smx4=", StringComparison.Ordinal)) { sb.AppendLine("      " + hp[0] + ": " + kv + " ya no esta en el menu (Smooth Motion x4 quitado): bien"); continue; }
                         // (04-12, EscaladorRtx.cs: en NVIDIA RTX solo DLSS / FSR / XeSS: FSR 1, sin reescalado y VFG Upscaling ya no se eligen)
@@ -1218,7 +1185,7 @@ namespace ConsoleEnhancer
                         Config fin = t.AvisoConfig();
                         AvisoMotor m = AvisoOraculo(fin);
                         bool genToca = cambiadas.Contains("modo") || cambiadas.Contains("fg") || cambiadas.Contains("tipo") || cambiadas.Contains("smx4") ||
-                                       cambiadas.Contains("fsrmul") || cambiadas.Contains("efgmul") || cambiadas.Contains("efglat");
+                                       cambiadas.Contains("fsrmul");
                         r = AvisoCompara(aviso, m, fin, genToca, cambiadas.Contains("d5"), cambiadas.Contains("esc") || cambiadas.Contains("cap"), genToca);
                         sb.AppendLine((r == null ? "      " : "FALLO ") + hp[0] + " menu: " + string.Join(", ", que.ToArray()) + " | motor: " + m);
                         sb.AppendLine("         antes: " + antes);
@@ -1297,7 +1264,7 @@ namespace ConsoleEnhancer
                 Config.EngineFfxLaunched = 0; Config.EngineFixedLaunched = 0;
                 Config.NoteEngineFfx(yo); Config.NoteEngineFixed(yo);
                 Config.EngineSmoothRunning = t.cfg.EngineSmoothMode;
-                if (relevoDespues) { t.cfg.FgPick30 = "efg"; t.PrepareCfg(); }   // (Nido FG: cadena 50 -> otro motor)
+                if (relevoDespues) { t.cfg.FgPick30 = "xess"; t.PrepareCfg(); }   // (Nido FG: cadena 50 -> otro motor)
                 lock (t.osdQueue) t.osdQueue.Clear();
                 t.lastPadAction = DateTime.Now;   // (lo ha hecho el usuario: el menu)
                 t.AvisoFinal(AjTitulo, "X");

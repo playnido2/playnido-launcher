@@ -226,7 +226,6 @@ namespace ConsoleEnhancer.Motor
         float rtPostRefl;
         bool RtPostNow { get { return s.RtPost && (inW != outW || inH != outH); } }
         int rtW, rtH, rtCW, rtCH, rtCBW, rtCBH, rtFBW, rtFBH, rtFW, rtFH, rtS, rtCur;
-        uint rtFrame;
         ID3D12Resource rtColor, rtHE, rtFMv, rtNoisy, rtFilt, rtCCol, rtDen;
         readonly ID3D12Resource[] rtRefl = new ID3D12Resource[2];
         readonly ID3D12Resource[] rtLum = new ID3D12Resource[2], rtCLum = new ID3D12Resource[2], rtCMv = new ID3D12Resource[2], rtHist = new ID3D12Resource[2], rtHud = new ID3D12Resource[2];
@@ -540,7 +539,6 @@ namespace ConsoleEnhancer.Motor
             }
             list.EndQuery(rtQ, D3D12_QUERY_TYPE.TIMESTAMP, (uint)(fi * RtMarks));
             rtCur ^= 1;
-            rtFrame++;
             uint* c = stackalloc uint[16];
             uint valid = rtValid ? 1u : 0u;
             // 1. reducir
@@ -573,7 +571,7 @@ namespace ConsoleEnhancer.Motor
             RtW(rtFMv); RtBind(psoRtMvF, 4, c); list.Dispatch(Groups(rtFBW, 8), Groups(rtFBH, 8), 1); RtR(rtFMv); RtMark(fi, 5);
             // 6. trazado
             for (int i = 0; i < 16; i++) c[i] = 0;
-            c[0] = (uint)rtW; c[1] = (uint)rtH; c[2] = s.RtStable ? 0u : rtFrame; c[3] = (uint)Math.Max(1, s.RtDirs) | ((uint)(s.RtSil * 1000f + 0.5f) << 8);
+            c[0] = (uint)rtW; c[1] = (uint)rtH; c[2] = 0u; c[3] = (uint)Math.Max(1, s.RtDirs) | ((uint)(s.RtSil * 1000f + 0.5f) << 8);
             c[4] = (uint)Math.Max(2, s.RtSteps); c[5] = F(rad); c[6] = F(rad * s.RtHeight); c[7] = F(s.RtBias); c[8] = F(Math.Min(s.RtStart, rad * 0.5f));
             c[9] = F(s.RtShadow * lv); c[10] = F(Math.Max(6f, s.RtFar * rtH)); c[11] = F(s.RtUp); c[12] = F(1f / rtCW); c[13] = F(1f / rtCH); c[14] = F(s.RtThick); c[15] = F(s.RtContact);
             RtW(rtNoisy); RtBind(psoRtTrace, 5, c); list.Dispatch(Groups(rtW, 8), Groups(rtH, 8), 1); RtR(rtNoisy); RtMark(fi, 6);
@@ -647,6 +645,22 @@ namespace ConsoleEnhancer.Motor
             list.ResolveQueryData(rtQ, D3D12_QUERY_TYPE.TIMESTAMP, (uint)(fi * RtMarks), RtMarks, rtTs, (ulong)(fi * 8 * RtMarks));
             rtTsPend[fi] = true;
             rtValid = true;
+        }
+
+
+        static uint Half2(float a, float b) { return HalfBits(a) | ((uint)HalfBits(b) << 16); }
+        static uint HalfBits(float f)
+        {
+            // float -> half (redondeo a lo mas cercano; sin subnormales: lo que cabe aqui va de 0,001 a cientos)
+            uint x = *(uint*)&f;
+            uint sign = (x >> 16) & 0x8000u;
+            int e = (int)((x >> 23) & 0xFF) - 127 + 15;
+            uint m = x & 0x7FFFFFu;
+            if (e <= 0) return sign;
+            if (e >= 31) return sign | 0x7BFFu;
+            uint h = sign | ((uint)e << 10) | (m >> 13);
+            if ((m & 0x1000u) != 0) h++;
+            return h;
         }
 
         // (1.3.12, rt_post) tras el reescalado (outColor en UNORDERED_ACCESS): la mezcla a la resolucion de salida. Cada vez que el escalador

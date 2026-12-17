@@ -150,14 +150,11 @@
 
   function warning() {
     if (!alert || st.enMenu) return '';
-    const mul = st.filas?.find(f => f.id === 'efgmul' && f.activa !== false);
     const rt = st.filas?.find(f => f.id === 'rtq' && f.activa !== false);
     const title = alert.error ? 'No se pudo aplicar el perfil' :
       alert.fps > 0 ? `${alert.fps} de ${alert.target} FPS` : `No se alcanzan los ${alert.target} FPS`;
     const tip = alert.error || (rt
       ? 'Baja la intensidad de Nido RT o desactiva los reflejos. Pulsa Aplicar para volver a medir.'
-      : mul && Number(mul.vals[mul.orig ?? mul.sel]) > 2
-        ? 'Reduce los efectos para mantener el objetivo. Si prefieres menos FPS, baja el multiplicador de Nido FG. Pulsa Aplicar para volver a medir.'
         : 'Reduce la resolución o los efectos y pulsa Aplicar para volver a medir.');
     return `<div class="capNotice" role="alert">${I('alert-triangle') || I('activity')}<div><b>${esc(title)}</b><span>${esc(tip)}</span></div></div>`;
   }
@@ -170,14 +167,12 @@
     const key = val(tipo);
     let name = 'Sin generación';
     if (val(fg) !== '0') {
-      name = key === 'efg' ? 'Nido FG' : txt(tipo);
+      name = txt(tipo);
       if (!name) return '';
-      const mult = val(row(key === 'efg' ? 'efgmul' : 'fsrmul'));
-      if (['efg','vfg','fsr'].includes(key) && /^[234]$/.test(mult)) name += ' ×' + mult;
-      const mode = key === 'efg' && txt(row('efglat'));
-      if (mode) name += ' · ' + mode;
+      const mult = val(row('fsrmul'));
+      if (['vfg','fsr','fsr3'].includes(key) && /^[234]$/.test(mult)) name += ' ×' + mult;
     }
-    const pending = cambios.some(([k]) => ['modo','fg','tipo','efgmul','efglat','fsrmul'].includes(k));
+    const pending = cambios.some(([k]) => ['modo','fg','tipo','fsrmul'].includes(k));
     return '<span class="capFg"><span>' + (pending ? 'Al aplicar' : 'Perfil') + '</span> <b>' + esc(name) + '</b></span>';
   }
   function body() {

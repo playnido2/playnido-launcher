@@ -55,7 +55,6 @@ namespace ConsoleEnhancer
                 if (EngineFfxWanted) return FsrMultNow > 2 ? FsrMulChainId : 1;   // (1.2.4 ronda 6, FGMULTI: FSR 3 FG x3 / x4, la nuestra de varios instantes; MultiFsr.cs)
                 if (SmoothX4Now) return 20 + (Ce.EngineUpscaler(this) == "dlss" ? 1 : 0);   // (1.2.4 ronda 6, SMX4: Smooth Motion x4 = XeSS FG x2 + Smooth Motion, SmoothX4.cs)
                 if (FgTypeNow == "xess" && MotorFgSabe("xess") && !MotorGenAMagpie("xess")) return 20 + (Ce.EngineUpscaler(this) == "dlss" ? 1 : 0);   // (1.2.4 ronda 5, XEFGM: salvo si va por Magpie, XefgMotor.cs)
-                if (FgTypeNow == "efg" && EfgPuede()) return EfgChainId;   // (1.2.4 ronda 6, ENHANCED: Nido FG, su cola de presentacion se crea al abrir el motor; EnhancedFg.cs)
                 return 0;
             }
         }
@@ -64,7 +63,7 @@ namespace ConsoleEnhancer
         // Lo que se añade a los argumentos del motor al abrirlo (EngineArgs)
         public string MotorFgArgs(int chain)
         {
-            return ChainXess(chain) ? " fg_tipo=xess" : EfgChain(chain) ? " efg_cola=1" : "";   // (1.2.4 ronda 6, ENHANCED: efg=N va en EngineLive)
+            return ChainXess(chain) ? " fg_tipo=xess" : "";   // (1.2.4 ronda 6, ENHANCED: efg=N va en EngineLive)
         }
 
         // XeSS FG no arranco en el motor (switch2-fgfallo xess): en esta sesion no se le vuelve a pedir (va por Magpie)

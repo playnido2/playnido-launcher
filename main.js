@@ -1019,6 +1019,12 @@ app.whenReady().then(() => {
     gen: key => fpsobj.genFor ? fpsobj.genFor(key) : null });   // (Smooth Motion / AFMF puestos en el juego: el contador, con los FPS de la pantalla)
   sbInit();
   fpsobj.init({ ask: true, launching: key => launching?.key === key, readJ, writeJ, perf, send, display, dir: app.getPath('userData'), log: logErr, apps, browser,   // (apps, browser: RTX HDR en las apps de vídeo, qué hay abierto)
+    windowHost: {
+      fg:ww.fg, front:ww.front,
+      valid:async (h,id,exes) => (await ww.list()).some(w=>String(w.hwnd)===h && w.pid===id && require('./lib/fpsventana').matches(w,exes)),
+      busy:()=>appQuitting || !!ceOpening || !!preStopping || !!ceMode || !!webVfg || !!(pre && !pre.shown) || !!capAuto?.busy,
+      screen:()=>{const d=screen.getPrimaryDisplay(); return {w:Math.round(d.size.width*d.scaleFactor),h:Math.round(d.size.height*d.scaleFactor),hz:Math.round(d.displayFrequency || 60)};}
+    },
     installed: () => (games || []).filter(g => g.installed === true && g.fpsEligible !== false),
     running: () => tracker ? [...tracker.running] : [], game: key => (games || []).find(g => g.key === key) || null,
     // (la pantalla de Playnido, que es donde se juega: en píxeles de verdad y sus hercios)
@@ -1087,6 +1093,8 @@ app.whenReady().then(() => {
 });
 app.on('before-quit', () => {
   appQuitting = true;
+  fpsobj.stopWindow?.();
+  try { fpsobj.saveMeasurements(); } catch (e) { logErr(e); }
   taskbar.stop(); ww.stop();
   // (y la de la imagen mejorada: sin Playnido se quedaba encima del navegador, sin el mando ni nada que la quitase)
   if (((pre && !pre.shown) || webVfg) && cePath) { try { const q = spawn(cePath, ['--salir'], { detached: true, stdio: 'ignore', windowsHide: true }); q.on('error', () => {}); q.unref(); } catch {} }
@@ -2086,7 +2094,8 @@ function ceEarlyClose() {
     setTimeout(() => qcShow('webvfg').catch(logErr), 900);
   }
 }
-const preWanted = () => !!cePath && uiMode() === 'consola' && readJ('config.json', {}).capture === true && !dormant && !ceMode;
+let ceOpening = null, preStopping = null;
+const preWanted = () => !!cePath && uiMode() === 'consola' && readJ('config.json', {}).capture === true && !dormant && !ceMode && !ceOpening && !preStopping;
 function preLater(ms) { clearTimeout(preT); preT = setTimeout(() => preStart().catch(err => logErr(err)), ms); }
 // (una precarga de antes -Playnido cerrado mal-: la suya, no «la consola abierta». CE deja su pid en precarga.pid mientras espera)
 async function preAdopt() {
@@ -2107,7 +2116,10 @@ async function preStart() {
   await ceEnsureIni();
   if (ceIniBusy) { preLater(30000); return; }   // (12-12-2026: sus ajustes aún se están creando en segundo plano: la precarga, después)
   if (!(await ceComps(0))) { preLater(ceCompsP ? 60000 : 5 * 60e3); return; }   // (12-12-2026: sin sus componentes, escondida esperaría su ventana)
-  try { ce.setRemote('no'); } catch {}   // (la precarga es la de la capturadora)
+  // La carga puede durar varios segundos. Si ya se pidió jugar, no lanzar
+  // otra instancia en segundo plano ni cambiar la fuente de Remote Play.
+  if (pre || !preWanted()) return;
+  try { ce.setRemote('no'); } catch {}
   const p = launchDetached(cePath, ['--precarga'], path.dirname(cePath), { CE_SIN_MARCA: '1', CE_MENU_PLAYNIDO: '1' }, true);   // (CE_MENU_PLAYNIDO: sus ajustes, en el menú rápido -qcCap-; el suyo no sale)
   if (!p || !p.pid) return;
   const me = { pid: p.pid, shown: false, at: Date.now() };
@@ -2118,7 +2130,11 @@ async function preStart() {
     if (!me.shown && Date.now() - me.at > 60000) preLater(30000);   // (cerrada sola tras un rato: otra; al arrancar, no en bucle)
   });
 }
-async function preStop() {
+function preStop() {
+  if (!preStopping) preStopping = stopPreload().finally(() => { preStopping = null; });
+  return preStopping;
+}
+async function stopPreload() {
   clearTimeout(preT);
   const p = pre;
   if (!p || p.shown) return;
@@ -2140,6 +2156,7 @@ function ceClosing() {
 let webClosedAt = 0;
 function ceClosed(gen) {
   if (gen !== undefined && gen !== ceGen) return;   // (aviso de una consola anterior: la de ahora es otra)
+  ceGen++; // Descarta avisos tardíos del mismo proceso, incluido su evento de salida.
   ceProc = null;
   // (se avisa dos veces -el proceso que sale y la vigilancia-: tras quitar la mejora de una app, la segunda no trae Playnido encima de la app)
   if (!ceMode && Date.now() - webClosedAt < 5000) return;
@@ -2187,11 +2204,19 @@ function ceClosed(gen) {
 function watchCe() {
   // Espera a que ConsoleEnhancer aparezca y, cuando se cierra, vuelve a Playnido.
   clearInterval(ceWatch);
-  let seen = false, tries = 0; const gen = ceGen;
+  let seen = false, misses = 0, checking = false; const gen = ceGen;
   const t = ceWatch = setInterval(async () => {
-    const on = await ceRunning();
-    if (ceWatch !== t || gen !== ceGen) return;   // (mientras miraba -tasklist tarda- se abrió otra: lo que ha visto es viejo)
-    send('ceRunning', on);
+    if (checking) return;
+    checking = true;
+    let on;
+    try { on = await qcCeRunning(); } finally { checking = false; }
+    if (ceWatch !== t || gen !== ceGen) return;
+    if (!on) {
+      if (++misses >= (seen ? 3 : 15)) ceClosed(gen);
+      return;
+    }
+    misses = 0;
+    if (!seen) send('ceRunning', true);
     if (on && !seen) { seen = true; if (ceMode !== 'web') dormantOn('consola'); }   // (con una app de navegador, Playnido no se duerme: vigila la app)
     // (13-12-2026) lo que abría el menú de la consola -Ctrl+O, «no se llega a los fps»…- abre el menú rápido, en su tarjeta (lib/ce.js pide)
     const request = on && ce.pide();
@@ -2200,7 +2225,6 @@ function watchCe() {
       if (qcOpen) { if (notice) qcSend('qc:capNotice', notice); }
       else qcShow('ce', notice).catch(logErr);
     }
-    else if (!on && (seen || ++tries > 60)) { if (seen) ceClosed(gen); else { clearInterval(t); ceWatch = null; } }
   }, 1000);
 }
 ipcMain.handle('ceInfo', async () => (capRevisa().catch(() => {}), { path: cePath && fs.existsSync(cePath) ? cePath : null, ...ce.info(), cap: cePath ? (() => { try { return ce.capture(); } catch { return null; } })() : null, running: await ceRunning(), mode: ceMode,
@@ -2254,10 +2278,17 @@ ipcMain.handle('capHoldersClose', async () => {
   else logErr(new Error('[capturadora] no se han cerrado: ' + left.map(h => h.exe).join(', ')));
   return { left: [...new Set(left.map(h => h.name))] };
 });
-ipcMain.handle('ceLaunch', async (e, mode, title, kicker) => {
+ipcMain.handle('ceLaunch', (e, mode, title, kicker) => {
+  const source = mode === 'ps5' || mode === 'xbox' ? mode : 'cap';
+  if (ceOpening) return ceOpening.source === source ? ceOpening.promise : { busy: ceOpening.source };
+  const promise = openConsole(source, title, kicker).finally(() => { ceOpening = null; });
+  ceOpening = { source, promise };
+  return promise;
+});
+async function openConsole(mode, title, kicker) {
   if (!(await capRevisa())) return { error: capPorque() };
-  mode = mode === 'ps5' || mode === 'xbox' ? mode : 'cap';
-  const on = await ceRunning();
+  if (preStopping) await preStopping;
+  const on = await qcCeRunning();
   // (abierta con otra fuente: hay que cerrarla antes; con la misma, se vuelve a ella)
   if (on && ceMode && ceMode !== mode) return { busy: ceMode };
   // (el usuario: «al cerrar el remote me ha pasado que se ha vuelto a abrir solo») con la consola ya cerrándose -su «Cerrar la app» o
@@ -2280,7 +2311,7 @@ ipcMain.handle('ceLaunch', async (e, mode, title, kicker) => {
     me.shown = true;   // (desde ya cuenta como abierta: watchCe la ve)
     padSend('cemode cap');   // (12-12-2026: pad.exe le quita el foco a la precarga escondida; desde aquí ya es la consola)
     const rc = await ceRun(['--mostrar'], { CE_SIN_MARCA: '1', CE_TITULO: T, CE_KICKER: K });
-    if (rc === 0) { ceGen++; ceProc = null; ceMode = 'cap'; ceOpened('cap'); watchCe(); return true; }
+    if (rc === 0 && pre === me && pidAlive(me.pid)) { ceGen++; ceProc = null; ceMode = 'cap'; ceOpened('cap'); watchCe(); return true; }
     me.shown = false; padSend('cemode');
   }
   // Sin precarga, o con Remote Play: la precarga fuera antes (si no, la que se abre la enseñaría a ella, con la capturadora)
@@ -2299,12 +2330,15 @@ ipcMain.handle('ceLaunch', async (e, mode, title, kicker) => {
   // (CE_TITULO / CE_KICKER: lo mismo que Playnido enseña al pulsar, para que no se note el paso de uno a otro).
   // Playnido no se minimiza: se queda abierto detrás y vuelve al frente en cuanto se cierra la consola.
   const p = launchDetached(cePath, [], path.dirname(cePath), { CE_SIN_MARCA: '1', CE_MENU_PLAYNIDO: '1', CE_TITULO: T, CE_KICKER: K });
-  if (!on) ceProc = p;   // (con «volver a ella» el proceso nuevo solo pone delante a la que ya estaba y sale enseguida: ese no)
-  const gen = ceGen;
-  p.on('exit', () => setTimeout(async () => { if (!(await ceRunning())) ceClosed(gen); }, 300));
+  if (!on) {
+    ceProc = p;
+    const gen = ceGen;
+    if (!p?.pid) { ceClosed(gen); return { error: 'No se ha podido iniciar Playnido Capture.' }; }
+    p.once('exit', () => setTimeout(async () => { if (gen === ceGen && !(await ceRunning())) ceClosed(gen); }, 300));
+  }
   watchCe();
   return true;
-});
+}
 // ---------- VFG y escalado para las apps de navegador (Netflix, YouTube, DAZN…) ----------
 // (el usuario: "pero se puede aplicar vfg frame gen y upscaling a netflix y todo eso") la consola coge la imagen de la ventana de la
 // app (el modo de Remote Play de ConsoleEnhancer: remoteplay=web, remoteplay_ventana=hwnd:<n>) y le pone su generación de fotogramas y

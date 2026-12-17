@@ -19,7 +19,7 @@ namespace ConsoleEnhancer
         {
             switch (id)
             {
-                case "modo": case "fg": case "tipo": case "efgmul": case "efglat": case "fsrmul": case "smx4": case "xeperf": return 0;
+                case "modo": case "fg": case "tipo": case "fsrmul": case "smx4": case "xeperf": return 0;
                 case "cap": case "esc": case "dlssq": case "fsr4v": case "d5": case "d5info": case "nivel": case "pasadas": case "rt": case "rtq": case "rtref": case "sierra": case "de_vignette": return 1;
                 case "pantalla_inicio": case "textos": case "vol": return 2;   // (1.3.13: lo de la app, al final; "textos al aplicar ajustes" tambien, a peticion 28-11)
                 default: return anterior;
@@ -135,10 +135,8 @@ namespace ConsoleEnhancer
                                        "What it's for: making the game look smoother. The app creates new frames between the console's (a 30 fps game looks like 60 or more). It adds some delay in exchange. Needs a 100 Hz or faster TV.");
                 case "tipo": return Tx.T("Qué programa crea las imágenes nuevas. Smooth Motion: el del driver de NVIDIA, estable. XeFG: el de Intel, va en cualquier gráfica. NVIDIA VFG: red neuronal de NVIDIA, hasta x4, gasta más gráfica (experimental).",
                                          "Which program creates the new frames. Smooth Motion: NVIDIA's driver one, stable. XeFG: Intel's, works on any GPU. NVIDIA VFG: NVIDIA's neural network, up to x4, heavier on the GPU (experimental).");
-                case "efgmul": case "fsrmul": case "smx4": return Tx.T("Cuántas imágenes se ven por cada una del juego: x2 = el doble (30 → 60), x4 = cuatro veces (30 → 120). Más = más fluido pero más gráfica y algo más de retraso. Si va a tirones, baja un paso.",
+                case "fsrmul": case "smx4": return Tx.T("Cuántas imágenes se ven por cada una del juego: x2 = el doble (30 → 60), x4 = cuatro veces (30 → 120). Más = más fluido pero más gráfica y algo más de retraso. Si va a tirones, baja un paso.",
                                                                      "How many frames you see per game frame: x2 = double (30 → 60), x4 = four times (30 → 120). Higher = smoother but more GPU and a bit more delay. If it stutters, go one step down.");
-                case "efglat": return Tx.T("Calidad (recomendado): crea cada imagen mezclando dos reales, se ve mejor. Latencia baja: la adivina hacia delante desde la última real; menos retraso pero más fallos al moverse. Con juegos a 30 fps, mejor Calidad.",
-                                           "Quality (recommended): builds each frame from two real ones, looks better. Low latency: predicts it forward from the last real one; less delay but more glitches in motion. For 30 fps games, Quality is better.");
                 case "fsr4v": return Tx.T("FSR 4 en tu AMD RX 6000 / 7000 o integrada, con FSR4Fast (DLL de AMD modificada por zgauthier2000, no oficial). Exacto: la imagen de AMD, más rápido. Rápido: aún más rápido, algo distinto. Oficial: el FSR de AMD (3.1).",
                                           "FSR 4 on your AMD RX 6000 / 7000 or integrated GPU, via FSR4Fast (AMD DLL modified by zgauthier2000, unofficial). Exact: AMD's picture, faster. Fast: faster still, slightly different. Official: AMD's FSR (3.1).");
                 case "xeperf": return Tx.T("Para el generador XeSS: Calidad se ve mejor; Rendimiento gasta menos gráfica. Si va a tirones, pon Rendimiento.",
@@ -171,8 +169,8 @@ namespace ConsoleEnhancer
                 // (Playnido: lo unico de esta lista que es igual en todos los juegos)
                 case "vol": return Tx.T("El volumen del sonido de la consola que sale por el PC (0 % = silencio, 100 % = tal cual llega, hasta 150 %). Se aplica al momento y es el mismo para todos los juegos.",
                                         "The volume of the console sound played by the PC (0% = mute, 100% = as it arrives, up to 150%). Applied right away and the same for all games.");
-                case "textos": return Tx.T("Los avisos que salen en la tele al cambiar algo (por ejemplo «Nido FG x2 · 30 → 60 fps»). Con «No» no sale ninguno, salvo los errores importantes en rojo. Se aplica al momento.",
-                                           "The notices shown on the TV when you change something (for example \"Nido FG x2 · 30 → 60 fps\"). With \"Off\" none appear, except important errors in red. Applied right away.");
+                case "textos": return Tx.T("Los avisos que salen en la tele al cambiar algo (por ejemplo «VFG x2 · 30 → 60 fps»). Con «No» no sale ninguno, salvo los errores importantes en rojo. Se aplica al momento.",
+                                           "The notices shown on the TV when you change something (for example \"VFG x2 · 30 → 60 fps\"). With \"Off\" none appear, except important errors in red. Applied right away.");
                 case "pantalla_inicio": return Tx.T("La pantalla de carga con el logo y el nombre grande de ConsoleEnhancer al abrirse. «No»: en su lugar, fondo negro limpio con solo una barra fina de progreso. Se guarda al momento, sin Aplicar.", "The loading screen with the big ConsoleEnhancer logo and name when it opens. \"Off\": a clean black screen with just a thin progress bar instead. Saved right away, no Apply needed.");
                 default:
                     if (!string.IsNullOrEmpty(f.Guia)) return f.Guia;

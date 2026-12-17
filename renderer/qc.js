@@ -345,13 +345,13 @@ function perfBody(key) {
   // (10-12-2026, el usuario: «si se activa lo de FPS objetivo no dejes modificar lo del FPS lock») con FPS objetivo en este juego, el
   // límite es el suyo (lib/perf.js, fo): se enseña sin − ni +, con dónde se cambia (el objetivo, en «FPS objetivo» aquí debajo)
   const foL = p.fo;
-  const foTxt = !noLim && foL ? 'Se cambia abajo, en FPS objetivo.' : '';
+  const foTxt = !noLim && foL && !foL.cap ? 'No se ha podido confirmar el límite del controlador.' : '';
   const slowTxt = !noLim && !foL && lim && lim < 60 ? 'Si el juego va a cámara lenta con el límite, es que va atado a sus FPS (pasa en muchos juegos de consola o antiguos): ponlo en 60 o sin límite. ' : '';
   // (NVIDIA: el driver solo lee el límite al abrir el juego; el que se elija ahora vale desde la próxima vez)
   const nextTxt = !noLim && !foL && p.inProfile && (p.limitNow || 0) !== (lim || 0) ? (p.limitNow ? `Ahora va a ${p.limitNow} FPS. ` : 'Ahora va sin límite. ') + 'El driver de NVIDIA solo lee el límite al abrir el juego: el nuevo se pone la próxima vez que lo abras. ' : '';
   const permTxt = noPerm ? (p.permAt ? 'Los FPS se verán después de reiniciar el PC (Windows aplica el permiso al volver a iniciar sesión). ' : 'Para contar los FPS, Windows necesita un permiso (el mismo que pide su Game Bar): se pide una vez. ') : '';
   return `<div class="sub" style="margin-top:2.2vh">Rendimiento</div><div class="row">` +
-    (noLim ? '' : foL ? `<span class="pfv">Límite de FPS: <b>${foL.cap ? foL.cap : 'sin límite'}</b> · <span>lo pone FPS objetivo</span></span>` :
+    (noLim || foL ? '' :
       btn('', 'perfLim|' + key + '|-1', 'round', 'minus') + `<span class="pfv">Límite de FPS: <b>${lim ? lim : 'sin límite'}</b></span>` + btn('', 'perfLim|' + key + '|1', 'round', 'plus')) +
     btn('Contador: ' + HUD_N[p.hud], 'perfHud', p.hud !== 'off' ? 'p' : '', 'gauge') +
     (noPerm && !p.permAt ? btn('Permitir contar FPS', 'perfPerm', '', 'key') : '') + '</div>' +
@@ -359,50 +359,22 @@ function perfBody(key) {
     `<p class="muted">${[foTxt, nextTxt, slowTxt, permTxt, p.err ? esc(p.err) : ''].filter(Boolean).map(x => `<span>${x.trim()}</span>`).join(' ')}</p>`;
 }
 // ---------- FPS objetivo (Ajustes › FPS objetivo): lo puesto en este juego y dejar de usarlo ----------
-const FO_MODE = { dlaa: 'DLAA', q: 'Calidad', b: 'Equilibrado', p: 'Rendimiento', up: 'Ultra rendimiento' };
-const FO_FG = { nativefg: 'Generación del juego', afmf: 'AFMF', sm: 'Smooth Motion', dlssg: 'DLSS Frame Generation', fsrfg: 'FSR Frame Generation', xefg: 'XeSS Frame Generation', os: 'OptiScaler' };
-// (11-12-2026, el usuario: «pone dlss pero hay gente que usará amd e intel») el escalado con el nombre de su gráfica (como en la ficha,
-// renderer/app.js foUpTxt): el del driver de NVIDIA (DLSS), el de OptiScaler (DLSS en NVIDIA RTX, XeSS en Intel, FSR en las demás) o
-// el del juego (upName)
-const FO_UPN = { dlss: 'DLSS', fsr: 'FSR', xess: 'XeSS' };
-function foUpQ(a, f) { return a.up === 'dlss' ? 'DLSS' : a.up === 'os' ? `OptiScaler (${f.vendor === 'nvidia' && f.rtx ? 'DLSS' : f.vendor === 'intel' ? 'XeSS' : 'FSR'})` : a.up === 'game' ? FO_UPN[a.upName] || '' : ''; }
-// (lo que le falta al usuario por hacer en el menú del juego -todo, lib/fpsobjetivo.js-, en corto: el detalle, en la ficha)
-function foTodoQ(x) {
-  if (x.k === 'up') return x.name && x.mode && FO_UPN[x.name] ? `<span>Falta, en las opciones del juego:</span> <b data-noi18n>${FO_UPN[x.name]}</b> <span>${FO_MODE[x.mode] || ''}</span>`
-    : x.name === 'dlss' ? '<span>Falta: elige DLSS en las opciones del juego.</span>' : '<span>Falta: elige un escalado (DLSS, FSR o XeSS) en las opciones del juego.</span>';
-  if (x.k === 'fg') return `<span>Falta, en las opciones del juego:</span> <b data-noi18n>${FO_FG[x.name] || x.name}</b>`;
-  if (x.k === 'osPrep') return '<span>OptiScaler se está descargando: la generación de fotogramas, la próxima vez que lo abras.</span>';
-  if (x.k === 'noFg') return '<span>Este juego se queda sin generación de fotogramas (el porqué, en su ficha: botón FPS objetivo).</span>';
-  if (x.k === 'osErr') return '<span>No se ha podido poner OptiScaler (el porqué, en su ficha: botón FPS objetivo).</span>';
-  return '';
-}
-const FO_DIDQ = { dlss: 'Escalado elegido en los ajustes del juego.', up: 'Escalado elegido en los ajustes del juego.', fs: 'Pantalla completa puesta en los ajustes del juego.' };
-// (10-12-2026, el usuario: los FPS de cada juego, en su menú de FPS objetivo) también aquí, con − y + (lo mismo que en su ficha). En
-// NVIDIA el perfil del driver se lee al abrir el juego: el nuevo objetivo vale desde la próxima vez, y se dice; en AMD / Intel, ya
 function foBody(key) {
   const f = fo;
   if (!f || f.key !== key || !f.on) return '';
   if (f.mode === 'off') return f.was ? '<div class="sub" style="margin-top:2.2vh">FPS objetivo</div><p class="muted">No se usa en este juego (lo puesto se quita al cerrarlo).</p>' : '';
   if (!(f.T > 0)) return '';
-  const a = f.applied, parts = [];
-  if (a) {
-    const p = a.pick || {};
-    const up = foUpQ(a, f);
-    if (up && p.mode && FO_MODE[p.mode]) parts.push(`<b data-noi18n>${up}</b> <span>${p.mode === 'dlaa' && !/DLSS/.test(up) ? 'AA nativo' : FO_MODE[p.mode]}</span>`);
-    if (p.fg) parts.push(`<span>${p.fg === 'os' ? `OptiScaler (${a.osOut === 'xefg' ? FO_FG.xefg : FO_FG.fsrfg})` : FO_FG[p.fg] || p.fg}</span> x${p.mult}`);
-    if (a.cap) parts.push(`<span>límite</span> ${a.cap} FPS`);
-  }
-  // (11-12-2026: lo puesto en los ajustes del propio juego y lo que le falta al usuario -did / todo, lib/fpsobjetivo.js qcInfo-; y que el
-  // objetivo puede no alcanzarse: el usuario, «pon aun así entre paréntesis que puede ser que no se puedan conseguir los fps objetivo»)
-  const gdid = [...new Set((f.did || []).filter(x => x.k === 'gcfg' && FO_DIDQ[x.what]).map(x => FO_DIDQ[x.what]))].concat((f.did || []).some(x => x.k === 'osAdd') ? ['OptiScaler puesto en el juego.'] : []);
-  const notes = [a ? `<span>Puesto ahora:</span> ${a.T} FPS${parts.length ? ' · ' + parts.join(' · ') : ''}` : '<span>Se pone al abrir el juego desde Playnido.</span>',
-    ...gdid.map(x => `<span>${x}</span>`), ...(f.todo || []).slice(0, 2).map(foTodoQ).filter(Boolean),
-    a && f.nv && f.T !== a.T ? '<span>El driver de NVIDIA solo lo lee al abrir el juego: el nuevo objetivo vale desde la próxima vez.</span>' : '',
-    f.lock && f.T > f.lock*(a?.pick?.mult||1) ? `<span>El motor del juego tiene un límite de ${f.lock} FPS.</span>` : ''];
+  const a=f.applied, m=a?.pick?.mult || 1;
+  let note='';
+  if (!a) note='Se aplicará al abrir el juego desde Playnido.';
+  else if (f.T!==a.T || a.pending) note='Los nuevos ajustes se completarán al cerrar el juego.';
+  else if (f.lock && f.T>f.lock*m) note='El juego tiene un límite propio de '+f.lock+' FPS.';
+  else if (m>1 && a.pick.fg && a.gLim===Math.floor(a.T/m)) note=a.gLim+' FPS de base · Generación ×'+m;
+  else if (m>1 && a.pick.fg) note='Generación ×'+m;
   return `<div class="sub" style="margin-top:2.2vh">FPS objetivo</div><div class="row">` +
-    btn('', 'foFps|' + key + '|-1', 'round', 'minus') + `<span class="pfv"><span>Objetivo:</span> <b>${f.T} FPS</b>${f.auto ? ' · <span>automático</span>' : ''}</span>` + btn('', 'foFps|' + key + '|1', 'round', 'plus') +
-    btn('No usarlo en este juego', 'foOff|' + key, '', 'x') + '</div>' +
-    `<p class="muted">${notes.filter(Boolean).join(' ')}</p>`;
+    btn('', 'foFps|' + key + '|-1', 'round', 'minus') + `<span class="pfv"><b>${f.T} FPS</b>${f.auto ? ' · <span>automático</span>' : ''}</span>` + btn('', 'foFps|' + key + '|1', 'round', 'plus') +
+    btn('Desactivar en este juego', 'foOff|' + key, '', 'x') + '</div>' +
+    (note?'<p class="muted">'+note+'</p>':'');
 }
 async function foLoad(key) { const r = await call('fpsObj', { op: 'qc', a: key }); fo = Object.assign({ key }, r || {}); redraw('game'); }
 async function perfLoad(key) {
@@ -430,7 +402,7 @@ function needFor(c) {
     const current = ctx;
     await QCAP.load(current.capNotice);
     if (open && current === ctx && current.capNotice && cards[cur]?.kind === 'ce' && !inPanel) {
-      const row = $('panel').querySelector('[data-stp="capF|rtq"]') || $('panel').querySelector('[data-stp="capF|efgmul"]');
+      const row = $('panel').querySelector('[data-stp="capF|rtq"]') || $('panel').querySelector('[data-stp="capF|fsrmul"]');
       if (row) { inPanel = true; row.focus(); } else enterFirst();
     }
   });

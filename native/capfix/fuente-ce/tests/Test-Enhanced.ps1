@@ -35,24 +35,10 @@ if ($SkipWarp) { return }
 
 function Export-EnhancedShader([string] $exe, [string] $tag) {
  $asm=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $exe).Path))
- $s=[Activator]::CreateInstance($asm.GetType('ConsoleEnhancer.Motor.Settings'))
- $engine=[Activator]::CreateInstance($asm.GetType('ConsoleEnhancer.Motor.Engine'),@($s,[IntPtr]::Zero,256,144))
- $flags=[Reflection.BindingFlags]'NonPublic,Instance'
- $fg=$engine.GetType().GetMethod('EfgFinSrc',$flags,$null,[type[]]@([bool]),$null).Invoke($engine,@($true))
- $sources=$engine.GetType().GetMethod('EfgLatSources',$flags).Invoke($engine,$null)
- $lat=$sources[2]
- $qsel=$asm.GetType('ConsoleEnhancer.Motor.EfgShaders').GetField('Sel').GetRawConstantValue()
- [IO.File]::WriteAllText("$out\$tag-qsel.hlsl",$qsel,[Text.UTF8Encoding]::new($false))
- $inject=$asm.GetType('ConsoleEnhancer.Motor.EfgNvShaders').GetField('Inject').GetRawConstantValue()
- [IO.File]::WriteAllText("$out\$tag-nv.hlsl",$inject,[Text.UTF8Encoding]::new($false))
  foreach($name in 'Prep','Down','Height','MvCoarse','MvFine','Trace','Sobel','Atrous','Accum','Dilate','Filter','Flat','Estab','Comp') {
     $shader=$asm.GetType('ConsoleEnhancer.Motor.RtShaders').GetField($name).GetRawConstantValue()
     [IO.File]::WriteAllText("$out\$tag-rt-$name.hlsl",$shader,[Text.UTF8Encoding]::new($false))
  }
- [IO.File]::WriteAllText("$out\$tag-sel.hlsl",$sources[1],[Text.UTF8Encoding]::new($false))
- [IO.File]::WriteAllText("$out\$tag-ref.hlsl",$sources[3],[Text.UTF8Encoding]::new($false))
- [IO.File]::WriteAllText("$out\$tag-fg.hlsl",$fg,[Text.UTF8Encoding]::new($false))
- [IO.File]::WriteAllText("$out\$tag-lat.hlsl",$lat,[Text.UTF8Encoding]::new($false))
 }
 Export-EnhancedShader $ReferenceEngine base
 Export-EnhancedShader $Engine current
@@ -72,16 +58,4 @@ try {
     if ($LASTEXITCODE) { throw "Fallo en materiales o movimiento RT ($LASTEXITCODE)" }
     & .\EnhancedProbes.exe fractional
     if ($LASTEXITCODE) { throw "Fallo en máscaras al girar RT ($LASTEXITCODE)" }
-    & .\EnhancedProbes.exe character
-    if ($LASTEXITCODE) { throw "Fallo en siluetas y desoclusiones FG ($LASTEXITCODE)" }
-    & .\EnhancedProbes.exe camera
-    if ($LASTEXITCODE) { throw "Fallo en la predicción de cámara FG ($LASTEXITCODE)" }
-    & .\EnhancedProbes.exe full
-    if ($LASTEXITCODE) { throw "Fallo de seleccion de movimiento ($LASTEXITCODE)" }
-    & .\EnhancedProbes.exe fast
-    if ($LASTEXITCODE) { throw "Fallo de movimiento rápido y oclusión ($LASTEXITCODE)" }
-    & .\EnhancedProbes.exe exposure
-    if ($LASTEXITCODE) { throw "Fallo en cambios de luz FG ($LASTEXITCODE)" }
-    & .\EnhancedProbes.exe mixed
-    if ($LASTEXITCODE) { throw "Fallo de capas, giros y texturas ($LASTEXITCODE)" }
 } finally { Pop-Location }

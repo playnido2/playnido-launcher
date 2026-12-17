@@ -213,8 +213,7 @@ namespace ConsoleEnhancer
             t.AjustesModelo();
             t.AjPruebaPon("modo","30");
             t.AjPruebaPon("fg","1");
-            t.AjPruebaPon("tipo","efg");
-            t.AjPruebaPon("efglat","1");
+            ExigeNido(t.AjFila("efgmul")==null && t.AjFila("efglat")==null,"Generación retirada visible");
             t.AjPruebaPon("rt","n");
             t.AjPruebaPon("rtq","3");
             Dictionary<string,string> e;
@@ -222,13 +221,10 @@ namespace ConsoleEnhancer
             List<string> desc;
             t.AjRecoge(out e,out changed,out desc);
             t.RtAplicar(e);
-            t.EfgAplicar(e);
-            ExigeNido(Config.EfgLow && cfg.EfgLiveArgs(true).Contains("efg_modo=latencia"), "No llegó el modo baja latencia");
             ExigeNido(cfg.EnhancedRtLevel == 3, "RT alto");
             cfg.HomeNative=false;
             t.AjustesModelo();
-            ExigeNido(t.AjFila("efglat").Val=="1", "No se conservó el modo de FG");
-            string antes=cfg.EnhancedRtLiveArgs()+cfg.EfgLiveArgs(true);
+            string antes=cfg.EnhancedRtLiveArgs();
             var detector=new MenuNido.Enlace();
             var juego=new byte[640*360*4];
             using (var ms=new MemoryStream())
@@ -254,7 +250,7 @@ namespace ConsoleEnhancer
                 t.NidoLectura(c,false,true,false); orden("0");
                 t.NidoPanel(c,pausa,2560,false); orden("3");
                 t.NidoPanel(c,pausa,2560,true); orden("0");
-                ExigeNido(antes==cfg.EnhancedRtLiveArgs()+cfg.EfgLiveArgs(true),"Cambió el perfil guardado");
+                ExigeNido(antes==cfg.EnhancedRtLiveArgs(),"Cambió el perfil guardado");
                 Config.RtOffSesion=true;
                 t.NidoPanel(c,pausa,2560,false); orden(null);
             }

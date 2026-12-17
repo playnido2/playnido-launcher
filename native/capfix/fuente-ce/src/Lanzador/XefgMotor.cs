@@ -82,7 +82,6 @@ namespace ConsoleEnhancer
                 // (29-11) la salida a proposito por CUDA inservible con VFG (switch2-fgfallo vfgcuda justo antes) no es un cuelgue: nada se quita
                 if (code == 3 && (DateTime.Now - Config.VfgCudaSalidaAt).TotalSeconds < 15) { Log.Write("Motor: salida por CUDA con NVIDIA VFG (no un cuelgue de la grafica): no se quita nada"); return; }
                 CaidaSegura(code);   // (28-11) no volver a abrir lo mismo que acaba de colgar la grafica
-                if (EfgCaida(p, code)) return;   // (1.2.4 ronda 6, ENHANCED: EnhancedFg.cs)
                 if (!Config.ChainXess(Config.EngineFfxOf(p))) return;
                 Config.MotorGenCaidaAnota("xess");
                 Log.Write("Motor: la grafica se ha " + (code == 3 ? "perdido" : "parado") + " con XeSS FG en el motor (codigo " + code.ToString(CultureInfo.InvariantCulture) +

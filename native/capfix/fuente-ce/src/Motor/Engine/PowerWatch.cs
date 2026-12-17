@@ -34,7 +34,10 @@ namespace ConsoleEnhancer.Motor
         public double HoldMs = 3000, HoldLaunchMs = 25000;
         // (2.3.1) recien abierta la app, hasta ver imagen de verdad de la consola: "No Signal" tiene que durar esto (encenderla; 0 = nada)
         public double HoldInicioMs = 0;
-        bool imagenReal;   // (2.3.1) visto ya algo que no es "No Signal" ni negro (no se borra en la espera: Resume)
+        // La primera tarjeta de "No Signal" aún no tiene una muestra anterior
+        // con la que compararse. Nunca debe armar la detección de apagado.
+        int muestrasConImagen;
+        long primeraImagen;
         public bool Enabled = true;
         public string FlagFile = "";
 
@@ -79,6 +82,10 @@ namespace ConsoleEnhancer.Motor
             lock (sync)
             {
                 armed = triggered = consoleOn = consoleSeen = noSignalShown = false;
+                muestrasConImagen = 0;
+                primeraImagen = 0;
+                nsPrevFp = null;
+                launchUntil = powermenuUntil = switchingUntil = 0;
                 goodSecs = 0;
                 Reset();
                 NsReset();
@@ -112,9 +119,12 @@ namespace ConsoleEnhancer.Motor
             if (powermenuUntil != 0 && Now < powermenuUntil) { why = "tras el menu de apagado"; return 0; }
             if (LaunchingNow) { why = "arrancando un juego"; return HoldLaunchMs; }
             why = "jugando o entrando o saliendo del HOME";
-            // (2.3.1) la primera imagen de la capturadora ya cuenta como "consola vista" (la pantalla No Signal necesita dos miradas
-            // iguales): con la consola apagada al abrir, la app se cerraba a los pocos segundos. Hasta ver la consola de verdad, mas tiempo
-            if (!imagenReal && HoldInicioMs > HoldMs) { why = "recien abierta la app, esperando a que se encienda la consola"; return HoldInicioMs; }
+            // La negociación de HDR o de frecuencia puede interrumpir una señal recién detectada.
+            if (primeraImagen != 0 && HoldInicioMs > HoldMs && Clock.SinceMs(primeraImagen) < HoldInicioMs)
+            {
+                why = "estabilizando la primera señal HDMI";
+                return HoldInicioMs;
+            }
             return HoldMs;
         }
 
@@ -195,12 +205,20 @@ namespace ConsoleEnhancer.Motor
             {
                 if (suspended) return;
                 sAvg = sum / n; sMax = mx; sFp = fp; sT = now; sLiso = liso;
-                if (!imagenReal && !(sAvg < BlackLuma && sMax < BlackLuma * 3) && !IsNoSignal(fp)) imagenReal = true;   // (2.3.1)
                 if (!consoleSeen && !triggered)
                 {
                     // Arranque: con imagen de la consola (ni "No Signal" ni negra) se da por encendida
                     UpdateNoSignal(fp);
-                    if (!noSignalShown && !(sAvg < BlackLuma && sMax < BlackLuma * 3)) SetConsole(true);
+                    if (noSignalShown || IsNoSignal(fp) || (sAvg < BlackLuma && sMax < BlackLuma * 3))
+                        muestrasConImagen = 0;
+                    else
+                    {
+                        if (muestrasConImagen++ == 0) primeraImagen = now;
+                        if (muestrasConImagen >= 3 && Clock.Ms(primeraImagen, now) >= 350) SetConsole(true);
+                    }
+                    // El vídeo y los reintentos de HDMI siguen funcionando mientras
+                    // esperamos. No se cuenta el tiempo de espera como un apagado.
+                    return;
                 }
                 FastSeen(fp, "imagen");
                 if (noSignalShown || nsN >= 2) UpdateNoSignal(fp);
@@ -318,7 +336,7 @@ namespace ConsoleEnhancer.Motor
                 paintedWait = null;
                 if (OnNoSignalScreen != null) OnNoSignalScreen(false, false);
             }
-            SetConsole(!ns);
+            if (consoleSeen) SetConsole(!ns);
         }
 
         // 16-11: el aviso a pantalla completa (como nosig_paint del script): "Sin señal de la consola" mientras se mira o se espera
@@ -404,7 +422,7 @@ namespace ConsoleEnhancer.Motor
             {
                 if (suspended) return;
                 if (SwitchingNow) { Reset(); lastFrames = -1; return; }
-                if (!Enabled || triggered) return;
+                if (!Enabled || triggered || !consoleSeen) return;
                 bool advancing = lastFrames >= 0 && frames != lastFrames;
                 if (lastFrames >= 0 && frames == lastFrames) stallN++;
                 else stallN = 0;

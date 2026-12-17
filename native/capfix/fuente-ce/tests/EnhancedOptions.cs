@@ -28,14 +28,13 @@ namespace ConsoleEnhancer
                 t.lsReady = true;
                 t.curGame = "PS5: Prueba";
                 t.AjustesModelo();
-                bool fg = Config.EfgEnMenu();
-                if (fg)
+                foreach (string legacy in new[]{"efg","enhanced","enhancedfg","enhanced_fg","nido fg"})
                 {
-                    t.AjPruebaPon("modo", "60");
-                    t.AjPruebaPon("fg", "1");
-                    t.AjPruebaPon("tipo", "efg");
-                    t.AjPruebaPon("efglat", "1");
+                    Verify(Config.ParsePick(legacy)=="" && !Config.GenPuedeIr(legacy,cfg.VideoSize), "Retired choice ignored: "+legacy);
+                    cfg.FgPick30=legacy;
+                    Verify(cfg.FgTypeFor(true,cfg.VideoSize)!=legacy, "Safe profile fallback");
                 }
+                Verify(t.AjFila("efgmul")==null && t.AjFila("efglat")==null && !Config.TipoGen("efg"), "No retired rows");
                 t.AjPruebaPon("rt", "n");
                 t.AjPruebaPon("rtq", "3");
                 t.AjPruebaPon("rtref", "3");
@@ -44,12 +43,6 @@ namespace ConsoleEnhancer
                 List<string> desc;
                 t.AjRecoge(out e, out changed, out desc);
                 t.RtAplicar(e);
-                if (fg)
-                {
-                    t.EfgAplicar(e);
-                    Verify(cfg.EfgLiveArgs(true).Contains("efg_modo=latencia") &&
-                           File.ReadAllText(Path.Combine(dir, @"games\efg.txt")).Trim().EndsWith(";1"), "Low latency saved");
-                }
                 Verify(cfg.EnhancedRtLiveArgs().Contains("rt_nivel=3 rt_reflejos=0.36"), "RT strength + strong reflections");
                 Verify(File.ReadAllText(Path.Combine(dir, @"games\enhanced_rt_reflections.txt")).Trim() == "3", "Reflection saved");
                 t.AjustesModelo();
@@ -72,7 +65,7 @@ namespace ConsoleEnhancer
                 t.AjRecoge(out e, out changed, out desc);
                 t.RtAplicar(e);
                 Verify(!Config.RtOffSesion && cfg.EnhancedRtOn, "Explicit retry");
-                Verify(Config.GenNombre("efg")=="Nido FG" && RtNombre.Contains("Nido RT"), "New display names");
+                Verify(RtNombre.Contains("Nido RT"), "RT name");
                 Environment.SetEnvironmentVariable("CE_MENU_PLAYNIDO","1");
                 t.CalPantallaSiToca(e, new HashSet<string>{"rtref"}, desc);
                 int request=t.pnPerfilPendiente;
@@ -84,7 +77,7 @@ namespace ConsoleEnhancer
                 File.Delete(PnPideArchivo);
                 t.PnAvisaPerfil(request,19);
                 Verify(!File.Exists(PnPideArchivo),"Only once per application");
-                t.CalPantallaSiToca(e, new HashSet<string>{"efglat"}, desc);
+                t.CalPantallaSiToca(e, new HashSet<string>{"rtq"}, desc);
                 t.curGame = "PS5: Otro";
                 t.PnAvisaPerfil(t.pnPerfilPendiente,19);
                 Verify(!File.Exists(PnPideArchivo),"Different game ignored");

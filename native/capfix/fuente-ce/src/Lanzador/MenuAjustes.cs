@@ -747,11 +747,10 @@ namespace ConsoleEnhancer
             esc.Visible = esc.Vals.Count > 1;
 
             // (1.2.3 MOTOR5 tenia aqui la fila "DLSS 5 por: Motor / Magpie"; 1.2.4 SOLOMOTOR: fuera, no se elige: el motor siempre que sepa, SoloMotor.cs)
-            FilaAjuste[] efg = EfgFilas();
-            ajFilas.AddRange(new[] { cap, mo, fg, tipo, efg[0], efg[1], FsrMulFila(), XeFgPerfilFila(), d5, d5no, niv, pas, esc, DlssCalidadFila(), Fsr4Fila(), SierraFila(), RtFila(), RtAjusteFila(), RtReflectionFila() });
+            ajFilas.AddRange(new[] { cap, mo, fg, tipo, FsrMulFila(), XeFgPerfilFila(), d5, d5no, niv, pas, esc, DlssCalidadFila(), Fsr4Fila(), SierraFila(), RtFila(), RtAjusteFila(), RtReflectionFila() });
             // (1.2.4 ronda 6, coordinador: las filas que enseña AjustesDepende segun el tipo elegido -multiplicadores de FSR 3 FG, Enhanced FG y
             // Smooth Motion, baja latencia de Enhanced FG- nacen escondidas: si se quitaban aqui no salian nunca; el dibujo ya salta las escondidas)
-            ajFilas.RemoveAll(delegate(FilaAjuste f) { return !f.Visible && f.Id != "efgmul" && f.Id != "efglat" && f.Id != "fsrmul" && f.Id != "xeperf" && f.Id != "smx4" && f.Id != "rtq" && f.Id != "rtref" && !(f.Id == "fsr4v" && fsr4vHay) && !(f.Id == "dlssq" && dlssqHay); });
+            ajFilas.RemoveAll(delegate(FilaAjuste f) { return !f.Visible && f.Id != "fsrmul" && f.Id != "xeperf" && f.Id != "smx4" && f.Id != "rtq" && f.Id != "rtref" && !(f.Id == "fsr4v" && fsr4vHay) && !(f.Id == "dlssq" && dlssqHay); });
             // (29-11, el usuario: "quita la opcion de quitar el titulo de console enhancer que hay en el menu") fuera la fila; el logo siempre
             // ajFilas.Add(AppFilaInicio());
             // (29-11, el usuario: "quita la opcion en ajustes de quitar y poner textos ya que no hay ya") fuera la fila; los textos siempre en No
@@ -872,7 +871,6 @@ namespace ConsoleEnhancer
             }
             XeFgPerfilDepende(modoSel);   // (1.3.5 ronda 13, XEFG: Calidad de XeFG, XeFgPerfil.cs)
             FsrMulDepende(modoSel);   // (1.2.4 ronda 6, FGMULTI: la fila del multiplicador de FSR 3 FG, MultiFsr.cs)
-            EfgDepende(modoSel);   // (1.2.4 ronda 6, ENHANCED: las filas de Nido FG, EnhancedFg.cs)
             SmoothX4Depende(modoSel);   // (1.2.4 ronda 6, INTEGRA6: x2 / x4 de Smooth Motion, SmoothX4.cs)
             bool d5si = d5 == null || d5.Val == "1";
             foreach (string id in new[] { "nivel", "pasadas" })
@@ -1026,7 +1024,6 @@ namespace ConsoleEnhancer
             FilaAjuste antes = f;
             float altasAntes = AjAltas(ajFilas);
             SmoothX4Tocada(f);   // (1.2.4 ronda 7, FGREAL: lo elegido en la fila x2 / x4 de Smooth Motion, SmoothX4.cs)
-            EfgTocada(f);   // (1.2.4 ronda 7, INTEGRA7: y en la de Nido FG, EnhancedFg.cs)
             ConTocada(f);   // (1.3.7: lo de la pestaña Bluetooth y la pantalla de inicio, al instante; MenuBluetooth.cs)
             AjustesDepende(false);
             // (si una fila deja de ser navegable, el foco sigue en la misma)
@@ -1086,7 +1083,6 @@ namespace ConsoleEnhancer
                 // (1.2.02) el escalador solo si se ha tocado: con R3 en un alternativo que el menu no lista (FSR 1 de AMD / Intel / GTX),
                 // aplicar otra cosa lo devolvia al normal sin decir nada
                 // (04-12, EscaladorRtx.cs) la calidad de DLSS va dentro del escalador ("dlss:M"...): tocar solo la calidad cuenta como el escalador
-                if (f.Id == "efgmul" && !f.Cambiada) continue; // Playnido: no leer el menú desde el hilo que aplica
                 if (f.Id == "dlssq") continue;
                 if (f.Id == "esc" && !EscRtxCambiada(f)) continue;
                 e[f.Id] = f.Id == "esc" ? EscRtxValor(f) : f.Val;
@@ -1136,12 +1132,10 @@ namespace ConsoleEnhancer
             // de antes: "x4 ... ahora no: la generacion del modo 30 no es Smooth Motion" eligiendo Smooth Motion x4 a la vez, 23-11 12:05:54)
             if ((v = AjVal(e, "tipo")) != null && v.Length > 0 && v != "\u0000" && modo != 120)
             {
-                if (tipoCambiado && v == "efg") Config.EfgReintenta("menu de ajustes");
                 if (tipoCambiado && v == "vfg") Config.VfgReintenta("menu de ajustes"); // Playnido: se usa la selección original   // (29-11)   // (1.2.4 ronda 7, EFGFIX)
                 if (modo == 30 || modo == 40) SetPicks(cfg.FgPick60, v); else SetPicks(v, cfg.FgPick30);   // (1.3.2, MODO40)
             }
             FsrMulAplicar(e);   // (1.2.4 ronda 6, FGMULTI: MultiFsr.cs)
-            EfgAplicar(e);   // (1.2.4 ronda 6, ENHANCED: EnhancedFg.cs)
             SmoothX4Aplicar(e);   // (1.2.4 ronda 6, INTEGRA6: SmoothX4.cs)
             XeFgPerfilAplicar(e);   // (1.3.5 ronda 13, XEFG: XeFgPerfil.cs)
             Fsr4Aplicar(e);   // (2.2.1, FSR4Fast: Fsr4Rapido.cs)

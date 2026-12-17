@@ -47,6 +47,7 @@ namespace ConsoleEnhancer
         // (FGREAL) FpsBajo: x4 no llego a las reales con esta captura y DLSS 5 si / no: en esta sesion x2 con eso (se puede volver a elegir
         // con otra captura o con DLSS 5 cambiado; la nota del menu lo dice)
         static string smx4NoLlega = "";
+        public static void X4NoLlegaOlvida() { smx4NoLlega = ""; }
         static string Smx4Clave(bool d5, string cap) { return (cap ?? "") + "|" + (d5 ? "d5" : "-"); }
         static string Smx4Cap(string c) { return c == "3840x2160" ? "4K" : c == "2560x1440" ? "1440p" : c == "1920x1080" ? "1080p" : c == "1280x720" ? "720p" : c ?? ""; }
         public static void SmoothX4NoLlegaAnota(bool d5, string cap) { smx4NoLlega = Smx4Clave(d5, cap); }
@@ -145,12 +146,12 @@ namespace ConsoleEnhancer
             // caso: x4 pedido, nada falta | sin pedirlo | sin VRR | modo 60 | otro tipo en el 30 | a 120 | generacion apagada
             // (1.3.1, AJUSTES: "otro tipo en el 30" con Enhanced FG; XeSS FG ya no es un tipo elegible -elegido, va Smooth Motion-)
             // (1.3.2, FPS: Smooth Motion x4 quitado: ningun caso da x4; "x4" -smooth_x4=1 y todo lo demas como para x4- va x2 como "sin_clave")
-            string[] casos = { "x4", "sin_clave", "sin_vrr", "modo60", "efg30", "modo120", "fg_off" };
+            string[] casos = { "x4", "sin_clave", "sin_vrr", "modo60", "modo120", "fg_off" };
             foreach (string caso in casos)
             {
                 c.SmoothX4 = caso != "sin_clave"; c.EngineVrr = caso == "sin_vrr" ? 0 : 1; c.CapMode = caso != "modo60" && caso != "modo120"; c.Mode120 = caso == "modo120";
                 c.FgOff = caso == "fg_off"; c.HomeNative = false; c.Dlss5Off = true; c.VideoSize = "3840x2160";
-                c.FgPick30 = caso == "efg30" ? "efg" : "smooth"; c.FgPick60 = "smooth";
+                c.FgPick30 = "smooth"; c.FgPick60 = "smooth";
                 bool x4 = c.SmoothX4Now;
                 int sm = c.EngineSmoothMode, chain = c.EngineFgChain;
                 string args = c.MotorFgArgs(chain).Trim(), lv = live != null ? (string)live.Invoke(null, new object[] { c, sm > 0 }) : "?";
@@ -159,7 +160,6 @@ namespace ConsoleEnhancer
                 bool ok = x4 == esperaX4;
                 if (caso == "x4" || caso == "sin_clave" || caso == "sin_vrr") ok = ok && sm == (hz120 ? 2 : 1) && chain == 0 && !fg1;   // (Smooth Motion x2 como siempre)
                 else if (caso == "modo120" || caso == "fg_off") ok = ok && sm == 0;
-                else if (caso == "efg30") ok = ok && (sm == 0 || !EfgPuede());   // (si Nido FG no puede ir aqui -pantalla a menos de 100 Hz-, va Smooth Motion x2: bien)
                 if (!ok) fallos++;
                 sb.AppendLine((ok ? "bien  " : "FALLO ") + caso + ": x4=" + x4 + " (" + (c.SmoothX4Falta.Length > 0 ? c.SmoothX4Falta : "nada falta") + ") sm=" + sm + " cadena=" + chain +
                               " motor: '" + args + "' " + (lv.Length > 40 ? lv.Substring(0, 40) : lv));

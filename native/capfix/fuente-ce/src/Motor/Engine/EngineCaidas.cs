@@ -43,7 +43,7 @@ namespace ConsoleEnhancer.Motor
     unsafe partial class Engine
     {
         // alguna generacion de imagenes inventadas puesta (la que sea)
-        bool FgGenOn { get { return s.Fg || VfgOn || s.FsrMulti >= 2 || s.Efg >= 2; } }
+        bool FgGenOn { get { return s.Fg || VfgOn || s.FsrMulti >= 2; } }
         int DedupeSinceFg { get { return FgGenOn ? s.DedupeFgRun : 2; } }
 
         void DedupeSyncSource()

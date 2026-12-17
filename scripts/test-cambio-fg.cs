@@ -25,18 +25,18 @@ namespace ConsoleEnhancer
         {
             var a = new object();
             var b = new object();
-            var p = new PerfilEnPantalla { Tipo="efg", Base=30, Mult=3, Baja=1, Rt=3, Reflejo=36 };
-            foreach(string error in new [] { "espera", "1 vfg 3 0 30 3 36", "2 efg 3 0 30 3 36",
-                "3 efg 2 1 30 3 36", "4 efg 3 1 60 3 36", "5 efg 3 1 30 0 0", "6 efg 3 1 30 3 16" })
+            var p = new PerfilEnPantalla { Tipo="vfg", Base=30, Mult=3, Rt=3, Reflejo=36 };
+            foreach(string error in new [] { "espera", "1 xess 3 0 30 3 36", "2 efg 3 0 30 3 36",
+                "3 vfg 2 0 30 3 36", "4 vfg 3 0 60 3 36", "5 vfg 3 0 30 0 0", "6 vfg 3 0 30 3 16" })
                 ExigeFg(!p.Confirma(a,PnLinea(error)),error);
-            ExigeFg(!p.Confirma(a,PnLinea("12 efg 3 1 30 3 36")),"Solo la primera");
-            ExigeFg(!p.Confirma(a,PnLinea("12 efg 3 1 30 3 36")),"La imagen no avanza");
-            ExigeFg(!p.Confirma(b,PnLinea("21 efg 3 1 30 3 36")),"Motor distinto");
-            ExigeFg(p.Confirma(b,PnLinea("22 efg 3 1 30 3 36")),"Dos imágenes del mismo motor");
-            ExigeFg(!p.Confirma(b,PnLinea("23 efg 3 0 30 3 36")),"Ya no está en latencia baja");
-            ExigeFg(!p.Confirma(b,PnLinea("24 efg 3 1 30 3 36")),"Reanudación");
-            ExigeFg(!p.Confirma(b,PnLinea("25 efg 3 1 30 3 36X")),"Datos incompletos");
-            ExigeFg(!p.Confirma(b,PnLinea("26 efg 3 1 30 3 36")),"Nueva muestra tras el error");
+            ExigeFg(!p.Confirma(a,PnLinea("12 vfg 3 0 30 3 36")),"Solo la primera");
+            ExigeFg(!p.Confirma(a,PnLinea("12 vfg 3 0 30 3 36")),"La imagen no avanza");
+            ExigeFg(!p.Confirma(b,PnLinea("21 vfg 3 0 30 3 36")),"Motor distinto");
+            ExigeFg(p.Confirma(b,PnLinea("22 vfg 3 0 30 3 36")),"Dos imágenes del mismo motor");
+            ExigeFg(!p.Confirma(b,PnLinea("23 vfg 2 0 30 3 36")),"Cambió el multiplicador");
+            ExigeFg(!p.Confirma(b,PnLinea("24 vfg 3 0 30 3 36")),"Reanudación");
+            ExigeFg(!p.Confirma(b,PnLinea("25 vfg 3 0 30 3 36X")),"Datos incompletos");
+            ExigeFg(!p.Confirma(b,PnLinea("26 vfg 3 0 30 3 36")),"Nueva muestra tras el error");
             foreach(string t in new[]{"no 1","xess 2","smooth 2","vfg 4","fsr3 3"})
             {
                 p=new PerfilEnPantalla {Tipo=t.Split(' ')[0],Mult=int.Parse(t.Split(' ')[1]),Base=30};
@@ -46,13 +46,13 @@ namespace ConsoleEnhancer
 
         static void PruebaRelevo()
         {
-            string viejo="fg=0 mode=30 efg=2 efg_modo=latencia fsrfg_multi=0 vfg_mult=0 rt=1";
-            string nuevo="fg=0 mode=30 efg=0 fsrfg_multi=0 vfg_mult=3 rt=0";
+            string viejo="fg=0 mode=30 fsrfg_multi=3 vfg_mult=0 rt=1";
+            string nuevo="fg=0 mode=30 fsrfg_multi=0 vfg_mult=3 rt=0";
             string a=LiveGeneracionDe(nuevo,viejo);
             string b=LiveGeneracionDe(viejo,nuevo);
             string c=LiveSinGeneracion(nuevo);
-            ExigeFg(a.Contains("efg=2") && a.Contains("vfg_mult=0") && !a.Contains("vfg_mult=3") && a.Contains("rt=0"),"VFG se filtró al proceso anterior");
-            ExigeFg(b.Contains("efg=0") && b.Contains("vfg_mult=3") && !b.Contains("vfg_mult=0") && b.Contains("rt=1"),"Inverso");
+            ExigeFg(a.Contains("fsrfg_multi=3") && a.Contains("vfg_mult=0") && !a.Contains("vfg_mult=3") && a.Contains("rt=0"),"VFG se filtró al proceso anterior");
+            ExigeFg(b.Contains("fsrfg_multi=0") && b.Contains("vfg_mult=3") && !b.Contains("vfg_mult=0") && b.Contains("rt=1"),"Inverso");
             ExigeFg(!c.Contains("vfg_mult=3") && c.Contains("vfg_mult=0"),"VFG quedó activa al apagar");
         }
 
@@ -68,13 +68,13 @@ namespace ConsoleEnhancer
             cfg.VideoSize = "1920x1080";
             cfg.CapMode = false;
             cfg.FgAvailable = true;
-            cfg.FgPick30 = "smooth";
+            cfg.FgPick30 = "efg";
             var t=new TrayApp(cfg,true);
             t.lsReady=true;
             t.curGame="PS5: Prueba";
             t.AjustesModelo();
             var orden = new List<KeyValuePair<string,string>>();
-            foreach (string kv in new[]{"modo=30","fg=1","tipo=efg","efgmul=3","efglat=1","rt=n","rtq=3","rtref=3"})
+            foreach (string kv in new[]{"modo=30","fg=1","tipo=smooth","rt=n","rtq=3","rtref=3"})
             {
                 var a = kv.Split('=');
                 orden.Add(new KeyValuePair<string,string>(a[0],a[1]));
@@ -82,18 +82,15 @@ namespace ConsoleEnhancer
                 ExigeFg(r==0,"Fila no aceptada: "+kv+" ("+r+")");
             }
             var p=t.PnPedido(101,orden);
-            ExigeFg(p.Tipo=="efg" && p.Mult==3 && p.Baja==1 && p.Base==30 && p.Rt==3 && p.Reflejo==36,"Pedido completo");
+            ExigeFg(p.Tipo=="smooth" && p.Mult==2 && p.Base==30 && p.Rt==3 && p.Reflejo==36,"Pedido completo");
             HashSet<string> cambios; Dictionary<string,string> valores; List<string> desc;
             t.AjRecoge(out valores,out cambios,out desc);
-            ExigeFg(AjVal(valores,"tipo")=="efg" && AjVal(valores,"efgmul")=="3","Selección en captura nueva");
+            ExigeFg(AjVal(valores,"tipo")!="efg" && t.AjFila("efgmul")==null && t.AjFila("efglat")==null,"Sin opciones antiguas");
             t.AjustesModelo(); // reproducir el refresco del hilo de UI antes de que arranque el de aplicación
-            t.EfgAplicar(valores);
             t.RtAplicar(valores);
-            ExigeFg(Config.EfgMult==3 && Config.EfgLow,"Se perdió el multiplicador tras el refresco");
-            ExigeFg(File.ReadAllText(Path.Combine(d,@"games\efg.txt")).Trim()=="3;1","Perfil en disco");
             cfg.CapMode=true;
-            cfg.FgPick30="efg";
-            ExigeFg(cfg.EfgLiveArgs(true).Contains("efg=3 efg_modo=latencia"),"Orden en partida");
+            ExigeFg(cfg.FgTypeNow!="efg" && cfg.EngineFgChain!=50 && !Config.GenPuedeIr("efg",cfg.VideoSize),"Sin cola retirada");
+            ExigeFg(!File.Exists(Path.Combine(d,@"games\efg.txt")) && cfg.EnhancedRtOn,"Se conserva RT sin recrear el archivo de FG");
             cfg.FgPick30="fsr3";
             ExigeFg(cfg.FsrMulLiveArgs(false).Contains("vfg_mult=0"),"Limpiar VFG cuando el motor vuelve a FSR");
         }

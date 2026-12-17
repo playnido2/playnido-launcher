@@ -51,37 +51,6 @@ namespace ConsoleEnhancer
         }
 
         // El multiplicador de Enhanced FG del modo 40 (aparte del de los demas: de serie x3 = 120; x4 no cabe). games\efg40.txt
-        static int efgMult40 = -1;
-        static string Efg40File { get { return Path.Combine(Paths.Datos, @"games\efg40.txt"); } }
-        public static int EfgMult40
-        {
-            get
-            {
-                lock (efgSync)
-                {
-                    if (efgMult40 > 0) return efgMult40;
-                    efgMult40 = 3;
-                    try
-                    {
-                        int m;
-                        if (File.Exists(Efg40File) && int.TryParse(File.ReadAllText(Efg40File).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out m)) efgMult40 = Math.Max(2, Math.Min(3, m));
-                    }
-                    catch { }
-                    return efgMult40;
-                }
-            }
-        }
-        public static void EfgSet40(int m)
-        {
-            lock (efgSync)
-            {
-                efgMult40 = Math.Max(2, Math.Min(3, m));
-                try { Directory.CreateDirectory(Path.GetDirectoryName(Efg40File)); Guardado.Escribir(Efg40File, efgMult40.ToString(CultureInfo.InvariantCulture)); }
-                catch (Exception ex) { Log.Error("Nido FG: guardando el multiplicador del modo 40", ex); }
-            }
-        }
-        // (pruebas) olvidar lo leido
-        public static void EfgMult40Olvida() { lock (efgSync) efgMult40 = -1; }
 
         // El % de entrada de DLSS 5 del motor en el modo 40, del del 30: el coste va con los puntos (% al cuadrado) y en el 40 hay 25 ms por
         // real en vez de 33,4: x raiz(25,03 / 33,37) = 0,866, a pasos de 5 y como poco el 25 % (el motor lo ajusta despues: adapta / escalera)
@@ -188,17 +157,8 @@ namespace ConsoleEnhancer
                 check("el 30 sigue: mode=30 y captura a 60", EngineLive(t.cfg).Contains(" mode=30 ") && t.cfg.FramerateNow == t.cfg.Framerate && t.cfg.ModoFps == 30);
                 t.cfg.Mode40 = true;
                 // 2. la generacion en el 40
-                t.cfg.FgPick30 = "efg"; t.cfg.FgPick60 = "smooth";
-                Config.EfgSet(4, false); Config.EfgSet40(3);
-                t.PrepareCfg();
-                check("Nido FG en el 40: x3 (" + t.cfg.EfgMultNow + ")", t.cfg.FgTypeNow == "efg" && t.cfg.EfgMultNow == 3 && t.cfg.FgMultNow == 3);
-                Config.EfgSet40(4);
-                check("x4 en el 40 no: se guarda x3 (" + Config.EfgMult40 + ")", Config.EfgMult40 == 3);
-                Config.EfgSet40(2);
-                check("Nido FG x2 en el 40 (80 fps)", t.cfg.EfgMultNow == 2);
-                Config.EfgSet40(3);
-                t.cfg.Mode40 = false;
-                check("el 30 sigue con el suyo: x4 (" + t.cfg.EfgMultNow + ")", t.cfg.EfgMultNow == 4);
+                t.cfg.FgPick30 = Config.ParsePick("efg");
+                check("Perfil retirado no seleccionable en 40 fps", t.cfg.FgPick30 == "" && t.cfg.FgTypeNow != "efg");
                 t.cfg.Mode40 = true;
                 t.cfg.FgPick30 = "smooth"; t.cfg.SmoothX4 = true;
                 t.PrepareCfg();
@@ -219,7 +179,7 @@ namespace ConsoleEnhancer
                 // 4. DLSS 5 del motor en el 40
                 check("Neural Rendering del 40: 100 -> 85, 75 -> 65, 45 -> 40, 25 -> 25", Config.Modo40Pct(100) == 85 && Config.Modo40Pct(75) == 65 && Config.Modo40Pct(45) == 40 && Config.Modo40Pct(25) == 25);
                 // 5. el aviso del modo (con Enhanced FG x3: 40 -> 120)
-                t.cfg.FgPick30 = "efg"; t.cfg.VideoSize = "2560x1440";
+                t.cfg.FgPick30 = "smooth"; t.cfg.VideoSize = "2560x1440";
                 t.PrepareCfg();
                 foreach (string idi in new[] { "es", "en" })
                 {
@@ -227,7 +187,7 @@ namespace ConsoleEnhancer
                     string tit, det;
                     t.AvisoModo(null, 40, null, out tit, out det);
                     float w = AvisoAncho(PillText(tit, det), 2f);
-                    check("aviso (" + idi + "): " + tit + " · " + det, (tit == "Modo 40 fps" || tit == "40 fps mode") && det.Contains("40 → 120 fps") && det.Contains("Nido FG x3") && w <= AvisoMaxW &&
+                    check("aviso (" + idi + "): " + tit + " · " + det, (tit == "Modo 40 fps" || tit == "40 fps mode") && det.Contains("40 → 80 fps") && det.Contains("Smooth Motion") && w <= AvisoMaxW &&
                                                                      (det.Contains("120 Hz")));
                 }
                 Idioma.Poner("es");

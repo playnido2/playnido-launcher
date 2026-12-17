@@ -323,16 +323,7 @@ namespace ConsoleEnhancer
                 t.PnHacer(8, "n=8\r\nprobar=1\r\nrt=0\r\n");
                 e = lee();
                 mira("Nido RT: apagado sin intensidad", fila(e, "rt") != null && fila(e, "rtq") == null && fila(e, "rtref") == null);
-                bool ofrece = Config.EfgEnMenu();
-                mira("Nido FG: respetar los Hz de la pantalla", vals(fila(e, "tipo")).Contains("efg") == ofrece);
-                if (ofrece)
-                {
-                    t.PnHacer(9, "n=9\r\nprobar=1\r\nmodo=30\r\nfg=1\r\ntipo=efg\r\nefglat=1\r\nrt=n\r\n");
-                    e = lee();
-                    Dictionary<string, object> lat = fila(e, "efglat");
-                    mira("Nido FG: multiplicador, baja latencia y RT a la vez",
-                         vals(fila(e, "efgmul")) == "2,3,4" && vals(lat) == "0,1" && Convert.ToInt32(lat["sel"]) == 1 && fila(e, "rtq") != null);
-                }
+                mira("Sin generación retirada", !vals(fila(e, "tipo")).Contains("efg") && fila(e, "efgmul") == null && fila(e, "efglat") == null);
                 t.PnHacer(3, "n=3\r\nfsrmul=3\r\n");
                 e = lee();
                 mira("orden sin imagen: no se aplica y lo dice (" + (e != null ? e["res"] : null) + ")", e != null && Convert.ToInt64(e["n"]) == 3 && ((string)e["res"]).StartsWith("espera", StringComparison.Ordinal) && Convert.ToString(e["puede"]) == "espera");

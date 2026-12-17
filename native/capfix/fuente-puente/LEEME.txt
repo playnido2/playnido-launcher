@@ -1,17 +1,89 @@
-Playnido build (2026-12-09): CePuentePs5.cpp reads the video bitrate (kbps) from its command line ("bitrate", 5000-50000;
-default 30000) so Remote Play is sharper. This folder is the complete source of the CePuentePs5.exe shipped with Playnido;
-the same files are in https://github.com/playnido2/playnido-launcher (native/capfix/fuente-puente).
-Version de Playnido (09-12-2026): CePuentePs5.cpp lee la tasa de bits del video de su linea de ordenes. Esta carpeta es el
-codigo fuente completo del CePuentePs5.exe que va con Playnido (tambien en el repositorio de arriba).
+CePuentePs5.exe  |  Playnido 61  |  17-12-2026
+AGPL-3.0-only  ·  LICENSE-AGPL-3.0.txt
 
-CePuentePs5.exe - Remote Play PS5 bridge of ConsoleEnhancer 2.3 (EXPERIMENTAL) / puente de Remote Play PS5 (EXPERIMENTAL)
+ESPAÑOL
 
-This helper is distributed as a whole under AGPL-3.0-only (it links libchiaki from chiaki-ng). This folder is its complete source:
-  src\CePuente\        CePuentePs5.cpp, PuenteAv.cpp (own code)
-  build_puente.bat     builds puente\CePuentePs5.exe (Visual Studio 2022 C++)
-  scripts\build_libchiaki.bat  builds libchiaki from chiaki-ng https://github.com/streetpea/chiaki-ng
-                       commit 43728af2e639fecb8a7af1cd68c29820a40de973 with parches\chiaki-ng-msvc.patch
-  scripts\build_opus.bat       libopus 1.5.2 (BSD-3-Clause), static
-Same files in the repository: https://github.com/IanRog29/ConsoleEnhancer (tag v2.3). Licences: ..\..\licenses\chiaki-ng, ..\..\licenses\opus.
+Puente de Remote Play de PS5 para Playnido Capture, basado en ConsoleEnhancer 2.3.
+El 09-12-2026 Playnido modificó CePuentePs5.cpp para admitir la tasa de bits de vídeo
+por línea de órdenes (de 5000 a 50000 kbps y 30000 por defecto).
+El 17-12-2026 se añadieron avisos y referencias de las dependencias, sin cambios de código.
 
-Este auxiliar va entero bajo la AGPL-3.0-only (enlaza libchiaki de chiaki-ng). Esta carpeta es su codigo fuente completo (ver arriba).
+Esta carpeta contiene los fuentes propios del puente, los guiones de compilación
+y el parche para chiaki-ng. Las licencias y atribuciones se pueden leer sin conexión
+en licencias/ y en Playnido, en Ajustes > Acerca de y licencias > Licencias y avisos.
+La lista de abajo enlaza el código de cada dependencia, incluido OpenSSL. El permiso
+de chiaki-ng para OpenSSL figura al final de licencias/chiaki-ng.txt.
+
+ENGLISH
+
+PS5 Remote Play bridge for Playnido Capture, based on ConsoleEnhancer 2.3.
+On 2026-12-09 Playnido modified CePuentePs5.cpp to read the video bitrate from the
+command line (5000 to 50000 kbps, default 30000). On 2026-12-17 the dependency notices
+and source references were updated without changing code.
+
+This directory contains the bridge sources, build scripts and the chiaki-ng patch.
+See licencias/ for offline notices or open Licences and notices in Playnido.
+Dependency sources, including OpenSSL, are linked below. The OpenSSL permission
+is at the end of licencias/chiaki-ng.txt.
+
+Código del puente y compilación / Bridge source and build files
+https://github.com/playnido2/playnido-launcher/tree/9a71dd28756421a44e0b726420db3c221095e16d/native/capfix/fuente-puente
+src/CePuente/CePuentePs5.cpp, src/CePuente/PuenteAv.cpp
+build_puente.bat, scripts/build_libchiaki.bat, scripts/build_opus.bat
+parches/chiaki-ng-msvc.patch
+
+Dependencias / Dependencies
+
+chiaki-ng 43728af  ·  AGPL-3.0-only + OpenSSL
+licencias/chiaki-ng.txt
+https://github.com/streetpea/chiaki-ng/tree/43728af2e639fecb8a7af1cd68c29820a40de973
+
+Jerasure 505ccb4  ·  BSD-3-Clause
+licencias/Jerasure.txt
+https://github.com/streetpea/jerasure/tree/505ccb4bc69eee8d7ea40a6089a056b99671134f
+
+GF-Complete fa54a46  ·  BSD-3-Clause
+licencias/GF-Complete.txt
+https://github.com/streetpea/gf-complete/tree/fa54a4670a5705c84abf6c24b92b0cd479625478
+
+MiniUPnPc 2.2.8  ·  BSD-3-Clause
+licencias/MiniUPnPc.txt
+https://github.com/miniupnp/miniupnp/tree/b55145ec095652289a59c33603f3abafee898273
+
+json-c 0.17  ·  MIT + notices
+licencias/json-c.txt
+https://github.com/json-c/json-c/tree/b4c371fa0cbc4dcbaccc359ce9e957a22988fb34
+
+curl 75a2079  ·  curl
+licencias/curl.txt
+https://github.com/curl/curl/tree/75a2079d5c28debb2eaa848ca9430f1fe0d7844c
+
+nanopb 160d4f0  ·  zlib
+licencias/nanopb.txt
+https://github.com/nanopb/nanopb/tree/160d4f09e5fabb2b66aa2dea32d4f38ace2c4b3f
+
+Opus 1.5.2  ·  BSD-3-Clause
+licencias/Opus.txt
+https://github.com/xiph/opus/tree/ddbe48383984d56acd9e1ab6a090c54ca6b735a6
+
+OpenSSL 3.5.10 *  ·  Apache-2.0
+licencias/OpenSSL.txt
+https://github.com/openssl/openssl/tree/938b2b47eb2a7c2d12fd0f23aa14b560249883ca
+
+libevent 2.1.12+20230128 *  ·  BSD-3-Clause + notices
+licencias/libevent.txt
+https://github.com/libevent/libevent/tree/4d85d28acdbb83bb60e500e9345bab757b64d6d1
+
+Créditos adicionales / Supplementary notices
+licencias/Opus-IPR.txt, licencias/OpenSSL-Authors.txt
+
+* Los scripts usan vcpkg sin fijar una revisión. Las versiones de OpenSSL y libevent
+  son referencias del catálogo de la época de la compilación. No se dispone del registro
+  original para certificarlas. Se incluyen sus licencias y los enlaces a sus fuentes.
+* The build scripts use an unpinned vcpkg checkout. OpenSSL and libevent versions are
+  references from the catalog at build time. The original build log is unavailable
+  for confirmation. Their licenses and source links are included.
+
+Recetas y parches de referencia / Reference port files and patches
+https://github.com/microsoft/vcpkg/tree/d7174ea7ca8398c3aa270ce7d8e48470913fd71b/ports/openssl
+https://github.com/microsoft/vcpkg/tree/d7174ea7ca8398c3aa270ce7d8e48470913fd71b/ports/libevent

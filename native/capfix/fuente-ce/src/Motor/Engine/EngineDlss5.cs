@@ -70,19 +70,12 @@ namespace ConsoleEnhancer.Motor
             // (29-11) con el DLSS automatico aun puede bajar el modelo: no es "nada que bajar"
             bool nadaQueBajar = s.ModeloFijo || !EscSrActivo || EscPrevio(s.Preset) == null;
             string veredicto = null;
-            bool efg = s.Efg >= 2 && EfgWanted();
             int okPide = calCallado ? 2 : 5;
             bool largo = calCallado || tms >= 12000;
             if (calOk >= okPide && largo && escN >= 8)
             {
                 EscVentana v = EscSuma(8, EscObjetivo);
-                bool falta = v.Falta >= Math.Max(2, v.Esperadas * 0.04) || (efg && v.Salt > Math.Max(3, (v.Salt + v.Inv) * 0.04));
-                // (2.2.1 r3) las saltadas de Enhanced FG van a rachas: tambien la ventana larga de la escalera (4 s, el 3 %)
-                if (efg && !falta && escN >= 16)
-                {
-                    EscVentana v16 = EscSuma(16, EscObjetivo);
-                    if (v16.Salt > Math.Max(4, (v16.Salt + v16.Inv) * 0.03)) falta = true;
-                }
+                    bool falta = v.Falta >= Math.Max(2, v.Esperadas * 0.04);
                 if (!falta) veredicto = "ok";
                 else if (nadaQueBajar) veredicto = "nollega";
             }

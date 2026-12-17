@@ -541,7 +541,7 @@ void main(uint3 id : SV_DispatchThreadID)
             fmNoFsr = !fsr;
             if (!fsr) fmPrevSrcOk = false;
             fmArrival = slot >= 0 ? slotArrival[slot] : Clock.Now;
-            fmContent = slot >= 0 ? EfgContentOf(slot) : fmArrival;   // (pruebas: la hora del contenido, para el analizador)
+            fmContent = slot >= 0 ? ContentTimeOf(slot) : fmArrival;   // (pruebas: la hora del contenido, para el analizador)
             // inventadas solo con esta imagen preparada, una anterior (la 1a solo se guarda), sin corte y sin aviso encima (las inventadas no
             // lo llevarian: parpadearia)
             fmReset = fmPreparedId == 0 || frameReset || fmFrameId == 0;

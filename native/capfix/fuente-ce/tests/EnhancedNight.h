@@ -32,7 +32,7 @@ struct Result {
     double delta=0, energy=0, mask=0, jumps=0, count=0, floor=0;
 };
 int verify() {
-    constexpr int scenes=6;
+    constexpr int scenes=8;
     Result metrics[2][scenes]{};
     for(int v=0;v<2;v++) {
         string prefix=v?"current-rt-":"base-rt-";
@@ -52,7 +52,8 @@ int verify() {
             // 4 giro a la izquierda con grano de color, 5 cambio de sentido
             // con una breve pausa. La referencia interpola hacia ambos lados.
             auto position=[&](int t) {
-                if(scene==4) return -1.625f*t;
+            if(scene>=6) return 3.625f*min(t,15-t);
+            if(scene==4) return -1.625f*t;
                 if(scene==5) return 4.875f*min(min(t,7),16-t);
                 return (scene==0?0.f:scene==1?3.375f:scene==2?6.f:.375f)*t;
             };
@@ -70,7 +71,14 @@ int verify() {
                     if(y>51 && abs(x-128)<(y<67?8:14+(y-67)/6))
                         l=.063f+.032f*sinf(x*.73f+y*.14f)+.008f*sinf(y*.62f);
                     l+=.0038f*sinf(1.7f*t+1.6f*x+.27f*y)+.005f*cosf(.82f*t+.66f*x-.47f*y);
-                    unsigned val=unsigned(max(.0f,min(1.f,l))*255+.5f);
+                // Un cartel gris pasa por encima de una pared sin relieve. La
+                // segunda toma descubre la pared después de un giro y se para.
+                if (scene>=6 && (scene==6 || t>=4)) {
+                    l=y<78 ? .64f+.069f*cosf(.072f*a)+.027f*sinf(.4f*a)
+                       : (scene==6 ? .34f : .19f)+.0018f*cosf(x*.61f+t*.42f);
+                    if (scene==7 && t>=8) l=.19f;
+                }
+                unsigned val=unsigned(max(.0f,min(1.f,l))*255+.5f);
                     packed[i]=0xff000000u+val*0x010101u;
                     if(scene==4) {
                         auto byte=[](float v) {return unsigned(clamp(v,0.f,1.f)*255+.5f);};
@@ -127,7 +135,8 @@ int verify() {
                 }
                 for(int y=12;t>=4 && y<H-8;y++) for(int x=16;x<W-20;x++) {
                     int i=y*W+x;
-                    if(abs(x-128)<36) continue;
+                if(scene<6 && abs(x-128)<36) continue;
+                if(scene>=6 && (y<89 || y>111)) continue;
                     int j=i+step;
                     float change=abs(now[i]-(last[j]+sub*(last[j+1]-last[j])));
                     m.delta+=change;m.energy+=abs(now[i]);m.mask+=abs(mask[i]-lastUi[j]);
@@ -144,6 +153,11 @@ int verify() {
     for(int j=0;j<scenes;j++) {
         const auto& a=metrics[0][j];const auto& b=metrics[1][j];
         // La reducción no debe conseguirse apagando la iluminación.
+        if(j>=6) {
+            // Evitar franjas o restos en movimiento. Se admite el redondeo de 8 bits.
+            if(!(b.energy/b.count<1.6 && b.delta/b.count<.40 && b.jumps==0)) return 40;
+            continue;
+        }
         if(!(b.energy>.80*a.energy && b.delta<=1.01*a.delta && b.jumps<=a.jumps*1.02)) return 37;
         if(j==0 && b.mask>b.count*.01) return 38;
         if(j>0 && b.jumps>b.count*.0018) return 38;

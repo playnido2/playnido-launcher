@@ -111,9 +111,7 @@ namespace ConsoleEnhancer
             if (ajFpsBloqueo)
             {
                 // (2.2.1 r3) Enhanced FG con base 60: en NVIDIA lo que cabe es Smooth Motion (la generacion del driver, casi sin grafica)
-                bool efg60 = cfg != null && !cfg.FgOff && !cfg.Mode120 && cfg.FgTypeNow == "efg" && cfg.ModoFps >= 60 && !Ce.NoNvidia;
-                AjEstadoChip(g, ref xr, cy, u, efg60 ? Tx.T("No se llega a los fps objetivo · con 60 fps prueba Smooth Motion", "Target fps not reached · at 60 fps try Smooth Motion")
-                                                     : Tx.T("No se llega a los fps objetivo · cambia algún ajuste", "Target fps not reached · change a setting"), AjRojo, 0, fChip);
+                AjEstadoChip(g, ref xr, cy, u, Tx.T("No se llega a los fps objetivo · cambia algún ajuste", "Target fps not reached · change a setting"), AjRojo, 0, fChip);
             }
             // (10-12-2026, Playnido) con el Remote Play integrado y sin imagen aun, lo que pasa con la PS5 (conectando, en reposo, ya en uso por
             // otro dispositivo, conectada sin imagen: PuentePs5.FraseEspera) en vez de «preparando la imagen…», que no decia por que no llegaba

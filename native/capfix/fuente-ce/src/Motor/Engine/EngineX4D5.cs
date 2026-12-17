@@ -48,7 +48,7 @@ namespace ConsoleEnhancer.Motor
         int x4OkDicho = -1, x4PctPedido = -1;
         bool x4Inicio;
 
-        bool X4D5Activo { get { return s.X4D5 && s.Mode == 30 && AdNrActivo && (s.SmoothMode == 3 || (s.Efg >= 3 && EfgWanted())); } }
+        bool X4D5Activo { get { return s.X4D5 && s.Mode == 30 && AdNrActivo && s.SmoothMode == 3; } }
 
         // SecondTick, tras AdaptaTick
         void X4D5Tick()
@@ -57,20 +57,16 @@ namespace ConsoleEnhancer.Motor
             {
                 if (!X4D5Activo) { x4Clave = ""; x4Hist = x4Hist6 = x4OkN = 0; return; }
                 if (s.Escalera) { X4D5Empezar(); return; }   // (1.3.1, FPS: lo baja EngineEscalera.cs, tambien el reescalado DLSS; esto solo el inicio)
-                string clave = s.SmoothMode + "|" + s.Efg + "|" + inW + "x" + inH + "|" + outW + "x" + outH;
+                string clave = s.SmoothMode + "|" + inW + "x" + inH + "|" + outW + "x" + outH;
                 if (clave != x4Clave) { x4Clave = clave; x4CalmaDesde = Clock.Now; x4Hist = x4Hist6 = x4OkN = 0; x4OkDicho = -1; x4PctPedido = adPedidoPct > 0 ? adPedidoPct : s.NrPct; }
                 X4D5Empezar();
-                long sk = efgSkipped, gn = efgGens;
-                long dSk = sk - x4Sk0, dGn = gn - x4Gn0;
-                x4Sk0 = sk; x4Gn0 = gn;
                 // (sin el foco tampoco: Smooth Motion del driver no genera sin el y las reales salen peor sin que sea la grafica -app entera a
                 // 4K del 23-11 19:03: otra ventana cogio el primer plano y x4 bajo DLSS 5 al 25 % por eso-)
                 if (inStandby || noSignalScreen || lastCapture == 0 || Clock.SinceMs(lastCapture) > 1500 || Program.FocusHold || !Program.HasFocus()) { x4Hist = x4Hist6 = x4OkN = 0; x4CalmaDesde = Clock.Now; return; }
                 if (Clock.SinceMs(x4CalmaDesde) < 8000 || Clock.SinceMs(adCambioAt) < 6000) { x4Hist = x4Hist6 = x4OkN = 0; return; }
                 double rate = stats.LastRate;
                 int late = stats.LastLate;
-                bool efgMal = s.Efg >= 3 && dSk > Math.Max(2, (dGn + dSk) * 0.03);
-                bool mal = rate < s.X4D5Reales || late >= 2 || efgMal;
+                bool mal = rate < s.X4D5Reales || late >= 2;
                 x4Hist = ((x4Hist << 1) | (mal ? 1 : 0)) & 0x7;
                 x4Hist6 = ((x4Hist6 << 1) | (mal ? 1 : 0)) & 0x3F;
                 x4OkN = mal ? 0 : x4OkN + 1;
@@ -78,7 +74,7 @@ namespace ConsoleEnhancer.Motor
                 int pct = Math.Max(suelo, Math.Min(100, s.NrPct));
                 if (Bits(x4Hist) >= 2 && (pct > suelo || s.NrPasses > 1) && !D5FijoAhora)   // (29-11: jugando, DLSS 5 fijo)
                 {
-                    string por = string.Format(CultureInfo.InvariantCulture, "reales {0:0.0}{1}{2}", rate, late > 0 ? ", tarde " + late : "", s.Efg >= 3 ? ", inventadas saltadas " + dSk + " de " + (dGn + dSk) : "");
+                    string por = string.Format(CultureInfo.InvariantCulture, "reales {0:0.0}{1}", rate, late > 0 ? ", tarde " + late : "");
                     if (pct > suelo)
                     {
                         int sig = Math.Max(suelo, pct - 10);

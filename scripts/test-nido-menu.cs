@@ -97,14 +97,14 @@ namespace ConsoleEnhancer
             try
             {
                 foreach(string c in new[]{"ps5","xboxseries","switch1","switch2"}) { Enlace(c); Transicion(c); }
-                foreach(string fg in new[]{"rt=1","efg=2","efg=3","efg=4","vfg_mult=2","fsrfg_multi=3","dlss5=1","rtia=1"})
+                foreach(string fg in new[]{"rt=1","vfg_mult=2","fsrfg_multi=3","dlss5=1","rtia=1"})
                 {
                     Exige(TrayApp.SinReservaPesada(8,"mode=30 " + fg + " upscaler=fsr4"), "sin motor especulativo " + fg);
                     Exige(!TrayApp.SinReservaPesada(12,fg), "con memoria suficiente " + fg);
                 }
                 Exige(!TrayApp.SinReservaPesada(8,null),"sin perfil");
                 Exige(!TrayApp.SinReservaPesada(8,"rt=0 efg=0 vfg_mult=0 rt_nivel=3"),"sin carga");
-                Exige(!TrayApp.SinReservaPesada(8,"pre_rt=1 efg=20"),"tokens enteros");
+                Exige(!TrayApp.SinReservaPesada(8,"pre_rt=1 efg=20 efg=4 efg_modo=latencia"),"Opciones retiradas no reservan memoria");
                 Detector("ps5");
                 Detector("xboxseries");
                 Console.WriteLine("OK {0} comprobaciones de menus y enlace Nido",pruebas);

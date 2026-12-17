@@ -84,7 +84,6 @@ namespace ConsoleEnhancer
         // (1.2.4 ronda 7, EFGFIX) "switch2-x4d5" del motor (src\Motor\Engine\EngineX4D5.cs): x4 con DLSS 5 (Smooth Motion x4 / Enhanced FG x3 / x4).
         //  - "ok" <%>: cabe con DLSS 5 bajado a ese % -> aviso "x4 con DLSS 5: DLSS 5 al N % para que quepa" (una vez por %);
         //  - "no": no llega ni con DLSS 5 al 25 % -> x2 esta sesion con esta captura y DLSS 5, diciendolo (lo elegido -x4- se queda guardado)
-        int x4d5Dicho = -1;
         volatile bool fpsAgotado; volatile int fpsAgD5 = -1; volatile string fpsAgSr = ""; double fpsAgVistas;
 
         // (1.3.1, FPS) "switch2-escalera" <pct|-> <modelo|-> <pct pedido|-> <modelo pedido|-> <pasadas>: lo que el motor bajo ya cabe -> aviso
@@ -142,7 +141,6 @@ namespace ConsoleEnhancer
             if (c.FgOff || c.Mode120) return modo + " fps";
             string t = c.FgTypeNow;
             if (t == "smooth") return "Smooth Motion x" + (c.SmoothX4Now ? 4 : 2);
-            if (t == "efg") return "Nido FG x" + c.EfgMultNow.ToString(CultureInfo.InvariantCulture);
             if (t == "fsr3") return Config.FsrMulLabel(c.FsrMultNow);
             if (t == "xess") return "XeSS FG";
             return modo + " fps";
@@ -171,41 +169,7 @@ namespace ConsoleEnhancer
             return Tx.T(" ni con " + es, " even with " + en);
         }
 
-        bool X4d5Event(string line)
-        {
-            if (!line.Contains("\"args\":[\"switch2-x4d5\"")) return false;
-            Match m = Regex.Match(line, "\"switch2-x4d5\",\"(ok|no)\",\"([0-9]+)\"");
-            if (!m.Success) return true;
-            if (readerMpv != null && readerMpv != mpv) return true;   // (de un motor que ya no es el de ahora)
-            PrepareCfg();
-            bool smx4 = false, efg = cfg.FgTypeNow == "efg" && cfg.EfgMultNow > 2;   // (1.3.2, FPS: Smooth Motion x4 ya no existe)
-            if (!smx4 && !efg) return true;
-            string quien = "Nido FG x" + cfg.EfgMultNow.ToString(CultureInfo.InvariantCulture);
-            int pct = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
-            if (m.Groups[1].Value == "ok")
-            {
-                if (pct == x4d5Dicho) return true;
-                x4d5Dicho = pct;
-                Log.Write("x4 con Neural Rendering: " + quien + " cabe con Neural Rendering al " + pct + " % (el motor lo ha bajado para que quepa)");
-                // (28-11: sin aviso; el % se ve en el menu de ajustes)
-                return true;
-            }
-            if (InHome || homeBusy || passesBusy || relaunchSize != null || relaunchEngine || userExit) return true;
-            if (Interlocked.CompareExchange(ref fpsBusy, 1, 0) != 0) return true;
-            ThreadPool.QueueUserWorkItem(delegate
-            {
-                try
-                {
-                    // (28-11: ya no se baja el multiplicador solo: el aviso de que hay que cambiar los ajustes)
-                    Log.Write("x4 con Neural Rendering: " + quien + " no llega a las 30 reales ni con Neural Rendering al " + pct + " %: no se cambia nada mas, aviso");
-                    string t = Tx.T(quien + " con Neural Rendering no llega a 30 fps ni al " + pct + " % · cambia los ajustes para llegar", quien + " with Neural Rendering can't keep 30 fps even at " + pct + " % · change your settings to reach it");
-                    /* (29-11: sin avisos de fps en juego; solo la pantalla de carga) */
-                }
-                catch (Exception ex) { Log.Error("x4 con Neural Rendering", ex); }
-                finally { Interlocked.Exchange(ref fpsBusy, 0); }
-            });
-            return true;
-        }
+        bool X4d5Event(string line) { return line.Contains("\"args\":[\"switch2-x4d5\""); }
 
         void FpsLanza(double real, double obj, double gpu, string quien)
         {
@@ -286,7 +250,7 @@ namespace ConsoleEnhancer
             int uso = int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture);
             string causa = m.Groups[6].Value;
             Log.Write("Fps: el motor no llega (" + m.Groups[1].Value + " de " + m.Groups[2].Value + " reales/s, " + vistas.ToString("0", CultureInfo.InvariantCulture) + " de " + salida +
-                      " en la tele) con la grafica entera al " + uso + " % como mucho: no es la grafica (" + (causa == "efg" ? "el ritmo de Nido FG" : causa == "reflex" ? "el tope de 116 con VRR y Smooth Motion" : "el ritmo de la presentacion o la fuente") +
+                      " en la tele) con la grafica entera al " + uso + " % como mucho: no es la grafica (" + (causa == "reflex" ? "el tope de 116 con VRR y Smooth Motion" : "el ritmo de la presentacion o la fuente") +
                       "): no se cambia nada" + (InHome || homeBusy || passesBusy || relaunchSize != null || relaunchEngine || userExit || ajustesAbierto ? " (algo esta cambiando: sin aviso)" : ""));
             if (InHome || homeBusy || passesBusy || relaunchSize != null || relaunchEngine || userExit || ajustesAbierto) return;
             string clave = quien + "|" + cfg.VideoSize + "|" + (cfg.MotorD5Simple ? "d5" : "-");

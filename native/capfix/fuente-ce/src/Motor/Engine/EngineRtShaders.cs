@@ -300,18 +300,12 @@ void main(uint3 id : SV_DispatchThreadID)
         // c0: ancho y alto de trabajo, imagen, Dirs | c1: Steps, radio (px de trabajo), altura (px de trabajo por unidad de relieve), sesgo
         // c2: inicio (px), fuerza de la sombra, radio de la luz lejana (px de trabajo), sesgo hacia arriba de la luz | c3: 1/ancho y 1/alto gruesos
         public const string Trace = @"
-cbuffer C : register(b0) { uint WW, WH, Frame, Dirs; uint Steps; float Rad, Hpx, Bias; float Start, Shd, FarR, Up; float ICW, ICH, Thick, Cont; }
+cbuffer C : register(b0) { uint WW, WH, Reserved, Dirs; uint Steps; float Rad, Hpx, Bias; float Start, Shd, FarR, Up; float ICW, ICH, Thick, Cont; }
 Texture2D<float4> He : register(t0);
 Texture2D<float4> Col : register(t1);
 Texture2D<float4> CCol : register(t2);
 SamplerState L : register(s0);
 RWTexture2D<float4> Out : register(u0);
-float Hash(uint2 p, uint f)
-{
-    uint h = p.x * 1664525u + p.y * 22695477u + f * 2891336453u;
-    h ^= h >> 16; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
-    return (h & 0xFFFFFF) / 16777216.0;
-}
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
@@ -327,14 +321,10 @@ void main(uint3 id : SV_DispatchThreadID)
     // normal estimada del relieve (gradiente a 2 px de trabajo)
     float2 gh = float2(He.SampleLevel(L, (p + float2(2, 0)) * isz, 0).x - He.SampleLevel(L, (p - float2(2, 0)) * isz, 0).x,
                        He.SampleLevel(L, (p + float2(0, 2)) * isz, 0).x - He.SampleLevel(L, (p - float2(0, 2)) * isz, 0).x);
-    // ruido de baja discrepancia: rejilla 4x4 fija (cuadrado latino para el giro de los rayos, Bayer para el paso)
-    // (1.3.5: muchos fallos visuales sobre todo moviendo la camara) FIJO en el tiempo: antes cambiaba cada imagen y lo tenia que
-    // promediar la acumulacion, que al mover la camara se tira (destapado / vectores) -> el ruido salia entero y las sombras temblaban.
-    // Ahora el patron 4x4 lo quita el paso de limpieza (5x5 periodico) en la misma imagen; con Frame != 0 (rt_estable=0) se vuelve a lo de antes
-    uint2 q = id.xy & 3;
-    static const float bay[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
-    float n1 = frac(((q.x * 4 + ((q.y * 3 + q.x) & 3)) + 0.5) / 16.0 + Frame * 0.618034);
-    float n2 = Frame == 0 ? (bay[q.y * 4 + q.x] + 0.5) / 16.0 : frac(Hash(id.xy, Frame) + Frame * 0.754878);
+    // La antigua cuadrícula 4×4 quedaba fija en pantalla al girar. Con el
+    // mismo abanico y la misma distancia en todos los puntos, un desplazamiento
+    // entero de la escena también desplaza exactamente las muestras del trazado.
+    const float n1 = .25, n2 = .5;
     // He.zw stores luminance gradients at two radii. Use the same light
     // direction for contact, visibility and bounce. Keep a uniform hemisphere
     // when the scene supplies no directional evidence.
@@ -1134,6 +1124,12 @@ void main(uint3 id : SV_DispatchThreadID)
         r += clamp(mid-dot(r,energy),-.025,.025)*flip;
     }
     r = lerp(r, 1.0, Aten * smoothstep(Hi, 4.0 * Hi, fe)*(1-max(keep,panWeight)));
+    // Si la zona acaba de quedarse sin relieve, no arrastrar la iluminación
+    // de lo que había antes. La comprobación incluye los nueve vecinos.
+    float3 extent = max(abs(fmin-1),abs(fmax-1));
+    float evidence = max(extent.r,max(extent.g,extent.b));
+    float erase = (1-smoothstep(.0001,.0015,evidence)) * smoothstep(.010,.045,drift);
+    r = lerp(r,c.rgb,erase*(1-smoothstep(.004,.010,lmax-lmin)));
     Flk[p] = steady ? clamp(dot(c.rgb-r,energy),-.062,.062)-1 : fe;
 
     Out[p] = float4(r, c.a);
@@ -1178,12 +1174,13 @@ void main(uint3 id : SV_DispatchThreadID)
         fineRough = dot(lap,.125);
     }
     float kE = EdgeK * (1.0 + 3.0 * smoothstep(0.05, 0.3, sg));
-    float4 acc = 0; float ws = 0; float lsum = 0, floorSqr = 0;
+    float4 acc = 0; float ws = 0; float lsum = 0, floorSqr = 0, variation = 0;
     [unroll] for (int y = -1; y <= 1; y++) [unroll] for (int x = -1; x <= 1; x++)
     {
         int2 q = clamp(p + int2(x, y) * st, int2(0, 0), int2(WW - 1, WH - 1));
         float lq = Col.Load(int3(q, 0)).a;
         lsum += lq;
+        variation += min(.08,abs(lq-l0));
         if (y>=0) floorSqr += (lq-l0)*(lq-l0);
         float lm = Col.Load(int3(clamp(p + int2(x, y) * st / 2, int2(0, 0), int2(WW - 1, WH - 1)), 0)).a;
         float w = exp(-0.5 * (x * x + y * y)) * exp(-abs(He.Load(int3(q, 0)).x - h0) * 6.0 * kE) * exp(-(abs(lq - l0) + abs(lm - l0)) * 10.0 * kE) * (1.0 - smoothstep(0.05, 0.12, max(abs(lq - l0), abs(lm - l0))));
@@ -1379,7 +1376,14 @@ void main(uint3 id : SV_DispatchThreadID)
     float energy=abs(dot(kk-1.0,yWeights))*l0;
     float release=lerp(.034,.94,smoothstep(.021,.052,energy));
     kk=lerp(kk,1,release*HudOn*saturate((recovering-.015625)*16));
-    float3 r = pow(kk, 1.0 / 2.2);
+    // Las diferencias grandes de luminancia a mucha distancia no demuestran
+    // relieve en este punto. Sobre paredes, niebla y fondos casi lisos no
+    // proyectar la sombra ni la dominante de los objetos que pasan cerca.
+    float supportHere = max(smoothstep(.022,.115,variation+.12*min(.15,sg)),
+                           smoothstep(.024,.060,length(dz))*smoothstep(.08,.30,length(he0.zw)));
+    float3 gain = kk-1;
+    float peakGain = max(abs(gain.x),max(abs(gain.y),abs(gain.z)));
+    float3 r = pow(1 + gain * (supportHere / (1 + .72*peakGain*peakGain)), 1.0 / 2.2);
     // Reflejo de pantalla. Sólo proyectar un borde horizontal sobre una zona
     // uniforme inferior. La interfaz, las bandas negras y la geometría con
     // movimiento propio no deben convertirse en un espejo.
@@ -1399,6 +1403,9 @@ void main(uint3 id : SV_DispatchThreadID)
         // cada piedra de una calzada en un pequeño espejo independiente.
         float roughness = max(fineRough,sqrt(floorSqr*.20));
         surface *= 1-smoothstep(.0035,.018,roughness);
+        // El grano de una captura oscura puede parecer pulido en un único
+        // fotograma. Requerir una señal más limpia cuanto menor sea la luz.
+        surface *= 1-(1-smoothstep(.13,.22,l0))*smoothstep(.0008,.0032,roughness);
         [branch] if (surface>.015)
         {
             float2 baseUV = center*isz;
@@ -1618,7 +1625,18 @@ void main(uint3 id : SV_DispatchThreadID)
         if (rr.a > .0007)
         {
             rr *= smoothstep(.0007,.005,rr.a);
-            r = pow(max(pow(saturate(r), 2.2) * (1.0 - rr.a) + rr.rgb, 0), 1.0 / 2.2);
+            // Una silueta clara sobre gris plano no basta para deducir un
+            // espejo. Acotar la luz añadida en la salida evita que al cruzar el
+            // umbral de contacto se dibuje una franja gris que sigue a la cámara.
+            float3 src = rr.rgb / max(rr.a,1e-5);
+            float peak = max(src.r,max(src.g,src.b));
+            float chroma = peak-min(src.r,min(src.g,src.b));
+            float accent = max(smoothstep(.065,.24,chroma),smoothstep(.59,.93,peak));
+            float3 reflected = pow(max(pow(saturate(r),2.2)*(1-rr.a)+rr.rgb,0),1.0/2.2);
+            float3 delta = reflected-r;
+            float peakDelta = max(abs(delta.r),max(abs(delta.g),abs(delta.b)));
+            float budget = lerp(.001,.084,accent) * smoothstep(.045,.23,ly);
+            r += delta*(budget/max(budget+peakDelta,1e-5));
         }
     }
     if (Dbg == 1 || Dbg == 2) r = k;

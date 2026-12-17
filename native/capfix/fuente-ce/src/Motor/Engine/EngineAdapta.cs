@@ -172,7 +172,6 @@ namespace ConsoleEnhancer.Motor
             // (1.2.4 ronda 6, QUITAFG: sin x3 / x4 -fg1xm3, fg0p4...- ni DLSS-G: fg=1 sin fg_tipo no genera, cuenta como fg0)
             string fg = s.Fg && (s.FgTipo == "xess" || s.FgTipo == "xefg" || s.FgTipo == "fsr3") ? "fg1" + (s.FgTipo == "fsr3" ? "f" : "x") : "fg0";
             // (1.2.4 ronda 7, EFGFIX) Enhanced FG con su multiplicador: con "fg0" compartia lo aprendido con sin generacion (y x2 con x4)
-            if (fg == "fg0" && s.Efg >= 2) fg = "efg" + s.Efg;
             // (1.3.6, ESCALA BIDIRECCIONAL) NVIDIA VFG, FSR FG multiple y Enhanced RT cuestan grafica y no estaban en la clave: al encenderlos el % de
             // DLSS 5 bajaba y quedaba aprendido en la clave "sin ellos"; al apagarlos se volvia a esa fila baja y solo subia +5 cada 20 s. Con su propia
             // clave, cada combinacion aprende lo suyo y al quitarlos se vuelve a lo de antes (o a lo pedido si nunca se vio)
@@ -337,7 +336,7 @@ namespace ConsoleEnhancer.Motor
             if (!s.NrVuelta || nrBuenoClave != adClave || nrBuenoPct <= 0 || adVueltaNo.Contains(adClave)) { adVueltaOk = 0; return; }
             bool bajo = s.NrPct < nrBuenoPct || s.NrPasses < nrBuenoPasadas;
             if (!bajo || Clock.SinceMs(adCambioAt) < 8000 || Clock.SinceMs(nrCreatedAt) < 5000 || GpuFrenada || VramJusta) { adVueltaOk = 0; return; }
-            bool conGen = (s.Efg >= 2 && EfgWanted()) || s.Fg || s.VfgMult >= 2;
+            bool conGen = s.Fg || s.VfgMult >= 2;
             int uso = GpuUsoMedia(2000);
             double p95 = stats.LastGpuP95, tope = AdTope;
             bool holgada = p95 > 0 && p95 < tope * 0.70 && (uso < 0 || uso < (conGen ? 85 : 92));
@@ -606,7 +605,7 @@ namespace ConsoleEnhancer.Motor
         {
             // (29-11) con generacion no se sube nada si la grafica ENTERA (NVML) va por encima del 85 %: el p95 del motor no ve la generacion
             // (01:10:36: colgada con Enhanced FG + DLSS 5 al 90 %)
-            bool gen = (s.Efg >= 2 && EfgWanted()) || s.Fg || s.VfgMult >= 2;
+            bool gen = s.Fg || s.VfgMult >= 2;
             int usoA = GpuUsoMax(3000);
             if (gen && usoA >= 85) return;
             // (29-11, 01:37:14 colgada 6 s despues de que adapta subiera DLSS 5 75 -> 90 -> 100 % jugando con Enhanced FG) con generacion, jugando

@@ -47,8 +47,8 @@ namespace ConsoleEnhancer.Motor
 
         string DredQueueName(IntPtr q)
         {
-            object[] qs = { queue, efgQueue, fmCq, capQueue, scQueue };
-            string[] nm = { "motor", "Nido FG (presentacion)", "calculo de FSR FG / VFG", "copia", "presentacion de FSR FG" };
+            object[] qs = { queue, fmCq, capQueue, scQueue };
+            string[] nm = { "motor", "calculo de FSR FG / VFG", "copia", "presentacion de FSR FG" };
             for (int i = 0; i < qs.Length; i++)
             {
                 if (qs[i] == null) continue;
@@ -65,8 +65,8 @@ namespace ConsoleEnhancer.Motor
 
         string DredListName(IntPtr l)
         {
-            object[] ls = { list, efgList, fmCList, fmhList, copyList, capList, d5aList };
-            string[] nm = { "motor", "Nido FG", "calculo FSR FG / VFG", "presentacion FSR FG", "copia", "bandas de captura", "Neural Rendering aparte" };
+            object[] ls = { list, fmCList, fmhList, copyList, capList, d5aList };
+            string[] nm = { "motor", "calculo FSR FG / VFG", "presentacion FSR FG", "copia", "bandas de captura", "Neural Rendering aparte" };
             for (int i = 0; i < ls.Length; i++)
             {
                 if (ls[i] == null) continue;
