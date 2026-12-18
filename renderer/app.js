@@ -3567,7 +3567,7 @@ const WARM_N = 8;
 async function warmStore() {
   try {
     const k = 'populares';
-    for (const [s] of [...SEC_MAIN, ...SEC_PLAT]) await secSaved(s);
+    for (const [s] of [...SEC_MAIN, ...SEC_PLAT]) if (s !== 'chollos') await secSaved(s);   // (los chollos no se guardan: salen de las demás filas)
     if (!shop[k] || Date.now() - shop[k].when > 25 * 60e3) await loadSec(k, true);
     for (const x of (shop[k] || []).slice(0, WARM_N)) {
       if (tab === 'tienda' && sec === k && lastKey.tienda === 's:' + x.id) continue;   // (el que estás mirando ya lo pide la ficha)
@@ -7221,8 +7221,10 @@ const inDetail = () => (storeExpanded() || document.body.classList.contains('gde
 function cycle(n) { if (launchingNow || inDetail() || ($('ov').classList.contains('show') && $('panel').querySelector('[data-setup]'))) return; closeOv(); const T = tabList(), i = T.findIndex(t => t[0] === tab); tab = T[(i + n + T.length) % T.length][0]; sound(n > 0 ? 'tabR' : 'tabL'); render(); if (tab === 'juegos') loadCe(); if (tab === 'consola') { loadCe(); api.ceWarm(); if (rpAny()) loadRp(); } if (tab === 'ajustes') loadRp(); }
 // (el usuario: "la barra de arriba de los filtros es horrible") la barra de la Tienda en una línea, por grupos: lo de descubrir, las tiendas
 // (con su logo), los géneros en un solo botón que abre la lista, y Buscar a la derecha. LB / RB siguen pasando por todas
-const SEC_MAIN = [['populares', 'star'], ['ofertas', 'discount'], ['novedades', 'news'], ['seguimiento', 'eye']];
-const SEC_EXTRA = [['chollos','price-tag'],['claves','key'],['saldo','wallet']];
+// (18-12-2026, el usuario: «lo de chollos en claves ponlo más visible junto a las otras pestañas de la tienda») Chollos en claves, una
+// pestaña más, al lado de Ofertas; antes iba dentro de «Claves y saldo»
+const SEC_MAIN = [['populares', 'star'], ['ofertas', 'discount'], ['chollos', 'price-tag'], ['novedades', 'news'], ['seguimiento', 'eye']];
+const SEC_EXTRA = [['claves','key'],['saldo','wallet']];
 const SEC_PLAT = [['nintendo', 'switch'], ['playstation', 'playstation'], ['xbox', 'xbox'], ['epic', 'epic'], ['gog', 'gog']];
 const SEC_GEN = ['accion', 'aventura', 'rpg', 'shooter', 'deportes', 'carreras', 'estrategia', 'simulacion', 'terror', 'indie'];
 const secName = k => (SECS.find(x => x[0] === k) || [])[1] || k;
@@ -7469,8 +7471,7 @@ function browseSheet(group){
   const pane = group==='catalog' ? `<h2>Explorar</h2>${grid('Plataformas y tiendas',SEC_PLAT.map(([key,brand])=>[key,B(brand)]))}${grid('Géneros',SEC_GEN.map(k=>[k]))}` :
     group==='keys'?`<h2>Claves y saldo</h2><div class="shopChoices">${[
       ['claves','key','Canjear un código','Activa un juego o una tarjeta en tu cuenta.'],
-      ['saldo','wallet','Tarjetas de saldo','Consulta importes y precios para tu región.'],
-      ['chollos','price-tag','Chollos en claves','Encuentra juegos de PC por debajo del precio oficial.']
+      ['saldo','wallet','Tarjetas de saldo','Consulta importes y precios para tu región.']
     ].map(([k,ico,title,sub])=>`<button class="btn f ${sec===k?'pri':''}" data-act="secPick|${k}">${I(ico)}<span>${title}<small>${sub}</small></span>${I('chevron-right')}</button>`).join('')}</div>`:
     `<h2>Ordenar juegos</h2><div class="shopChoices">${SHOP_SORTS.map(([id,label,ico])=>btn(label,'sortStore|'+id,(prefs.sSort||'store')===id,ico)).join('')}</div>
     <p class="info muted">Se usan los precios disponibles. Vuelve a elegir el orden para incluir las ofertas que hayan llegado después.</p>`;
